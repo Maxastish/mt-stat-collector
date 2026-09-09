@@ -115,7 +115,7 @@ def _ensure(path):
         if not os.path.isdir(path):
             os.makedirs(path)
     except Exception:
-        logs.exception("could not create directory: {0}".format(path))
+        logs.exception("could not create directory: {0}", path)
     return path
 
 
@@ -141,7 +141,7 @@ def read_bundled(relpath):
             with open(disk, "rb") as fh:
                 return fh.read()
     except Exception:
-        logs.exception("read_bundled disk failed: {0}".format(disk))
+        logs.exception("read_bundled disk failed: {0}", disk)
     try:
         import ResMgr  # noqa
     except ImportError:
@@ -151,5 +151,5 @@ def read_bundled(relpath):
         if section is not None:
             return section.asBinary
     except Exception:
-        logs.exception("read_bundled ResMgr failed: {0}".format(relpath))
+        logs.exception("read_bundled ResMgr failed: {0}", relpath)
     return None

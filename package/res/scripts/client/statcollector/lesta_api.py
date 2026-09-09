@@ -235,7 +235,7 @@ def _http_json(url):
             raw = raw.decode("utf-8")
         return json.loads(raw)
     except Exception:
-        logs.exception("lesta_api: bad JSON from {0}".format(_scrub(url)))
+        logs.exception("lesta_api: bad JSON from {0}", _scrub(url))
         return None
 
 
@@ -257,7 +257,7 @@ def _http_get(url, timeout=10):
     except ImportError:
         pass
     except Exception:
-        logs.exception("lesta_api: urllib2 GET failed {0}".format(_scrub(url)))
+        logs.exception("lesta_api: urllib2 GET failed {0}", _scrub(url))
         return None
     # fallback: python3 urllib (self-test) then BigWorld.fetchURL
     try:

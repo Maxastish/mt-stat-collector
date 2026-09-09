@@ -22,7 +22,7 @@ def dump_first_result(payload):
     try:
         with open(path, "wb") as fh:
             fh.write(json.dumps(payload, ensure_ascii=False, indent=2, default=repr).encode("utf-8"))
-        logs.note("debug: wrote {0}".format(path))
+        logs.note("debug: wrote {0}", path)
     except Exception:
         logs.exception("debug: dump failed")
     _done = True

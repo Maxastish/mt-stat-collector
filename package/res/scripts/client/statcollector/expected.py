@@ -67,6 +67,6 @@ def _maybe_refresh():
         with open(lp, "wb") as fh:
             fh.write(raw if isinstance(raw, bytes) else raw.encode("utf-8"))
         load()
-        logs.note("expected: refreshed from {0}".format(url))
+        logs.note("expected: refreshed from {0}", url)
     except Exception:
         logs.exception("expected: refresh failed")

@@ -29,7 +29,7 @@ def read(account_id):
             with open(p, "rb") as fh:
                 return json.loads(fh.read().decode("utf-8"))
     except Exception:
-        logs.exception("cache: read {0}".format(account_id))
+        logs.exception("cache: read {0}", account_id)
     return None
 
 
@@ -43,7 +43,7 @@ def write(account_id, entry):
             os.remove(p)
         os.rename(tmp, p)
     except Exception:
-        logs.exception("cache: write {0}".format(account_id))
+        logs.exception("cache: write {0}", account_id)
 
 
 def is_fresh(entry, key, ttl_hours):

@@ -79,7 +79,7 @@ def _on_become_player():
         uid = cap["arenaUniqueID"] or int(time.time())
         _current_uid = uid
         _captures[uid] = cap
-        logs.note("battle_capture: new arena {0}".format(uid))
+        logs.note("battle_capture: new arena {0}", uid)
     except Exception:
         logs.exception("battle_capture: _on_become_player")
 
@@ -106,7 +106,7 @@ def _on_avatar_ready():
             hint = _hint_of(vt)
             if hint:
                 cap["accountHints"][str(acc)] = hint
-        logs.note("battle_capture: roster of {0} vehicles".format(len(vehicles)))
+        logs.note("battle_capture: roster of {0} vehicles", len(vehicles))
         BigWorld.callback(3.0, _capture_spawn)
     except Exception:
         logs.exception("battle_capture: _on_avatar_ready")

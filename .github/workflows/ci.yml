@@ -30,13 +30,47 @@ jobs:
       - name: Run selftest
         run: python selftest.py
 
-      - name: Build .wotmod
-        run: python build.py
+  python27-compat:
+    # the game client runs Python 2.7 - the mod must import and pass selftest there
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
 
-      - name: Upload built mod
-        if: matrix.python-version == '3.11'
+      - name: Set up Python 2.7
+        uses: actions/setup-python@v5
+        with:
+          python-version: "2.7"
+
+      - name: Compile the mod with Python 2.7
+        run: |
+          python -m compileall -q -f \
+            package/res/scripts/client/statcollector \
+            package/res/scripts/client/gui/mods
+
+      - name: Run selftest under Python 2.7
+        run: python selftest.py
+
+  build-mtmod:
+    needs: [selftest, python27-compat]
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up Python 2.7 (for .pyc compilation)
+        uses: actions/setup-python@v5
+        with:
+          python-version: "2.7"
+
+      - name: Build .mtmod
+        run: python build.py --py2 "$(command -v python2.7 || command -v python2)" --wotmod
+
+      - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: stat_collector.wotmod
-          path: dist/stat_collector.wotmod
+          name: stat_collector
+          path: dist/*
           if-no-files-found: error

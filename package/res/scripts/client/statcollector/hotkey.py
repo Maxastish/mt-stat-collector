@@ -48,7 +48,7 @@ def _patch_game_handle_key():
 
         game.handleKeyEvent = _wrapped
         _patched = True
-        logs.note("hotkey: patched game.handleKeyEvent for {0}".format(config.get("hotkey")))
+        logs.note("hotkey: patched game.handleKeyEvent for {0}", config.get("hotkey"))
     except Exception:
         logs.exception("hotkey: could not patch game.handleKeyEvent")
 
@@ -65,7 +65,7 @@ def _try_bind_inputhandler():
             raise RuntimeError("InputHandler.g_instance not ready")
         inst.onKeyDown += _on_key_down
         _ih_bound = True
-        logs.note("hotkey: bound to InputHandler.onKeyDown ({0})".format(config.get("hotkey")))
+        logs.note("hotkey: bound to InputHandler.onKeyDown ({0})", config.get("hotkey"))
         return
     except Exception:
         if _bind_attempts <= 20:

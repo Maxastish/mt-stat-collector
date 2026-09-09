@@ -57,7 +57,7 @@ class ExpectedValues(object):
                 "win": float(row.get("expWinRate", 0.0)),
             }
         header = doc.get("header", {}) if isinstance(doc, dict) else {}
-        logs.note("wn8: loaded {0} expected-value rows".format(len(mapping)))
+        logs.note("wn8: loaded {0} expected-value rows", len(mapping))
         return cls(mapping, header)
 
 

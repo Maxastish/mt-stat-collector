@@ -27,7 +27,7 @@ def start():
     if _started:
         return
     _started = True
-    logs.note("=== Stat Collector {0} starting ===".format(VERSION))
+    logs.note("=== Stat Collector {0} starting ===", VERSION)
 
     config.load()
     ev = expected.load()
@@ -40,7 +40,7 @@ def start():
     _subscribe_results()
     _subscribe_lobby()
     hotkey.install()
-    logs.note("Stat Collector ready (press {0} in garage for the dashboard)".format(config.get("hotkey")))
+    logs.note("Stat Collector ready (press {0} in garage for the dashboard)", config.get("hotkey"))
 
 
 def stop():
@@ -122,7 +122,7 @@ def _greet():
     if not config.api_enabled():
         msg += u" API Lesta выключен: впиши application_id в mods/configs/statcollector/config.json."
     ok = notify.garage_message(msg)
-    logs.note("main: greeting shown ({0})".format("ok" if ok else "notification API unavailable"))
+    logs.note("main: greeting shown ({0})", "ok" if ok else "notification API unavailable")
 
 
 def _resolve_account_id():

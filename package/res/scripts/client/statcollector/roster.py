@@ -58,7 +58,7 @@ def resolve(type_comp_descr, hints=None):
     except ImportError:
         pass
     except Exception:
-        logs.exception("roster: resolve failed for {0}".format(type_comp_descr))
+        logs.exception("roster: resolve failed for {0}", type_comp_descr)
 
     if type_comp_descr is not None and out["tier"] is not None:
         _cache[type_comp_descr] = dict(out)

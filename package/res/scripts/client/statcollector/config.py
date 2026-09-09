@@ -43,15 +43,15 @@ def load():
             if not isinstance(data, dict):
                 data = {}
         except Exception:
-            logs.exception("config parse failed, using defaults: {0}".format(path))
+            logs.exception("config parse failed, using defaults: {0}", path)
             data = {}
     merged = dict(DEFAULTS)
     merged.update({k: v for k, v in data.items() if k in DEFAULTS})
     _cfg = merged
     if not os.path.isfile(path) or set(data.keys()) != set(DEFAULTS.keys()):
         _write(merged)
-    logs.note("config loaded (api lookups: {0}, hotkey: {1})".format(
-        merged["enable_api_lookups"], merged["hotkey"]))
+    logs.note("config loaded (api lookups: {0}, hotkey: {1})",
+              merged["enable_api_lookups"], merged["hotkey"])
     return merged
 
 

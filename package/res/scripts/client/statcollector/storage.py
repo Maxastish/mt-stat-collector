@@ -17,7 +17,7 @@ def _read_json(path, default):
             with open(path, "rb") as fh:
                 return json.loads(fh.read().decode("utf-8"))
     except Exception:
-        logs.exception("storage: could not read {0}".format(path))
+        logs.exception("storage: could not read {0}", path)
     return default
 
 
@@ -32,7 +32,7 @@ def _write_json(path, obj):
         os.rename(tmp, path)
         return True
     except Exception:
-        logs.exception("storage: could not write {0}".format(path))
+        logs.exception("storage: could not write {0}", path)
         try:
             if os.path.isfile(tmp):
                 os.remove(tmp)
@@ -49,7 +49,7 @@ def save_battle(record):
     month = time.strftime("%Y-%m", time.localtime(record.get("startedAt", time.time())))
     path = os.path.join(paths.battles_dir(month), bid + ".json")
     if os.path.isfile(path):
-        logs.note("storage: battle {0} already saved".format(bid))
+        logs.note("storage: battle {0} already saved", bid)
         return path
     if not _write_json(path, record):
         return None
@@ -57,7 +57,7 @@ def save_battle(record):
     _update_aggregate(record)
     _update_players_seen(record)
     _prune_full_battles()
-    logs.note("storage: saved battle {0} ({1})".format(bid, record.get("map", {}).get("name")))
+    logs.note("storage: saved battle {0} ({1})", bid, record.get("map", {}).get("name"))
     return path
 
 
@@ -140,8 +140,20 @@ def _blank_aggregate():
     }
 
 
+def _text_key(x):
+    """Dict key as text, safe for non-ASCII on Python 2.7."""
+    try:
+        if isinstance(x, unicode):  # noqa: F821 (py2)
+            return x
+    except NameError:
+        pass
+    if isinstance(x, bytes):
+        return x.decode("utf-8", "replace")
+    return u"{0}".format(x)
+
+
 def _bump(bucket, key, result, rec_personal):
-    key = str(key)
+    key = _text_key(key)
     b = bucket.setdefault(key, {"battles": 0, "wins": 0, "damage": 0, "wn8Sum": 0.0, "wn8Count": 0})
     b["battles"] += 1
     if result == "win":
@@ -183,7 +195,7 @@ def _update_aggregate(record):
     _bump(agg["byBattleType"], record.get("battleType") or "?", result, p)
 
     for a in p.get("achievements", []) or []:
-        k = str(a.get("id"))
+        k = _text_key(a.get("id"))
         agg["medals"][k] = agg["medals"].get(k, 0) + 1
     mom = p.get("markOfMastery")
     if mom in (1, 2, 3, 4):
@@ -260,7 +272,7 @@ def _prune_full_battles():
             if os.path.isfile(fp):
                 os.remove(fp)
         except Exception:
-            logs.exception("storage: prune failed for {0}".format(rel))
+            logs.exception("storage: prune failed for {0}", rel)
     # index keeps its lightweight entries; just mark them pruned
     for e in stale:
         e["pruned"] = True

@@ -90,7 +90,7 @@ def _safe(fn):
     try:
         return fn() or {}
     except Exception:
-        logs.exception("report_export: {0} failed".format(getattr(fn, "__name__", fn)))
+        logs.exception("report_export: {0} failed", getattr(fn, "__name__", fn))
         return {}
 
 
@@ -117,7 +117,7 @@ def write_report():
         if os.path.isfile(out):
             os.remove(out)
         os.rename(tmp, out)
-        logs.note("report_export: wrote {0} ({1} battles)".format(out, len(data.get("battles", {}))))
+        logs.note("report_export: wrote {0} ({1} battles)", out, len(data.get("battles", {})))
         return out
     except Exception:
         logs.exception("report_export: write failed")

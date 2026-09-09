@@ -38,7 +38,7 @@ def _save(name, obj):
         with open(_file(name), "wb") as fh:
             fh.write(json.dumps(obj, ensure_ascii=False).encode("utf-8"))
     except Exception:
-        logs.exception("snapshot: save {0}".format(name))
+        logs.exception("snapshot: save {0}", name)
 
 
 def _load(name):
@@ -48,7 +48,7 @@ def _load(name):
             with open(p, "rb") as fh:
                 return json.loads(fh.read().decode("utf-8"))
     except Exception:
-        logs.exception("snapshot: load {0}".format(name))
+        logs.exception("snapshot: load {0}", name)
     return None
 
 
@@ -89,7 +89,7 @@ def _refresh(my_id):
             _save("_session.json", snap)
         if not _session_taken:
             _session_taken = True
-        logs.note("snapshot: refreshed (battles={0}, wn8={1})".format(snap.get("battles"), snap.get("wn8")))
+        logs.note("snapshot: refreshed (battles={0}, wn8={1})", snap.get("battles"), snap.get("wn8"))
     except Exception:
         logs.exception("snapshot: refresh failed")
 

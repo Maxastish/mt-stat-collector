@@ -148,7 +148,7 @@ def main():
     check("report: full battle retained", "999001" in blob["battles"])
     check("report: aggregate present", blob["aggregate"]["battles"] == 2)
 
-    print()
+    print("")
     if FAIL:
         print("FAILED ({0}): {1}".format(len(FAIL), ", ".join(FAIL)))
     else:

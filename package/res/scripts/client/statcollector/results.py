@@ -213,7 +213,7 @@ def _map_info(arena_type_id):
             gameplay = getattr(at, "gameplayName", None)
         return (geometry, gameplay)
     except Exception:
-        logs.exception("results: map info failed for arenaTypeID={0}".format(arena_type_id))
+        logs.exception("results: map info failed for arenaTypeID={0}", arena_type_id)
         return (None, None)
 
 
