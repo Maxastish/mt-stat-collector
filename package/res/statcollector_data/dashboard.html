@@ -80,6 +80,7 @@
 <nav id="nav">
   <button data-tab="battles" class="active">Бои</button>
   <button data-tab="summary">Сводка</button>
+  <button data-tab="maps">Карты</button>
   <button data-tab="players">Игроки</button>
 </nav>
 <main id="main"></main>
@@ -195,8 +196,100 @@ function render(){
   var m=document.getElementById("main");
   if(TAB==="battles")renderBattles(m);
   else if(TAB==="summary")renderSummary(m);
+  else if(TAB==="maps")renderMaps(m);
   else renderPlayers(m);
 }
+
+/* ---------- миникарта / хитмапы ---------- */
+var MINIMAP_CDN = "https://glossary-static-cdn.lesta.ru/icons/wot/current/arenas/";
+function minimapURL(geo){return MINIMAP_CDN+geo+".png";}
+var GEO_NAME={};IDX.forEach(function(e){if(e.map)GEO_NAME[e.map]=e.mapName||e.map;});
+function geoName(g){return GEO_NAME[g]||g;}
+
+function heatCanvas(hm, layers, size){
+  size=size||460;
+  var g=hm.grid||64;
+  var wrap=document.createElement("div");
+  wrap.style.cssText="position:relative;width:"+size+"px;height:"+size+"px;background:#0c0f14;border:1px solid var(--line);border-radius:8px;overflow:hidden";
+  var img=new Image();
+  img.src=minimapURL(hm.geometry);
+  img.style.cssText="position:absolute;inset:0;width:100%;height:100%;opacity:.55;object-fit:cover";
+  img.onerror=function(){img.style.display="none";};
+  wrap.appendChild(img);
+  var cv=document.createElement("canvas");cv.width=cv.height=size;
+  cv.style.cssText="position:absolute;inset:0;width:100%;height:100%";
+  wrap.appendChild(cv);
+  var ctx=cv.getContext("2d");
+  (layers||["route"]).forEach(function(name){
+    var arr=hm[name];if(!arr)return;
+    var max=1;for(var i=0;i<arr.length;i++)if(arr[i]>max)max=arr[i];
+    var col=name==="death"?[226,96,79]:name==="kill"?[126,224,192]:[90,169,230];
+    var cell=size/g;
+    for(var y=0;y<g;y++)for(var x=0;x<g;x++){
+      var v=arr[y*g+x];if(!v)continue;
+      var a=Math.pow(v/max,0.55);
+      ctx.fillStyle="rgba("+col[0]+","+col[1]+","+col[2]+","+(a*0.9).toFixed(3)+")";
+      ctx.fillRect(x*cell,y*cell,cell+0.6,cell+0.6);
+    }
+  });
+  return wrap;
+}
+
+function markerLayer(wrap,spots,color,label,size){
+  size=size||460;
+  spots.forEach(function(s){
+    var d=document.createElement("div");
+    d.title=label+(s[2]?": "+s[2]:"");
+    d.style.cssText="position:absolute;width:9px;height:9px;margin:-5px 0 0 -5px;border-radius:2px;"+
+      "left:"+(s[0]*100)+"%;top:"+(s[1]*100)+"%;background:"+color+";box-shadow:0 0 4px "+color;
+    if(label.indexOf("смерт")>=0){d.style.borderRadius="50%";}
+    wrap.appendChild(d);
+  });
+}
+
+function renderMaps(root){
+  var hms=D.heatmaps||{};
+  var keys=Object.keys(hms).sort(function(a,b){return (hms[b].battles||0)-(hms[a].battles||0);});
+  if(!keys.length){
+    root.innerHTML='<div class="empty">Хитмапы появятся после боёв с включённым трекингом (v0.2+).<br>'+
+      'Собираются: твой маршрут, точки смерти, точки убийств - по каждой карте.</div>';return;
+  }
+  var cur=MAPSEL&&hms[MAPSEL]?MAPSEL:keys[0];MAPSEL=cur;
+  var hm=hms[cur];
+  var h='<div class="card"><div class="filters"><label>Карта<select id="mapsel">'+
+    keys.map(function(k){return '<option value="'+esc(k)+'"'+(k===cur?" selected":"")+'>'+
+      esc(geoName(k))+' ('+(hms[k].battles||0)+')</option>';}).join("")+'</select></label>'+
+    '<label style="flex-direction:row;gap:6px;align-items:center"><input type="checkbox" id="l-route" checked>маршрут</label>'+
+    '<label style="flex-direction:row;gap:6px;align-items:center"><input type="checkbox" id="l-death" checked>смерти</label>'+
+    '<label style="flex-direction:row;gap:6px;align-items:center"><input type="checkbox" id="l-kill" checked>убийства</label>'+
+    '</div><div class="muted" style="margin-top:6px">боёв на карте: '+(hm.battles||0)+
+    (hm.bounds?"":' · нет границ карты - координаты не нормализованы')+'</div></div>'+
+    '<div class="card" id="mapbox" style="display:flex;gap:20px;flex-wrap:wrap"></div>';
+  root.innerHTML=h;
+  var box=document.getElementById("mapbox");
+  function redraw(){
+    box.innerHTML="";
+    var layers=[];
+    if(document.getElementById("l-route").checked)layers.push("route");
+    if(document.getElementById("l-kill").checked)layers.push("kill");
+    var w=heatCanvas(hm,layers,460);
+    if(document.getElementById("l-death").checked)markerLayer(w,hm.deathSpots||[],"#e2604f","смерть");
+    if(document.getElementById("l-kill").checked)markerLayer(w,hm.killSpots||[],"#7ee0c0","убийство");
+    box.appendChild(w);
+    var leg=document.createElement("div");
+    leg.style.cssText="font-size:13px;color:var(--muted);max-width:260px";
+    leg.innerHTML='<b style="color:var(--fg)">'+esc(geoName(cur))+'</b><br><br>'+
+      '<span style="color:#5aa9e6">▮</span> где ты ездишь (плотность)<br>'+
+      '<span style="color:#e2604f">●</span> где тебя убивали ('+(hm.deathSpots||[]).length+')<br>'+
+      '<span style="color:#7ee0c0">▮</span> где убивал ты ('+(hm.killSpots||[]).length+')<br><br>'+
+      '<span class="muted">Наведи на точку смерти - покажет, кто убил. Миникарта - с CDN Лесты.</span>';
+    box.appendChild(leg);
+  }
+  document.getElementById("mapsel").onchange=function(){MAPSEL=this.value;render();};
+  ["l-route","l-death","l-kill"].forEach(function(id){document.getElementById(id).onchange=redraw;});
+  redraw();
+}
+var MAPSEL=null;
 
 /* ---------- Бои ---------- */
 function renderBattles(root){
@@ -269,8 +362,72 @@ function openBattle(id){
   h+='<div class="grid2">'+teamTable("Моя команда",rec.teams[myTeam],p.accountId,killedIds,killerId)+
      teamTable("Противник",rec.teams[enemyTeam],p.accountId,killedIds,killerId)+'</div>';
 
+  var st=rec.stream||{};
+  if((st.route&&st.route.length)||(st.kills&&st.kills.length)){
+    h+='<div class="card"><h3>Маршрут и таймлайн</h3><div id="battle-stream" style="display:flex;gap:20px;flex-wrap:wrap"></div></div>';
+  }
+
   root.innerHTML=h;
   root.querySelector(".back").onclick=render;
+  if(document.getElementById("battle-stream"))drawBattleStream(document.getElementById("battle-stream"),rec);
+}
+
+function drawBattleStream(box,rec){
+  var st=rec.stream||{}, size=380;
+  // route on minimap
+  var geo=rec.map&&rec.map.geometry;
+  var wrap=document.createElement("div");
+  wrap.style.cssText="position:relative;width:"+size+"px;height:"+size+"px;background:#0c0f14;border:1px solid var(--line);border-radius:8px;overflow:hidden";
+  if(geo){var img=new Image();img.src=minimapURL(geo);
+    img.style.cssText="position:absolute;inset:0;width:100%;height:100%;opacity:.5";img.onerror=function(){img.style.display="none";};wrap.appendChild(img);}
+  var cv=document.createElement("canvas");cv.width=cv.height=size;cv.style.cssText="position:absolute;inset:0;width:100%;height:100%";wrap.appendChild(cv);
+  var ctx=cv.getContext("2d");
+  var b=st.mapBounds;
+  function xy(x,z){
+    if(!b)return null;
+    var u=(x-b[0][0])/((b[1][0]-b[0][0])||1), v=(z-b[0][1])/((b[1][1]-b[0][1])||1);
+    return [u*size, v*size];
+  }
+  var r=st.route||[];
+  if(b&&r.length){
+    ctx.lineWidth=2;ctx.strokeStyle="rgba(90,169,230,.9)";ctx.beginPath();
+    var started=false;
+    r.forEach(function(pt){var q=xy(pt[1],pt[2]);if(!q)return;if(!started){ctx.moveTo(q[0],q[1]);started=true;}else ctx.lineTo(q[0],q[1]);});
+    ctx.stroke();
+    var s0=xy(r[0][1],r[0][2]);if(s0){ctx.fillStyle="#7ee0c0";ctx.beginPath();ctx.arc(s0[0],s0[1],4,0,7);ctx.fill();}
+  }
+  (st.kills||[]).forEach(function(k){
+    var pos=k.victimPos;if(!pos||!b)return;var q=xy(pos[0],pos[1]);if(!q)return;
+    ctx.fillStyle=k.iDied?"#e2604f":k.mine?"#7ee0c0":"rgba(180,180,180,.5)";
+    ctx.beginPath();ctx.arc(q[0],q[1],k.iDied?6:4,0,7);ctx.fill();
+  });
+  box.appendChild(wrap);
+  if(!b){var w=document.createElement("div");w.className="muted";w.style.maxWidth="300px";
+    w.textContent="Границы карты не считались - маршрут не наложить. Появятся со следующих боёв.";box.appendChild(w);}
+
+  // HP timeline
+  var tl=document.createElement("div");tl.style.cssText="flex:1;min-width:280px";
+  var W=Math.max(280, box.clientWidth-size-40), H=140;
+  var hp=r.filter(function(p){return p[3]!=null;});
+  if(hp.length){
+    var maxT=r[r.length-1][0]||1;
+    var svg='<svg viewBox="0 0 '+W+' '+H+'" style="width:100%;height:'+H+'px;background:var(--panel2);border-radius:8px">';
+    svg+='<polyline fill="none" stroke="#4caf7d" stroke-width="2" points="'+
+      hp.map(function(p){return (p[0]/maxT*W).toFixed(1)+","+((1-p[3])*(H-20)+4).toFixed(1);}).join(" ")+'"/>';
+    (st.kills||[]).forEach(function(k){
+      var x=(k.t/maxT*W);
+      var col=k.iDied?"#e2604f":k.mine?"#7ee0c0":"#556";
+      svg+='<line x1="'+x.toFixed(1)+'" y1="0" x2="'+x.toFixed(1)+'" y2="'+H+'" stroke="'+col+'" stroke-width="'+(k.iDied?2:1)+'" opacity="'+(k.iDied||k.mine?0.9:0.3)+'"/>';
+    });
+    svg+='</svg>';
+    tl.innerHTML='<div class="muted" style="margin-bottom:4px">HP по времени · зелёная линия - твоё HP · '+
+      '<span style="color:#7ee0c0">│</span> твой фраг · <span style="color:#e2604f">│</span> твоя смерть · серые - прочие</div>'+svg+
+      '<div class="muted" style="margin-top:6px">бой 0:00 → '+fmtDur(Math.round(maxT))+
+      (st.deathAt?" · погиб на "+fmtDur(Math.round(st.deathAt)):" · дожил")+'</div>';
+  } else {
+    tl.innerHTML='<div class="muted">HP по времени не собран (нужен трекинг боя, v0.2+).</div>';
+  }
+  box.appendChild(tl);
 }
 
 function kpi(l,v,sub,color){

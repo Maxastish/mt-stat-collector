@@ -103,6 +103,13 @@ def main():
     check("storage: aggregate iKilled", agg["iKilled"].get("Vrag1") == 1)
     check("storage: aggregate byMap", "30" in agg["byMap"] or len(agg["byMap"]) == 1)
     check("storage: players seen", storage.read_players_seen().get("200", {}).get("enemy") == 1)
+    check("results: stream merged", rec["stream"]["deathAt"] == 26.0 and len(rec["stream"]["route"]) == 5)
+    hm = storage.read_heatmaps()
+    check("storage: heatmap accumulated", "29_el_hallouf" in hm and len(hm) == 1)
+    geo = "29_el_hallouf"
+    check("storage: heatmap has route counts", sum(hm[geo]["route"]) == 5)
+    check("storage: heatmap death spot recorded", len(hm[geo]["deathSpots"]) == 1 and len(hm[geo]["killSpots"]) == 1)
+    check("storage: heatmap death attributed", hm[geo]["deathSpots"][0][2] == "Vrag2")
     # idempotent
     storage.save_battle(rec)
     check("storage: save is idempotent", len(storage.read_index()) == 1)

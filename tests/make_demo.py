@@ -73,8 +73,33 @@ for i in range(40):
                      "achievements": random.choice([[], [{"id": "warrior", "name": u"Воин"}], [{"id": "sniper", "name": u"Снайпер"}, {"id": "steelwall", "name": u"Стальная стена"}]])},
         "iKilled": [{"accountId": victim["accountId"], "name": victim["name"], "vehicle": victim["vehicle"], "vehicleName": victim["vehicleName"], "tier": victim["tier"]}] if me["frags"] else [],
         "killedMeBy": None if res == "win" else {"accountId": killer["accountId"], "name": killer["name"], "vehicle": killer["vehicle"], "vehicleName": killer["vehicleName"], "tier": killer["tier"]},
-        "teams": teams, "collectedAt": ts, "schema": 1,
+        "teams": teams, "collectedAt": ts, "schema": 2,
     }
+    # synthetic battle stream (route + kills) for the heat-maps / timeline
+    dur = rec["duration"]
+    x, z = random.uniform(-400, 400), random.uniform(-400, 400)
+    route, hp = [], 1.0
+    for tsec in range(0, dur, 3):
+        x += random.uniform(-40, 40); z += random.uniform(-40, 40)
+        x = max(-490, min(490, x)); z = max(-490, min(490, z))
+        if random.random() < 0.15:
+            hp = max(0.0, hp - random.uniform(0.1, 0.4))
+        route.append([float(tsec), round(x, 1), round(z, 1), round(hp, 2)])
+        if hp <= 0:
+            break
+    death_at = route[-1][0] if hp <= 0 else None
+    kills = []
+    if me["frags"]:
+        for _ in range(me["frags"]):
+            kt = random.uniform(10, dur - 10)
+            kills.append({"t": round(kt, 1), "victimAcc": victim["accountId"], "attackerAcc": 100,
+                          "victimPos": [round(random.uniform(-450, 450), 1), round(random.uniform(-450, 450), 1)],
+                          "mine": True, "iDied": False})
+    if death_at is not None:
+        kills.append({"t": death_at, "victimAcc": 100, "attackerAcc": killer["accountId"],
+                      "victimPos": [route[-1][1], route[-1][2]], "mine": False, "iDied": True})
+    rec["stream"] = {"mapBounds": [[-500.0, -500.0], [500.0, 500.0]],
+                     "route": route, "kills": kills, "deathAt": death_at}
     storage.save_battle(rec)
 
 # fake account snapshot for the "аккаунт целиком" card

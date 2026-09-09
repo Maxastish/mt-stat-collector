@@ -26,6 +26,9 @@ DEFAULTS = {
     "snapshot_daily": True,
     "keep_full_battles": 300,
     "dump_first_result": True,
+    "enable_battle_tracking": True,
+    "route_sample_seconds": 1.0,
+    "route_max_points": 900,
 }
 
 _cfg = dict(DEFAULTS)

@@ -99,6 +99,7 @@ def save_battle(record):
     _append_index(record, rel)
     _update_aggregate(record)
     _update_players_seen(record)
+    _update_heatmap(record)
     _prune_full_battles()
     logs.note("storage: saved battle {0} ({1})", bid, record.get("map", {}).get("name"))
     return path
@@ -294,6 +295,118 @@ def _update_players_seen(record):
 def read_players_seen():
     seen = _read_json(_players_seen_file(), {})
     return seen if isinstance(seen, dict) else {}
+
+
+# ---------------------------------------------------------------------------
+# heat-maps: accumulate an occupancy grid per map geometry
+# ---------------------------------------------------------------------------
+
+_GRID = 64
+
+
+def _heatmap_path(geometry):
+    return os.path.join(paths.sub("heatmaps"), geometry + ".json.gz")
+
+
+def _read_heatmap(geometry):
+    path = _heatmap_path(geometry)
+    try:
+        if os.path.isfile(path):
+            fh = gzip.open(path, "rb")
+            try:
+                return json.loads(fh.read().decode("utf-8"))
+            finally:
+                fh.close()
+    except Exception:
+        logs.exception("storage: read heatmap {0}", geometry)
+    return None
+
+
+def _blank_heatmap(geometry, bounds):
+    z = _GRID * _GRID
+    return {"geometry": geometry, "bounds": bounds, "battles": 0, "grid": _GRID,
+            "route": [0] * z, "death": [0] * z, "kill": [0] * z,
+            "deathSpots": [], "killSpots": []}
+
+
+def _cell(bounds, x, z):
+    (minx, minz), (maxx, maxz) = bounds
+    dx, dz = (maxx - minx) or 1.0, (maxz - minz) or 1.0
+    u = min(0.999, max(0.0, (x - minx) / dx))
+    v = min(0.999, max(0.0, (z - minz) / dz))
+    return int(v * _GRID) * _GRID + int(u * _GRID), round(u, 4), round(v, 4)
+
+
+def _update_heatmap(record):
+    try:
+        st = record.get("stream") or {}
+        bounds = st.get("mapBounds")
+        geom = (record.get("map") or {}).get("geometry")
+        if not geom or not bounds:
+            return
+        hm = _read_heatmap(geom) or _blank_heatmap(geom, bounds)
+        hm["bounds"] = bounds
+        hm["battles"] += 1
+        for pt in st.get("route") or []:
+            if len(pt) < 3:
+                continue
+            idx, _, _ = _cell(bounds, pt[1], pt[2])
+            hm["route"][idx] += 1
+        my = record.get("personal", {}).get("accountId")
+        for k in st.get("kills") or []:
+            if k.get("iDied") and k.get("victimPos"):
+                idx, u, v = _cell(bounds, k["victimPos"][0], k["victimPos"][1])
+                hm["death"][idx] += 1
+                nm = _killer_name(record, k.get("attackerAcc"))
+                hm["deathSpots"] = (hm["deathSpots"] + [[u, v, nm]])[-200:]
+            elif k.get("mine") and k.get("victimPos"):
+                idx, u, v = _cell(bounds, k["victimPos"][0], k["victimPos"][1])
+                hm["kill"][idx] += 1
+                hm["killSpots"] = (hm["killSpots"] + [[u, v]])[-200:]
+        _write_gz(_heatmap_path(geom), hm)
+    except Exception:
+        logs.exception("storage: _update_heatmap")
+
+
+def _killer_name(record, acc):
+    if not acc:
+        return None
+    for team in (record.get("teams") or {}).values():
+        for pl in team.get("players", []) or []:
+            if str(pl.get("accountId")) == str(acc):
+                return pl.get("name")
+    km = record.get("killedMeBy") or {}
+    return km.get("name")
+
+
+def _write_gz(path, obj):
+    tmp = path + ".tmp"
+    try:
+        blob = json.dumps(obj, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        fh = gzip.open(tmp, "wb")
+        try:
+            fh.write(blob)
+        finally:
+            fh.close()
+        if os.path.isfile(path):
+            os.remove(path)
+        os.rename(tmp, path)
+    except Exception:
+        logs.exception("storage: _write_gz {0}", path)
+
+
+def read_heatmaps():
+    out = {}
+    d = paths.sub("heatmaps")
+    try:
+        for fn in os.listdir(d):
+            if fn.endswith(".json.gz"):
+                hm = _read_heatmap(fn[:-len(".json.gz")])
+                if hm:
+                    out[hm.get("geometry") or fn] = hm
+    except Exception:
+        logs.exception("storage: read_heatmaps")
+    return out
 
 
 # ---------------------------------------------------------------------------

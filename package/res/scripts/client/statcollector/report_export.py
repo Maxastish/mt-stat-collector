@@ -54,6 +54,7 @@ def build_data():
         "playerCache": player_cache,
         "summary": _safe(snapshot.summary),
         "achievementsRu": _achievements_map(),
+        "heatmaps": _safe(storage.read_heatmaps),
     }
 
 

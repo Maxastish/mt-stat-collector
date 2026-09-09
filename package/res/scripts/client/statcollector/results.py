@@ -126,6 +126,7 @@ def parse(payload, expected_values, capture=None, my_account_id=None):
     bonus_type = common.get("bonusType")
 
     geometry, gameplay = _map_info(arena_type_id)
+    geometry = geometry or capture.get("geometry")
 
     me_id, me_veh, me_key = _find_personal(personal, my_account_id)
     my_team = (_g(personal.get("avatar", {}), "team")
@@ -205,8 +206,14 @@ def parse(payload, expected_values, capture=None, my_account_id=None):
         "iKilled": i_killed,
         "killedMeBy": killed_me_by,
         "teams": teams,
+        "stream": {
+            "mapBounds": capture.get("mapBounds"),
+            "route": capture.get("route") or [],
+            "kills": capture.get("kills") or [],
+            "deathAt": capture.get("deathAt"),
+        },
         "collectedAt": int(time.time()),
-        "schema": 1,
+        "schema": 2,
     }
     return record
 
