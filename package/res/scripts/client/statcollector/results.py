@@ -127,7 +127,7 @@ def parse(payload, expected_values, capture=None, my_account_id=None):
 
     geometry, gameplay = _map_info(arena_type_id)
 
-    me_id, me_veh = _find_personal(personal, my_account_id)
+    me_id, me_veh, me_key = _find_personal(personal, my_account_id)
     my_team = (_g(personal.get("avatar", {}), "team")
                or (me_veh.get("team") if me_veh else None)
                or capture.get("team"))
@@ -179,7 +179,8 @@ def parse(payload, expected_values, capture=None, my_account_id=None):
 
     personal_block, i_killed, killed_me_by = _personal_block(
         me_veh, me_id, my_vehicle_id, vehicles, players, id_to_account,
-        result, expected_values, _capture_hint(capture, str(me_id)))
+        result, expected_values, _capture_hint(capture, str(me_id)),
+        me_key, capture)
 
     record = {
         "id": _int(arena_unique_id),
@@ -256,15 +257,18 @@ def _find_personal(personal, my_account_id):
         if "damageDealt" in v or "xp" in v or "kills" in v:
             acc = v.get("accountDBID") or my_account_id
             if my_account_id and acc and str(acc) == str(my_account_id):
-                return (acc, v)
-            best = (acc, v)
+                return (acc, v, k)
+            best = (acc, v, k)
     return best
 
 
 def _personal_block(me_veh, me_id, my_vehicle_id, vehicles, players, id_to_account,
-                    result, expected_values, hint=None):
+                    result, expected_values, hint=None, me_key=None, capture=None):
     me_veh = me_veh or {}
-    tcd = me_veh.get("typeCompDescr")
+    capture = capture or {}
+    # the personal dict is keyed by the vehicle's type-compact-descr, which for
+    # vehicles equals the WG/Lesta tank_id used by the WN8 expected-values table
+    tcd = me_veh.get("typeCompDescr") or _int(me_key)
     rv = roster.resolve(tcd, hints=hint)
     spotted = me_veh.get("spotted", 0) or 0
     dmg = me_veh.get("damageDealt", 0) or 0
@@ -284,7 +288,7 @@ def _personal_block(me_veh, me_id, my_vehicle_id, vehicles, players, id_to_accou
     killer_vid = me_veh.get("killerID")
     if killer_vid:
         acc = id_to_account.get(str(killer_vid))
-        killed_me_by = _mini_player(acc, players, vehicles)
+        killed_me_by = _mini_player(acc, players, vehicles, capture)
 
     # whom I killed
     i_killed = []
@@ -292,7 +296,7 @@ def _personal_block(me_veh, me_id, my_vehicle_id, vehicles, players, id_to_accou
         for acc_dbid, vlist in vehicles.items():
             for vd in (vlist or []):
                 if vd.get("killerID") and str(vd.get("killerID")) == str(my_vehicle_id):
-                    i_killed.append(_mini_player(str(acc_dbid), players, vehicles))
+                    i_killed.append(_mini_player(str(acc_dbid), players, vehicles, capture))
                     break
     if not i_killed and frags:
         i_killed = [{"accountId": None, "name": u"?", "vehicle": None, "tier": None}] * 0
@@ -329,13 +333,16 @@ def _personal_block(me_veh, me_id, my_vehicle_id, vehicles, players, id_to_accou
     return block, i_killed, killed_me_by
 
 
-def _mini_player(acc_dbid, players, vehicles):
+def _mini_player(acc_dbid, players, vehicles, capture=None):
     if not acc_dbid:
         return {"accountId": None, "name": u"?", "vehicle": None, "tier": None}
+    capture = capture or {}
     plr = players.get(acc_dbid) or players.get(_int(acc_dbid)) or {}
     vlist = vehicles.get(acc_dbid) or vehicles.get(_int(acc_dbid)) or []
     vd = vlist[0] if vlist else {}
-    rv = roster.resolve(vd.get("typeCompDescr") or vd.get("vehicleType"))
+    tcd = (vd.get("typeCompDescr") or vd.get("vehicleType")
+           or _tcd_from_capture(capture, str(acc_dbid)))
+    rv = roster.resolve(tcd, hints=_capture_hint(capture, str(acc_dbid)))
     return {
         "accountId": _int(acc_dbid),
         "name": plr.get("name") or plr.get("fakeName") or u"?",

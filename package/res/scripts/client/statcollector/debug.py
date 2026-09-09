@@ -12,61 +12,99 @@ from statcollector import paths
 _first_done = False
 _raw_done = set()
 
+_MAX_DEPTH = 8
+
+
+def _safe(obj, depth=0):
+    """Recursively convert ``obj`` into something ``json.dumps`` can handle."""
+    if depth > _MAX_DEPTH:
+        return u"<max depth>"
+    if obj is None or isinstance(obj, bool):
+        return obj
+    if isinstance(obj, (int, float)):
+        return obj
+    try:
+        if isinstance(obj, long):  # noqa: F821 py2
+            return int(obj)
+    except NameError:
+        pass
+    if isinstance(obj, bytes):
+        try:
+            return obj.decode("utf-8")
+        except Exception:
+            return repr(obj)
+    try:
+        if isinstance(obj, unicode):  # noqa: F821 py2
+            return obj
+    except NameError:
+        if isinstance(obj, str):
+            return obj
+    if isinstance(obj, dict):
+        out = {}
+        for k, v in obj.items():
+            try:
+                key = k if isinstance(k, (str, bytes)) else repr(k)
+                if isinstance(key, bytes):
+                    key = key.decode("utf-8", "replace")
+            except Exception:
+                key = repr(k)
+            out[key] = _safe(v, depth + 1)
+        return out
+    if isinstance(obj, (list, tuple, set, frozenset)):
+        return [_safe(v, depth + 1) for v in obj]
+    return repr(obj)
+
+
+def _write(path, obj):
+    try:
+        with open(path, "wb") as fh:
+            fh.write(json.dumps(_safe(obj), ensure_ascii=False, indent=2).encode("utf-8"))
+        logs.note("debug: wrote {0}", path)
+        return True
+    except Exception:
+        logs.exception("debug: write failed {0}", path)
+        return False
+
 
 def dump_first_result(payload):
-    """Dump the first successfully-normalized results dict."""
     global _first_done
     if _first_done or not config.get("dump_first_result", True):
         return
     _first_done = True
     path = os.path.join(paths.debug_dir(), "first_result_dump.json")
-    if os.path.isfile(path):
+    if os.path.isfile(path) and os.path.getsize(path) > 0:
         return
-    try:
-        with open(path, "wb") as fh:
-            fh.write(json.dumps(payload, ensure_ascii=False, indent=2,
-                                default=repr).encode("utf-8"))
-        logs.note("debug: wrote {0}", path)
-    except Exception:
-        logs.exception("debug: dump_first_result failed")
+    _write(path, payload)
 
 
 def dump_raw(args, tag):
-    """Dump what the battle-results event actually handed us: arg types plus,
-    for each arg, its public attributes / dict keys and a shallow repr. Runs
-    once per tag so we always capture the raw shape even when normalization
-    fails."""
+    """Dump the raw event args once per tag, going deep into the results dict so
+    we can see the exact ``personal`` / ``vehicles`` field names."""
     if tag in _raw_done:
         return
     _raw_done.add(tag)
     try:
-        lines = [u"tag: {0}".format(tag), u"time: {0}".format(time.ctime()),
-                 u"argc: {0}".format(len(args)), u""]
-        for i, a in enumerate(args):
-            lines.append(u"--- arg[{0}] type={1} ---".format(i, type(a).__name__))
+        info = {"tag": tag, "time": time.ctime(), "argc": len(args), "args": []}
+        for a in args:
+            entry = {"type": type(a).__name__}
             if isinstance(a, dict):
-                lines.append(u"dict keys: {0}".format(sorted(a.keys())))
-                for k in ("common", "arenaUniqueID", "personal"):
+                entry["keys"] = sorted(str(k) for k in a.keys())
+                for k in ("common", "personal", "vehicles", "players", "avatars"):
                     if k in a:
-                        v = a[k]
-                        lines.append(u"  [{0}] -> {1}".format(
-                            k, sorted(v.keys()) if isinstance(v, dict) else repr(v)[:200]))
+                        entry[k] = _safe(a[k], 3)
             else:
-                attrs = [n for n in dir(a) if not n.startswith("__")]
-                lines.append(u"attrs: {0}".format(attrs))
+                attrs = [n for n in dir(a) if not n.startswith("_")]
+                entry["attrs"] = attrs
+                vals = {}
                 for n in attrs:
                     try:
-                        val = getattr(a, n)
-                        if callable(val):
-                            continue
-                        r = repr(val)
-                        lines.append(u"  .{0} = {1}".format(n, r[:300]))
+                        v = getattr(a, n)
+                        if not callable(v):
+                            vals[n] = _safe(v, 3)
                     except Exception as e:
-                        lines.append(u"  .{0} -> <err {1}>".format(n, e))
-            lines.append(u"")
-        path = os.path.join(paths.debug_dir(), "event_{0}.txt".format(tag))
-        with open(path, "wb") as fh:
-            fh.write(u"\n".join(lines).encode("utf-8"))
-        logs.note("debug: wrote {0}", path)
+                        vals[n] = "<err %s>" % e
+                entry["values"] = vals
+            info["args"].append(entry)
+        _write(os.path.join(paths.debug_dir(), "event_{0}.json".format(tag)), info)
     except Exception:
         logs.exception("debug: dump_raw failed")
