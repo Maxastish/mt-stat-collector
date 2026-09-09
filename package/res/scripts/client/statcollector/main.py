@@ -61,22 +61,34 @@ def stop():
 # ---------------------------------------------------------------------------
 
 def _subscribe_results():
+    """Subscribe to *every* battle-results signal we can; _handle() dedupes by
+    arenaUniqueID so double delivery is harmless."""
     global _results_svc
+    got = []
     try:
         from helpers import dependency
         from skeletons.gui.battle_results import IBattleResultsService
         _results_svc = dependency.instance(IBattleResultsService)
         _results_svc.onResultPosted += _on_result_posted
-        logs.note("main: subscribed to IBattleResultsService.onResultPosted")
-        return
+        got.append("IBattleResultsService.onResultPosted")
     except Exception:
-        logs.exception("main: IBattleResultsService unavailable, falling back")
+        logs.exception("main: IBattleResultsService unavailable")
     try:
         from PlayerEvents import g_playerEvents
         g_playerEvents.onBattleResultsReceived += _on_results_received
-        logs.note("main: subscribed to g_playerEvents.onBattleResultsReceived")
+        got.append("g_playerEvents.onBattleResultsReceived")
     except Exception:
-        logs.exception("main: could not subscribe to any battle-results event")
+        logs.exception("main: onBattleResultsReceived unavailable")
+    try:
+        from PlayerEvents import g_playerEvents
+        g_playerEvents.onBattleResults += _on_results_received
+        got.append("g_playerEvents.onBattleResults")
+    except Exception:
+        pass
+    if got:
+        logs.note("main: subscribed to {0}", ", ".join(got))
+    else:
+        logs.error("main: could NOT subscribe to any battle-results event")
 
 
 def _unsubscribe_results():
@@ -88,6 +100,11 @@ def _unsubscribe_results():
     try:
         from PlayerEvents import g_playerEvents
         g_playerEvents.onBattleResultsReceived -= _on_results_received
+    except Exception:
+        pass
+    try:
+        from PlayerEvents import g_playerEvents
+        g_playerEvents.onBattleResults -= _on_results_received
     except Exception:
         pass
 
@@ -144,19 +161,27 @@ def _resolve_account_id():
 
 # ---------------------------------------------------------------------------
 
-def _on_result_posted(reusable, *rest):
-    payload = results_mod.normalize_payload(reusable, *rest)
-    _handle(payload)
+def _on_result_posted(*args):
+    logs.note("main: onResultPosted fired ({0} args: {1})",
+              len(args), ", ".join(type(a).__name__ for a in args))
+    debug.dump_raw(args, "onResultPosted")
+    _handle(results_mod.normalize_payload(*args))
 
 
-def _on_results_received(is_player_vehicle, results):
-    _handle(results_mod.normalize_payload(results))
+def _on_results_received(*args):
+    logs.note("main: battle-results event fired ({0} args: {1})",
+              len(args), ", ".join(type(a).__name__ for a in args))
+    debug.dump_raw(args, "onBattleResultsReceived")
+    _handle(results_mod.normalize_payload(*args))
 
 
 def _handle(payload):
     try:
         if not payload:
-            logs.warn("main: empty battle-results payload")
+            logs.warn("main: could not normalize battle-results payload "
+                      "(see data/debug/*); nothing saved")
+            _notify(u"бой НЕ записан - формат результата не распознан, "
+                    u"пришли data/debug из папки мода", good=False)
             return
         debug.dump_first_result(payload)
 
@@ -171,8 +196,16 @@ def _handle(payload):
                                    my_account_id=_my_account_id or _resolve_account_id())
         if not record:
             logs.warn("main: parser returned nothing")
+            _notify(u"бой НЕ записан - ошибка разбора, пришли data/debug", good=False)
             return
         storage.save_battle(record)
+
+        m = record.get("map", {})
+        res = {"win": u"победа", "lose": u"поражение", "draw": u"ничья"}.get(record.get("result"), u"?")
+        p = record.get("personal", {})
+        _notify(u"бой записан · {0} · {1} · урон {2} · WN8 {3}".format(
+            m.get("name") or u"?", res, p.get("damage") or 0,
+            int(p["wn8"]) if p.get("wn8") is not None else u"—"))
 
         account_ids = _collect_account_ids(record)
         lesta_api.enrich_accounts(account_ids)
@@ -181,6 +214,14 @@ def _handle(payload):
             battle_capture.forget(uid)
     except Exception:
         logs.exception("main: _handle")
+
+
+def _notify(text, good=True):
+    try:
+        from statcollector import notify
+        notify.garage_message(u"Stat Collector: " + text, good=good)
+    except Exception:
+        pass
 
 
 def _collect_account_ids(record):

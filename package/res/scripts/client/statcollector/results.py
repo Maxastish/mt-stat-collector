@@ -54,29 +54,48 @@ def _g(obj, *names, **kw):
     return default
 
 
+def _looks_like_results(d):
+    return isinstance(d, dict) and ("common" in d or ("personal" in d and "vehicles" in d))
+
+
 def normalize_payload(*args):
     """Accept the various shapes ``onResultPosted`` / ``onBattleResultsReceived``
     hand us and return a plain ``dict`` or ``None``."""
     for a in args:
-        if isinstance(a, dict) and ("common" in a or "personal" in a):
+        if _looks_like_results(a):
             return a
     for a in args:
-        for meth in ("getRawResults", "getResultsData", "_asDict"):
+        for meth in ("getRawResults", "getResultsData", "getResults", "_asDict",
+                     "asDict", "getArenaData"):
             try:
                 fn = getattr(a, meth, None)
                 if callable(fn):
                     r = fn()
-                    if isinstance(r, dict):
+                    if _looks_like_results(r):
                         return r
             except Exception:
                 pass
-        for attr in ("_ReusableInfo__results", "__results", "results", "_results"):
+        # name-mangled / private attributes on the reusable wrapper
+        for attr in ("_ReusableInfo__results", "_CommonBattleResults__results",
+                     "__results", "results", "_results", "_rawResults", "rawResults"):
             try:
                 r = getattr(a, attr, None)
-                if isinstance(r, dict) and "common" in r:
+                if _looks_like_results(r):
                     return r
             except Exception:
                 pass
+        # brute force: any dict-valued attribute that looks like results
+        try:
+            d = getattr(a, "__dict__", None) or {}
+            for v in d.values():
+                if _looks_like_results(v):
+                    return v
+                if isinstance(v, dict):
+                    for vv in v.values():
+                        if _looks_like_results(vv):
+                            return vv
+        except Exception:
+            pass
     return None
 
 

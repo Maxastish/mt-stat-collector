@@ -3,6 +3,7 @@
 and the "players seen" table. All writes are atomic (temp file + rename).
 """
 
+import gzip
 import json
 import os
 import time
@@ -19,6 +20,47 @@ def _read_json(path, default):
     except Exception:
         logs.exception("storage: could not read {0}", path)
     return default
+
+
+def _read_battle_file(path):
+    """Read a per-battle record from ``<path>`` (gzipped) or its ``.json`` twin."""
+    try:
+        if os.path.isfile(path):
+            fh = gzip.open(path, "rb")
+            try:
+                return json.loads(fh.read().decode("utf-8"))
+            finally:
+                fh.close()
+        plain = path[:-3] if path.endswith(".gz") else path
+        if os.path.isfile(plain):
+            return _read_json(plain, None)
+    except Exception:
+        logs.exception("storage: could not read battle {0}", path)
+    return None
+
+
+def _write_battle_file(path, obj):
+    """Gzip a per-battle record. ~80% smaller than plain JSON."""
+    tmp = path + ".tmp"
+    try:
+        blob = json.dumps(obj, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        fh = gzip.open(tmp, "wb")
+        try:
+            fh.write(blob)
+        finally:
+            fh.close()
+        if os.path.isfile(path):
+            os.remove(path)
+        os.rename(tmp, path)
+        return True
+    except Exception:
+        logs.exception("storage: could not write battle {0}", path)
+        try:
+            if os.path.isfile(tmp):
+                os.remove(tmp)
+        except Exception:
+            pass
+        return False
 
 
 def _write_json(path, obj):
@@ -47,13 +89,14 @@ def save_battle(record):
     """Persist a full battle record and update derived files."""
     bid = str(record.get("id") or int(time.time()))
     month = time.strftime("%Y-%m", time.localtime(record.get("startedAt", time.time())))
-    path = os.path.join(paths.battles_dir(month), bid + ".json")
+    rel = month + "/" + bid + ".json.gz"
+    path = os.path.join(paths.battles_dir(month), bid + ".json.gz")
     if os.path.isfile(path):
         logs.note("storage: battle {0} already saved", bid)
         return path
-    if not _write_json(path, record):
+    if not _write_battle_file(path, record):
         return None
-    _append_index(record, month + "/" + bid + ".json")
+    _append_index(record, rel)
     _update_aggregate(record)
     _update_players_seen(record)
     _prune_full_battles()
@@ -123,7 +166,7 @@ def read_battle(rel_or_id):
     if not rel:
         return None
     path = os.path.join(paths.sub("battles"), rel.replace("/", os.sep))
-    return _read_json(path, None)
+    return _read_battle_file(path)
 
 
 # ---------------------------------------------------------------------------
@@ -257,22 +300,24 @@ def read_players_seen():
 
 def _prune_full_battles():
     from statcollector import config
-    keep = int(config.get("keep_full_battles", 500) or 500)
+    keep = int(config.get("keep_full_battles", 300) or 300)
     idx = read_index()
-    if len(idx) <= keep:
+    live = [e for e in idx if not e.get("pruned")]
+    if len(live) <= keep:
         return
-    stale = idx[:-keep]
+    stale = live[:len(live) - keep]
     base = paths.sub("battles")
     for e in stale:
         rel = e.get("file")
         if not rel:
             continue
-        try:
-            fp = os.path.join(base, rel.replace("/", os.sep))
-            if os.path.isfile(fp):
-                os.remove(fp)
-        except Exception:
-            logs.exception("storage: prune failed for {0}", rel)
+        for cand in (rel, rel[:-3] if rel.endswith(".gz") else rel + ".gz"):
+            try:
+                fp = os.path.join(base, cand.replace("/", os.sep))
+                if os.path.isfile(fp):
+                    os.remove(fp)
+            except Exception:
+                logs.exception("storage: prune failed for {0}", cand)
     # index keeps its lightweight entries; just mark them pruned
     for e in stale:
         e["pruned"] = True

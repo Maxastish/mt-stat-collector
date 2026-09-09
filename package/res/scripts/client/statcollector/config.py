@@ -24,7 +24,7 @@ DEFAULTS = {
     "expected_values_refresh_days": 7,
     "auto_open_dashboard_on_hotkey": True,
     "snapshot_daily": True,
-    "keep_full_battles": 500,
+    "keep_full_battles": 300,
     "dump_first_result": True,
 }
 
