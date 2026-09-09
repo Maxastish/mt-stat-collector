@@ -88,6 +88,13 @@ def main():
     t1 = rec["teams"]["1"]["tierHistogram"]
     check("results: team1 tier histogram", t1.get("5") == 1 and t1.get("7") == 1, t1)
     check("results: enemy team has 2", len(rec["teams"]["2"]["players"]) == 2)
+    me_row = [x for x in rec["teams"]["1"]["players"] if x["accountId"] == 100][0]
+    check("results: roster damage joined (vehicles keyed by vehicleID)",
+          me_row["damage"] == 2400 and me_row["frags"] == 1, me_row)
+    ally = [x for x in rec["teams"]["1"]["players"] if x["accountId"] == 101][0]
+    check("results: roster survived flag", ally["survived"] is True and me_row["survived"] is False)
+    check("results: roster assist summed", me_row["assist"] == 620, me_row["assist"])
+    check("results: prebattleId captured", ally["prebattleId"] == 55)
     check("results: spawn captured", rec["spawn"]["point"] == 1 and rec["spawn"]["pos"][0] == 120.5)
 
     # ---- storage ------------------------------------------------------

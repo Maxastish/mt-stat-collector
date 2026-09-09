@@ -123,55 +123,66 @@ def parse(payload, expected_values, capture=None, my_account_id=None):
                   or int(time.time()))
     duration = common.get("duration") or 0
     winner_team = common.get("winnerTeam", 0)
-    bonus_type = common.get("bonusType")
+    bonus_type = common.get("bonusType") or capture.get("bonusType") or common.get("guiType")
 
     geometry, gameplay = _map_info(arena_type_id)
     geometry = geometry or capture.get("geometry")
 
     me_id, me_veh, me_key = _find_personal(personal, my_account_id)
-    my_team = (_g(personal.get("avatar", {}), "team")
-               or (me_veh.get("team") if me_veh else None)
+    my_team = (_int_or_none(me_veh.get("team") if me_veh else None)
+               or _g(personal.get("avatar", {}), "team")
                or capture.get("team"))
-    result = _result(winner_team, my_team)
 
-    my_vehicle_id = capture.get("playerVehicleID")
+    # ``vehicles`` is keyed by in-arena vehicleID, NOT accountDBID. Each entry is
+    # a one-item list holding the full per-vehicle stats (incl. accountDBID).
+    veh_by_acc, vid_to_acc, my_vehicle_id = {}, {}, capture.get("playerVehicleID")
+    for vid, vlist in vehicles.items():
+        vd = _first(vlist)
+        acc = vd.get("accountDBID")
+        vid_to_acc[str(vid)] = str(acc) if acc is not None else None
+        if acc is not None:
+            veh_by_acc[str(acc)] = vd
+            if me_id and str(acc) == str(me_id):
+                my_vehicle_id = vid
     id_to_account = dict(capture.get("vehicleIdToAccount", {}) or {})
+    id_to_account.update(vid_to_acc)
+
+    winner_team = winner_team
+    result = _result(winner_team, my_team)
 
     teams = {"1": _team_block(), "2": _team_block()}
     all_resolved = {"1": [], "2": []}
 
     for acc_dbid, plr in players.items():
-        acc_dbid_s = str(acc_dbid)
-        team = str(plr.get("team") or _veh_field(vehicles, acc_dbid, "team") or "1")
+        acc_s = str(acc_dbid)
+        vd = veh_by_acc.get(acc_s, {})
+        team = str(plr.get("team") or vd.get("team") or "1")
         if team not in teams:
             continue
-        vlist = vehicles.get(acc_dbid) or vehicles.get(int(acc_dbid) if _isint(acc_dbid) else acc_dbid) or []
-        vd = vlist[0] if vlist else {}
-        tcd = vd.get("typeCompDescr") or vd.get("vehicleType") or _tcd_from_capture(capture, acc_dbid_s)
-        rv = roster.resolve(tcd, hints=_capture_hint(capture, acc_dbid_s))
-        survived = _survived(vd)
+        tcd = vd.get("typeCompDescr") or _tcd_from_capture(capture, acc_s)
+        rv = roster.resolve(tcd, hints=_capture_hint(capture, acc_s))
         rec_pl = {
             "accountId": _int(acc_dbid),
-            "name": plr.get("name") or plr.get("fakeName") or u"",
+            "name": plr.get("name") or plr.get("realName") or plr.get("fakeName") or u"",
             "clan": plr.get("clanAbbrev") or u"",
+            "prebattleId": plr.get("prebattleID") or 0,
             "vehicle": rv.get("name"),
             "vehicleName": rv.get("userName"),
             "tier": rv.get("tier"),
             "class": rv.get("class"),
             "nation": rv.get("nation"),
-            "survived": survived,
-            "damage": vd.get("damageDealt") or vd.get("damage") or 0,
-            "frags": vd.get("kills") or 0,
-            "assist": (vd.get("damageAssistedRadio", 0) or 0) + (vd.get("damageAssistedTrack", 0) or 0),
-            "xp": vd.get("xp") or 0,
+            "survived": _survived(vd),
+            "damage": vd.get("damageDealt", 0) or 0,
+            "frags": vd.get("kills", 0) or 0,
+            "assist": _assist(vd),
+            "blocked": vd.get("damageBlockedByArmor", 0) or 0,
+            "received": vd.get("damageReceived", 0) or 0,
+            "spotted": vd.get("spotted", 0) or 0,
+            "xp": vd.get("xp", 0) or 0,
             "stats": None,
         }
         teams[team]["players"].append(rec_pl)
         all_resolved[team].append(rv)
-
-        vid = vd.get("vehicleID") or vd.get("vehicleId")
-        if vid is not None:
-            id_to_account[str(vid)] = acc_dbid_s
 
     for tk in ("1", "2"):
         teams[tk]["tierHistogram"] = roster.tier_histogram(all_resolved[tk])
@@ -290,23 +301,21 @@ def _personal_block(me_veh, me_id, my_vehicle_id, vehicles, players, id_to_accou
     except Exception:
         logs.exception("results: battle wn8 failed")
 
-    # who killed me
+    # who killed me: killerID is an in-arena vehicleID
     killed_me_by = None
     killer_vid = me_veh.get("killerID")
     if killer_vid:
-        acc = id_to_account.get(str(killer_vid))
-        killed_me_by = _mini_player(acc, players, vehicles, capture)
+        killed_me_by = _mini_player(id_to_account.get(str(killer_vid)),
+                                    players, vehicles, capture, id_to_account)
 
-    # whom I killed
+    # whom I killed: enemy vehicles whose killerID == my vehicleID
     i_killed = []
     if my_vehicle_id is not None:
-        for acc_dbid, vlist in vehicles.items():
-            for vd in (vlist or []):
-                if vd.get("killerID") and str(vd.get("killerID")) == str(my_vehicle_id):
-                    i_killed.append(_mini_player(str(acc_dbid), players, vehicles, capture))
-                    break
-    if not i_killed and frags:
-        i_killed = [{"accountId": None, "name": u"?", "vehicle": None, "tier": None}] * 0
+        for vid, vlist in vehicles.items():
+            vd = _first(vlist)
+            if vd.get("killerID") and str(vd.get("killerID")) == str(my_vehicle_id):
+                acc = vd.get("accountDBID") or id_to_account.get(str(vid))
+                i_killed.append(_mini_player(acc, players, vehicles, capture, id_to_account))
 
     block = {
         "accountId": _int(me_id),
@@ -340,19 +349,24 @@ def _personal_block(me_veh, me_id, my_vehicle_id, vehicles, players, id_to_accou
     return block, i_killed, killed_me_by
 
 
-def _mini_player(acc_dbid, players, vehicles, capture=None):
+def _mini_player(acc_dbid, players, vehicles, capture=None, id_to_account=None):
     if not acc_dbid:
         return {"accountId": None, "name": u"?", "vehicle": None, "tier": None}
     capture = capture or {}
-    plr = players.get(acc_dbid) or players.get(_int(acc_dbid)) or {}
-    vlist = vehicles.get(acc_dbid) or vehicles.get(_int(acc_dbid)) or []
-    vd = vlist[0] if vlist else {}
-    tcd = (vd.get("typeCompDescr") or vd.get("vehicleType")
-           or _tcd_from_capture(capture, str(acc_dbid)))
-    rv = roster.resolve(tcd, hints=_capture_hint(capture, str(acc_dbid)))
+    acc_s = str(acc_dbid)
+    plr = (players.get(acc_dbid) or players.get(acc_s)
+           or players.get(_int(acc_dbid)) or {})
+    vd = {}
+    for vlist in vehicles.values():
+        cand = _first(vlist)
+        if str(cand.get("accountDBID")) == acc_s:
+            vd = cand
+            break
+    tcd = vd.get("typeCompDescr") or _tcd_from_capture(capture, acc_s)
+    rv = roster.resolve(tcd, hints=_capture_hint(capture, acc_s))
     return {
         "accountId": _int(acc_dbid),
-        "name": plr.get("name") or plr.get("fakeName") or u"?",
+        "name": plr.get("name") or plr.get("realName") or plr.get("fakeName") or u"?",
         "vehicle": rv.get("name"),
         "vehicleName": rv.get("userName"),
         "tier": rv.get("tier"),
@@ -408,9 +422,28 @@ def _survived(vd):
     return dr < 0
 
 
-def _veh_field(vehicles, acc_dbid, field):
-    vlist = vehicles.get(acc_dbid) or vehicles.get(_int(acc_dbid)) or []
-    return vlist[0].get(field) if vlist else None
+def _first(vlist):
+    """The per-vehicle stats dict from a ``vehicles[vid]`` value (a 1-item list)."""
+    if isinstance(vlist, dict):
+        return vlist
+    if isinstance(vlist, (list, tuple)) and vlist and isinstance(vlist[0], dict):
+        return vlist[0]
+    return {}
+
+
+def _assist(vd):
+    return ((vd.get("damageAssistedRadio", 0) or 0)
+            + (vd.get("damageAssistedTrack", 0) or 0)
+            + (vd.get("damageAssistedStun", 0) or 0)
+            + (vd.get("damageAssistedInspire", 0) or 0)
+            + (vd.get("damageAssistedSmoke", 0) or 0))
+
+
+def _int_or_none(v):
+    try:
+        return int(v)
+    except (TypeError, ValueError):
+        return None
 
 
 def _tcd_from_capture(capture, acc_dbid_s):
