@@ -1,0 +1,267 @@
+# -*- coding: utf-8 -*-
+"""Persistence: per-battle JSON files, a lightweight index, running aggregates
+and the "players seen" table. All writes are atomic (temp file + rename).
+"""
+
+import json
+import os
+import time
+
+from statcollector import paths
+from statcollector import logs
+
+
+def _read_json(path, default):
+    try:
+        if os.path.isfile(path):
+            with open(path, "rb") as fh:
+                return json.loads(fh.read().decode("utf-8"))
+    except Exception:
+        logs.exception("storage: could not read {0}".format(path))
+    return default
+
+
+def _write_json(path, obj):
+    tmp = path + ".tmp"
+    try:
+        blob = json.dumps(obj, ensure_ascii=False, separators=(",", ":"))
+        with open(tmp, "wb") as fh:
+            fh.write(blob.encode("utf-8"))
+        if os.path.isfile(path):
+            os.remove(path)
+        os.rename(tmp, path)
+        return True
+    except Exception:
+        logs.exception("storage: could not write {0}".format(path))
+        try:
+            if os.path.isfile(tmp):
+                os.remove(tmp)
+        except Exception:
+            pass
+        return False
+
+
+# ---------------------------------------------------------------------------
+
+def save_battle(record):
+    """Persist a full battle record and update derived files."""
+    bid = str(record.get("id") or int(time.time()))
+    month = time.strftime("%Y-%m", time.localtime(record.get("startedAt", time.time())))
+    path = os.path.join(paths.battles_dir(month), bid + ".json")
+    if os.path.isfile(path):
+        logs.note("storage: battle {0} already saved".format(bid))
+        return path
+    if not _write_json(path, record):
+        return None
+    _append_index(record, month + "/" + bid + ".json")
+    _update_aggregate(record)
+    _update_players_seen(record)
+    _prune_full_battles()
+    logs.note("storage: saved battle {0} ({1})".format(bid, record.get("map", {}).get("name")))
+    return path
+
+
+def _index_entry(record, rel):
+    p = record.get("personal", {})
+    veh = p.get("vehicle", {})
+    m = record.get("map", {})
+    sp = record.get("spawn", {})
+    return {
+        "id": str(record.get("id")),
+        "file": rel,
+        "ts": record.get("startedAt"),
+        "duration": record.get("duration"),
+        "map": m.get("geometry"),
+        "mapName": m.get("name"),
+        "mode": m.get("mode"),
+        "modeName": m.get("modeName"),
+        "battleType": record.get("battleType"),
+        "result": record.get("result"),
+        "tier": veh.get("tier"),
+        "tank": veh.get("name"),
+        "tankName": veh.get("userName"),
+        "class": veh.get("class"),
+        "dmg": p.get("damage"),
+        "frags": p.get("frags"),
+        "assist": (p.get("assistRadio", 0) or 0) + (p.get("assistTrack", 0) or 0) + (p.get("assistStun", 0) or 0),
+        "blocked": p.get("blocked"),
+        "xp": p.get("xp"),
+        "credits": p.get("credits"),
+        "wn8": p.get("wn8"),
+        "survived": p.get("survived"),
+        "mastery": p.get("markOfMastery"),
+        "medals": len(p.get("achievements", []) or []),
+        "spawnTeam": sp.get("team"),
+        "spawnPoint": sp.get("point"),
+    }
+
+
+def _append_index(record, rel):
+    path = paths.index_file()
+    idx = _read_json(path, [])
+    if not isinstance(idx, list):
+        idx = []
+    bid = str(record.get("id"))
+    idx = [e for e in idx if str(e.get("id")) != bid]
+    idx.append(_index_entry(record, rel))
+    idx.sort(key=lambda e: e.get("ts") or 0)
+    _write_json(path, idx)
+
+
+def read_index():
+    idx = _read_json(paths.index_file(), [])
+    return idx if isinstance(idx, list) else []
+
+
+def read_battle(rel_or_id):
+    idx = read_index()
+    rel = None
+    for e in idx:
+        if e.get("file") == rel_or_id or str(e.get("id")) == str(rel_or_id):
+            rel = e.get("file")
+            break
+    if not rel:
+        return None
+    path = os.path.join(paths.sub("battles"), rel.replace("/", os.sep))
+    return _read_json(path, None)
+
+
+# ---------------------------------------------------------------------------
+
+def _blank_aggregate():
+    return {
+        "battles": 0, "wins": 0, "draws": 0, "survived": 0,
+        "damageSum": 0, "xpSum": 0, "creditsSum": 0, "assistSum": 0, "blockedSum": 0,
+        "wn8Sum": 0.0, "wn8Count": 0,
+        "byMap": {}, "byTier": {}, "byClass": {}, "byMode": {}, "byBattleType": {},
+        "medals": {}, "marksOfMastery": {"1": 0, "2": 0, "3": 0, "4": 0},
+        "killedMeBy": {}, "iKilled": {},
+        "firstBattleTs": None, "lastBattleTs": None,
+    }
+
+
+def _bump(bucket, key, result, rec_personal):
+    key = str(key)
+    b = bucket.setdefault(key, {"battles": 0, "wins": 0, "damage": 0, "wn8Sum": 0.0, "wn8Count": 0})
+    b["battles"] += 1
+    if result == "win":
+        b["wins"] += 1
+    b["damage"] += rec_personal.get("damage", 0) or 0
+    w = rec_personal.get("wn8")
+    if w is not None:
+        b["wn8Sum"] += w
+        b["wn8Count"] += 1
+
+
+def _update_aggregate(record):
+    path = paths.aggregate_file()
+    agg = _read_json(path, None) or _blank_aggregate()
+    p = record.get("personal", {})
+    veh = p.get("vehicle", {})
+    result = record.get("result")
+
+    agg["battles"] += 1
+    if result == "win":
+        agg["wins"] += 1
+    elif result == "draw":
+        agg["draws"] += 1
+    if p.get("survived"):
+        agg["survived"] += 1
+    agg["damageSum"] += p.get("damage", 0) or 0
+    agg["xpSum"] += p.get("xp", 0) or 0
+    agg["creditsSum"] += p.get("credits", 0) or 0
+    agg["assistSum"] += (p.get("assistRadio", 0) or 0) + (p.get("assistTrack", 0) or 0) + (p.get("assistStun", 0) or 0)
+    agg["blockedSum"] += p.get("blocked", 0) or 0
+    if p.get("wn8") is not None:
+        agg["wn8Sum"] += p["wn8"]
+        agg["wn8Count"] += 1
+
+    _bump(agg["byMap"], record.get("map", {}).get("geometry") or "?", result, p)
+    _bump(agg["byTier"], veh.get("tier") or 0, result, p)
+    _bump(agg["byClass"], veh.get("class") or "?", result, p)
+    _bump(agg["byMode"], record.get("map", {}).get("mode") or "?", result, p)
+    _bump(agg["byBattleType"], record.get("battleType") or "?", result, p)
+
+    for a in p.get("achievements", []) or []:
+        k = str(a.get("id"))
+        agg["medals"][k] = agg["medals"].get(k, 0) + 1
+    mom = p.get("markOfMastery")
+    if mom in (1, 2, 3, 4):
+        agg["marksOfMastery"][str(mom)] = agg["marksOfMastery"].get(str(mom), 0) + 1
+
+    killer = record.get("killedMeBy")
+    if killer and killer.get("name"):
+        agg["killedMeBy"][killer["name"]] = agg["killedMeBy"].get(killer["name"], 0) + 1
+    for v in record.get("iKilled", []) or []:
+        if v.get("name"):
+            agg["iKilled"][v["name"]] = agg["iKilled"].get(v["name"], 0) + 1
+
+    ts = record.get("startedAt")
+    if ts:
+        agg["firstBattleTs"] = min(agg["firstBattleTs"] or ts, ts)
+        agg["lastBattleTs"] = max(agg["lastBattleTs"] or ts, ts)
+    _write_json(path, agg)
+
+
+def read_aggregate():
+    return _read_json(paths.aggregate_file(), None) or _blank_aggregate()
+
+
+# ---------------------------------------------------------------------------
+
+def _players_seen_file():
+    return os.path.join(paths.data_dir(), "players_seen.json")
+
+
+def _update_players_seen(record):
+    path = _players_seen_file()
+    seen = _read_json(path, {})
+    if not isinstance(seen, dict):
+        seen = {}
+    my_id = str(record.get("personal", {}).get("accountId") or "")
+    ts = record.get("startedAt") or int(time.time())
+    for team_key, team in (record.get("teams") or {}).items():
+        for pl in team.get("players", []) or []:
+            aid = str(pl.get("accountId") or "")
+            if not aid or aid == my_id:
+                continue
+            e = seen.setdefault(aid, {"name": pl.get("name"), "met": 0, "ally": 0, "enemy": 0, "lastTs": 0})
+            e["name"] = pl.get("name") or e.get("name")
+            e["met"] += 1
+            if str(record.get("myTeam")) == str(team_key):
+                e["ally"] += 1
+            else:
+                e["enemy"] += 1
+            e["lastTs"] = max(e.get("lastTs", 0), ts)
+    _write_json(path, seen)
+
+
+def read_players_seen():
+    seen = _read_json(_players_seen_file(), {})
+    return seen if isinstance(seen, dict) else {}
+
+
+# ---------------------------------------------------------------------------
+
+def _prune_full_battles():
+    from statcollector import config
+    keep = int(config.get("keep_full_battles", 500) or 500)
+    idx = read_index()
+    if len(idx) <= keep:
+        return
+    stale = idx[:-keep]
+    base = paths.sub("battles")
+    for e in stale:
+        rel = e.get("file")
+        if not rel:
+            continue
+        try:
+            fp = os.path.join(base, rel.replace("/", os.sep))
+            if os.path.isfile(fp):
+                os.remove(fp)
+        except Exception:
+            logs.exception("storage: prune failed for {0}".format(rel))
+    # index keeps its lightweight entries; just mark them pruned
+    for e in stale:
+        e["pruned"] = True
+    _write_json(paths.index_file(), idx)

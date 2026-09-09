@@ -1,0 +1,17 @@
+{
+  "arenaUniqueID": 999001,
+  "arenaTypeID": 30,
+  "startedAt": 1725800000,
+  "team": 1,
+  "playerVehicleID": 500,
+  "vehicleIdToAccount": {"500": "100", "501": "101", "700": "200", "701": "201"},
+  "accountToTcd": {"100": 81, "101": 113, "200": 145, "201": 177},
+  "accountHints": {
+    "100": {"name": "ussr:R80_KV-1", "userName": "КВ-1", "tier": 5, "class": "heavyTank", "nation": "ussr"},
+    "101": {"name": "ussr:R99_IS", "userName": "ИС", "tier": 7, "class": "heavyTank", "nation": "ussr"},
+    "200": {"name": "germany:G80_Tiger", "userName": "Tiger", "tier": 7, "class": "heavyTank", "nation": "germany"},
+    "201": {"name": "usa:A80_T29", "userName": "T29", "tier": 7, "class": "heavyTank", "nation": "usa"}
+  },
+  "spawnPos": [120.5, 0.0, -230.1],
+  "spawnPoint": 1
+}

@@ -1,0 +1,434 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stat Collector - статистика боёв</title>
+<script>/*__STATCOLLECTOR_DATA__*/</script>
+<style>
+  :root{
+    --bg:#12151a; --panel:#1b1f27; --panel2:#222732; --line:#2c333f;
+    --fg:#e6e9ef; --muted:#93a0b4; --accent:#5aa9e6; --accent2:#7ee0c0;
+    --win:#4caf7d; --lose:#e2604f; --draw:#c9a227;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.45 "Segoe UI",Roboto,system-ui,sans-serif}
+  a{color:var(--accent)}
+  h1,h2,h3{font-weight:600;margin:0 0 .5em}
+  header{padding:14px 20px;border-bottom:1px solid var(--line);display:flex;gap:16px;align-items:baseline;flex-wrap:wrap}
+  header .title{font-size:18px;font-weight:700}
+  header .meta{color:var(--muted);font-size:12px}
+  nav{display:flex;gap:4px;padding:10px 20px 0;flex-wrap:wrap}
+  nav button{background:var(--panel);color:var(--muted);border:1px solid var(--line);border-bottom:none;
+    padding:8px 16px;border-radius:8px 8px 0 0;cursor:pointer;font-size:14px}
+  nav button.active{background:var(--panel2);color:var(--fg);font-weight:600}
+  main{padding:16px 20px 60px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin-bottom:16px}
+  .filters{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end}
+  .filters label{display:flex;flex-direction:column;font-size:11px;color:var(--muted);gap:3px}
+  .filters input,.filters select{background:var(--panel2);color:var(--fg);border:1px solid var(--line);
+    border-radius:6px;padding:5px 7px;font-size:13px;min-width:110px}
+  .filters select[multiple]{min-height:74px;min-width:150px}
+  .filters .btn{background:var(--accent);color:#08202f;border:none;border-radius:6px;padding:7px 14px;
+    font-weight:600;cursor:pointer}
+  .filters .btn.ghost{background:var(--panel2);color:var(--muted);border:1px solid var(--line)}
+  table{border-collapse:collapse;width:100%;font-size:13px}
+  th,td{padding:6px 9px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
+  th:first-child,td:first-child{text-align:left}
+  th{color:var(--muted);font-weight:600;cursor:pointer;position:sticky;top:0;background:var(--panel)}
+  th.nosort{cursor:default}
+  tbody tr:hover{background:var(--panel2)}
+  tr.clickable{cursor:pointer}
+  .scroll{overflow-x:auto}
+  .tag{display:inline-block;padding:1px 7px;border-radius:20px;font-size:11px;font-weight:600}
+  .r-win{color:var(--win)} .r-lose{color:var(--lose)} .r-draw{color:var(--draw)}
+  .pill-win{background:rgba(76,175,125,.18);color:var(--win)}
+  .pill-lose{background:rgba(226,96,79,.18);color:var(--lose)}
+  .pill-draw{background:rgba(201,162,39,.18);color:var(--draw)}
+  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+  .kpi{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+  .kpi .v{font-size:22px;font-weight:700}
+  .kpi .l{color:var(--muted);font-size:12px;margin-top:2px}
+  .kpi .sub{color:var(--muted);font-size:11px;margin-top:4px}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+  @media(max-width:900px){.grid2,.grid3{grid-template-columns:1fr}}
+  .bar{height:10px;background:var(--panel2);border-radius:5px;overflow:hidden;display:inline-block;vertical-align:middle;width:120px}
+  .bar > i{display:block;height:100%;background:var(--accent)}
+  .hist{display:flex;gap:3px;align-items:flex-end;height:80px}
+  .hist .col{flex:1;background:var(--accent);border-radius:3px 3px 0 0;min-width:14px;position:relative}
+  .hist .col.enemy{background:var(--lose)}
+  .hist .col span{position:absolute;top:-16px;left:0;right:0;text-align:center;font-size:10px;color:var(--muted)}
+  .hist .col em{position:absolute;bottom:-16px;left:0;right:0;text-align:center;font-size:10px;color:var(--muted);font-style:normal}
+  .me{background:rgba(90,169,230,.14)!important}
+  .badge{display:inline-block;margin-left:6px;font-size:11px;padding:0 6px;border-radius:10px}
+  .badge.kill{background:rgba(126,224,192,.2);color:var(--accent2)}
+  .badge.death{background:rgba(226,96,79,.2);color:var(--lose)}
+  .medals{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px}
+  .medal{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 10px;display:flex;justify-content:space-between}
+  .muted{color:var(--muted)}
+  .empty{color:var(--muted);padding:30px;text-align:center}
+  .back{background:none;border:1px solid var(--line);color:var(--muted);border-radius:6px;padding:5px 12px;cursor:pointer;margin-bottom:12px}
+  code{background:var(--panel2);padding:1px 5px;border-radius:4px}
+</style>
+</head>
+<body>
+<header>
+  <span class="title">Stat Collector</span>
+  <span class="meta" id="meta"></span>
+</header>
+<nav id="nav">
+  <button data-tab="battles" class="active">Бои</button>
+  <button data-tab="summary">Сводка</button>
+  <button data-tab="players">Игроки</button>
+</nav>
+<main id="main"></main>
+
+<script>
+"use strict";
+var D = window.__DATA__ || {index:[],aggregate:{},battles:{},playersSeen:{},playerCache:{},summary:{},achievementsRu:{}};
+var IDX = (D.index||[]).filter(function(e){return e && e.ts;});
+var AGG = D.aggregate||{};
+var ACH = D.achievementsRu||{};
+
+/* ---------- helpers ---------- */
+function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
+function num(n,d){if(n==null||isNaN(n))return "—";return Number(n).toLocaleString("ru-RU",{maximumFractionDigits:d==null?0:d});}
+function pct(n){return n==null||isNaN(n)?"—":Number(n).toFixed(1)+"%";}
+function fmtDate(ts){if(!ts)return "—";var d=new Date(ts*1000);return d.toLocaleString("ru-RU",{day:"2-digit",month:"2-digit",year:"2-digit",hour:"2-digit",minute:"2-digit"});}
+function fmtDur(s){if(!s)return "—";var m=Math.floor(s/60),ss=s%60;return m+":"+(ss<10?"0":"")+ss;}
+function classRu(c){return {lightTank:"ЛТ",mediumTank:"СТ",heavyTank:"ТТ","AT-SPG":"ПТ",SPG:"САУ"}[c]||c||"?";}
+function roman(t){return ["","I","II","III","IV","V","VI","VII","VIII","IX","X","XI"][t]||t||"?";}
+function achName(tok){return ACH[tok]||AGG_ACH_FALLBACK(tok);}
+function AGG_ACH_FALLBACK(t){return typeof t==="string"?t:("#"+t);}
+function resultCell(r){var m={win:["pill-win","Победа"],lose:["pill-lose","Поражение"],draw:["pill-draw","Ничья"]}[r]||["","—"];return '<span class="tag '+m[0]+'">'+m[1]+'</span>';}
+
+function wn8Color(v){
+  if(v==null||isNaN(v))return "var(--muted)";
+  var stops=[[0,"#930D0D"],[300,"#CD3333"],[450,"#CC7A00"],[650,"#CCB800"],[900,"#849B24"],
+            [1200,"#4D7326"],[1600,"#4A92B4"],[2000,"#9C4DCC"],[2450,"#7A1FA2"],[2900,"#4B0082"]];
+  var c=stops[0][1];for(var i=0;i<stops.length;i++){if(v>=stops[i][0])c=stops[i][1];}return c;
+}
+function wrColor(v){
+  if(v==null||isNaN(v))return "var(--muted)";
+  var stops=[[0,"#930D0D"],[46,"#CC7A00"],[48.5,"#CCB800"],[51.5,"#849B24"],[54,"#4D7326"],[57,"#4A92B4"],[61,"#9C4DCC"],[65,"#7A1FA2"]];
+  var c=stops[0][1];for(var i=0;i<stops.length;i++){if(v>=stops[i][0])c=stops[i][1];}return c;
+}
+function wn8Cell(v){return '<b style="color:'+wn8Color(v)+'">'+(v==null?"—":num(v))+'</b>';}
+function wrCell(v){return '<b style="color:'+wrColor(v)+'">'+pct(v)+'</b>';}
+
+/* ---------- filter state ---------- */
+var F = {from:"",to:"",maps:[],tanks:[],tiers:[],modes:[],types:[],results:[],dmgMin:"",dmgMax:""};
+
+function uniq(arr){var s={},o=[];arr.forEach(function(v){if(v!=null&&v!==""&&!s[v]){s[v]=1;o.push(v);}});return o;}
+function opts(values,labels){return values.map(function(v){return '<option value="'+esc(v)+'">'+esc(labels?labels(v):v)+'</option>';}).join("");}
+
+function applyFilters(list){
+  var fromTs = F.from?Date.parse(F.from)/1000:null;
+  var toTs = F.to?Date.parse(F.to)/1000+86400:null;
+  return list.filter(function(e){
+    if(fromTs&&e.ts<fromTs)return false;
+    if(toTs&&e.ts>toTs)return false;
+    if(F.maps.length&&F.maps.indexOf(String(e.map))<0)return false;
+    if(F.tanks.length&&F.tanks.indexOf(String(e.tank))<0)return false;
+    if(F.tiers.length&&F.tiers.indexOf(String(e.tier))<0)return false;
+    if(F.modes.length&&F.modes.indexOf(String(e.mode))<0)return false;
+    if(F.types.length&&F.types.indexOf(String(e.battleType))<0)return false;
+    if(F.results.length&&F.results.indexOf(String(e.result))<0)return false;
+    if(F.dmgMin!==""&&(e.dmg||0)<+F.dmgMin)return false;
+    if(F.dmgMax!==""&&(e.dmg||0)>+F.dmgMax)return false;
+    return true;
+  });
+}
+
+function filtersBar(){
+  var maps=uniq(IDX.map(function(e){return e.map;}));
+  var mapNames={};IDX.forEach(function(e){if(e.map)mapNames[e.map]=e.mapName||e.map;});
+  var tanks=uniq(IDX.map(function(e){return e.tank;}));
+  var tankNames={};IDX.forEach(function(e){if(e.tank)tankNames[e.tank]=e.tankName||e.tank;});
+  var tiers=uniq(IDX.map(function(e){return e.tier;})).sort(function(a,b){return a-b;});
+  var modes=uniq(IDX.map(function(e){return e.mode;}));
+  var modeNames={};IDX.forEach(function(e){if(e.mode)modeNames[e.mode]=e.modeName||e.mode;});
+  var types=uniq(IDX.map(function(e){return e.battleType;}));
+  return '<div class="card"><div class="filters">'+
+    '<label>С даты<input type="date" id="f-from" value="'+esc(F.from)+'"></label>'+
+    '<label>По дату<input type="date" id="f-to" value="'+esc(F.to)+'"></label>'+
+    '<label>Карта<select id="f-maps" multiple>'+opts(maps,function(v){return mapNames[v];})+'</select></label>'+
+    '<label>Танк<select id="f-tanks" multiple>'+opts(tanks,function(v){return tankNames[v];})+'</select></label>'+
+    '<label>Уровень<select id="f-tiers" multiple>'+opts(tiers,roman)+'</select></label>'+
+    '<label>Режим<select id="f-modes" multiple>'+opts(modes,function(v){return modeNames[v];})+'</select></label>'+
+    '<label>Тип боя<select id="f-types" multiple>'+opts(types)+'</select></label>'+
+    '<label>Результат<select id="f-results" multiple>'+
+      '<option value="win">Победа</option><option value="lose">Поражение</option><option value="draw">Ничья</option></select></label>'+
+    '<label>Урон от<input type="number" id="f-dmgmin" value="'+esc(F.dmgMin)+'"></label>'+
+    '<label>Урон до<input type="number" id="f-dmgmax" value="'+esc(F.dmgMax)+'"></label>'+
+    '<button class="btn" id="f-apply">Применить</button>'+
+    '<button class="btn ghost" id="f-reset">Сбросить</button>'+
+    '</div><div class="muted" id="f-count" style="margin-top:8px"></div></div>';
+}
+function multiVal(id){var el=document.getElementById(id);if(!el)return [];return Array.prototype.slice.call(el.selectedOptions).map(function(o){return o.value;});}
+function bindFilters(rerender){
+  function pre(id,arr){var el=document.getElementById(id);if(el)Array.prototype.forEach.call(el.options,function(o){o.selected=arr.indexOf(o.value)>=0;});}
+  pre("f-maps",F.maps);pre("f-tanks",F.tanks);pre("f-tiers",F.tiers);pre("f-modes",F.modes);pre("f-types",F.types);pre("f-results",F.results);
+  var a=document.getElementById("f-apply");if(a)a.onclick=function(){
+    F.from=val("f-from");F.to=val("f-to");F.dmgMin=val("f-dmgmin");F.dmgMax=val("f-dmgmax");
+    F.maps=multiVal("f-maps");F.tanks=multiVal("f-tanks");F.tiers=multiVal("f-tiers");
+    F.modes=multiVal("f-modes");F.types=multiVal("f-types");F.results=multiVal("f-results");
+    rerender();
+  };
+  var r=document.getElementById("f-reset");if(r)r.onclick=function(){F={from:"",to:"",maps:[],tanks:[],tiers:[],modes:[],types:[],results:[],dmgMin:"",dmgMax:""};rerender();};
+  function val(id){var el=document.getElementById(id);return el?el.value:"";}
+}
+
+/* ---------- tabs ---------- */
+var TAB="battles", SORT={battles:{k:"ts",dir:-1}};
+document.getElementById("nav").addEventListener("click",function(e){
+  var b=e.target.closest("button");if(!b)return;
+  Array.prototype.forEach.call(this.children,function(x){x.classList.toggle("active",x===b);});
+  TAB=b.dataset.tab;render();
+});
+
+function render(){
+  document.getElementById("meta").textContent =
+    "v"+(D.version||"?")+" · сформировано "+fmtDate(D.generatedAt)+" · боёв: "+IDX.length+
+    (D.apiEnabled?"":" · API Lesta выключен");
+  var m=document.getElementById("main");
+  if(TAB==="battles")renderBattles(m);
+  else if(TAB==="summary")renderSummary(m);
+  else renderPlayers(m);
+}
+
+/* ---------- Бои ---------- */
+function renderBattles(root){
+  var list=applyFilters(IDX.slice());
+  var s=SORT.battles;
+  list.sort(function(a,b){var x=a[s.k],y=b[s.k];if(x==null)x=-Infinity;if(y==null)y=-Infinity;return x>y?s.dir:x<y?-s.dir:0;});
+  root.innerHTML=filtersBar()+'<div class="card scroll" id="bt"></div>';
+  document.getElementById("f-count").textContent="В выборке: "+list.length+" из "+IDX.length;
+  bindFilters(render);
+  var cols=[["ts","Дата"],["mapName","Карта"],["modeName","Режим"],["battleType","Тип"],["result","Итог"],
+    ["tier","Ур"],["tankName","Танк"],["dmg","Урон"],["frags","Фраги"],["assist","Ассист"],["blocked","Заблок."],
+    ["xp","Опыт"],["wn8","WN8"],["credits","Серебро"],["mastery","Знак"]];
+  var html='<table><thead><tr>'+cols.map(function(c){
+    return '<th data-k="'+c[0]+'">'+c[1]+(s.k===c[0]?(s.dir<0?" ▼":" ▲"):"")+'</th>';}).join("")+'</tr></thead><tbody>';
+  if(!list.length)html+='<tr><td colspan="15" class="empty">Нет боёв под фильтр</td></tr>';
+  list.forEach(function(e){
+    html+='<tr class="clickable" data-id="'+esc(e.id)+'">'+
+      '<td>'+fmtDate(e.ts)+'</td>'+
+      '<td>'+esc(e.mapName||e.map||"?")+(e.spawnPoint?' <span class="muted">респ '+e.spawnPoint+'</span>':'')+'</td>'+
+      '<td>'+esc(e.modeName||e.mode||"")+'</td>'+
+      '<td>'+esc(e.battleType||"")+'</td>'+
+      '<td>'+resultCell(e.result)+'</td>'+
+      '<td>'+roman(e.tier)+'</td>'+
+      '<td>'+esc(e.tankName||e.tank||"?")+' <span class="muted">'+classRu(e["class"])+'</span></td>'+
+      '<td>'+num(e.dmg)+'</td><td>'+num(e.frags)+'</td><td>'+num(e.assist)+'</td><td>'+num(e.blocked)+'</td>'+
+      '<td>'+num(e.xp)+'</td><td>'+wn8Cell(e.wn8)+'</td><td>'+num(e.credits)+'</td>'+
+      '<td>'+(e.mastery?["","3 кл.","2 кл.","1 кл.","Мастер"][e.mastery]:"")+'</td></tr>';
+  });
+  html+='</tbody></table>';
+  var box=document.getElementById("bt");box.innerHTML=html;
+  box.querySelectorAll("th[data-k]").forEach(function(th){th.onclick=function(){
+    var k=th.dataset.k;if(s.k===k)s.dir=-s.dir;else{s.k=k;s.dir=-1;}render();};});
+  box.querySelectorAll("tr[data-id]").forEach(function(tr){tr.onclick=function(){openBattle(tr.dataset.id);};});
+}
+
+/* ---------- Детали боя ---------- */
+function openBattle(id){
+  var rec=(D.battles||{})[String(id)];
+  var root=document.getElementById("main");
+  if(!rec){root.innerHTML='<button class="back">← назад</button><div class="empty">Полная запись этого боя не сохранена (хранятся только последние '+
+    (Object.keys(D.battles||{}).length)+'). Сводные данные есть во вкладках «Бои» и «Сводка».</div>';
+    root.querySelector(".back").onclick=render;return;}
+  var p=rec.personal||{}, v=p.vehicle||{};
+  var myTeam=String(rec.myTeam||"1"), enemyTeam=myTeam==="1"?"2":"1";
+  var killedIds={};(rec.iKilled||[]).forEach(function(k){if(k&&k.accountId)killedIds[k.accountId]=1;});
+  var killerId=rec.killedMeBy&&rec.killedMeBy.accountId;
+
+  var h='<button class="back">← назад к списку</button>';
+  h+='<div class="card"><h2>'+esc(rec.map.name)+' · '+esc(rec.map.modeName||"")+' '+resultCell(rec.result)+'</h2>'+
+     '<div class="muted">'+fmtDate(rec.startedAt)+' · бой '+fmtDur(rec.duration)+' · '+esc(rec.battleType||"")+
+     ' · респ: команда '+esc(rec.spawn&&rec.spawn.team||"?")+(rec.spawn&&rec.spawn.point?", точка "+rec.spawn.point:"")+
+     (rec.spawn&&rec.spawn.pos?' <span class="muted">['+rec.spawn.pos.join(", ")+']</span>':"")+'</div></div>';
+
+  h+='<div class="grid3">'+
+     kpi("Мой урон",num(p.damage))+kpi("Фраги",num(p.frags))+
+     kpi("Ассист",num((p.assistRadio||0)+(p.assistTrack||0)+(p.assistStun||0)))+
+     kpi("Заблокировано",num(p.blocked))+kpi("Засвет",num(p.spotted))+
+     kpi("Опыт",num(p.xp))+kpi("Серебро",num(p.credits))+
+     kpi("WN8 за бой",p.wn8==null?"—":num(p.wn8),null,wn8Color(p.wn8))+
+     kpi("Знак классности",p.markOfMastery?["","3 класс","2 класс","1 класс","Мастер"][p.markOfMastery]:"нет")+
+     '</div>';
+
+  if((p.achievements||[]).length)
+    h+='<div class="card"><h3>Награды за бой ('+p.achievements.length+')</h3><div class="medals">'+
+       p.achievements.map(function(a){return '<div class="medal"><span>'+esc(a.name||achName(a.id))+'</span></div>';}).join("")+'</div></div>';
+
+  h+='<div class="card"><h3>Уровни в бою</h3>'+histHtml(rec.teams[myTeam],rec.teams[enemyTeam])+
+     '<div class="muted" style="margin-top:22px">синий - моя команда, красный - противник</div></div>';
+
+  h+='<div class="grid2">'+teamTable("Моя команда",rec.teams[myTeam],p.accountId,killedIds,killerId)+
+     teamTable("Противник",rec.teams[enemyTeam],p.accountId,killedIds,killerId)+'</div>';
+
+  root.innerHTML=h;
+  root.querySelector(".back").onclick=render;
+}
+
+function kpi(l,v,sub,color){
+  return '<div class="kpi"><div class="v"'+(color?' style="color:'+color+'"':'')+'>'+v+'</div><div class="l">'+esc(l)+'</div>'+
+    (sub?'<div class="sub">'+esc(sub)+'</div>':'')+'</div>';
+}
+
+function histHtml(mine,enemy){
+  var tiers=[];for(var t=1;t<=11;t++)tiers.push(t);
+  var mh=(mine||{}).tierHistogram||{}, eh=(enemy||{}).tierHistogram||{};
+  var max=1;tiers.forEach(function(t){max=Math.max(max,mh[t]||0,eh[t]||0);});
+  var used=tiers.filter(function(t){return (mh[t]||0)+(eh[t]||0)>0;});
+  return '<div class="hist">'+used.map(function(t){
+    return '<div style="flex:1;display:flex;gap:2px;align-items:flex-end;height:80px">'+
+      bcol(mh[t]||0,max,"")+bcol(eh[t]||0,max,"enemy")+
+      '<em style="position:relative;width:0"></em></div>'+
+      '<div style="flex:0 0 100%;text-align:center;font-size:10px;color:var(--muted)"></div>';
+  }).join("")+'</div>'+
+  '<div style="display:flex;margin-top:4px">'+used.map(function(t){
+    return '<div style="flex:1;text-align:center;font-size:11px;color:var(--muted)">'+roman(t)+
+      ' <span style="color:var(--fg)">'+(mh[t]||0)+'/'+(eh[t]||0)+'</span></div>';}).join("")+'</div>';
+}
+function bcol(v,max,cls){return '<div class="col '+cls+'" style="height:'+Math.round(v/max*100)+'%"><span>'+(v||"")+'</span></div>';}
+
+function teamTable(title,team,meId,killedIds,killerId){
+  team=team||{players:[]};
+  var rows=(team.players||[]).map(function(pl){
+    var st=pl.stats||{};
+    var me=pl.accountId&&pl.accountId===meId;
+    var b='';
+    if(killedIds[pl.accountId])b+=' <span class="badge kill">🎯 убил</span>';
+    if(killerId&&pl.accountId===killerId)b+=' <span class="badge death">💀 убил меня</span>';
+    return '<tr class="'+(me?"me":"")+'">'+
+      '<td>'+esc(pl.name||"?")+(pl.clan?' <span class="muted">['+esc(pl.clan)+']</span>':'')+b+'</td>'+
+      '<td>'+roman(pl.tier)+' '+esc(pl.vehicleName||pl.vehicle||"")+' <span class="muted">'+classRu(pl["class"])+'</span></td>'+
+      '<td>'+num(pl.damage)+'</td><td>'+num(pl.frags)+'</td>'+
+      '<td>'+wn8Cell(st.wn8)+'</td><td>'+wrCell(st.winRate)+'</td>'+
+      '<td>'+num(st.battles)+'</td><td>'+(pl.survived?'<span class="muted">жив</span>':'—')+'</td></tr>';
+  }).join("");
+  return '<div class="card scroll"><h3>'+esc(title)+'</h3><table><thead><tr>'+
+    '<th>Игрок</th><th>Танк</th><th>Урон</th><th>Фр</th><th>WN8</th><th>%&nbsp;побед</th><th>Боёв</th><th></th>'+
+    '</tr></thead><tbody>'+(rows||'<tr><td colspan="8" class="empty">нет данных</td></tr>')+'</tbody></table></div>';
+}
+
+/* ---------- Сводка ---------- */
+function renderSummary(root){
+  var list=applyFilters(IDX.slice());
+  root.innerHTML=filtersBar()+'<div id="sum"></div>';
+  document.getElementById("f-count").textContent="В выборке: "+list.length+" из "+IDX.length;
+  bindFilters(render);
+
+  var n=list.length, wins=0,draws=0,dmg=0,xp=0,cr=0,asst=0,wn8s=0,wn8n=0,surv=0,medals=0;
+  var mom={1:0,2:0,3:0,4:0};
+  var byMap={},byTier={},byClass={},byMode={};
+  list.forEach(function(e){
+    if(e.result==="win")wins++;else if(e.result==="draw")draws++;
+    dmg+=e.dmg||0;xp+=e.xp||0;cr+=e.credits||0;asst+=e.assist||0;
+    if(e.wn8!=null){wn8s+=e.wn8;wn8n++;}
+    if(e.survived)surv++;
+    medals+=e.medals||0;
+    if(e.mastery&&mom[e.mastery]!=null)mom[e.mastery]++;
+    bucket(byMap,e.mapName||e.map,e);bucket(byTier,roman(e.tier),e);
+    bucket(byClass,classRu(e["class"]),e);bucket(byMode,e.modeName||e.mode,e);
+  });
+  var wr=n?100*wins/(n):null;
+  var S=D.summary||{};
+  function acc(o,key){return o&&o[key]!=null?o[key]:null;}
+
+  var h='<div class="card"><h3>Итоги по выборке</h3><div class="kpis">'+
+    kpi("Боёв",num(n))+
+    kpi("Побед",pct(wr),wins+" П / "+(n-wins-draws)+" Пор"+(draws?" / "+draws+" Н":""),wrColor(wr))+
+    kpi("WN8 (ср. за бой)",wn8n?num(wn8s/wn8n):"—",wn8n+" боёв с оценкой",wn8Color(wn8n?wn8s/wn8n:null))+
+    kpi("Ср. урон",n?num(dmg/n):"—")+
+    kpi("Ср. опыт",n?num(xp/n):"—")+
+    kpi("Ср. ассист",n?num(asst/n):"—")+
+    kpi("Выжил",pct(n?100*surv/n:null))+
+    kpi("Наград в выборке",num(medals))+
+    '</div></div>';
+
+  h+='<div class="card"><h3>Аккаунт целиком</h3><div class="kpis">'+
+    kpi("% побед - всего",pct(acc(S.overall,"winRate")),null,wrColor(acc(S.overall,"winRate")))+
+    kpi("% побед - 30 дней",pct(acc(S.month,"winRate")),acc(S.month,"battles")?acc(S.month,"battles")+" боёв":"нет снимка",wrColor(acc(S.month,"winRate")))+
+    kpi("% побед - сессия",pct(acc(S.session,"winRate")),acc(S.session,"battles")?acc(S.session,"battles")+" боёв":"—",wrColor(acc(S.session,"winRate")))+
+    kpi("WN8 - всего",acc(S.overall,"wn8")==null?"—":num(acc(S.overall,"wn8")),null,wn8Color(acc(S.overall,"wn8")))+
+    kpi("WN8 - 30 дней",acc(S.month,"wn8")==null?"—":num(acc(S.month,"wn8")),null,wn8Color(acc(S.month,"wn8")))+
+    kpi("WN8 - сессия",acc(S.session,"wn8")==null?"—":num(acc(S.session,"wn8")),null,wn8Color(acc(S.session,"wn8")))+
+    '</div>'+(S.overall?'':'<div class="muted" style="margin-top:8px">Нет снимков аккаунта - включи API Lesta и сыграй бой, снимок берётся при входе в ангар.</div>')+'</div>';
+
+  h+='<div class="card"><h3>Знаки классности</h3><div class="kpis">'+
+    kpi("Мастер",num(mom[4]))+kpi("1 класс",num(mom[3]))+kpi("2 класс",num(mom[2]))+kpi("3 класс",num(mom[1]))+
+    '</div><div class="muted" style="margin-top:6px">за всё время (из aggregate): Мастер '+
+    ((AGG.marksOfMastery||{})["4"]||0)+' · 1 кл. '+((AGG.marksOfMastery||{})["3"]||0)+
+    ' · 2 кл. '+((AGG.marksOfMastery||{})["2"]||0)+' · 3 кл. '+((AGG.marksOfMastery||{})["1"]||0)+'</div></div>';
+
+  h+='<div class="grid2">'+
+     bucketTable("По картам",byMap)+bucketTable("По уровням",byTier)+
+     bucketTable("По типам техники",byClass)+bucketTable("По режимам",byMode)+'</div>';
+
+  h+='<div class="grid2">'+topTable("Кого я убивал чаще всего",AGG.iKilled||{})+
+     topTable("Кто меня убивал чаще всего",AGG.killedMeBy||{})+'</div>';
+
+  var medalsAll=AGG.medals||{};
+  var mk=Object.keys(medalsAll).sort(function(a,b){return medalsAll[b]-medalsAll[a];});
+  h+='<div class="card"><h3>Награды за всё время ('+mk.length+' видов)</h3><div class="medals">'+
+     (mk.length?mk.map(function(k){return '<div class="medal"><span>'+esc(achName(k))+'</span><b>'+medalsAll[k]+'</b></div>';}).join(""):'<span class="muted">пока нет</span>')+
+     '</div></div>';
+
+  document.getElementById("sum").innerHTML=h;
+}
+function bucket(o,key,e){key=key||"?";var b=o[key]||(o[key]={n:0,w:0,dmg:0,wn8s:0,wn8n:0});b.n++;if(e.result==="win")b.w++;b.dmg+=e.dmg||0;if(e.wn8!=null){b.wn8s+=e.wn8;b.wn8n++;}}
+function bucketTable(title,o){
+  var keys=Object.keys(o).sort(function(a,b){return o[b].n-o[a].n;});
+  var rows=keys.map(function(k){var b=o[k];var wr=b.n?100*b.w/b.n:null;
+    return '<tr><td>'+esc(k)+'</td><td>'+b.n+'</td><td>'+wrCell(wr)+'</td><td>'+num(b.n?b.dmg/b.n:0)+'</td><td>'+(b.wn8n?wn8Cell(b.wn8s/b.wn8n):"—")+'</td></tr>';}).join("");
+  return '<div class="card scroll"><h3>'+esc(title)+'</h3><table><thead><tr><th>'+esc(title.split(" ")[1]||"")+
+    '</th><th>Боёв</th><th>% побед</th><th>Ср. урон</th><th>Ср. WN8</th></tr></thead><tbody>'+
+    (rows||'<tr><td colspan="5" class="empty">нет данных</td></tr>')+'</tbody></table></div>';
+}
+function topTable(title,o){
+  var keys=Object.keys(o).sort(function(a,b){return o[b]-o[a];}).slice(0,15);
+  var rows=keys.map(function(k){return '<tr><td>'+esc(k)+'</td><td>'+o[k]+'</td></tr>';}).join("");
+  return '<div class="card scroll"><h3>'+esc(title)+'</h3><table><thead><tr><th>Игрок</th><th>Раз</th></tr></thead><tbody>'+
+    (rows||'<tr><td colspan="2" class="empty">нет данных</td></tr>')+'</tbody></table></div>';
+}
+
+/* ---------- Игроки ---------- */
+var PSORT={k:"met",dir:-1}, PQ="";
+function renderPlayers(root){
+  var seen=D.playersSeen||{}, cache=D.playerCache||{};
+  var rows=Object.keys(seen).map(function(aid){
+    var s=seen[aid], c=cache[aid]||{};
+    return {id:aid,name:s.name||aid,met:s.met||0,ally:s.ally||0,enemy:s.enemy||0,
+      battles:c.battles,winRate:c.winRate,wn8:c.wn8,avgDamage:c.avgDamage,lastTs:s.lastTs};
+  });
+  if(PQ)rows=rows.filter(function(r){return String(r.name).toLowerCase().indexOf(PQ.toLowerCase())>=0;});
+  rows.sort(function(a,b){var x=a[PSORT.k],y=b[PSORT.k];if(x==null)x=-Infinity;if(y==null)y=-Infinity;return x>y?PSORT.dir:x<y?-PSORT.dir:0;});
+  var cols=[["name","Игрок"],["met","Встреч"],["ally","В команде"],["enemy","Против"],
+    ["battles","Боёв"],["winRate","% побед"],["wn8","WN8"],["avgDamage","Ср. урон"],["lastTs","Последний бой"]];
+  var h='<div class="card"><div class="filters"><label>Поиск по нику<input id="pq" value="'+esc(PQ)+'"></label>'+
+    '<button class="btn" id="pgo">Найти</button></div><div class="muted" style="margin-top:6px">Всего игроков встречено: '+
+    Object.keys(seen).length+'</div></div><div class="card scroll"><table><thead><tr>'+
+    cols.map(function(c){return '<th data-k="'+c[0]+'">'+c[1]+(PSORT.k===c[0]?(PSORT.dir<0?" ▼":" ▲"):"")+'</th>';}).join("")+
+    '</tr></thead><tbody>';
+  if(!rows.length)h+='<tr><td colspan="9" class="empty">нет данных</td></tr>';
+  rows.slice(0,1000).forEach(function(r){
+    h+='<tr><td>'+esc(r.name)+'</td><td>'+r.met+'</td><td>'+r.ally+'</td><td>'+r.enemy+'</td>'+
+      '<td>'+num(r.battles)+'</td><td>'+wrCell(r.winRate)+'</td><td>'+wn8Cell(r.wn8)+'</td>'+
+      '<td>'+num(r.avgDamage)+'</td><td>'+fmtDate(r.lastTs)+'</td></tr>';
+  });
+  h+='</tbody></table></div>';
+  root.innerHTML=h;
+  document.getElementById("pgo").onclick=function(){PQ=document.getElementById("pq").value;render();};
+  document.getElementById("pq").onkeydown=function(e){if(e.key==="Enter"){PQ=this.value;render();}};
+  root.querySelectorAll("th[data-k]").forEach(function(th){th.onclick=function(){
+    var k=th.dataset.k;if(PSORT.k===k)PSORT.dir=-PSORT.dir;else{PSORT.k=k;PSORT.dir=-1;}render();};});
+}
+
+render();
+</script>
+</body>
+</html>

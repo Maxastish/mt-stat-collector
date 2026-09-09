@@ -1,0 +1,19 @@
+{
+  "header": {
+    "version": "seed-0.1.0",
+    "note": "Minimal seed shipped with the mod. Replaced in-game by an auto-refreshed copy downloaded from config.expected_values_url into data/wn8exp.json. Until that succeeds, players' WN8 will show as n/a.",
+    "source": "https://static.modxvm.com/wn8-data-exp/json/wn8exp.json"
+  },
+  "data": [
+    {"IDNum": 1,   "expDamage": 195.0,  "expDef": 0.9,  "expFrag": 0.55, "expSpot": 1.05, "expWinRate": 48.5},
+    {"IDNum": 17,  "expDamage": 260.0,  "expDef": 0.6,  "expFrag": 0.62, "expSpot": 0.98, "expWinRate": 49.2},
+    {"IDNum": 33,  "expDamage": 380.0,  "expDef": 0.7,  "expFrag": 0.7,  "expSpot": 1.1,  "expWinRate": 49.6},
+    {"IDNum": 49,  "expDamage": 560.0,  "expDef": 0.8,  "expFrag": 0.72, "expSpot": 1.15, "expWinRate": 49.8},
+    {"IDNum": 81,  "expDamage": 810.0,  "expDef": 0.9,  "expFrag": 0.78, "expSpot": 1.2,  "expWinRate": 50.0},
+    {"IDNum": 113, "expDamage": 1080.0, "expDef": 1.0,  "expFrag": 0.82, "expSpot": 1.25, "expWinRate": 50.2},
+    {"IDNum": 145, "expDamage": 1450.0, "expDef": 1.1,  "expFrag": 0.88, "expSpot": 1.3,  "expWinRate": 50.4},
+    {"IDNum": 177, "expDamage": 1850.0, "expDef": 1.2,  "expFrag": 0.92, "expSpot": 1.28, "expWinRate": 50.6},
+    {"IDNum": 209, "expDamage": 2300.0, "expDef": 1.25, "expFrag": 0.98, "expSpot": 1.2,  "expWinRate": 50.8},
+    {"IDNum": 241, "expDamage": 2750.0, "expDef": 1.3,  "expFrag": 1.05, "expSpot": 1.1,  "expWinRate": 51.0}
+  ]
+}

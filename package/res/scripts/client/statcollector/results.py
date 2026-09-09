@@ -1,0 +1,409 @@
+# -*- coding: utf-8 -*-
+"""Parse a battle-results payload into our own battle record.
+
+Written defensively: every field access is guarded, because the exact shape of
+the payload drifts between client versions. On the very first battle the raw
+payload is dumped to ``data/debug/first_result_dump.json`` so the selectors can
+be adjusted against a real client if needed.
+"""
+
+import time
+
+from statcollector import logs
+from statcollector import roster
+from statcollector import wn8 as wn8mod
+
+_BONUS_TYPE_RU = {
+    1: u"Случайный бой",
+    2: u"Тренировочный",
+    4: u"Ротная",
+    5: u"Турнир",
+    6: u"Клановые",
+    7: u"Тренировочный",
+    22: u"Ранговый бой",
+    23: u"Ранговый бой",
+    30: u"Линия фронта",
+    41: u"Натиск",
+}
+
+_GAMEPLAY_RU = {
+    "ctf": u"Стандартный бой",
+    "domination": u"Встречный бой",
+    "assault": u"Штурм",
+    "assault2": u"Штурм",
+    "nations": u"Противостояние",
+    "ctf30x30": u"Линия фронта",
+    "epic": u"Линия фронта",
+    "maps_training": u"Полигон",
+}
+
+
+def _g(obj, *names, **kw):
+    """getattr / getitem chain with a default."""
+    default = kw.get("default")
+    for n in names:
+        try:
+            if isinstance(obj, dict):
+                if n in obj:
+                    return obj[n]
+            else:
+                if hasattr(obj, n):
+                    return getattr(obj, n)
+        except Exception:
+            pass
+    return default
+
+
+def normalize_payload(*args):
+    """Accept the various shapes ``onResultPosted`` / ``onBattleResultsReceived``
+    hand us and return a plain ``dict`` or ``None``."""
+    for a in args:
+        if isinstance(a, dict) and ("common" in a or "personal" in a):
+            return a
+    for a in args:
+        for meth in ("getRawResults", "getResultsData", "_asDict"):
+            try:
+                fn = getattr(a, meth, None)
+                if callable(fn):
+                    r = fn()
+                    if isinstance(r, dict):
+                        return r
+            except Exception:
+                pass
+        for attr in ("_ReusableInfo__results", "__results", "results", "_results"):
+            try:
+                r = getattr(a, attr, None)
+                if isinstance(r, dict) and "common" in r:
+                    return r
+            except Exception:
+                pass
+    return None
+
+
+def parse(payload, expected_values, capture=None, my_account_id=None):
+    """``payload``   : raw results dict (see normalize_payload)
+       ``expected_values`` : wn8.ExpectedValues
+       ``capture``   : dict from battle_capture for this arena (may be None)
+       -> battle record dict, or None
+    """
+    if not isinstance(payload, dict):
+        return None
+    capture = capture or {}
+    common = payload.get("common", {}) or {}
+    players = payload.get("players", {}) or {}
+    vehicles = payload.get("vehicles", {}) or {}
+    personal = payload.get("personal", {}) or {}
+
+    arena_unique_id = (payload.get("arenaUniqueID")
+                       or common.get("arenaUniqueID")
+                       or capture.get("arenaUniqueID")
+                       or int(time.time()))
+    arena_type_id = common.get("arenaTypeID") or capture.get("arenaTypeID")
+    started_at = (common.get("arenaCreateTime")
+                  or capture.get("startedAt")
+                  or int(time.time()))
+    duration = common.get("duration") or 0
+    winner_team = common.get("winnerTeam", 0)
+    bonus_type = common.get("bonusType")
+
+    geometry, gameplay = _map_info(arena_type_id)
+
+    me_id, me_veh = _find_personal(personal, my_account_id)
+    my_team = (_g(personal.get("avatar", {}), "team")
+               or (me_veh.get("team") if me_veh else None)
+               or capture.get("team"))
+    result = _result(winner_team, my_team)
+
+    my_vehicle_id = capture.get("playerVehicleID")
+    id_to_account = dict(capture.get("vehicleIdToAccount", {}) or {})
+
+    teams = {"1": _team_block(), "2": _team_block()}
+    all_resolved = {"1": [], "2": []}
+
+    for acc_dbid, plr in players.items():
+        acc_dbid_s = str(acc_dbid)
+        team = str(plr.get("team") or _veh_field(vehicles, acc_dbid, "team") or "1")
+        if team not in teams:
+            continue
+        vlist = vehicles.get(acc_dbid) or vehicles.get(int(acc_dbid) if _isint(acc_dbid) else acc_dbid) or []
+        vd = vlist[0] if vlist else {}
+        tcd = vd.get("typeCompDescr") or vd.get("vehicleType") or _tcd_from_capture(capture, acc_dbid_s)
+        rv = roster.resolve(tcd, hints=_capture_hint(capture, acc_dbid_s))
+        survived = _survived(vd)
+        rec_pl = {
+            "accountId": _int(acc_dbid),
+            "name": plr.get("name") or plr.get("fakeName") or u"",
+            "clan": plr.get("clanAbbrev") or u"",
+            "vehicle": rv.get("name"),
+            "vehicleName": rv.get("userName"),
+            "tier": rv.get("tier"),
+            "class": rv.get("class"),
+            "nation": rv.get("nation"),
+            "survived": survived,
+            "damage": vd.get("damageDealt") or vd.get("damage") or 0,
+            "frags": vd.get("kills") or 0,
+            "assist": (vd.get("damageAssistedRadio", 0) or 0) + (vd.get("damageAssistedTrack", 0) or 0),
+            "xp": vd.get("xp") or 0,
+            "stats": None,
+        }
+        teams[team]["players"].append(rec_pl)
+        all_resolved[team].append(rv)
+
+        vid = vd.get("vehicleID") or vd.get("vehicleId")
+        if vid is not None:
+            id_to_account[str(vid)] = acc_dbid_s
+
+    for tk in ("1", "2"):
+        teams[tk]["tierHistogram"] = roster.tier_histogram(all_resolved[tk])
+        teams[tk]["classHistogram"] = roster.class_histogram(all_resolved[tk])
+        teams[tk]["players"].sort(key=lambda p: p.get("damage", 0), reverse=True)
+
+    personal_block, i_killed, killed_me_by = _personal_block(
+        me_veh, me_id, my_vehicle_id, vehicles, players, id_to_account,
+        result, expected_values, _capture_hint(capture, str(me_id)))
+
+    record = {
+        "id": _int(arena_unique_id),
+        "startedAt": _int(started_at),
+        "duration": _int(duration),
+        "map": {
+            "geometry": geometry,
+            "name": _map_name(geometry),
+            "mode": gameplay,
+            "modeName": _GAMEPLAY_RU.get(gameplay, gameplay),
+        },
+        "battleType": _BONUS_TYPE_RU.get(bonus_type, u"Бой #{0}".format(bonus_type)),
+        "battleTypeId": bonus_type,
+        "result": result,
+        "myTeam": _int(my_team),
+        "spawn": {
+            "team": _int(my_team),
+            "point": capture.get("spawnPoint"),
+            "pos": capture.get("spawnPos"),
+        },
+        "personal": personal_block,
+        "iKilled": i_killed,
+        "killedMeBy": killed_me_by,
+        "teams": teams,
+        "collectedAt": int(time.time()),
+        "schema": 1,
+    }
+    return record
+
+
+# ---------------------------------------------------------------------------
+
+def _team_block():
+    return {"tierHistogram": {}, "classHistogram": {}, "players": []}
+
+
+def _map_info(arena_type_id):
+    if not arena_type_id:
+        return (None, None)
+    try:
+        import ArenaType
+    except ImportError:
+        return (None, None)
+    try:
+        at = ArenaType.g_cache[arena_type_id]
+        geometry = getattr(at, "geometryName", None) or getattr(at, "geometry", None)
+        try:
+            gameplay = at.getGameplayName()
+        except Exception:
+            gameplay = getattr(at, "gameplayName", None)
+        return (geometry, gameplay)
+    except Exception:
+        logs.exception("results: map info failed for arenaTypeID={0}".format(arena_type_id))
+        return (None, None)
+
+
+def _map_name(geometry):
+    if not geometry:
+        return u"?"
+    try:
+        from helpers import i18n
+        return i18n.makeString("#arenas:%s/name" % geometry)
+    except Exception:
+        return geometry
+
+
+def _find_personal(personal, my_account_id):
+    best = (None, None)
+    for k, v in personal.items():
+        if k in ("avatar", "totalAvatars"):
+            continue
+        if not isinstance(v, dict):
+            continue
+        if "damageDealt" in v or "xp" in v or "kills" in v:
+            acc = v.get("accountDBID") or my_account_id
+            if my_account_id and acc and str(acc) == str(my_account_id):
+                return (acc, v)
+            best = (acc, v)
+    return best
+
+
+def _personal_block(me_veh, me_id, my_vehicle_id, vehicles, players, id_to_account,
+                    result, expected_values, hint=None):
+    me_veh = me_veh or {}
+    tcd = me_veh.get("typeCompDescr")
+    rv = roster.resolve(tcd, hints=hint)
+    spotted = me_veh.get("spotted", 0) or 0
+    dmg = me_veh.get("damageDealt", 0) or 0
+    frags = me_veh.get("kills", 0) or 0
+    dropped = me_veh.get("droppedCapturePoints", 0) or 0
+    win = result == "win"
+
+    battle_wn8 = None
+    try:
+        if rv.get("tier") is not None:
+            battle_wn8 = wn8mod.wn8_single_battle(tcd, dmg, frags, spotted, dropped, win, expected_values)
+    except Exception:
+        logs.exception("results: battle wn8 failed")
+
+    # who killed me
+    killed_me_by = None
+    killer_vid = me_veh.get("killerID")
+    if killer_vid:
+        acc = id_to_account.get(str(killer_vid))
+        killed_me_by = _mini_player(acc, players, vehicles)
+
+    # whom I killed
+    i_killed = []
+    if my_vehicle_id is not None:
+        for acc_dbid, vlist in vehicles.items():
+            for vd in (vlist or []):
+                if vd.get("killerID") and str(vd.get("killerID")) == str(my_vehicle_id):
+                    i_killed.append(_mini_player(str(acc_dbid), players, vehicles))
+                    break
+    if not i_killed and frags:
+        i_killed = [{"accountId": None, "name": u"?", "vehicle": None, "tier": None}] * 0
+
+    block = {
+        "accountId": _int(me_id),
+        "vehicle": {
+            "name": rv.get("name"),
+            "userName": rv.get("userName"),
+            "tier": rv.get("tier"),
+            "class": rv.get("class"),
+            "nation": rv.get("nation"),
+        },
+        "damage": dmg,
+        "frags": frags,
+        "assistRadio": me_veh.get("damageAssistedRadio", 0) or 0,
+        "assistTrack": me_veh.get("damageAssistedTrack", 0) or 0,
+        "assistStun": me_veh.get("damageAssistedStun", 0) or 0,
+        "blocked": me_veh.get("damageBlockedByArmor", 0) or 0,
+        "shots": me_veh.get("shots", 0) or 0,
+        "hits": me_veh.get("directHits", 0) or 0,
+        "pens": me_veh.get("piercings", 0) or 0,
+        "spotted": spotted,
+        "droppedCapturePoints": dropped,
+        "xp": me_veh.get("xp", 0) or 0,
+        "originalXP": me_veh.get("originalXP", 0) or 0,
+        "credits": me_veh.get("credits", 0) or 0,
+        "freeXP": me_veh.get("freeXP", 0) or 0,
+        "survived": _survived(me_veh),
+        "wn8": battle_wn8,
+        "markOfMastery": me_veh.get("markOfMastery", 0) or 0,
+        "achievements": _achievements(me_veh),
+    }
+    return block, i_killed, killed_me_by
+
+
+def _mini_player(acc_dbid, players, vehicles):
+    if not acc_dbid:
+        return {"accountId": None, "name": u"?", "vehicle": None, "tier": None}
+    plr = players.get(acc_dbid) or players.get(_int(acc_dbid)) or {}
+    vlist = vehicles.get(acc_dbid) or vehicles.get(_int(acc_dbid)) or []
+    vd = vlist[0] if vlist else {}
+    rv = roster.resolve(vd.get("typeCompDescr") or vd.get("vehicleType"))
+    return {
+        "accountId": _int(acc_dbid),
+        "name": plr.get("name") or plr.get("fakeName") or u"?",
+        "vehicle": rv.get("name"),
+        "vehicleName": rv.get("userName"),
+        "tier": rv.get("tier"),
+    }
+
+
+def _achievements(me_veh):
+    out = []
+    raw = me_veh.get("achievements") or []
+    for a in raw:
+        token = a
+        name = None
+        if isinstance(a, (list, tuple)) and a:
+            token = a[0]
+        try:
+            name = _achievement_name(token)
+        except Exception:
+            name = None
+        out.append({"id": token if not isinstance(token, (int, long)) else int(token),
+                    "name": name})
+    return out
+
+
+def _achievement_name(token):
+    try:
+        from gui.shared.gui_items.dossier.factories import getAchievementFactory
+        f = getAchievementFactory(("achievements", token))
+        ach = f.create()
+        return ach.getUserName()
+    except Exception:
+        return None
+
+
+def _result(winner_team, my_team):
+    if not my_team:
+        if winner_team == 0:
+            return "draw"
+        return "unknown"
+    if winner_team == 0:
+        return "draw"
+    return "win" if int(winner_team) == int(my_team) else "lose"
+
+
+def _survived(vd):
+    if not vd:
+        return False
+    dr = vd.get("deathReason", -1)
+    if dr is not None and dr >= 0:
+        return False
+    h = vd.get("health")
+    if h is not None:
+        return h > 0
+    return dr < 0
+
+
+def _veh_field(vehicles, acc_dbid, field):
+    vlist = vehicles.get(acc_dbid) or vehicles.get(_int(acc_dbid)) or []
+    return vlist[0].get(field) if vlist else None
+
+
+def _tcd_from_capture(capture, acc_dbid_s):
+    return (capture.get("accountToTcd", {}) or {}).get(acc_dbid_s)
+
+
+def _capture_hint(capture, acc_dbid_s):
+    return (capture.get("accountHints", {}) or {}).get(acc_dbid_s)
+
+
+def _isint(v):
+    try:
+        int(v)
+        return True
+    except (TypeError, ValueError):
+        return False
+
+
+def _int(v):
+    try:
+        return int(v)
+    except (TypeError, ValueError):
+        return v
+
+
+try:
+    long
+except NameError:  # py3 self-test
+    long = int
