@@ -1,9 +1,9 @@
 # Stat Collector - мод статистики боёв для «Мир танков»
 
+[![CI](https://github.com/Maxastish/wot-stat-collector/actions/workflows/ci.yml/badge.svg)](https://github.com/Maxastish/wot-stat-collector/actions/workflows/ci.yml)
 ![python](https://img.shields.io/badge/python-2.7-3776AB?logo=python&logoColor=white)
 ![game](https://img.shields.io/badge/Мир%20танков-.wotmod-F58220)
 ![platform](https://img.shields.io/badge/platform-Windows-0078D6?logo=windows&logoColor=white)
-![status](https://img.shields.io/badge/status-alpha-lightgrey)
 
 Собирает подробную статистику по **каждому бою** и показывает её во внешнем
 HTML-дашборде, который открывается по горячей клавише (**F9** по умолчанию).

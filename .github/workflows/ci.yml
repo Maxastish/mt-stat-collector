@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  selftest:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.9", "3.11", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Syntax-check the mod (Python 3 gate)
+        run: |
+          python -m py_compile \
+            package/res/scripts/client/gui/mods/mod_statcollector.py \
+            package/res/scripts/client/statcollector/*.py
+
+      - name: Run selftest
+        run: python selftest.py
+
+      - name: Build .wotmod
+        run: python build.py
+
+      - name: Upload built mod
+        if: matrix.python-version == '3.11'
+        uses: actions/upload-artifact@v4
+        with:
+          name: stat_collector.wotmod
+          path: dist/stat_collector.wotmod
+          if-no-files-found: error
