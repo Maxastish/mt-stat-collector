@@ -34,6 +34,12 @@ def load():
         logs.exception("expected: read local failed")
     if not blob:
         blob = paths.read_bundled("wn8exp.json")
+    if not blob:
+        try:
+            from statcollector import assets
+            blob = getattr(assets, "WN8EXP_JSON", None)
+        except Exception:
+            blob = None
     _cached = wn8mod.ExpectedValues.from_bytes(blob)
     return _cached
 

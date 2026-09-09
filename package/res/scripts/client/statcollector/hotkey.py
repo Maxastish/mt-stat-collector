@@ -10,6 +10,7 @@ client versions:
 
 import os
 import threading
+import time
 
 from statcollector import config
 from statcollector import logs
@@ -20,6 +21,7 @@ _ih_bound = False
 _busy = False
 _orig_handle_key_event = None
 _bind_attempts = 0
+_last_trigger = 0.0
 
 
 def install():
@@ -131,10 +133,11 @@ def _on_key_down(event):
 
 def trigger():
     """Public entry (also callable from the Python console for testing)."""
-    global _busy
-    if _busy:
-        logs.note("hotkey: already generating report")
-        return
+    global _busy, _last_trigger
+    now = time.time()
+    if _busy or (now - _last_trigger) < 1.5:
+        return  # debounce: both key hooks fire for one press
+    _last_trigger = now
     _busy = True
     logs.note("hotkey: F9 pressed, building dashboard")
     t = threading.Thread(target=_run, name="StatCollectorReport")

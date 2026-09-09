@@ -76,12 +76,32 @@ def _enrich_players(rec, account_ids):
                 }
 
 
+def _bundled_text(name):
+    """Read a bundled asset. Prefer the generated ``assets`` module (works from
+    inside a packed .mtmod, where the virtual filesystem may not expose data
+    files); fall back to reading the file from disk (dev / .wotmod)."""
+    try:
+        from statcollector import assets
+        val = {
+            "dashboard.html": getattr(assets, "DASHBOARD_HTML", None),
+            "achievements_ru.json": getattr(assets, "ACHIEVEMENTS_RU_JSON", None),
+        }.get(name)
+        if val:
+            return val
+    except Exception:
+        pass
+    blob = paths.read_bundled(name)
+    if isinstance(blob, bytes):
+        return blob.decode("utf-8")
+    return blob
+
+
 def _achievements_map():
-    blob = paths.read_bundled("achievements_ru.json")
+    blob = _bundled_text("achievements_ru.json")
     if not blob:
         return {}
     try:
-        return json.loads(blob.decode("utf-8") if isinstance(blob, bytes) else blob)
+        return json.loads(blob)
     except Exception:
         return {}
 
@@ -96,12 +116,10 @@ def _safe(fn):
 
 def write_report():
     """Render ``data/report/index.html`` and return its path (or None)."""
-    tpl = paths.read_bundled("dashboard.html")
+    tpl = _bundled_text("dashboard.html")
     if not tpl:
-        logs.error("report_export: dashboard.html not found in bundle")
+        logs.error("report_export: dashboard.html not available")
         return None
-    if isinstance(tpl, bytes):
-        tpl = tpl.decode("utf-8")
     data = build_data()
     blob = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
     payload = "window.__DATA__=" + blob + ";"
