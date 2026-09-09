@@ -19,6 +19,7 @@ _started = False
 _results_svc = None
 _my_account_id = None
 _seen_arenas = set()
+_greeted = False
 
 
 def start():
@@ -100,14 +101,28 @@ def _subscribe_lobby():
 
 
 def _on_account_show_gui(*args):
-    global _my_account_id
+    global _my_account_id, _greeted
     try:
         _my_account_id = _resolve_account_id()
+        hotkey._try_bind_inputhandler()
+        if not _greeted:
+            _greeted = True
+            _greet()
         if config.get("snapshot_daily", True) and config.api_enabled() and _my_account_id:
             snapshot.mark_session_start(_my_account_id)
             snapshot.refresh_async(_my_account_id)
     except Exception:
         logs.exception("main: _on_account_show_gui")
+
+
+def _greet():
+    from statcollector import notify
+    key = config.get("hotkey", "KEY_F9").replace("KEY_", "")
+    msg = u"Stat Collector {0} загружен. Клавиша {1} - открыть статистику боёв.".format(VERSION, key)
+    if not config.api_enabled():
+        msg += u" API Lesta выключен: впиши application_id в mods/configs/statcollector/config.json."
+    ok = notify.garage_message(msg)
+    logs.note("main: greeting shown ({0})".format("ok" if ok else "notification API unavailable"))
 
 
 def _resolve_account_id():
