@@ -109,8 +109,39 @@ def main():
     ally = [x for x in rec["teams"]["1"]["players"] if x["accountId"] == 101][0]
     check("results: roster survived flag", ally["survived"] is True and me_row["survived"] is False)
     check("results: roster assist summed", me_row["assist"] == 620, me_row["assist"])
+
+    # my_team must not fall back to capture["team"] (BigWorld's live player.team,
+    # which can use a different base/convention than the "1"/"2" strings used
+    # everywhere else) when the personal/avatar team fields are missing but the
+    # arena vehicles dict - which shares that same "1"/"2" convention - has it.
+    payload_no_team = json.loads(json.dumps(payload))
+    del payload_no_team["personal"]["avatar"]["team"]
+    del payload_no_team["personal"]["81"]["team"]
+    capture_wrong_team = dict(capture)
+    capture_wrong_team["team"] = 0  # deliberately conflicting/wrong-convention value
+    rec_team_fallback = results_mod.parse(payload_no_team, seed, capture=capture_wrong_team, my_account_id=100)
+    check("results: my_team prefers vehicles dict over stale capture[team]",
+          rec_team_fallback["myTeam"] == 1, rec_team_fallback["myTeam"])
     check("results: prebattleId captured", ally["prebattleId"] == 55)
     check("results: spawn captured", rec["spawn"]["point"] == 1 and rec["spawn"]["pos"][0] == 120.5)
+
+    # map-orientation correction (e.g. Pearl River reported rotated ~90deg in
+    # the dashboard) - unlisted maps pass through unchanged (already covered
+    # by `rec` above using "29_el_hallouf", not in the table); a calibrated
+    # entry must swap/flip x,z consistently across bounds, route and kills.
+    results_mod._MAP_ORIENTATION["_selftest_rotated"] = {"swapXZ": True, "flipZ": True}
+    try:
+        rec_rot = results_mod.parse(dict(payload), seed,
+                                    capture=dict(capture, geometry="_selftest_rotated"),
+                                    my_account_id=100)
+    finally:
+        del results_mod._MAP_ORIENTATION["_selftest_rotated"]
+    b = rec_rot["stream"]["mapBounds"]
+    check("results: oriented bounds swap+flip", b == [[-500.0, -500.0], [500.0, 500.0]], b)
+    r0 = rec_rot["stream"]["route"][0]
+    check("results: oriented route point", r0[1] == -230.1 and r0[2] == -120.5, r0)
+    k0 = rec_rot["stream"]["kills"][0]
+    check("results: oriented kill position", k0["victimPos"] == [-60.0, -50.0], k0["victimPos"])
 
     # ---- battle_capture: mapBounds extraction -----------------------------
     from statcollector import battle_capture as bc
@@ -168,6 +199,18 @@ def main():
           p == 2, p)
     p2 = bc._spawn_point_number(_Player(groups), (91.0, 0.0, 79.0), 1)
     check("battle_capture: spawn point resets index per team", p2 == 2, p2)
+
+    # kill-feed position falls back to the last-sampled position when the
+    # entity is already gone (BigWorld.entity() unavailable outside the
+    # client, so _entity_xz_live is always None here - exactly the failure
+    # mode a just-destroyed vehicle hits in a real battle)
+    cap_kf = {"lastPos": {"700": [12.3, -45.6]}}
+    xz_live_missing = bc._entity_xz(cap_kf, 700)
+    check("battle_capture: kill position falls back to lastPos cache",
+          xz_live_missing == [12.3, -45.6], xz_live_missing)
+    xz_uncached = bc._entity_xz(cap_kf, 999)
+    check("battle_capture: kill position is None when neither source has it",
+          xz_uncached is None, xz_uncached)
 
     # ---- storage ------------------------------------------------------
     from statcollector import storage
@@ -233,6 +276,29 @@ def main():
     check("report: index length 2", len(blob["index"]) == 2)
     check("report: full battle retained", "999001" in blob["battles"])
     check("report: aggregate present", blob["aggregate"]["battles"] == 2)
+
+    # battleType must not get blended in the Сводка tab's stats - a bad Onslaught
+    # battle shouldn't drag down (or inflate) the random-battles win rate, etc.
+    rec3 = json.loads(json.dumps(rec))
+    rec3["id"] = 999003
+    rec3["result"] = "lose"
+    rec3["battleType"] = u"Натиск"
+    rec3["startedAt"] = rec["startedAt"] + 7200
+    rec3["personal"]["damage"] = 100
+    rec3["personal"]["markOfMastery"] = 0
+    rec3["personal"]["achievements"] = []
+    storage.save_battle(rec3)
+    agg3 = storage.read_aggregate()
+    check("storage: byType has separate buckets", set(agg3["byType"].keys()) == {u"Случайный бой", u"Натиск"},
+          list(agg3["byType"].keys()))
+    check("storage: byType random-battle totals unaffected by onslaught loss",
+          agg3["byType"][u"Случайный бой"]["battles"] == 2 and agg3["byType"][u"Случайный бой"]["wins"] == 1,
+          agg3["byType"][u"Случайный бой"])
+    check("storage: byType onslaught bucket isolated",
+          agg3["byType"][u"Натиск"]["battles"] == 1 and agg3["byType"][u"Натиск"]["damageSum"] == 100,
+          agg3["byType"][u"Натиск"])
+    check("storage: top-level totals still blend everything",
+          agg3["battles"] == 3 and agg3["damageSum"] == 2400 + 800 + 100, agg3["battles"])
 
     print("")
     if FAIL:

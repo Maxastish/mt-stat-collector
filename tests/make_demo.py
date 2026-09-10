@@ -77,7 +77,7 @@ for i in range(40):
     }
     # synthetic battle stream (route + kills) for the heat-maps / timeline
     dur = rec["duration"]
-    x, z = random.uniform(-400, 400), random.uniform(-400, 400)
+    x, z = rec["spawn"]["pos"][0], rec["spawn"]["pos"][2]  # route starts at the spawn point, like a real battle
     route, hp = [], 1.0
     for tsec in range(0, dur, 3):
         x += random.uniform(-40, 40); z += random.uniform(-40, 40)

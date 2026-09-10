@@ -20,11 +20,72 @@ _BONUS_TYPE_RU = {
     5: u"Турнир",
     6: u"Клановые",
     7: u"Тренировочный",
+    20: u"Натиск",  # confirmed from a real battle: gameplay=assault2, 7v7 team size
     22: u"Ранговый бой",
     23: u"Ранговый бой",
     30: u"Линия фронта",
     41: u"Натиск",
 }
+
+# Per-map correction for the route/heat-map coordinate stream: on some maps
+# the world X/Z axes we sample from BigWorld don't line up with the Lesta CDN
+# minimap image orientation, so drawing a raw (x,z) route on top of it looks
+# rotated/mirrored (reported live: Pearl River looked rotated ~90 degrees).
+# Empty/unlisted geometry -> no correction (today's behavior). Fill in a real
+# entry only once confirmed against that map's actual minimap image - a wrong
+# guess here would visibly corrupt a *different* map's data, unlike e.g. an
+# unused achievements_ru.json token.
+_MAP_ORIENTATION = {
+    # "<geometry key>": {"swapXZ": True, "flipX": False, "flipZ": False},
+}
+
+
+def _orient_xz(geometry, x, z):
+    o = _MAP_ORIENTATION.get(geometry)
+    if not o:
+        return x, z
+    if o.get("swapXZ"):
+        x, z = z, x
+    if o.get("flipX"):
+        x = -x
+    if o.get("flipZ"):
+        z = -z
+    return x, z
+
+
+def _orient_bounds(geometry, bounds):
+    if not bounds or geometry not in _MAP_ORIENTATION:
+        return bounds
+    (x0, z0), (x1, z1) = bounds
+    ax, az = _orient_xz(geometry, x0, z0)
+    bx, bz = _orient_xz(geometry, x1, z1)
+    return [[min(ax, bx), min(az, bz)], [max(ax, bx), max(az, bz)]]
+
+
+def _oriented_stream(geometry, capture):
+    route = []
+    for pt in capture.get("route") or []:
+        if len(pt) < 3:
+            route.append(pt)
+            continue
+        x, z = _orient_xz(geometry, pt[1], pt[2])
+        route.append([pt[0], x, z] + list(pt[3:]))
+    kills = []
+    for k in capture.get("kills") or []:
+        k2 = dict(k)
+        for key in ("victimPos", "attackerPos"):
+            pos = k2.get(key)
+            if pos:
+                x, z = _orient_xz(geometry, pos[0], pos[1])
+                k2[key] = [x, z]
+        kills.append(k2)
+    return {
+        "mapBounds": _orient_bounds(geometry, capture.get("mapBounds")),
+        "route": route,
+        "kills": kills,
+        "deathAt": capture.get("deathAt"),
+    }
+
 
 _GAMEPLAY_RU = {
     "ctf": u"Стандартный бой",
@@ -129,9 +190,6 @@ def parse(payload, expected_values, capture=None, my_account_id=None):
     geometry = geometry or capture.get("geometry")
 
     me_id, me_veh, me_key = _find_personal(personal, my_account_id)
-    my_team = (_int_or_none(me_veh.get("team") if me_veh else None)
-               or _g(personal.get("avatar", {}), "team")
-               or capture.get("team"))
 
     # ``vehicles`` is keyed by in-arena vehicleID, NOT accountDBID. Each entry is
     # a one-item list holding the full per-vehicle stats (incl. accountDBID).
@@ -146,6 +204,17 @@ def parse(payload, expected_values, capture=None, my_account_id=None):
                 my_vehicle_id = vid
     id_to_account = dict(capture.get("vehicleIdToAccount", {}) or {})
     id_to_account.update(vid_to_acc)
+
+    # team is "1"/"2" everywhere else in this payload (players/vehicles dicts,
+    # common.winnerTeam, the teams["1"/"2"] blocks below) - prefer sources that
+    # share that convention over capture["team"], which is BigWorld's *live*
+    # player.team read during the battle and, on at least some maps/arenas,
+    # doesn't line up with it (this is what was making spawn.team show the
+    # wrong side).
+    my_team = (_int_or_none(me_veh.get("team") if me_veh else None)
+               or _g(personal.get("avatar", {}), "team")
+               or _int_or_none((veh_by_acc.get(str(me_id)) or {}).get("team"))
+               or capture.get("team"))
 
     winner_team = winner_team
     result = _result(winner_team, my_team)
@@ -217,12 +286,7 @@ def parse(payload, expected_values, capture=None, my_account_id=None):
         "iKilled": i_killed,
         "killedMeBy": killed_me_by,
         "teams": teams,
-        "stream": {
-            "mapBounds": capture.get("mapBounds"),
-            "route": capture.get("route") or [],
-            "kills": capture.get("kills") or [],
-            "deathAt": capture.get("deathAt"),
-        },
+        "stream": _oriented_stream(geometry, capture),
         "collectedAt": int(time.time()),
         "schema": 2,
     }

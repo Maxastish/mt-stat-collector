@@ -173,6 +173,12 @@ def read_battle(rel_or_id):
 # ---------------------------------------------------------------------------
 
 def _blank_aggregate():
+    agg = _blank_totals()
+    agg["byType"] = {}
+    return agg
+
+
+def _blank_totals():
     return {
         "battles": 0, "wins": 0, "draws": 0, "survived": 0,
         "damageSum": 0, "xpSum": 0, "creditsSum": 0, "assistSum": 0, "blockedSum": 0,
@@ -209,9 +215,11 @@ def _bump(bucket, key, result, rec_personal):
         b["wn8Count"] += 1
 
 
-def _update_aggregate(record):
-    path = paths.aggregate_file()
-    agg = _read_json(path, None) or _blank_aggregate()
+def _apply_to_totals(agg, record):
+    """Bump one aggregate bucket (shape of ``_blank_totals()``) with ``record``.
+    Called once for the blended top-level totals and once per battleType
+    bucket, so e.g. random/clan/onslaught win rates and medal tables don't
+    get mixed together in the dashboard's Сводка tab."""
     p = record.get("personal", {})
     veh = p.get("vehicle", {})
     result = record.get("result")
@@ -256,6 +264,20 @@ def _update_aggregate(record):
     if ts:
         agg["firstBattleTs"] = min(agg["firstBattleTs"] or ts, ts)
         agg["lastBattleTs"] = max(agg["lastBattleTs"] or ts, ts)
+
+
+def _update_aggregate(record):
+    path = paths.aggregate_file()
+    agg = _read_json(path, None) or _blank_aggregate()
+    if "byType" not in agg:
+        agg["byType"] = {}  # upgrade an aggregate.json saved before this field existed
+
+    _apply_to_totals(agg, record)
+
+    btype = _text_key(record.get("battleType") or "?")
+    bucket = agg["byType"].setdefault(btype, _blank_totals())
+    _apply_to_totals(bucket, record)
+
     _write_json(path, agg)
 
 

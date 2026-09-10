@@ -82,6 +82,7 @@ def _new_capture():
         "kills": [],                # [{t, victimAcc, attackerAcc, victimPos, attackerPos, mine}]
         "deathAt": None,
         "myMaxHealth": None,
+        "lastPos": {},              # vehicleID(str) -> [x, z], refreshed each tick
     }
 
 
@@ -109,7 +110,8 @@ def _on_become_player():
         _captures[uid] = cap
         _tick_gen += 1
         _battle_start_mono = time.time()
-        logs.note("battle_capture: new arena {0}", uid)
+        logs.note("battle_capture: new arena {0} geometry={1} bounds={2}",
+                  uid, cap.get("geometry"), cap.get("mapBounds"))
     except Exception:
         logs.exception("battle_capture: _on_become_player")
 
@@ -141,6 +143,7 @@ def _on_avatar_ready():
         if config.get("enable_battle_tracking", True):
             try:
                 arena.onVehicleKilled += _on_vehicle_killed
+                logs.note("battle_capture: onVehicleKilled hook installed")
             except Exception:
                 logs.exception("battle_capture: onVehicleKilled hook failed")
             BigWorld.callback(2.0, _make_tick(_tick_gen))
@@ -193,10 +196,25 @@ def _sample(gen):
             t = round(time.time() - _battle_start_mono, 1)
             cap["route"].append([t, round(pos[0], 1), round(pos[2], 1),
                                  round(hp, 3) if hp is not None else None])
+        _refresh_last_positions(cap)
         if len(cap["route"]) < maxp:
             BigWorld.callback(dt, _make_tick(gen))
     except Exception:
         logs.exception("battle_capture: _sample")
+
+
+def _refresh_last_positions(cap):
+    # Snapshot every known vehicle's position once a second so kill-feed
+    # lookups have somewhere to fall back to: by the time onVehicleKilled
+    # actually delivers, the victim's (and sometimes the attacker's) entity
+    # can already be unlinked from the scene, so BigWorld.entity(vid) comes
+    # back None and the kill/death spot is silently dropped from both the
+    # per-battle route drawing and the per-map heat-map.
+    lp = cap.setdefault("lastPos", {})
+    for vid in cap.get("vehicleIdToAccount", {}):
+        xz = _entity_xz_live(vid)
+        if xz is not None:
+            lp[str(vid)] = xz
 
 
 def _on_vehicle_killed(victim_id, attacker_id, *rest):
@@ -212,14 +230,16 @@ def _on_vehicle_killed(victim_id, attacker_id, *rest):
             "t": t,
             "victimAcc": i2a.get(str(victim_id)),
             "attackerAcc": i2a.get(str(attacker_id)),
-            "victimPos": _entity_xz(victim_id),
-            "attackerPos": _entity_xz(attacker_id),
+            "victimPos": _entity_xz(cap, victim_id),
+            "attackerPos": _entity_xz(cap, attacker_id),
             "mine": (attacker_id == my_vid),
             "iDied": (victim_id == my_vid),
         }
         cap["kills"].append(rec)
         if rec["iDied"]:
             cap["deathAt"] = t
+        logs.note("battle_capture: kill vid {0}<-{1} victimPos={2} attackerPos={3}",
+                  victim_id, attacker_id, rec["victimPos"], rec["attackerPos"])
     except Exception:
         logs.exception("battle_capture: _on_vehicle_killed")
 
@@ -255,7 +275,7 @@ def _own_hp_ratio(player, cap):
     return None
 
 
-def _entity_xz(vid):
+def _entity_xz_live(vid):
     try:
         import BigWorld
         p = getattr(BigWorld.entity(vid), "position", None)
@@ -264,6 +284,13 @@ def _entity_xz(vid):
     except Exception:
         pass
     return None
+
+
+def _entity_xz(cap, vid):
+    xz = _entity_xz_live(vid)
+    if xz is not None:
+        return xz
+    return (cap.get("lastPos") or {}).get(str(vid))
 
 
 # ---------------------------------------------------------------------------

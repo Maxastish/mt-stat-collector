@@ -115,7 +115,7 @@ function wrColor(v){
   var stops=[[0,"#930D0D"],[46,"#CC7A00"],[48.5,"#CCB800"],[51.5,"#849B24"],[54,"#4D7326"],[57,"#4A92B4"],[61,"#9C4DCC"],[65,"#7A1FA2"]];
   var c=stops[0][1];for(var i=0;i<stops.length;i++){if(v>=stops[i][0])c=stops[i][1];}return c;
 }
-function wn8Cell(v){return '<b style="color:'+wn8Color(v)+'">'+(v==null?"—":num(v))+'</b>';}
+function wn8Cell(v){return '<b style="color:'+wn8Color(v)+'"'+(v==null?' title="Нет данных WN8 для этого танка (обычно коллекционные/спец. машины вне таблицы)"':'')+'>'+(v==null?"—":num(v))+'</b>';}
 function wrCell(v){return '<b style="color:'+wrColor(v)+'">'+pct(v)+'</b>';}
 
 /* ---------- filter state ---------- */
@@ -338,26 +338,28 @@ function openBattle(id){
   var killerId=rec.killedMeBy&&rec.killedMeBy.accountId;
 
   var h='<button class="back">← назад к списку</button>';
-  h+='<div class="card"><h2>'+esc(rec.map.name)+' · '+esc(rec.map.modeName||"")+' '+resultCell(rec.result)+'</h2>'+
+  h+='<div class="card"><div style="display:flex;justify-content:space-between;align-items:flex-start;gap:18px;flex-wrap:wrap">'+
+     '<div style="min-width:220px;flex:1"><h2>'+esc(rec.map.name)+' · '+esc(rec.map.modeName||"")+' '+resultCell(rec.result)+'</h2>'+
      '<div class="muted">'+fmtDate(rec.startedAt)+' · бой '+fmtDur(rec.duration)+' · '+esc(rec.battleType||"")+
      ' · респ: команда '+esc(rec.spawn&&rec.spawn.team||"?")+(rec.spawn&&rec.spawn.point?", точка "+rec.spawn.point:"")+
-     (rec.spawn&&rec.spawn.pos?' <span class="muted">['+rec.spawn.pos.join(", ")+']</span>':"")+'</div></div>';
+     (rec.spawn&&rec.spawn.pos?' <span class="muted">['+rec.spawn.pos.join(", ")+']</span>':"")+'</div></div>'+
+     '<div style="flex:0 1 260px;max-width:100%;min-width:160px">'+
+     '<div class="muted" style="font-size:10px;margin-bottom:12px">Уровни: <span style="color:var(--accent)">■</span> моя команда · <span style="color:var(--lose)">■</span> противник</div>'+
+     histHtml(rec.teams[myTeam],rec.teams[enemyTeam],{height:36,minWidth:6})+
+     '</div></div></div>';
 
   h+='<div class="grid3">'+
      kpi("Мой урон",num(p.damage))+kpi("Фраги",num(p.frags))+
      kpi("Ассист",num((p.assistRadio||0)+(p.assistTrack||0)+(p.assistStun||0)))+
      kpi("Заблокировано",num(p.blocked))+kpi("Засвет",num(p.spotted))+
      kpi("Опыт",num(p.xp))+kpi("Серебро",num(p.credits))+
-     kpi("WN8 за бой",p.wn8==null?"—":num(p.wn8),null,wn8Color(p.wn8))+
+     kpi("WN8 за бой",p.wn8==null?"—":num(p.wn8),p.wn8==null?"нет в таблице WN8 (спец./коллекционный танк)":null,wn8Color(p.wn8))+
      kpi("Знак классности",p.markOfMastery?["","3 класс","2 класс","1 класс","Мастер"][p.markOfMastery]:"нет")+
      '</div>';
 
   if((p.achievements||[]).length)
     h+='<div class="card"><h3>Награды за бой ('+p.achievements.length+')</h3><div class="medals">'+
        p.achievements.map(function(a){return '<div class="medal"><span>'+esc(a.name||achName(a.id))+'</span></div>';}).join("")+'</div></div>';
-
-  h+='<div class="card"><h3>Уровни в бою</h3>'+histHtml(rec.teams[myTeam],rec.teams[enemyTeam])+
-     '<div class="muted" style="margin-top:22px">синий - моя команда, красный - противник</div></div>';
 
   h+='<div class="grid2">'+teamTable("Моя команда",rec.teams[myTeam],p.accountId,killedIds,killerId)+
      teamTable("Противник",rec.teams[enemyTeam],p.accountId,killedIds,killerId)+'</div>';
@@ -394,14 +396,26 @@ function drawBattleStream(box,rec){
     var started=false;
     r.forEach(function(pt){var q=xy(pt[1],pt[2]);if(!q)return;if(!started){ctx.moveTo(q[0],q[1]);started=true;}else ctx.lineTo(q[0],q[1]);});
     ctx.stroke();
-    var s0=xy(r[0][1],r[0][2]);if(s0){ctx.fillStyle="#7ee0c0";ctx.beginPath();ctx.arc(s0[0],s0[1],4,0,7);ctx.fill();}
+    // prefer the actual recorded spawn position over route[0] - the route's
+    // first sample can land a couple seconds (and a few meters) after spawn
+    var spawnPos=rec.spawn&&rec.spawn.pos;
+    var s0=spawnPos?xy(spawnPos[0],spawnPos[2]):xy(r[0][1],r[0][2]);
+    if(s0){ctx.fillStyle="#7ee0c0";ctx.strokeStyle="#0c0f14";ctx.lineWidth=1.5;
+      ctx.beginPath();ctx.arc(s0[0],s0[1],5,0,7);ctx.fill();ctx.stroke();}
   }
   (st.kills||[]).forEach(function(k){
     var pos=k.victimPos;if(!pos||!b)return;var q=xy(pos[0],pos[1]);if(!q)return;
-    ctx.fillStyle=k.iDied?"#e2604f":k.mine?"#7ee0c0":"rgba(180,180,180,.5)";
-    ctx.beginPath();ctx.arc(q[0],q[1],k.iDied?6:4,0,7);ctx.fill();
+    ctx.fillStyle=k.iDied?"#e2604f":k.mine?"#7ee0c0":"rgba(170,170,170,.35)";
+    ctx.beginPath();ctx.arc(q[0],q[1],k.iDied?6:k.mine?5:3,0,7);ctx.fill();
   });
   box.appendChild(wrap);
+  var legend=document.createElement("div");legend.className="muted";legend.style.cssText="max-width:"+size+"px;margin-top:6px;font-size:11px;line-height:1.6";
+  legend.innerHTML='<span style="color:#5aa9e6">━</span> маршрут · '+
+    '<span style="color:#7ee0c0">●</span> респаун · '+
+    '<span style="color:#e2604f">●</span> твоя смерть · '+
+    '<span style="color:#7ee0c0">●</span> твой фраг · '+
+    '<span style="color:rgba(170,170,170,.9)">●</span> прочие фраги в бою (не твои)';
+  box.appendChild(legend);
   if(!b){var w=document.createElement("div");w.className="muted";w.style.maxWidth="300px";
     w.textContent="Границы карты не считались - маршрут не наложить. Появятся со следующих боёв.";box.appendChild(w);}
 
@@ -411,16 +425,41 @@ function drawBattleStream(box,rec){
   var hp=r.filter(function(p){return p[3]!=null;});
   if(hp.length){
     var maxT=r[r.length-1][0]||1;
+    var padL=32,padB=18,padT=6,padR=6;
+    var pw=W-padL-padR, ph=H-padT-padB;
+    function px(t){return padL+t/maxT*pw;}
+    function py(v){return padT+(1-v)*ph;}
     var svg='<svg viewBox="0 0 '+W+' '+H+'" style="width:100%;height:'+H+'px;background:var(--panel2);border-radius:8px">';
+    // Y gridlines + % labels
+    [0,0.5,1].forEach(function(v){
+      var y=py(v).toFixed(1);
+      svg+='<line x1="'+padL+'" y1="'+y+'" x2="'+(W-padR)+'" y2="'+y+'" stroke="var(--line)" stroke-width="1"/>';
+      svg+='<text x="'+(padL-6)+'" y="'+(py(v)+3).toFixed(1)+'" font-size="9" fill="var(--muted)" text-anchor="end">'+Math.round(v*100)+'%</text>';
+    });
+    // X time ticks
+    var tickStep=[10,15,30,60,120,300,600].reduce(function(best,s){return (maxT/s<=6)?(best==null?s:Math.min(best,s)):best;},null)||600;
+    function mmss(s){var m=Math.floor(s/60),ss=s%60;return m+":"+(ss<10?"0":"")+ss;}
+    for(var tt=0;tt<=maxT;tt+=tickStep){
+      var x=px(tt).toFixed(1);
+      svg+='<line x1="'+x+'" y1="'+padT+'" x2="'+x+'" y2="'+(H-padB)+'" stroke="var(--line)" stroke-width="1" opacity="0.5"/>';
+      svg+='<text x="'+x+'" y="'+(H-4)+'" font-size="9" fill="var(--muted)" text-anchor="middle">'+mmss(Math.round(tt))+'</text>';
+    }
     svg+='<polyline fill="none" stroke="#4caf7d" stroke-width="2" points="'+
-      hp.map(function(p){return (p[0]/maxT*W).toFixed(1)+","+((1-p[3])*(H-20)+4).toFixed(1);}).join(" ")+'"/>';
+      hp.map(function(p){return px(p[0]).toFixed(1)+","+py(p[3]).toFixed(1);}).join(" ")+'"/>';
+    // dots where HP actually changed (damage taken), so drops are easy to spot
+    for(var i=1;i<hp.length;i++){
+      if(hp[i][3]!==hp[i-1][3]){
+        svg+='<circle cx="'+px(hp[i][0]).toFixed(1)+'" cy="'+py(hp[i][3]).toFixed(1)+'" r="3" fill="#4caf7d">'+
+          '<title>'+fmtDur(Math.round(hp[i][0]))+' · HP '+Math.round(hp[i][3]*100)+'%</title></circle>';
+      }
+    }
     (st.kills||[]).forEach(function(k){
-      var x=(k.t/maxT*W);
+      var x=px(k.t).toFixed(1);
       var col=k.iDied?"#e2604f":k.mine?"#7ee0c0":"#556";
-      svg+='<line x1="'+x.toFixed(1)+'" y1="0" x2="'+x.toFixed(1)+'" y2="'+H+'" stroke="'+col+'" stroke-width="'+(k.iDied?2:1)+'" opacity="'+(k.iDied||k.mine?0.9:0.3)+'"/>';
+      svg+='<line x1="'+x+'" y1="'+padT+'" x2="'+x+'" y2="'+(H-padB)+'" stroke="'+col+'" stroke-width="'+(k.iDied?2:1)+'" opacity="'+(k.iDied||k.mine?0.9:0.3)+'"/>';
     });
     svg+='</svg>';
-    tl.innerHTML='<div class="muted" style="margin-bottom:4px">HP по времени · зелёная линия - твоё HP · '+
+    tl.innerHTML='<div class="muted" style="margin-bottom:4px">HP по времени · зелёная линия - твоё HP, точки - момент изменения · '+
       '<span style="color:#7ee0c0">│</span> твой фраг · <span style="color:#e2604f">│</span> твоя смерть · серые - прочие</div>'+svg+
       '<div class="muted" style="margin-top:6px">бой 0:00 → '+fmtDur(Math.round(maxT))+
       (st.deathAt?" · погиб на "+fmtDur(Math.round(st.deathAt)):" · дожил")+'</div>';
@@ -435,22 +474,26 @@ function kpi(l,v,sub,color){
     (sub?'<div class="sub">'+esc(sub)+'</div>':'')+'</div>';
 }
 
-function histHtml(mine,enemy){
+function histHtml(mine,enemy,opts){
+  opts=opts||{};
+  var height=opts.height||80, minWidth=opts.minWidth||14, labelFs=opts.height&&opts.height<60?"9px":"11px";
   var tiers=[];for(var t=1;t<=11;t++)tiers.push(t);
   var mh=(mine||{}).tierHistogram||{}, eh=(enemy||{}).tierHistogram||{};
   var max=1;tiers.forEach(function(t){max=Math.max(max,mh[t]||0,eh[t]||0);});
   var used=tiers.filter(function(t){return (mh[t]||0)+(eh[t]||0)>0;});
-  return '<div class="hist">'+used.map(function(t){
-    return '<div style="flex:1;display:flex;gap:2px;align-items:flex-end;height:80px">'+
-      bcol(mh[t]||0,max,"")+bcol(eh[t]||0,max,"enemy")+
+  // wrapped in its own scroll container so a wide histogram (many tiers) can
+  // never visually spill past the card around it - it scrolls instead
+  return '<div style="overflow-x:auto"><div class="hist" style="height:'+height+'px;min-width:'+(used.length*(minWidth*2+8))+'px">'+used.map(function(t){
+    return '<div style="flex:1;display:flex;gap:2px;align-items:flex-end;height:'+height+'px">'+
+      bcol(mh[t]||0,max,"",minWidth)+bcol(eh[t]||0,max,"enemy",minWidth)+
       '<em style="position:relative;width:0"></em></div>'+
       '<div style="flex:0 0 100%;text-align:center;font-size:10px;color:var(--muted)"></div>';
   }).join("")+'</div>'+
-  '<div style="display:flex;margin-top:4px">'+used.map(function(t){
-    return '<div style="flex:1;text-align:center;font-size:11px;color:var(--muted)">'+roman(t)+
-      ' <span style="color:var(--fg)">'+(mh[t]||0)+'/'+(eh[t]||0)+'</span></div>';}).join("")+'</div>';
+  '<div style="display:flex;margin-top:4px;min-width:'+(used.length*(minWidth*2+8))+'px">'+used.map(function(t){
+    return '<div style="flex:1;text-align:center;font-size:'+labelFs+';color:var(--muted)">'+roman(t)+
+      ' <span style="color:var(--fg)">'+(mh[t]||0)+'/'+(eh[t]||0)+'</span></div>';}).join("")+'</div></div>';
 }
-function bcol(v,max,cls){return '<div class="col '+cls+'" style="height:'+Math.round(v/max*100)+'%"><span>'+(v||"")+'</span></div>';}
+function bcol(v,max,cls,minWidth){return '<div class="col '+cls+'" style="height:'+Math.round(v/max*100)+'%;min-width:'+(minWidth||14)+'px"><span>'+(v||"")+'</span></div>';}
 
 function teamTable(title,team,meId,killedIds,killerId){
   team=team||{players:[]};
@@ -495,6 +538,12 @@ function renderSummary(root){
   var wr=n?100*wins/(n):null;
   var S=D.summary||{};
   function acc(o,key){return o&&o[key]!=null?o[key]:null;}
+  // "за всё время" sections below (marks of mastery, nemesis/victims, medals)
+  // read from the precomputed AGG blob rather than the filtered list (it has
+  // history the lightweight index doesn't carry) - when exactly one battle
+  // type is selected, use that type's own bucket so a bad Onslaught session
+  // doesn't get mixed into random-battle nemesis/medal history and vice versa.
+  var TAGG=(F.types.length===1&&AGG.byType&&AGG.byType[F.types[0]])?AGG.byType[F.types[0]]:AGG;
 
   var h='<div class="card"><h3>Итоги по выборке</h3><div class="kpis">'+
     kpi("Боёв",num(n))+
@@ -518,20 +567,20 @@ function renderSummary(root){
 
   h+='<div class="card"><h3>Знаки классности</h3><div class="kpis">'+
     kpi("Мастер",num(mom[4]))+kpi("1 класс",num(mom[3]))+kpi("2 класс",num(mom[2]))+kpi("3 класс",num(mom[1]))+
-    '</div><div class="muted" style="margin-top:6px">за всё время (из aggregate): Мастер '+
-    ((AGG.marksOfMastery||{})["4"]||0)+' · 1 кл. '+((AGG.marksOfMastery||{})["3"]||0)+
-    ' · 2 кл. '+((AGG.marksOfMastery||{})["2"]||0)+' · 3 кл. '+((AGG.marksOfMastery||{})["1"]||0)+'</div></div>';
+    '</div><div class="muted" style="margin-top:6px">за всё время'+(TAGG!==AGG?" ("+esc(F.types[0])+")":"")+': Мастер '+
+    ((TAGG.marksOfMastery||{})["4"]||0)+' · 1 кл. '+((TAGG.marksOfMastery||{})["3"]||0)+
+    ' · 2 кл. '+((TAGG.marksOfMastery||{})["2"]||0)+' · 3 кл. '+((TAGG.marksOfMastery||{})["1"]||0)+'</div></div>';
 
   h+='<div class="grid2">'+
      bucketTable("По картам",byMap)+bucketTable("По уровням",byTier)+
      bucketTable("По типам техники",byClass)+bucketTable("По режимам",byMode)+'</div>';
 
-  h+='<div class="grid2">'+topTable("Кого я убивал чаще всего",AGG.iKilled||{})+
-     topTable("Кто меня убивал чаще всего",AGG.killedMeBy||{})+'</div>';
+  h+='<div class="grid2">'+topTable("Кого я убивал чаще всего",TAGG.iKilled||{})+
+     topTable("Кто меня убивал чаще всего",TAGG.killedMeBy||{})+'</div>';
 
-  var medalsAll=AGG.medals||{};
+  var medalsAll=TAGG.medals||{};
   var mk=Object.keys(medalsAll).sort(function(a,b){return medalsAll[b]-medalsAll[a];});
-  h+='<div class="card"><h3>Награды за всё время ('+mk.length+' видов)</h3><div class="medals">'+
+  h+='<div class="card"><h3>Награды за всё время'+(TAGG!==AGG?" ("+esc(F.types[0])+")":"")+' ('+mk.length+' видов)</h3><div class="medals">'+
      (mk.length?mk.map(function(k){return '<div class="medal"><span>'+esc(achName(k))+'</span><b>'+medalsAll[k]+'</b></div>';}).join(""):'<span class="muted">пока нет</span>')+
      '</div></div>';
 
