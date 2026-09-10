@@ -122,6 +122,7 @@ def _on_account_show_gui(*args):
     try:
         _my_account_id = _resolve_account_id()
         hotkey._try_bind_inputhandler()
+        _check_abandoned_battle()
         if not _greeted:
             _greeted = True
             _greet()
@@ -130,6 +131,31 @@ def _on_account_show_gui(*args):
             snapshot.refresh_async(_my_account_id)
     except Exception:
         logs.exception("main: _on_account_show_gui")
+
+
+def _check_abandoned_battle():
+    """Saving is entirely event-driven off onResultPosted/onBattleResultsReceived
+    /onBattleResults - if none of those ever fire (e.g. the player left the
+    battle before the arena actually finished for everyone, or the client was
+    closed), nothing gets persisted for it and it silently vanishes. We can't
+    reconstruct damage/frags/WN8/etc. without the server's results payload, but
+    we *can* at least make the loss visible instead of silent, both for the
+    user and for the next python.log."""
+    try:
+        cap = battle_capture.latest()
+        if not cap:
+            return
+        uid = cap.get("arenaUniqueID")
+        if not uid or uid in _seen_arenas:
+            return
+        logs.warn("main: arena {0} (geometry={1}) never produced a battle-results "
+                  "event before returning to the garage - probably left before the "
+                  "arena actually finished; nothing was saved for it", uid, cap.get("geometry"))
+        _notify(u"предыдущий бой ({0}) не сохранён - результат не пришёл до "
+                u"выхода из боя".format(cap.get("geometry") or "?"), good=False)
+        battle_capture.forget(uid)
+    except Exception:
+        logs.exception("main: _check_abandoned_battle")
 
 
 def _greet():

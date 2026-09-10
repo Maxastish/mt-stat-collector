@@ -27,31 +27,27 @@ _BONUS_TYPE_RU = {
     41: u"Натиск",
 }
 
-# Per-map correction for the route/heat-map coordinate stream: on some maps
-# the world X/Z axes we sample from BigWorld don't line up with the Lesta CDN
-# minimap image orientation, so drawing a raw (x,z) route on top of it looks
-# rotated/mirrored (reported live: Pearl River looked rotated ~90 degrees).
-# Empty/unlisted geometry -> no correction (today's behavior). Fill in a real
-# entry only once confirmed against that map's actual minimap image - a wrong
-# guess here would visibly corrupt a *different* map's data, unlike e.g. an
-# unused achievements_ru.json token.
+# Correction for the route/heat-map coordinate stream: world Z runs opposite
+# to the Lesta CDN minimap image's vertical axis, so drawing a raw (x,z) route
+# on top of it comes out mirrored top/bottom. Confirmed independently on 3
+# very recognisable maps (Pearl River, Himmelsdorf, Monastery - all reported
+# live, by comparing real spawn.pos/route data against screenshots), on
+# every one it was the same flip - so instead of a per-map guess table this is
+# now a single default applied to every map. Per-map *overrides* only exist
+# for the rare map that genuinely needs something else (or nothing); an empty
+# override still gets the default, not identity.
+_DEFAULT_ORIENTATION = {"flipZ": True}
 _MAP_ORIENTATION = {
-    # Himmelsdorf: user reports the drawn route looks like it started from the
-    # bottom spawn when they actually spawned at the top - a Z-axis mirror.
-    # "04_himmelsdorf" is inferred from WoT's standard arena numbering (cross
-    # -checked against 3 other geometry keys already confirmed from this
-    # user's real data: 01_karelia, 05_prohorovka, 06_ensk all matched the
-    # same sequential list), not yet confirmed from *this* map directly - if
-    # it's still wrong, check python.log for "battle_capture: new arena ...
-    # geometry=" on a real Himmelsdorf battle and fix the key below.
-    "04_himmelsdorf": {"flipZ": True},
+    # "<geometry key>": {"swapXZ": True, "flipX": True, "flipZ": False},  # example override
 }
 
 
+def _orientation_for(geometry):
+    return _MAP_ORIENTATION.get(geometry, _DEFAULT_ORIENTATION)
+
+
 def _orient_xz(geometry, x, z):
-    o = _MAP_ORIENTATION.get(geometry)
-    if not o:
-        return x, z
+    o = _orientation_for(geometry)
     if o.get("swapXZ"):
         x, z = z, x
     if o.get("flipX"):
@@ -62,7 +58,7 @@ def _orient_xz(geometry, x, z):
 
 
 def _orient_bounds(geometry, bounds):
-    if not bounds or geometry not in _MAP_ORIENTATION:
+    if not bounds:
         return bounds
     (x0, z0), (x1, z1) = bounds
     ax, az = _orient_xz(geometry, x0, z0)

@@ -125,10 +125,16 @@ def main():
     check("results: prebattleId captured", ally["prebattleId"] == 55)
     check("results: spawn captured", rec["spawn"]["point"] == 1 and rec["spawn"]["pos"][0] == 120.5)
 
-    # map-orientation correction (e.g. Pearl River reported rotated ~90deg in
-    # the dashboard) - unlisted maps pass through unchanged (already covered
-    # by `rec` above using "29_el_hallouf", not in the table); a calibrated
-    # entry must swap/flip x,z consistently across bounds, route and kills.
+    # map-orientation correction - world Z runs opposite to the minimap
+    # image's vertical axis on every map checked so far (Pearl River,
+    # Himmelsdorf, Monastery all reported the same top/bottom mirror live),
+    # so flipZ is now the *default* for every geometry, not a per-map guess.
+    # `rec` above used "29_el_hallouf" (not in the override table) - confirm
+    # its route got the default flip applied (raw z=-230.1 -> stored 230.1).
+    check("results: default orientation flips Z for an unlisted map",
+          rec["stream"]["route"][0][2] == 230.1, rec["stream"]["route"][0])
+
+    # a per-map override fully replaces the default rather than adding to it.
     results_mod._MAP_ORIENTATION["_selftest_rotated"] = {"swapXZ": True, "flipZ": True}
     try:
         rec_rot = results_mod.parse(dict(payload), seed,
@@ -227,6 +233,18 @@ def main():
     check("battle_capture: spawn capture does not overwrite on a later period change",
           bc._captures[spawn_uid]["spawnPos"] == [1.0, 2.0, 3.0], bc._captures[spawn_uid]["spawnPos"])
     del bc._captures[spawn_uid]
+    bc._current_uid = None
+
+    # a battle whose results never arrived (left before the arena actually
+    # finished) must not vanish silently - _check_abandoned_battle() should
+    # notice it and clear the stale capture so it doesn't linger forever.
+    from statcollector import main as main_mod
+    abandoned_uid = 555555
+    bc._captures[abandoned_uid] = {"arenaUniqueID": abandoned_uid, "geometry": "05_prohorovka"}
+    bc._current_uid = abandoned_uid
+    main_mod._check_abandoned_battle()
+    check("main: abandoned battle capture is cleared, not left dangling",
+          bc.latest() is None, bc.latest())
     bc._current_uid = None
 
     # ---- storage ------------------------------------------------------

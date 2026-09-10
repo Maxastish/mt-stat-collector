@@ -55,11 +55,6 @@
   @media(max-width:900px){.grid2,.grid3{grid-template-columns:1fr}}
   .bar{height:10px;background:var(--panel2);border-radius:5px;overflow:hidden;display:inline-block;vertical-align:middle;width:120px}
   .bar > i{display:block;height:100%;background:var(--accent)}
-  .hist{display:flex;gap:3px;align-items:flex-end;height:80px}
-  .hist .col{flex:1;background:var(--accent);border-radius:3px 3px 0 0;min-width:14px;position:relative}
-  .hist .col.enemy{background:var(--lose)}
-  .hist .col span{position:absolute;top:-16px;left:0;right:0;text-align:center;font-size:10px;color:var(--muted)}
-  .hist .col em{position:absolute;bottom:-16px;left:0;right:0;text-align:center;font-size:10px;color:var(--muted);font-style:normal}
   .me{background:rgba(90,169,230,.14)!important}
   .badge{display:inline-block;margin-left:6px;font-size:11px;padding:0 6px;border-radius:10px}
   .badge.kill{background:rgba(126,224,192,.2);color:var(--accent2)}
@@ -338,15 +333,10 @@ function openBattle(id){
   var killerId=rec.killedMeBy&&rec.killedMeBy.accountId;
 
   var h='<button class="back">← назад к списку</button>';
-  h+='<div class="card"><div style="display:flex;justify-content:space-between;align-items:flex-start;gap:18px;flex-wrap:wrap">'+
-     '<div style="min-width:220px;flex:1"><h2>'+esc(rec.map.name)+' · '+esc(rec.map.modeName||"")+' '+resultCell(rec.result)+'</h2>'+
+  h+='<div class="card"><h2>'+esc(rec.map.name)+' · '+esc(rec.map.modeName||"")+' '+resultCell(rec.result)+'</h2>'+
      '<div class="muted">'+fmtDate(rec.startedAt)+' · бой '+fmtDur(rec.duration)+' · '+esc(rec.battleType||"")+
      ' · респ: команда '+esc(rec.spawn&&rec.spawn.team||"?")+(rec.spawn&&rec.spawn.point?", точка "+rec.spawn.point:"")+
-     (rec.spawn&&rec.spawn.pos?' <span class="muted">['+rec.spawn.pos.join(", ")+']</span>':"")+'</div></div>'+
-     '<div style="flex:0 1 260px;max-width:100%;min-width:160px">'+
-     '<div class="muted" style="font-size:10px;margin-bottom:12px">Уровни: <span style="color:var(--accent)">■</span> моя команда · <span style="color:var(--lose)">■</span> противник</div>'+
-     histHtml(rec.teams[myTeam],rec.teams[enemyTeam],{height:36,minWidth:6})+
-     '</div></div></div>';
+     (rec.spawn&&rec.spawn.pos?' <span class="muted">['+rec.spawn.pos.join(", ")+']</span>':"")+'</div></div>';
 
   h+='<div class="grid3">'+
      kpi("Мой урон",num(p.damage))+kpi("Фраги",num(p.frags))+
@@ -473,27 +463,6 @@ function kpi(l,v,sub,color){
   return '<div class="kpi"><div class="v"'+(color?' style="color:'+color+'"':'')+'>'+v+'</div><div class="l">'+esc(l)+'</div>'+
     (sub?'<div class="sub">'+esc(sub)+'</div>':'')+'</div>';
 }
-
-function histHtml(mine,enemy,opts){
-  opts=opts||{};
-  var height=opts.height||80, minWidth=opts.minWidth||14, labelFs=opts.height&&opts.height<60?"9px":"11px";
-  var tiers=[];for(var t=1;t<=11;t++)tiers.push(t);
-  var mh=(mine||{}).tierHistogram||{}, eh=(enemy||{}).tierHistogram||{};
-  var max=1;tiers.forEach(function(t){max=Math.max(max,mh[t]||0,eh[t]||0);});
-  var used=tiers.filter(function(t){return (mh[t]||0)+(eh[t]||0)>0;});
-  // wrapped in its own scroll container so a wide histogram (many tiers) can
-  // never visually spill past the card around it - it scrolls instead
-  return '<div style="overflow-x:auto"><div class="hist" style="height:'+height+'px;min-width:'+(used.length*(minWidth*2+8))+'px">'+used.map(function(t){
-    return '<div style="flex:1;display:flex;gap:2px;align-items:flex-end;height:'+height+'px">'+
-      bcol(mh[t]||0,max,"",minWidth)+bcol(eh[t]||0,max,"enemy",minWidth)+
-      '<em style="position:relative;width:0"></em></div>'+
-      '<div style="flex:0 0 100%;text-align:center;font-size:10px;color:var(--muted)"></div>';
-  }).join("")+'</div>'+
-  '<div style="display:flex;margin-top:4px;min-width:'+(used.length*(minWidth*2+8))+'px">'+used.map(function(t){
-    return '<div style="flex:1;text-align:center;font-size:'+labelFs+';color:var(--muted)">'+roman(t)+
-      ' <span style="color:var(--fg)">'+(mh[t]||0)+'/'+(eh[t]||0)+'</span></div>';}).join("")+'</div></div>';
-}
-function bcol(v,max,cls,minWidth){return '<div class="col '+cls+'" style="height:'+Math.round(v/max*100)+'%;min-width:'+(minWidth||14)+'px"><span>'+(v||"")+'</span></div>';}
 
 function teamTable(title,team,meId,killedIds,killerId){
   team=team||{players:[]};
