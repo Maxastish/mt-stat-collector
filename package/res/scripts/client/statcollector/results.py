@@ -36,7 +36,15 @@ _BONUS_TYPE_RU = {
 # guess here would visibly corrupt a *different* map's data, unlike e.g. an
 # unused achievements_ru.json token.
 _MAP_ORIENTATION = {
-    # "<geometry key>": {"swapXZ": True, "flipX": False, "flipZ": False},
+    # Himmelsdorf: user reports the drawn route looks like it started from the
+    # bottom spawn when they actually spawned at the top - a Z-axis mirror.
+    # "04_himmelsdorf" is inferred from WoT's standard arena numbering (cross
+    # -checked against 3 other geometry keys already confirmed from this
+    # user's real data: 01_karelia, 05_prohorovka, 06_ensk all matched the
+    # same sequential list), not yet confirmed from *this* map directly - if
+    # it's still wrong, check python.log for "battle_capture: new arena ...
+    # geometry=" on a real Himmelsdorf battle and fix the key below.
+    "04_himmelsdorf": {"flipZ": True},
 }
 
 
