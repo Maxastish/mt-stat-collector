@@ -235,17 +235,27 @@ def main():
     del bc._captures[spawn_uid]
     bc._current_uid = None
 
-    # a battle whose results never arrived (left before the arena actually
-    # finished) must not vanish silently - _check_abandoned_battle() should
-    # notice it and clear the stale capture so it doesn't linger forever.
+    # a battle whose results haven't arrived yet (e.g. left before the arena
+    # actually finished) must NOT have its capture forgotten - other mods
+    # show a "previous battle finished" toast even after queueing into a new
+    # one, so WoT does deliver these deferred results eventually, and
+    # _handle() needs battle_capture.get(uid) to still find this capture to
+    # enrich the record whenever that happens. _check_abandoned_battle() is
+    # diagnostic-only: note it once, don't touch the capture, don't repeat.
     from statcollector import main as main_mod
     abandoned_uid = 555555
     bc._captures[abandoned_uid] = {"arenaUniqueID": abandoned_uid, "geometry": "05_prohorovka"}
     bc._current_uid = abandoned_uid
     main_mod._check_abandoned_battle()
-    check("main: abandoned battle capture is cleared, not left dangling",
-          bc.latest() is None, bc.latest())
+    check("main: abandoned battle capture is NOT forgotten (deferred results may still enrich it)",
+          bc.latest() is not None and bc.latest()["arenaUniqueID"] == abandoned_uid, bc.latest())
+    check("main: abandoned battle gets warned about once",
+          abandoned_uid in main_mod._warned_arenas)
+    main_mod._check_abandoned_battle()  # must not error / re-warn on a second garage visit
+    check("main: abandoned battle capture still intact after a second check",
+          bc.latest() is not None, bc.latest())
     bc._current_uid = None
+    del bc._captures[abandoned_uid]
 
     # ---- storage ------------------------------------------------------
     from statcollector import storage

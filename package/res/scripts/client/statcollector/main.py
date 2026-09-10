@@ -19,6 +19,7 @@ _started = False
 _results_svc = None
 _my_account_id = None
 _seen_arenas = set()
+_warned_arenas = set()
 _greeted = False
 
 
@@ -135,25 +136,26 @@ def _on_account_show_gui(*args):
 
 def _check_abandoned_battle():
     """Saving is entirely event-driven off onResultPosted/onBattleResultsReceived
-    /onBattleResults - if none of those ever fire (e.g. the player left the
-    battle before the arena actually finished for everyone, or the client was
-    closed), nothing gets persisted for it and it silently vanishes. We can't
-    reconstruct damage/frags/WN8/etc. without the server's results payload, but
-    we *can* at least make the loss visible instead of silent, both for the
-    user and for the next python.log."""
+    /onBattleResults. If the player leaves before the arena actually finishes
+    for everyone, none of those fire *yet* - but other mods show a "previous
+    battle finished" chat toast even after you're already in a new one, so WoT
+    does deliver these deferred results eventually, just later, to whatever
+    screen you're on. We stay subscribed for the whole session regardless of
+    game state, so that should still reach `_handle()` and save normally -
+    this is purely a diagnostic in case it *doesn't*, so do NOT forget() the
+    capture here: `_handle()` needs it (via battle_capture.get(uid)) to enrich
+    the record whenever the deferred result does show up."""
     try:
         cap = battle_capture.latest()
         if not cap:
             return
         uid = cap.get("arenaUniqueID")
-        if not uid or uid in _seen_arenas:
+        if not uid or uid in _seen_arenas or uid in _warned_arenas:
             return
-        logs.warn("main: arena {0} (geometry={1}) never produced a battle-results "
-                  "event before returning to the garage - probably left before the "
-                  "arena actually finished; nothing was saved for it", uid, cap.get("geometry"))
-        _notify(u"предыдущий бой ({0}) не сохранён - результат не пришёл до "
-                u"выхода из боя".format(cap.get("geometry") or "?"), good=False)
-        battle_capture.forget(uid)
+        _warned_arenas.add(uid)
+        logs.note("main: arena {0} (geometry={1}) has no battle-results event yet "
+                  "on returning to the garage - waiting for a deferred delivery",
+                  uid, cap.get("geometry"))
     except Exception:
         logs.exception("main: _check_abandoned_battle")
 
