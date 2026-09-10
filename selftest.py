@@ -212,6 +212,23 @@ def main():
     check("battle_capture: kill position is None when neither source has it",
           xz_uncached is None, xz_uncached)
 
+    # _capture_spawn() is called from a one-shot 3s timer *and* from every
+    # onArenaPeriodChange (there are several per battle: WAITING->BATTLE,
+    # BATTLE->AFTERBATTLE, ...) - without a first-write-wins guard, the final
+    # period change at the end of the match overwrites spawnPos with the
+    # player's death/end-of-battle position. Confirmed from a real Fjords
+    # battle dump: spawn.pos matched the *last* route point instead of the
+    # first. The guard short-circuits before touching BigWorld, so it's
+    # testable without a live client.
+    spawn_uid = 424242
+    bc._captures[spawn_uid] = {"spawnPos": [1.0, 2.0, 3.0], "spawnPoint": 1, "team": 1}
+    bc._current_uid = spawn_uid
+    bc._capture_spawn()
+    check("battle_capture: spawn capture does not overwrite on a later period change",
+          bc._captures[spawn_uid]["spawnPos"] == [1.0, 2.0, 3.0], bc._captures[spawn_uid]["spawnPos"])
+    del bc._captures[spawn_uid]
+    bc._current_uid = None
+
     # ---- storage ------------------------------------------------------
     from statcollector import storage
     path = storage.save_battle(rec)

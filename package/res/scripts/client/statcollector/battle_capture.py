@@ -298,12 +298,18 @@ def _entity_xz(cap, vid):
 # ---------------------------------------------------------------------------
 
 def _capture_spawn():
+    # First write wins. This runs both from a one-shot 3s callback *and* from
+    # every onArenaPeriodChange (WAITING->BATTLE, BATTLE->AFTERBATTLE, ...) -
+    # without this guard the BATTLE->AFTERBATTLE transition at the end of the
+    # match overwrites spawnPos with the player's death/end-of-battle position,
+    # which is why a real capture showed spawn.pos matching the *last* route
+    # point instead of the first (confirmed from a real Fjords battle dump).
     try:
+        cap = latest()
+        if cap is None or cap.get("spawnPos") is not None:
+            return
         import BigWorld
         player = BigWorld.player()
-        cap = latest()
-        if cap is None:
-            return
         pos = _own_pos(player)
         if pos is None:
             return
