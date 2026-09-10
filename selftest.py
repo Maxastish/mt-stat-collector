@@ -235,6 +235,18 @@ def main():
     del bc._captures[spawn_uid]
     bc._current_uid = None
 
+    # an even earlier onArenaPeriodChange can read the vehicle's position
+    # before it's actually placed, getting a (0,0,0) placeholder instead of
+    # None - confirmed from a real v0.2.7 battle where spawn.pos was exactly
+    # [0,0,0]. _is_origin() is what lets _capture_spawn() reject that instead
+    # of locking it in as the "first" write.
+    check("battle_capture: _is_origin flags an exact-zero position",
+          bc._is_origin([0.0, 12.3, 0.0]) is True)
+    check("battle_capture: _is_origin ignores y (only x/z matter for spawn)",
+          bc._is_origin([0.001, 999.0, -0.001]) is True)
+    check("battle_capture: _is_origin does not flag a real position",
+          bc._is_origin([22.3, 0.0, 343.1]) is False)
+
     # a battle whose results haven't arrived yet (e.g. left before the arena
     # actually finished) must NOT have its capture forgotten - other mods
     # show a "previous battle finished" toast even after queueing into a new

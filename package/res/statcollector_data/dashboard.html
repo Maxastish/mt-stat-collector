@@ -394,16 +394,29 @@ function drawBattleStream(box,rec){
       ctx.beginPath();ctx.arc(s0[0],s0[1],5,0,7);ctx.fill();ctx.stroke();}
   }
   (st.kills||[]).forEach(function(k){
-    var pos=k.victimPos;if(!pos||!b)return;var q=xy(pos[0],pos[1]);if(!q)return;
-    ctx.fillStyle=k.iDied?"#e2604f":k.mine?"#7ee0c0":"rgba(170,170,170,.35)";
-    ctx.beginPath();ctx.arc(q[0],q[1],k.iDied?6:k.mine?5:3,0,7);ctx.fill();
+    if(!b)return;
+    if(k.mine){
+      // mark both ends: where I fired the finishing shot from (ring) and
+      // where the enemy died (filled dot), joined by a thin line
+      var ap=k.attackerPos, vp=k.victimPos;
+      var qa=ap&&xy(ap[0],ap[1]), qv=vp&&xy(vp[0],vp[1]);
+      if(qa&&qv){ctx.strokeStyle="rgba(126,224,192,.7)";ctx.lineWidth=1;
+        ctx.beginPath();ctx.moveTo(qa[0],qa[1]);ctx.lineTo(qv[0],qv[1]);ctx.stroke();}
+      if(qa){ctx.fillStyle="#0c0f14";ctx.strokeStyle="#7ee0c0";ctx.lineWidth=2;
+        ctx.beginPath();ctx.arc(qa[0],qa[1],5,0,7);ctx.fill();ctx.stroke();}
+      if(qv){ctx.fillStyle="#7ee0c0";ctx.beginPath();ctx.arc(qv[0],qv[1],5,0,7);ctx.fill();}
+      return;
+    }
+    var pos=k.victimPos;if(!pos)return;var q=xy(pos[0],pos[1]);if(!q)return;
+    ctx.fillStyle=k.iDied?"#e2604f":"rgba(170,170,170,.35)";
+    ctx.beginPath();ctx.arc(q[0],q[1],k.iDied?6:3,0,7);ctx.fill();
   });
   box.appendChild(wrap);
   var legend=document.createElement("div");legend.className="muted";legend.style.cssText="max-width:"+size+"px;margin-top:6px;font-size:11px;line-height:1.6";
   legend.innerHTML='<span style="color:#5aa9e6">━</span> маршрут · '+
     '<span style="color:#7ee0c0">●</span> респаун · '+
     '<span style="color:#e2604f">●</span> твоя смерть · '+
-    '<span style="color:#7ee0c0">●</span> твой фраг · '+
+    '<span style="color:#7ee0c0">◌</span> твой выстрел → <span style="color:#7ee0c0">●</span> твой фраг · '+
     '<span style="color:rgba(170,170,170,.9)">●</span> прочие фраги в бою (не твои)';
   box.appendChild(legend);
   if(!b){var w=document.createElement("div");w.className="muted";w.style.maxWidth="300px";

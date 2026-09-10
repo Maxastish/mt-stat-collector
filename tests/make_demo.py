@@ -94,6 +94,7 @@ for i in range(40):
             kt = random.uniform(10, dur - 10)
             kills.append({"t": round(kt, 1), "victimAcc": victim["accountId"], "attackerAcc": 100,
                           "victimPos": [round(random.uniform(-450, 450), 1), round(random.uniform(-450, 450), 1)],
+                          "attackerPos": [round(random.uniform(-450, 450), 1), round(random.uniform(-450, 450), 1)],
                           "mine": True, "iDied": False})
     if death_at is not None:
         kills.append({"t": death_at, "victimAcc": 100, "attackerAcc": killer["accountId"],

@@ -125,12 +125,18 @@ def _on_avatar_ready():
         if arena is None:
             return
         cap["team"] = getattr(player, "team", cap.get("team"))
+        my_account = _my_account_id(player)
         vehicles = getattr(arena, "vehicles", {}) or {}
         for vid, info in vehicles.items():
             acc = info.get("accountDBID")
             if acc is None:
                 continue
             cap["vehicleIdToAccount"][str(vid)] = str(acc)
+            if my_account is not None and str(acc) == str(my_account):
+                # cross-checked against the same roster dict onVehicleKilled's
+                # victim/attacker ids come from, more reliable than trusting
+                # player.playerVehicleID's type/value matches that id space
+                cap["playerVehicleID"] = vid
             vt = info.get("vehicleType")
             tcd = _tcd_of(vt)
             if tcd is not None:
@@ -138,7 +144,8 @@ def _on_avatar_ready():
             hint = _hint_of(vt)
             if hint:
                 cap["accountHints"][str(acc)] = hint
-        logs.note("battle_capture: roster of {0} vehicles", len(vehicles))
+        logs.note("battle_capture: roster of {0} vehicles, playerVehicleID={1!r}",
+                  len(vehicles), cap.get("playerVehicleID"))
 
         if config.get("enable_battle_tracking", True):
             try:
@@ -226,20 +233,28 @@ def _on_vehicle_killed(victim_id, attacker_id, *rest):
         my_vid = cap.get("playerVehicleID")
         t = round(time.time() - _battle_start_mono, 1)
         i2a = cap.get("vehicleIdToAccount", {})
+        # str()-normalized: confirmed from 20 real battles that a raw ==
+        # compare here never matches (mine/iDied were always False, even in
+        # battles with real frags/deaths) - attacker_id/victim_id from this
+        # event and cap["playerVehicleID"] apparently aren't the same Python
+        # type, same as why every other vehicle-id comparison in this file
+        # (i2a lookups, _entity_xz's lastPos cache) already goes through str().
         rec = {
             "t": t,
             "victimAcc": i2a.get(str(victim_id)),
             "attackerAcc": i2a.get(str(attacker_id)),
             "victimPos": _entity_xz(cap, victim_id),
             "attackerPos": _entity_xz(cap, attacker_id),
-            "mine": (attacker_id == my_vid),
-            "iDied": (victim_id == my_vid),
+            "mine": (str(attacker_id) == str(my_vid)),
+            "iDied": (str(victim_id) == str(my_vid)),
         }
         cap["kills"].append(rec)
         if rec["iDied"]:
             cap["deathAt"] = t
-        logs.note("battle_capture: kill vid {0}<-{1} victimPos={2} attackerPos={3}",
-                  victim_id, attacker_id, rec["victimPos"], rec["attackerPos"])
+        logs.note("battle_capture: kill vid {0}<-{1} victimPos={2} attackerPos={3}"
+                  " myVid={4!r} mine={5} iDied={6}",
+                  victim_id, attacker_id, rec["victimPos"], rec["attackerPos"],
+                  my_vid, rec["mine"], rec["iDied"])
     except Exception:
         logs.exception("battle_capture: _on_vehicle_killed")
 
@@ -311,12 +326,26 @@ def _capture_spawn():
         import BigWorld
         player = BigWorld.player()
         pos = _own_pos(player)
-        if pos is None:
+        if pos is None or _is_origin(pos):
+            # an even earlier onArenaPeriodChange can fire before the vehicle
+            # is actually positioned, reading back a (0,0,0) placeholder
+            # instead of None - confirmed from a real v0.2.7 battle where
+            # spawn.pos was exactly [0,0,0] despite the guard above. Treat
+            # that placeholder as "not ready yet" so a later call (the 3s
+            # timer, or the next period change) gets a real value instead of
+            # this one being locked in by the first-write-wins guard.
             return
         cap["spawnPos"] = [round(pos[0], 1), round(pos[1], 1), round(pos[2], 1)]
         cap["spawnPoint"] = _spawn_point_number(player, pos, cap.get("team"))
     except Exception:
         logs.exception("battle_capture: _capture_spawn")
+
+
+def _is_origin(pos):
+    try:
+        return abs(pos[0]) < 0.01 and abs(pos[2]) < 0.01
+    except Exception:
+        return False
 
 
 _BOUNDS_ATTRS = ("boundingBox", "boundingBoxSize", "spaceBounds", "bounds", "arenaBounds")
@@ -405,6 +434,21 @@ def _spawn_point_number(player, pos, team):
             if d < best[1]:
                 best = (i + 1, d)
         return best[0]
+    except Exception:
+        return None
+
+
+def _my_account_id(player):
+    for attr in ("databaseID", "id"):
+        try:
+            v = getattr(player, attr, None)
+            if v:
+                return v
+        except Exception:
+            pass
+    try:
+        from account_helpers import getAccountDatabaseID
+        return getAccountDatabaseID()
     except Exception:
         return None
 

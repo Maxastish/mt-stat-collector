@@ -468,6 +468,14 @@ _ACHIEVEMENT_FACTORY_PATHS = (
     "gui.shared.gui_items.dossier",
 )
 
+# Real battles confirm the payload's "achievements" entries are raw numeric
+# dossier ids (150, 1614, 1616, 1619, 1620, 38, 39, 521-527, ...), not string
+# tokens like the "warrior"/"sniper" our sample fixture used - so the section
+# name paired with the id in getAchievementFactory((section, id)) matters too,
+# not just which module has the factory. Try the plausible ones; still just a
+# best effort without a real client to confirm the exact dossier API.
+_ACHIEVEMENT_SECTIONS = ("achievements", "achievements18", "epicAchievements", "battleAchievements")
+
 
 def _achievements(me_veh):
     out = []
@@ -486,17 +494,22 @@ def _achievement_name(token):
     for modpath in _ACHIEVEMENT_FACTORY_PATHS:
         try:
             mod = __import__(modpath, fromlist=["getAchievementFactory"])
-            f = mod.getAchievementFactory(("achievements", token))
-            ach = f.create()
-            return ach.getUserName()
         except Exception:
             continue
+        for section in _ACHIEVEMENT_SECTIONS:
+            for args in ((section, token), (token,)):
+                try:
+                    f = mod.getAchievementFactory(*args)
+                    ach = f.create()
+                    return ach.getUserName()
+                except Exception:
+                    continue
     if token not in _unresolved_medals_logged:
         _unresolved_medals_logged.add(token)
         logs.note("results: could not resolve achievement name for {0!r}"
-                  " via any known factory path - dashboard will show the raw"
-                  " token/id until achievements_ru.json is calibrated for it",
-                  token)
+                  " via any known factory path/section - dashboard will show"
+                  " the raw token/id until achievements_ru.json is calibrated"
+                  " for it", token)
     return None
 
 
