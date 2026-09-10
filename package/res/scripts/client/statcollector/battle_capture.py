@@ -286,30 +286,91 @@ def _capture_spawn():
         logs.exception("battle_capture: _capture_spawn")
 
 
+_BOUNDS_ATTRS = ("boundingBox", "boundingBoxSize", "spaceBounds", "bounds", "arenaBounds")
+
+
+def _xz(vec):
+    # BigWorld hands back either an (x, z) pair or a Vector3-like (x, y, z);
+    # on hillier maps (el_hallouf/murovanka/redshire) it's the latter, and a
+    # strict len()==2 check used to reject it outright, so grab x/z by index
+    # with a fallback to .x/.z attribute access for objects that don't
+    # support len()/indexing the way a plain tuple does.
+    try:
+        n = len(vec)
+        if n >= 3:
+            return float(vec[0]), float(vec[2])
+        if n == 2:
+            return float(vec[0]), float(vec[1])
+    except Exception:
+        pass
+    try:
+        return float(vec.x), float(vec.z)
+    except Exception:
+        return None, None
+
+
 def _bounding_box(arena_type):
-    for attr in ("boundingBox", "boundingBoxSize", "spaceBounds"):
+    for attr in _BOUNDS_ATTRS:
         try:
             bb = getattr(arena_type, attr, None)
-            if bb and len(bb) == 2 and len(bb[0]) == 2:
-                return [[float(bb[0][0]), float(bb[0][1])],
-                        [float(bb[1][0]), float(bb[1][1])]]
+            if callable(bb):
+                bb = bb()
+            if not bb:
+                continue
+            lo_x, lo_z = _xz(bb[0])
+            hi_x, hi_z = _xz(bb[1])
+            if lo_x is None or hi_x is None:
+                continue
+            return [[lo_x, lo_z], [hi_x, hi_z]]
         except Exception:
-            pass
+            continue
+    logs.note("battle_capture: mapBounds unresolved, attrs={0}",
+              dict((a, _describe_attr(arena_type, a)) for a in _BOUNDS_ATTRS))
     return None
 
 
+def _describe_attr(obj, name):
+    try:
+        v = getattr(obj, name, "<missing>")
+        return repr(v)[:80]
+    except Exception as e:
+        return "<error: {0}>".format(e)
+
+
+def _dist2(p, pos):
+    return (p[0] - pos[0]) ** 2 + (p[-1] - pos[-1]) ** 2
+
+
 def _spawn_point_number(player, pos, team):
+    # Index (1-based) of this player's spawn point *within their own team's*
+    # spawn list. This used to enumerate every team's points together and
+    # return which team group won, i.e. it returned the team number (1/2),
+    # not a spawn point number - spawn.team is already sourced from the
+    # post-battle result elsewhere, so that was a redundant duplicate at best.
     try:
         at = player.arena.arenaType
         groups = getattr(at, "teamSpawnPoints", None) or getattr(at, "teamBasePositions", None)
         if not groups:
             return None
+        pts = None
+        if team is not None:
+            for idx in (team, team - 1):
+                if 0 <= idx < len(groups) and groups[idx]:
+                    pts = groups[idx]
+                    break
+        if pts is None:
+            # team convention didn't line up with teamSpawnPoints indexing -
+            # fall back to whichever team's group is actually closest to us
+            candidates = [g for g in groups if g]
+            if candidates:
+                pts = min(candidates, key=lambda g: min(_dist2(p, pos) for p in g))
+        if not pts:
+            return None
         best = (None, 1e18)
-        for team_idx, pts in enumerate(groups):
-            for p in (pts or []):
-                d = (p[0] - pos[0]) ** 2 + (p[-1] - pos[-1]) ** 2
-                if d < best[1]:
-                    best = (team_idx + 1, d)
+        for i, p in enumerate(pts):
+            d = _dist2(p, pos)
+            if d < best[1]:
+                best = (i + 1, d)
         return best[0]
     except Exception:
         return None

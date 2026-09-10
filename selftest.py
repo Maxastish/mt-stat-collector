@@ -71,6 +71,21 @@ def main():
     seed = expected.load()
     check("expected: seed bundle readable", seed.count >= 5, seed.count)
 
+    # a background refresh landing a fuller table must reach lesta_api/snapshot
+    # too - they cache the ExpectedValues instance set_expected() gave them at
+    # startup rather than re-reading expected.get() live, so without _repush()
+    # they'd score other players' overall WN8 and our own session/30-day WN8
+    # off the tiny seed table for the whole client session.
+    from statcollector import lesta_api
+    from statcollector import snapshot as snapshot_mod
+    lesta_api.set_expected(seed)
+    snapshot_mod.set_expected(seed)
+    fuller = wn8mod.ExpectedValues({1: {"damage": 100.0, "def": 1.0, "frag": 1.0, "spot": 1.0, "win": 50.0},
+                                     2: {"damage": 200.0, "def": 1.0, "frag": 1.0, "spot": 1.0, "win": 50.0}})
+    expected._repush(fuller)
+    check("expected: refresh repush reaches lesta_api", lesta_api._expected is fuller)
+    check("expected: refresh repush reaches snapshot", snapshot_mod._expected is fuller)
+
     payload = load_json("tests/sample_result.json")
     capture = load_json("tests/sample_arena.json")
     rec = results_mod.parse(payload, seed, capture=capture, my_account_id=100)
@@ -96,6 +111,63 @@ def main():
     check("results: roster assist summed", me_row["assist"] == 620, me_row["assist"])
     check("results: prebattleId captured", ally["prebattleId"] == 55)
     check("results: spawn captured", rec["spawn"]["point"] == 1 and rec["spawn"]["pos"][0] == 120.5)
+
+    # ---- battle_capture: mapBounds extraction -----------------------------
+    from statcollector import battle_capture as bc
+
+    class _Vec2(object):
+        def __init__(self, x, z):
+            self._v = (x, z)
+        def __len__(self):
+            return 2
+        def __getitem__(self, i):
+            return self._v[i]
+
+    class _Vec3(object):
+        # BigWorld-style (x, y, z) vector, as seen on hillier maps
+        def __init__(self, x, y, z):
+            self._v = (x, y, z)
+        def __len__(self):
+            return 3
+        def __getitem__(self, i):
+            return self._v[i]
+
+    class _ArenaType(object):
+        def __init__(self, bb):
+            self.boundingBox = bb
+
+    xz = bc._xz(_Vec3(100.0, 9.0, -200.0))
+    check("battle_capture: _xz drops y from Vector3", xz == (100.0, -200.0), xz)
+    xz2 = bc._xz(_Vec2(50.0, -50.0))
+    check("battle_capture: _xz reads Vector2 as (x,z)", xz2 == (50.0, -50.0), xz2)
+
+    bb3 = bc._bounding_box(_ArenaType((_Vec3(-500.0, 0.0, -500.0), _Vec3(500.0, 40.0, 500.0))))
+    check("battle_capture: bounding box from Vector3 pair (regression)",
+          bb3 == [[-500.0, -500.0], [500.0, 500.0]], bb3)
+    bb_none = bc._bounding_box(_ArenaType(None))
+    check("battle_capture: bounding box None when attr missing", bb_none is None)
+
+    class _Player(object):
+        def __init__(self, groups):
+            class _AT(object):
+                pass
+            at = _AT()
+            at.teamSpawnPoints = groups
+            class _Arena(object):
+                pass
+            arena = _Arena()
+            arena.arenaType = at
+            self.arena = arena
+
+    groups = [
+        [(-100.0, 0.0, -100.0), (-90.0, 0.0, -80.0), (-80.0, 0.0, -60.0)],
+        [(100.0, 0.0, 100.0), (90.0, 0.0, 80.0)],
+    ]
+    p = bc._spawn_point_number(_Player(groups), (-89.0, 0.0, -79.0), 0)
+    check("battle_capture: spawn point is index within own team, not team number",
+          p == 2, p)
+    p2 = bc._spawn_point_number(_Player(groups), (91.0, 0.0, 79.0), 1)
+    check("battle_capture: spawn point resets index per team", p2 == 2, p2)
 
     # ---- storage ------------------------------------------------------
     from statcollector import storage

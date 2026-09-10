@@ -73,6 +73,27 @@ def _maybe_refresh():
         with open(lp, "wb") as fh:
             fh.write(raw if isinstance(raw, bytes) else raw.encode("utf-8"))
         load()
+        _repush(_cached)
         logs.note("expected: refreshed from {0}", url)
     except Exception:
         logs.exception("expected: refresh failed")
+
+
+def _repush(ev):
+    # main.py hands the startup (seed-table) ExpectedValues to lesta_api and
+    # snapshot once via set_expected(); they hold onto that reference rather
+    # than calling expected.get() live, so without this they'd keep scoring
+    # other players' overall WN8 and our own 30-day/session WN8 off the tiny
+    # bundled seed table for the whole client session even after this refresh
+    # downloads the full one. Per-battle WN8 doesn't need this - main.py
+    # calls expected.get() fresh at battle-end - only these two do.
+    try:
+        from statcollector import lesta_api
+        lesta_api.set_expected(ev)
+    except Exception:
+        logs.exception("expected: repush to lesta_api failed")
+    try:
+        from statcollector import snapshot
+        snapshot.set_expected(ev)
+    except Exception:
+        logs.exception("expected: repush to snapshot failed")

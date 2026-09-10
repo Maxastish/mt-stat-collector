@@ -280,6 +280,19 @@ def _find_personal(personal, my_account_id):
     return best
 
 
+_unresolved_tanks_logged = set()
+
+
+def _note_uncovered_tank(tcd, rv):
+    if tcd in _unresolved_tanks_logged:
+        return
+    _unresolved_tanks_logged.add(tcd)
+    logs.note("results: WN8 is None for tank_id={0} ({1}) - not present in the"
+              " current wn8exp.json (seed table until the background refresh"
+              " lands, or a genuinely uncovered/new vehicle)",
+              tcd, rv.get("name") or "?")
+
+
 def _personal_block(me_veh, me_id, my_vehicle_id, vehicles, players, id_to_account,
                     result, expected_values, hint=None, me_key=None, capture=None):
     me_veh = me_veh or {}
@@ -298,6 +311,8 @@ def _personal_block(me_veh, me_id, my_vehicle_id, vehicles, players, id_to_accou
     try:
         if rv.get("tier") is not None:
             battle_wn8 = wn8mod.wn8_single_battle(tcd, dmg, frags, spotted, dropped, win, expected_values)
+            if battle_wn8 is None and not expected_values.has(tcd):
+                _note_uncovered_tank(tcd, rv)
     except Exception:
         logs.exception("results: battle wn8 failed")
 
@@ -373,31 +388,48 @@ def _mini_player(acc_dbid, players, vehicles, capture=None, id_to_account=None):
     }
 
 
+_unresolved_medals_logged = set()
+
+# Known alternate homes for the achievement factory across client versions -
+# the dossier package has moved before, and unlike the map bounds vector shape
+# (see battle_capture._bounding_box) we have no real dump yet to confirm which
+# one this client actually needs, so we just try each and note which worked.
+_ACHIEVEMENT_FACTORY_PATHS = (
+    "gui.shared.gui_items.dossier.factories",
+    "gui.shared.gui_items.dossier.achievement_factories",
+    "gui.shared.gui_items.dossier",
+)
+
+
 def _achievements(me_veh):
     out = []
     raw = me_veh.get("achievements") or []
     for a in raw:
         token = a
-        name = None
         if isinstance(a, (list, tuple)) and a:
             token = a[0]
-        try:
-            name = _achievement_name(token)
-        except Exception:
-            name = None
+        name = _achievement_name(token)
         out.append({"id": token if not isinstance(token, (int, long)) else int(token),
                     "name": name})
     return out
 
 
 def _achievement_name(token):
-    try:
-        from gui.shared.gui_items.dossier.factories import getAchievementFactory
-        f = getAchievementFactory(("achievements", token))
-        ach = f.create()
-        return ach.getUserName()
-    except Exception:
-        return None
+    for modpath in _ACHIEVEMENT_FACTORY_PATHS:
+        try:
+            mod = __import__(modpath, fromlist=["getAchievementFactory"])
+            f = mod.getAchievementFactory(("achievements", token))
+            ach = f.create()
+            return ach.getUserName()
+        except Exception:
+            continue
+    if token not in _unresolved_medals_logged:
+        _unresolved_medals_logged.add(token)
+        logs.note("results: could not resolve achievement name for {0!r}"
+                  " via any known factory path - dashboard will show the raw"
+                  " token/id until achievements_ru.json is calibrated for it",
+                  token)
+    return None
 
 
 def _result(winner_team, my_team):

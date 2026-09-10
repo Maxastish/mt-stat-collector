@@ -44,5 +44,12 @@
   "crucialContribution": "Решающий вклад",
   "ironMan": "Железный человек",
   "lucky": "Счастливчик",
-  "markOfMastery": "Знак классности"
+  "markOfMastery": "Знак классности",
+  "_note2": "entries below are educated guesses at token spelling (unverified against a real client dump) for very commonly-earned medals missing above - confirm/fix from data/debug/first_result_dump.json or python.log once seen",
+  "medalKolobanov": "Медаль Колобанова",
+  "medalPool": "Медаль Пула",
+  "medalOrlik": "Медаль Орлика",
+  "medalBoelter": "Медаль Бёльтера",
+  "medalOskin": "Медаль Оскина",
+  "medalNikolas": "Медаль Николаса"
 }
