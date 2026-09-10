@@ -31,24 +31,25 @@ jobs:
         run: python selftest.py
 
   python27-compat:
-    # the game client runs Python 2.7 - the mod must import and pass selftest there
+    # the game client runs Python 2.7 - the mod must import and pass selftest
+    # there. GitHub removed 2.7 from the hosted runners' python-version
+    # manifest (upstream EOL), so actions/setup-python can no longer install
+    # it - use the still-archived official python:2.7 Docker image instead,
+    # via plain `docker run` rather than a job-level `container:` (checkout
+    # needs git/Node that the bare python:2.7-slim image doesn't have).
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
 
-      - name: Set up Python 2.7
-        uses: actions/setup-python@v5
-        with:
-          python-version: "2.7"
-
       - name: Compile the mod with Python 2.7
         run: |
-          python -m compileall -q -f \
-            package/res/scripts/client/statcollector \
-            package/res/scripts/client/gui/mods
+          docker run --rm -v "$PWD":"$PWD" -w "$PWD" python:2.7-slim \
+            python -m compileall -q -f \
+              package/res/scripts/client/statcollector \
+              package/res/scripts/client/gui/mods
 
       - name: Run selftest under Python 2.7
-        run: python selftest.py
+        run: docker run --rm -v "$PWD":"$PWD" -w "$PWD" python:2.7-slim python selftest.py
 
   build-mtmod:
     needs: [selftest, python27-compat]
@@ -60,13 +61,20 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Set up Python 2.7 (for .pyc compilation)
-        uses: actions/setup-python@v5
-        with:
-          python-version: "2.7"
+      - name: Set up a Python 2.7 shim (build.py shells out to --py2)
+        run: |
+          # pre-pull so build.py's version-probe subprocess call (which
+          # merges stderr into stdout and expects the output to be exactly
+          # "2.7") doesn't get polluted by first-time pull progress output
+          docker pull python:2.7-slim
+          printf '%s\n' \
+            '#!/bin/sh' \
+            'exec docker run --rm -v /tmp:/tmp -v "$PWD":"$PWD" -w "$PWD" python:2.7-slim python "$@"' \
+            > py2-docker.sh
+          chmod +x py2-docker.sh
 
       - name: Build .mtmod
-        run: python build.py --py2 "$(command -v python2.7 || command -v python2)" --wotmod
+        run: python build.py --py2 "$PWD/py2-docker.sh" --wotmod
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
