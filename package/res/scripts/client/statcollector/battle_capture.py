@@ -72,6 +72,7 @@ def _new_capture():
         "team": None,
         "playerVehicleID": None,
         "vehicleIdToAccount": {},
+        "vehicleIdToTeam": {},
         "accountToTcd": {},
         "accountHints": {},
         "spawnPos": None,
@@ -79,6 +80,8 @@ def _new_capture():
         "geometry": None,
         "mapBounds": None,          # [[minX,minZ],[maxX,maxZ]]
         "route": [],                # [[t, x, z, hpRatio], ...]
+        "allyRoutes": {},           # accountId(str) -> [[t, x, z], ...] - allies are always visible
+        "enemySpots": {},          # accountId(str) -> [[t, x, z], ...] - only while actually spotted
         "kills": [],                # [{t, victimAcc, attackerAcc, victimPos, attackerPos, mine}]
         "deathAt": None,
         "myMaxHealth": None,
@@ -132,6 +135,9 @@ def _on_avatar_ready():
             if acc is None:
                 continue
             cap["vehicleIdToAccount"][str(vid)] = str(acc)
+            vteam = info.get("team")
+            if vteam is not None:
+                cap["vehicleIdToTeam"][str(vid)] = str(vteam)
             if my_account is not None and str(acc) == str(my_account):
                 # cross-checked against the same roster dict onVehicleKilled's
                 # victim/attacker ids come from, more reliable than trusting
@@ -217,11 +223,38 @@ def _refresh_last_positions(cap):
     # can already be unlinked from the scene, so BigWorld.entity(vid) comes
     # back None and the kill/death spot is silently dropped from both the
     # per-battle route drawing and the per-map heat-map.
+    #
+    # Same tick, same live entity lookup, also builds ally/enemy heat-map
+    # data "purely from the map markers" (no extra game API): allies are
+    # rendered client-side at all times so this gives full ally routes for
+    # free, and enemies only resolve here while actually spotted, which is
+    # exactly the "where were enemies spotted" signal on its own.
     lp = cap.setdefault("lastPos", {})
-    for vid in cap.get("vehicleIdToAccount", {}):
+    i2a = cap.get("vehicleIdToAccount") or {}
+    i2t = cap.get("vehicleIdToTeam") or {}
+    my_vid = str(cap.get("playerVehicleID"))
+    my_team = i2t.get(my_vid)  # looked up from the same dict as everyone
+    # else's team, instead of cap["team"] (a differently-sourced live value
+    # that turned out to use a different convention for my_team - see the
+    # results.py my_team fix), so ally/enemy classification can't suffer the
+    # same mismatch.
+    t = round(time.time() - _battle_start_mono, 1)
+    maxp = int(config.get("route_max_points", 900) or 900)
+    for vid_str, acc in i2a.items():
+        try:
+            vid = int(vid_str)
+        except (TypeError, ValueError):
+            vid = vid_str
         xz = _entity_xz_live(vid)
-        if xz is not None:
-            lp[str(vid)] = xz
+        if xz is None:
+            continue
+        lp[vid_str] = xz
+        if vid_str == my_vid:
+            continue  # already tracked via cap["route"]
+        bucket_name = "allyRoutes" if (my_team is not None and i2t.get(vid_str) == my_team) else "enemySpots"
+        bucket = cap[bucket_name].setdefault(acc, [])
+        if len(bucket) < maxp:
+            bucket.append([t, xz[0], xz[1]])
 
 
 def _on_vehicle_killed(victim_id, attacker_id, *rest):

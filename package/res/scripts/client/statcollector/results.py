@@ -66,14 +66,22 @@ def _orient_bounds(geometry, bounds):
     return [[min(ax, bx), min(az, bz)], [max(ax, bx), max(az, bz)]]
 
 
-def _oriented_stream(geometry, capture):
-    route = []
-    for pt in capture.get("route") or []:
+def _oriented_route(geometry, pts):
+    out = []
+    for pt in pts or []:
         if len(pt) < 3:
-            route.append(pt)
+            out.append(pt)
             continue
         x, z = _orient_xz(geometry, pt[1], pt[2])
-        route.append([pt[0], x, z] + list(pt[3:]))
+        out.append([pt[0], x, z] + list(pt[3:]))
+    return out
+
+
+def _oriented_route_dict(geometry, routes):
+    return dict((acc, _oriented_route(geometry, pts)) for acc, pts in (routes or {}).items())
+
+
+def _oriented_stream(geometry, capture):
     kills = []
     for k in capture.get("kills") or []:
         k2 = dict(k)
@@ -85,7 +93,9 @@ def _oriented_stream(geometry, capture):
         kills.append(k2)
     return {
         "mapBounds": _orient_bounds(geometry, capture.get("mapBounds")),
-        "route": route,
+        "route": _oriented_route(geometry, capture.get("route")),
+        "allyRoutes": _oriented_route_dict(geometry, capture.get("allyRoutes")),
+        "enemySpots": _oriented_route_dict(geometry, capture.get("enemySpots")),
         "kills": kills,
         "deathAt": capture.get("deathAt"),
     }

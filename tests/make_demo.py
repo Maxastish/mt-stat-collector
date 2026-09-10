@@ -99,8 +99,25 @@ for i in range(40):
     if death_at is not None:
         kills.append({"t": death_at, "victimAcc": 100, "attackerAcc": killer["accountId"],
                       "victimPos": [route[-1][1], route[-1][2]], "mine": False, "iDied": True})
+    ally_routes = {}
+    for pl in teams["1"]["players"][:6]:
+        ax, az = random.uniform(-450, 450), random.uniform(-450, 450)
+        pts = []
+        for tsec in range(0, dur, 6):
+            ax += random.uniform(-60, 60); az += random.uniform(-60, 60)
+            ax = max(-490, min(490, ax)); az = max(-490, min(490, az))
+            pts.append([float(tsec), round(ax, 1), round(az, 1)])
+        ally_routes[str(pl["accountId"])] = pts
+    enemy_spots = {}
+    for pl in teams["2"]["players"][:8]:
+        if random.random() < 0.4:
+            continue  # not every enemy gets spotted in a given battle
+        enemy_spots[str(pl["accountId"])] = [
+            [round(random.uniform(10, dur - 10), 1), round(random.uniform(-450, 450), 1), round(random.uniform(-450, 450), 1)]
+            for _ in range(random.randint(1, 4))]
     rec["stream"] = {"mapBounds": [[-500.0, -500.0], [500.0, 500.0]],
-                     "route": route, "kills": kills, "deathAt": death_at}
+                     "route": route, "allyRoutes": ally_routes, "enemySpots": enemy_spots,
+                     "kills": kills, "deathAt": death_at}
     storage.save_battle(rec)
 
 # fake account snapshot for the "аккаунт целиком" card

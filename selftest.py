@@ -134,6 +134,14 @@ def main():
     check("results: default orientation flips Z for an unlisted map",
           rec["stream"]["route"][0][2] == 230.1, rec["stream"]["route"][0])
 
+    # ally/enemy positions ("purely from the map markers" - allies always
+    # visible, enemies only while spotted) go through the same orientation
+    # fix as the player's own route, keyed by accountId.
+    ally101 = rec["stream"]["allyRoutes"]["101"][0]
+    check("results: ally route captured and oriented", ally101 == [5.0, 90.0, 170.0], ally101)
+    enemy200 = rec["stream"]["enemySpots"]["200"][0]
+    check("results: enemy spot captured and oriented", enemy200 == [18.0, 48.0, 58.0], enemy200)
+
     # a per-map override fully replaces the default rather than adding to it.
     results_mod._MAP_ORIENTATION["_selftest_rotated"] = {"swapXZ": True, "flipZ": True}
     try:
@@ -289,6 +297,8 @@ def main():
     check("storage: heatmap has route counts", sum(hm[geo]["route"]) == 5)
     check("storage: heatmap death spot recorded", len(hm[geo]["deathSpots"]) == 1 and len(hm[geo]["killSpots"]) == 1)
     check("storage: heatmap death attributed", hm[geo]["deathSpots"][0][2] == "Vrag2")
+    check("storage: heatmap ally density accumulated", sum(hm[geo]["ally"]) == 1, sum(hm[geo]["ally"]))
+    check("storage: heatmap enemy-spotted density accumulated", sum(hm[geo]["enemySpot"]) == 1, sum(hm[geo]["enemySpot"]))
     # idempotent
     storage.save_battle(rec)
     check("storage: save is idempotent", len(storage.read_index()) == 1)

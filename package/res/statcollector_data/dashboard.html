@@ -218,7 +218,8 @@ function heatCanvas(hm, layers, size){
   (layers||["route"]).forEach(function(name){
     var arr=hm[name];if(!arr)return;
     var max=1;for(var i=0;i<arr.length;i++)if(arr[i]>max)max=arr[i];
-    var col=name==="death"?[226,96,79]:name==="kill"?[126,224,192]:[90,169,230];
+    var col=name==="death"?[226,96,79]:name==="kill"?[126,224,192]:
+      name==="ally"?[120,200,130]:name==="enemySpot"?[230,160,60]:[90,169,230];
     var cell=size/g;
     for(var y=0;y<g;y++)for(var x=0;x<g;x++){
       var v=arr[y*g+x];if(!v)continue;
@@ -257,6 +258,8 @@ function renderMaps(root){
     '<label style="flex-direction:row;gap:6px;align-items:center"><input type="checkbox" id="l-route" checked>маршрут</label>'+
     '<label style="flex-direction:row;gap:6px;align-items:center"><input type="checkbox" id="l-death" checked>смерти</label>'+
     '<label style="flex-direction:row;gap:6px;align-items:center"><input type="checkbox" id="l-kill" checked>убийства</label>'+
+    '<label style="flex-direction:row;gap:6px;align-items:center"><input type="checkbox" id="l-ally">союзники</label>'+
+    '<label style="flex-direction:row;gap:6px;align-items:center"><input type="checkbox" id="l-enemy">противник светился</label>'+
     '</div><div class="muted" style="margin-top:6px">боёв на карте: '+(hm.battles||0)+
     (hm.bounds?"":' · нет границ карты - координаты не нормализованы')+'</div></div>'+
     '<div class="card" id="mapbox" style="display:flex;gap:20px;flex-wrap:wrap"></div>';
@@ -267,6 +270,8 @@ function renderMaps(root){
     var layers=[];
     if(document.getElementById("l-route").checked)layers.push("route");
     if(document.getElementById("l-kill").checked)layers.push("kill");
+    if(document.getElementById("l-ally").checked)layers.push("ally");
+    if(document.getElementById("l-enemy").checked)layers.push("enemySpot");
     var w=heatCanvas(hm,layers,460);
     if(document.getElementById("l-death").checked)markerLayer(w,hm.deathSpots||[],"#e2604f","смерть");
     if(document.getElementById("l-kill").checked)markerLayer(w,hm.killSpots||[],"#7ee0c0","убийство");
@@ -276,12 +281,16 @@ function renderMaps(root){
     leg.innerHTML='<b style="color:var(--fg)">'+esc(geoName(cur))+'</b><br><br>'+
       '<span style="color:#5aa9e6">▮</span> где ты ездишь (плотность)<br>'+
       '<span style="color:#e2604f">●</span> где тебя убивали ('+(hm.deathSpots||[]).length+')<br>'+
-      '<span style="color:#7ee0c0">▮</span> где убивал ты ('+(hm.killSpots||[]).length+')<br><br>'+
-      '<span class="muted">Наведи на точку смерти - покажет, кто убил. Миникарта - с CDN Лесты.</span>';
+      '<span style="color:#7ee0c0">▮</span> где убивал ты ('+(hm.killSpots||[]).length+')<br>'+
+      '<span style="color:#78c882">▮</span> где ездят союзники (плотность)<br>'+
+      '<span style="color:#e6a03c">▮</span> где светился противник (плотность)<br><br>'+
+      '<span class="muted">Союзники видны всегда - их маршруты полные. Противник - только пока '+
+      'реально засвечен, так что это скорее карта «где чаще светят», а не полная карта врага. '+
+      'Наведи на точку смерти - покажет, кто убил. Миникарта - с CDN Лесты.</span>';
     box.appendChild(leg);
   }
   document.getElementById("mapsel").onchange=function(){MAPSEL=this.value;render();};
-  ["l-route","l-death","l-kill"].forEach(function(id){document.getElementById(id).onchange=redraw;});
+  ["l-route","l-death","l-kill","l-ally","l-enemy"].forEach(function(id){document.getElementById(id).onchange=redraw;});
   redraw();
 }
 var MAPSEL=null;

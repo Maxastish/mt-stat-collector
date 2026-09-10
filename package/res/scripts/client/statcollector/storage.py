@@ -348,6 +348,7 @@ def _blank_heatmap(geometry, bounds):
     z = _GRID * _GRID
     return {"geometry": geometry, "bounds": bounds, "battles": 0, "grid": _GRID,
             "route": [0] * z, "death": [0] * z, "kill": [0] * z,
+            "ally": [0] * z, "enemySpot": [0] * z,
             "deathSpots": [], "killSpots": []}
 
 
@@ -367,6 +368,10 @@ def _update_heatmap(record):
         if not geom or not bounds:
             return
         hm = _read_heatmap(geom) or _blank_heatmap(geom, bounds)
+        z = _GRID * _GRID
+        for key in ("ally", "enemySpot"):
+            if key not in hm or len(hm[key]) != z:
+                hm[key] = [0] * z  # upgrade a heatmap.json saved before this field existed
         hm["bounds"] = bounds
         hm["battles"] += 1
         for pt in st.get("route") or []:
@@ -374,6 +379,18 @@ def _update_heatmap(record):
                 continue
             idx, _, _ = _cell(bounds, pt[1], pt[2])
             hm["route"][idx] += 1
+        for pts in (st.get("allyRoutes") or {}).values():
+            for pt in pts:
+                if len(pt) < 3:
+                    continue
+                idx, _, _ = _cell(bounds, pt[1], pt[2])
+                hm["ally"][idx] += 1
+        for pts in (st.get("enemySpots") or {}).values():
+            for pt in pts:
+                if len(pt) < 3:
+                    continue
+                idx, _, _ = _cell(bounds, pt[1], pt[2])
+                hm["enemySpot"][idx] += 1
         my = record.get("personal", {}).get("accountId")
         for k in st.get("kills") or []:
             if k.get("iDied") and k.get("victimPos"):
