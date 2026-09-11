@@ -345,12 +345,16 @@ def _read_heatmap(geometry):
     return None
 
 
-def _blank_heatmap(geometry, bounds):
+def _blank_bucket():
     z = _GRID * _GRID
-    return {"geometry": geometry, "bounds": bounds, "battles": 0, "grid": _GRID,
-            "route": [0] * z, "death": [0] * z, "kill": [0] * z,
-            "ally": [0] * z, "enemySpot": [0] * z,
-            "deathSpots": [], "killSpots": []}
+    return {"battles": 0, "route": [0] * z, "death": [0] * z, "kill": [0] * z,
+            "ally": [0] * z, "enemySpot": [0] * z, "deathSpots": [], "killSpots": []}
+
+
+def _blank_heatmap(geometry, bounds):
+    hm = _blank_bucket()
+    hm.update({"geometry": geometry, "bounds": bounds, "grid": _GRID, "byType": {}})
+    return hm
 
 
 def _cell(bounds, x, z):
@@ -361,6 +365,43 @@ def _cell(bounds, x, z):
     return int(v * _GRID) * _GRID + int(u * _GRID), round(u, 4), round(v, 4)
 
 
+def _accumulate_bucket(bucket, bounds, st, record):
+    z = _GRID * _GRID
+    for key in ("route", "death", "kill", "ally", "enemySpot"):
+        if key not in bucket or len(bucket[key]) != z:
+            bucket[key] = [0] * z  # upgrade a bucket saved before this field existed
+    bucket.setdefault("deathSpots", [])
+    bucket.setdefault("killSpots", [])
+    bucket["battles"] += 1
+    for pt in st.get("route") or []:
+        if len(pt) < 3:
+            continue
+        idx, _, _ = _cell(bounds, pt[1], pt[2])
+        bucket["route"][idx] += 1
+    for pts in (st.get("allyRoutes") or {}).values():
+        for pt in pts:
+            if len(pt) < 3:
+                continue
+            idx, _, _ = _cell(bounds, pt[1], pt[2])
+            bucket["ally"][idx] += 1
+    for pts in (st.get("enemySpots") or {}).values():
+        for pt in pts:
+            if len(pt) < 3:
+                continue
+            idx, _, _ = _cell(bounds, pt[1], pt[2])
+            bucket["enemySpot"][idx] += 1
+    for k in st.get("kills") or []:
+        if k.get("iDied") and k.get("victimPos"):
+            idx, u, v = _cell(bounds, k["victimPos"][0], k["victimPos"][1])
+            bucket["death"][idx] += 1
+            nm = _killer_name(record, k.get("attackerAcc"))
+            bucket["deathSpots"] = (bucket["deathSpots"] + [[u, v, nm]])[-200:]
+        elif k.get("mine") and k.get("victimPos"):
+            idx, u, v = _cell(bounds, k["victimPos"][0], k["victimPos"][1])
+            bucket["kill"][idx] += 1
+            bucket["killSpots"] = (bucket["killSpots"] + [[u, v]])[-200:]
+
+
 def _update_heatmap(record):
     try:
         st = record.get("stream") or {}
@@ -369,40 +410,19 @@ def _update_heatmap(record):
         if not geom or not bounds:
             return
         hm = _read_heatmap(geom) or _blank_heatmap(geom, bounds)
-        z = _GRID * _GRID
-        for key in ("ally", "enemySpot"):
-            if key not in hm or len(hm[key]) != z:
-                hm[key] = [0] * z  # upgrade a heatmap.json saved before this field existed
+        if "byType" not in hm:
+            hm["byType"] = {}  # upgrade a heatmap.json saved before the per-mode split existed
         hm["bounds"] = bounds
-        hm["battles"] += 1
-        for pt in st.get("route") or []:
-            if len(pt) < 3:
-                continue
-            idx, _, _ = _cell(bounds, pt[1], pt[2])
-            hm["route"][idx] += 1
-        for pts in (st.get("allyRoutes") or {}).values():
-            for pt in pts:
-                if len(pt) < 3:
-                    continue
-                idx, _, _ = _cell(bounds, pt[1], pt[2])
-                hm["ally"][idx] += 1
-        for pts in (st.get("enemySpots") or {}).values():
-            for pt in pts:
-                if len(pt) < 3:
-                    continue
-                idx, _, _ = _cell(bounds, pt[1], pt[2])
-                hm["enemySpot"][idx] += 1
-        my = record.get("personal", {}).get("accountId")
-        for k in st.get("kills") or []:
-            if k.get("iDied") and k.get("victimPos"):
-                idx, u, v = _cell(bounds, k["victimPos"][0], k["victimPos"][1])
-                hm["death"][idx] += 1
-                nm = _killer_name(record, k.get("attackerAcc"))
-                hm["deathSpots"] = (hm["deathSpots"] + [[u, v, nm]])[-200:]
-            elif k.get("mine") and k.get("victimPos"):
-                idx, u, v = _cell(bounds, k["victimPos"][0], k["victimPos"][1])
-                hm["kill"][idx] += 1
-                hm["killSpots"] = (hm["killSpots"] + [[u, v]])[-200:]
+        # top-level grids stay a blend of every mode (existing behaviour/UI
+        # default); byType additionally keeps the same grids split per
+        # battleType, since blending e.g. Comp7 (7v7, small maps) with random
+        # 15v15 battles on the same geometry mixes routes from very different
+        # team sizes/spawn layouts - the Карты tab has a mode picker, so this
+        # per-type split is what backs it.
+        _accumulate_bucket(hm, bounds, st, record)
+        btype = _text_key(record.get("battleType") or "?")
+        bucket = hm["byType"].setdefault(btype, _blank_bucket())
+        _accumulate_bucket(bucket, bounds, st, record)
         _write_gz(_heatmap_path(geom), hm)
     except Exception:
         logs.exception("storage: _update_heatmap")

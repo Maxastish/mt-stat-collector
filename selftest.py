@@ -288,6 +288,31 @@ def main():
     check("battle_capture: _is_origin catches a position that would round to zero",
           bc._is_origin([0.02, 5.0, -0.03]) is True)
 
+    # real data (2026-09) showed enemySpots heat-maps came back completely
+    # empty on every 7v7 battle (Comp7, Вылазка) while allyRoutes populated
+    # fine, whereas standard 15v15 battles worked - arena.vehicles apparently
+    # doesn't list the full enemy roster right away in every mode. Fixed by
+    # re-reading arena.vehicles every tick instead of once at onAvatarReady,
+    # so an enemy vehicle id that only shows up in a later snapshot (first
+    # time it's actually spotted) still gets added to vehicleIdToAccount/Team.
+    class _FakeArena(object):
+        pass
+    class _FakePlayer(object):
+        def __init__(self, vehicles):
+            a = _FakeArena()
+            a.vehicles = vehicles
+            self.arena = a
+    cap_roster = bc._new_capture()
+    p1 = _FakePlayer({100: {"accountDBID": 1, "team": "1"}})
+    bc._refresh_roster(cap_roster, p1)
+    check("battle_capture: _refresh_roster picks up the initial roster",
+          cap_roster["vehicleIdToTeam"].get("100") == "1", cap_roster["vehicleIdToTeam"])
+    p2 = _FakePlayer({100: {"accountDBID": 1, "team": "1"},
+                       200: {"accountDBID": 2, "team": "2"}})
+    bc._refresh_roster(cap_roster, p2)
+    check("battle_capture: _refresh_roster picks up an enemy revealed on a later tick",
+          cap_roster["vehicleIdToTeam"].get("200") == "2", cap_roster["vehicleIdToTeam"])
+
     # a battle whose results haven't arrived yet (e.g. left before the arena
     # actually finished) must NOT have its capture forgotten - other mods
     # show a "previous battle finished" toast even after queueing into a new
@@ -334,6 +359,16 @@ def main():
     check("storage: heatmap death attributed", hm[geo]["deathSpots"][0][2] == "Vrag2")
     check("storage: heatmap ally density accumulated", sum(hm[geo]["ally"]) == 1, sum(hm[geo]["ally"]))
     check("storage: heatmap enemy-spotted density accumulated", sum(hm[geo]["enemySpot"]) == 1, sum(hm[geo]["enemySpot"]))
+    # per-mode heat-map split (Карты tab mode picker) - blending e.g. Comp7
+    # (7v7) with random 15v15 battles on the same map mixes routes from very
+    # different team sizes, so byType keeps the same grids split per
+    # battleType alongside the blended top-level ones used by default.
+    btype_key = rec["battleType"]
+    check("storage: heatmap byType bucket exists for this battle's type",
+          btype_key in hm[geo]["byType"], hm[geo]["byType"].keys())
+    check("storage: heatmap byType bucket matches top-level for a single battle",
+          sum(hm[geo]["byType"][btype_key]["ally"]) == 1 and
+          hm[geo]["byType"][btype_key]["battles"] == 1)
     # idempotent
     storage.save_battle(rec)
     check("storage: save is idempotent", len(storage.read_index()) == 1)

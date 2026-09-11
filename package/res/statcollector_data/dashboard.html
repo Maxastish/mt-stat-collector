@@ -314,36 +314,46 @@ function renderMaps(root){
   }
   var cur=MAPSEL&&hms[MAPSEL]?MAPSEL:keys[0];MAPSEL=cur;
   var hm=hms[cur];
+  var types=Object.keys(hm.byType||{});
+  var curType=MAPTYPESEL&&types.indexOf(MAPTYPESEL)>=0?MAPTYPESEL:"";
+  MAPTYPESEL=curType;
+  function bucket(){return curType&&hm.byType&&hm.byType[curType]?hm.byType[curType]:hm;}
   var h='<div class="card"><div class="filters"><label>Карта<select id="mapsel">'+
     keys.map(function(k){return '<option value="'+esc(k)+'"'+(k===cur?" selected":"")+'>'+
       esc(geoName(k))+' ('+(hms[k].battles||0)+')</option>';}).join("")+'</select></label>'+
+    (types.length>1?'<label>Тип боя<select id="typesel"><option value="">Все ('+(hm.battles||0)+')</option>'+
+      types.map(function(t){return '<option value="'+esc(t)+'"'+(t===curType?" selected":"")+'>'+
+        esc(t)+' ('+((hm.byType[t]||{}).battles||0)+')</option>';}).join("")+'</select></label>':'')+
     '<label style="flex-direction:row;gap:6px;align-items:center"><input type="checkbox" id="l-route" checked>маршрут</label>'+
     '<label style="flex-direction:row;gap:6px;align-items:center"><input type="checkbox" id="l-death" checked>смерти</label>'+
     '<label style="flex-direction:row;gap:6px;align-items:center"><input type="checkbox" id="l-kill" checked>убийства</label>'+
     '<label style="flex-direction:row;gap:6px;align-items:center"><input type="checkbox" id="l-ally">союзники</label>'+
     '<label style="flex-direction:row;gap:6px;align-items:center"><input type="checkbox" id="l-enemy">противник светился</label>'+
-    '</div><div class="muted" style="margin-top:6px">боёв на карте: '+(hm.battles||0)+
-    (hm.bounds?"":' · нет границ карты - координаты не нормализованы')+'</div></div>'+
+    '</div><div class="muted" style="margin-top:6px" id="mapcount"></div></div>'+
     '<div class="card" id="mapbox" style="display:flex;gap:20px;flex-wrap:wrap"></div>';
   root.innerHTML=h;
   var box=document.getElementById("mapbox");
   function redraw(){
+    var b=bucket();
+    document.getElementById("mapcount").textContent="боёв на карте: "+(b.battles||0)+
+      (hm.bounds?"":" · нет границ карты - координаты не нормализованы");
     box.innerHTML="";
     var layers=[];
     if(document.getElementById("l-route").checked)layers.push("route");
     if(document.getElementById("l-kill").checked)layers.push("kill");
     if(document.getElementById("l-ally").checked)layers.push("ally");
     if(document.getElementById("l-enemy").checked)layers.push("enemySpot");
-    var w=heatCanvas(hm,layers,460);
-    if(document.getElementById("l-death").checked)markerLayer(w,hm.deathSpots||[],"#e2604f","смерть");
-    if(document.getElementById("l-kill").checked)markerLayer(w,hm.killSpots||[],"#7ee0c0","убийство");
+    var w=heatCanvas({geometry:hm.geometry,grid:hm.grid,route:b.route,death:b.death,kill:b.kill,
+      ally:b.ally,enemySpot:b.enemySpot},layers,460);
+    if(document.getElementById("l-death").checked)markerLayer(w,b.deathSpots||[],"#e2604f","смерть");
+    if(document.getElementById("l-kill").checked)markerLayer(w,b.killSpots||[],"#7ee0c0","убийство");
     box.appendChild(w);
     var leg=document.createElement("div");
     leg.style.cssText="font-size:13px;color:var(--muted);max-width:260px";
-    leg.innerHTML='<b style="color:var(--fg)">'+esc(geoName(cur))+'</b><br><br>'+
+    leg.innerHTML='<b style="color:var(--fg)">'+esc(geoName(cur))+(curType?' · '+esc(curType):'')+'</b><br><br>'+
       '<span style="color:#5aa9e6">▮</span> где ты ездишь (плотность)<br>'+
-      '<span style="color:#e2604f">●</span> где тебя убивали ('+(hm.deathSpots||[]).length+')<br>'+
-      '<span style="color:#7ee0c0">▮</span> где убивал ты ('+(hm.killSpots||[]).length+')<br>'+
+      '<span style="color:#e2604f">●</span> где тебя убивали ('+(b.deathSpots||[]).length+')<br>'+
+      '<span style="color:#7ee0c0">▮</span> где убивал ты ('+(b.killSpots||[]).length+')<br>'+
       '<span style="color:#78c882">▮</span> где ездят союзники (плотность)<br>'+
       '<span style="color:#e6a03c">▮</span> где светился противник (плотность)<br><br>'+
       '<span class="muted">Союзники видны всегда - их маршруты полные. Противник - только пока '+
@@ -351,11 +361,12 @@ function renderMaps(root){
       'Наведи на точку смерти - покажет, кто убил. Миникарта - с CDN Лесты.</span>';
     box.appendChild(leg);
   }
-  document.getElementById("mapsel").onchange=function(){MAPSEL=this.value;render();};
+  document.getElementById("mapsel").onchange=function(){MAPSEL=this.value;MAPTYPESEL="";render();};
+  var ts=document.getElementById("typesel");if(ts)ts.onchange=function(){MAPTYPESEL=curType=this.value;redraw();};
   ["l-route","l-death","l-kill","l-ally","l-enemy"].forEach(function(id){document.getElementById(id).onchange=redraw;});
   redraw();
 }
-var MAPSEL=null;
+var MAPSEL=null, MAPTYPESEL="";
 
 /* ---------- Бои ---------- */
 function renderBattles(root){
@@ -558,7 +569,7 @@ function teamTable(title,team,meId,killedIds,killerId){
     if(killerId&&pl.accountId===killerId)b+=' <span class="badge death">💀 убил меня</span>';
     return '<tr class="'+(me?"me":"")+'">'+
       '<td>'+esc(pl.name||"?")+(pl.clan?' <span class="muted">['+esc(pl.clan)+']</span>':'')+b+'</td>'+
-      '<td>'+roman(pl.tier)+' '+nationBadge(pl.nation)+' '+esc(pl.vehicleName||pl.vehicle||"")+' '+classBadge(pl["class"])+'</td>'+
+      '<td>'+roman(pl.tier)+' '+esc(pl.vehicleName||pl.vehicle||"")+'</td>'+
       '<td>'+num(pl.damage)+'</td><td>'+num(pl.frags)+'</td>'+
       '<td>'+wn8Cell(st.wn8)+'</td><td>'+wrCell(st.winRate)+'</td>'+
       '<td>'+num(st.battles)+'</td><td>'+(pl.survived?'<span class="muted">жив</span>':'—')+'</td></tr>';

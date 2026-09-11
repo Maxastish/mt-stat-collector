@@ -119,15 +119,20 @@ def _on_become_player():
         logs.exception("battle_capture: _on_become_player")
 
 
-def _on_avatar_ready():
+def _refresh_roster(cap, player):
+    # arena.vehicles doesn't necessarily list the full enemy roster right
+    # away in every mode - confirmed from real data (2026-09) that every
+    # Comp7 (7v7) and Вылазка/assault2 (7v7) battle ended up with a fully
+    # empty enemySpots heat-map despite allyRoutes populating correctly,
+    # while every standard 15v15 battle worked fine. Re-reading arena.vehicles
+    # on every tick (not just once at onAvatarReady) instead of a one-shot
+    # snapshot means any enemy revealed mid-battle still gets picked up into
+    # vehicleIdToAccount/vehicleIdToTeam, which is what _refresh_last_positions
+    # iterates to decide who to even attempt a live position lookup for.
     try:
-        import BigWorld
-        player = BigWorld.player()
-        cap = latest() or _new_capture()
         arena = getattr(player, "arena", None)
         if arena is None:
-            return
-        cap["team"] = getattr(player, "team", cap.get("team"))
+            return None
         my_account = _my_account_id(player)
         vehicles = getattr(arena, "vehicles", {}) or {}
         for vid, info in vehicles.items():
@@ -150,6 +155,22 @@ def _on_avatar_ready():
             hint = _hint_of(vt)
             if hint:
                 cap["accountHints"][str(acc)] = hint
+        return vehicles
+    except Exception:
+        logs.exception("battle_capture: _refresh_roster")
+        return None
+
+
+def _on_avatar_ready():
+    try:
+        import BigWorld
+        player = BigWorld.player()
+        cap = latest() or _new_capture()
+        arena = getattr(player, "arena", None)
+        if arena is None:
+            return
+        cap["team"] = getattr(player, "team", cap.get("team"))
+        vehicles = _refresh_roster(cap, player) or {}
         logs.note("battle_capture: roster of {0} vehicles, playerVehicleID={1!r}",
                   len(vehicles), cap.get("playerVehicleID"))
 
@@ -209,6 +230,7 @@ def _sample(gen):
             t = round(time.time() - _battle_start_mono, 1)
             cap["route"].append([t, round(pos[0], 1), round(pos[2], 1),
                                  round(hp, 3) if hp is not None else None])
+        _refresh_roster(cap, player)
         _refresh_last_positions(cap)
         if len(cap["route"]) < maxp:
             BigWorld.callback(dt, _make_tick(gen))
