@@ -125,6 +125,7 @@ def _index_entry(record, rel):
         "tank": veh.get("name"),
         "tankName": veh.get("userName"),
         "class": veh.get("class"),
+        "nation": veh.get("nation"),
         "dmg": p.get("damage"),
         "frags": p.get("frags"),
         "assist": (p.get("assistRadio", 0) or 0) + (p.get("assistTrack", 0) or 0) + (p.get("assistStun", 0) or 0),

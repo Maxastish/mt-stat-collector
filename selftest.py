@@ -305,6 +305,8 @@ def main():
     idx = storage.read_index()
     check("storage: index has one entry", len(idx) == 1 and idx[0]["result"] == "win")
     check("storage: index entry carries wn8", idx[0]["wn8"] is not None)
+    check("storage: index entry carries nation (for the dashboard's nation filter)",
+          idx[0]["nation"] == "ussr", idx[0]["nation"])
     agg = storage.read_aggregate()
     check("storage: aggregate battles", agg["battles"] == 1 and agg["wins"] == 1)
     check("storage: aggregate mark of mastery", agg["marksOfMastery"]["4"] == 1)

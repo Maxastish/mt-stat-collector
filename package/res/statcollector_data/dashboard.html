@@ -29,9 +29,18 @@
   .filters input,.filters select{background:var(--panel2);color:var(--fg);border:1px solid var(--line);
     border-radius:6px;padding:5px 7px;font-size:13px;min-width:110px}
   .filters select[multiple]{min-height:74px;min-width:150px}
-  .filters .btn{background:var(--accent);color:#08202f;border:none;border-radius:6px;padding:7px 14px;
+  .btn{background:var(--accent);color:#08202f;border:none;border-radius:6px;padding:7px 14px;
     font-weight:600;cursor:pointer}
-  .filters .btn.ghost{background:var(--panel2);color:var(--muted);border:1px solid var(--line)}
+  .btn.ghost{background:var(--panel2);color:var(--muted);border:1px solid var(--line)}
+  .mappicker{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+  .maptile{width:84px;cursor:pointer;border:2px solid transparent;border-radius:8px;padding:3px;
+    text-align:center;background:var(--panel2)}
+  .maptile img{width:100%;height:52px;object-fit:cover;border-radius:5px;display:block;opacity:.75}
+  .maptile span{display:block;font-size:10px;color:var(--muted);margin-top:3px;white-space:nowrap;
+    overflow:hidden;text-overflow:ellipsis}
+  .maptile.sel{border-color:var(--accent)}
+  .maptile.sel img{opacity:1}
+  .maptile.sel span{color:var(--fg)}
   table{border-collapse:collapse;width:100%;font-size:13px}
   th,td{padding:6px 9px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
   th:first-child,td:first-child{text-align:left}
@@ -114,7 +123,10 @@ function wn8Cell(v){return '<b style="color:'+wn8Color(v)+'"'+(v==null?' title="
 function wrCell(v){return '<b style="color:'+wrColor(v)+'">'+pct(v)+'</b>';}
 
 /* ---------- filter state ---------- */
-var F = {from:"",to:"",maps:[],tanks:[],tiers:[],modes:[],types:[],results:[],dmgMin:"",dmgMax:""};
+var F = {from:"",to:"",maps:[],tanks:[],tiers:[],modes:[],types:[],results:[],classes:[],nations:[],dmgMin:"",dmgMax:""};
+var NATION_RU={ussr:"СССР",germany:"Германия",usa:"США",uk:"Великобритания",france:"Франция",
+  china:"Китай",japan:"Япония",poland:"Польша",italy:"Италия",czech:"Чехословакия",sweden:"Швеция"};
+function nationRu(n){return NATION_RU[n]||n||"?";}
 
 function uniq(arr){var s={},o=[];arr.forEach(function(v){if(v!=null&&v!==""&&!s[v]){s[v]=1;o.push(v);}});return o;}
 function opts(values,labels){return values.map(function(v){return '<option value="'+esc(v)+'">'+esc(labels?labels(v):v)+'</option>';}).join("");}
@@ -131,12 +143,25 @@ function applyFilters(list){
     if(F.modes.length&&F.modes.indexOf(String(e.mode))<0)return false;
     if(F.types.length&&F.types.indexOf(String(e.battleType))<0)return false;
     if(F.results.length&&F.results.indexOf(String(e.result))<0)return false;
+    if(F.classes.length&&F.classes.indexOf(String(e["class"]))<0)return false;
+    if(F.nations.length&&F.nations.indexOf(String(e.nation))<0)return false;
     if(F.dmgMin!==""&&(e.dmg||0)<+F.dmgMin)return false;
     if(F.dmgMax!==""&&(e.dmg||0)>+F.dmgMax)return false;
     return true;
   });
 }
 
+function mapTiles(maps,mapNames,selected){
+  return '<div class="mappicker" id="f-maps-picker">'+maps.map(function(m){
+    var sel=selected.indexOf(m)>=0;
+    return '<div class="maptile'+(sel?" sel":"")+'" data-map="'+esc(m)+'" title="'+esc(mapNames[m]||m)+'">'+
+      '<img src="'+minimapURL(m)+'" alt="" onerror="this.style.display=\'none\'">'+
+      '<span>'+esc(mapNames[m]||m)+'</span></div>';
+  }).join("")+'</div>';
+}
+function mapTilesVal(){
+  return Array.prototype.map.call(document.querySelectorAll("#f-maps-picker .maptile.sel"), function(t){return t.dataset.map;});
+}
 function filtersBar(){
   var maps=uniq(IDX.map(function(e){return e.map;}));
   var mapNames={};IDX.forEach(function(e){if(e.map)mapNames[e.map]=e.mapName||e.map;});
@@ -146,33 +171,48 @@ function filtersBar(){
   var modes=uniq(IDX.map(function(e){return e.mode;}));
   var modeNames={};IDX.forEach(function(e){if(e.mode)modeNames[e.mode]=e.modeName||e.mode;});
   var types=uniq(IDX.map(function(e){return e.battleType;}));
+  var classes=uniq(IDX.map(function(e){return e["class"];}));
+  var nations=uniq(IDX.map(function(e){return e.nation;}));
   return '<div class="card"><div class="filters">'+
     '<label>С даты<input type="date" id="f-from" value="'+esc(F.from)+'"></label>'+
     '<label>По дату<input type="date" id="f-to" value="'+esc(F.to)+'"></label>'+
-    '<label>Карта<select id="f-maps" multiple>'+opts(maps,function(v){return mapNames[v];})+'</select></label>'+
     '<label>Танк<select id="f-tanks" multiple>'+opts(tanks,function(v){return tankNames[v];})+'</select></label>'+
     '<label>Уровень<select id="f-tiers" multiple>'+opts(tiers,roman)+'</select></label>'+
+    '<label>Тип техники<select id="f-classes" multiple>'+opts(classes,classRu)+'</select></label>'+
+    '<label>Нация<select id="f-nations" multiple>'+opts(nations,nationRu)+'</select></label>'+
     '<label>Режим<select id="f-modes" multiple>'+opts(modes,function(v){return modeNames[v];})+'</select></label>'+
     '<label>Тип боя<select id="f-types" multiple>'+opts(types)+'</select></label>'+
     '<label>Результат<select id="f-results" multiple>'+
       '<option value="win">Победа</option><option value="lose">Поражение</option><option value="draw">Ничья</option></select></label>'+
     '<label>Урон от<input type="number" id="f-dmgmin" value="'+esc(F.dmgMin)+'"></label>'+
     '<label>Урон до<input type="number" id="f-dmgmax" value="'+esc(F.dmgMax)+'"></label>'+
-    '<button class="btn" id="f-apply">Применить</button>'+
+    '</div><label class="muted" style="display:block;margin-top:10px">Карта</label>'+
+    mapTiles(maps,mapNames,F.maps)+
+    '<div style="margin-top:10px"><button class="btn" id="f-apply">Применить</button>'+
     '<button class="btn ghost" id="f-reset">Сбросить</button>'+
     '</div><div class="muted" id="f-count" style="margin-top:8px"></div></div>';
 }
 function multiVal(id){var el=document.getElementById(id);if(!el)return [];return Array.prototype.slice.call(el.selectedOptions).map(function(o){return o.value;});}
 function bindFilters(rerender){
   function pre(id,arr){var el=document.getElementById(id);if(el)Array.prototype.forEach.call(el.options,function(o){o.selected=arr.indexOf(o.value)>=0;});}
-  pre("f-maps",F.maps);pre("f-tanks",F.tanks);pre("f-tiers",F.tiers);pre("f-modes",F.modes);pre("f-types",F.types);pre("f-results",F.results);
+  pre("f-tanks",F.tanks);pre("f-tiers",F.tiers);pre("f-modes",F.modes);pre("f-types",F.types);
+  pre("f-results",F.results);pre("f-classes",F.classes);pre("f-nations",F.nations);
+  var mp=document.getElementById("f-maps-picker");
+  if(mp)mp.addEventListener("click",function(e){
+    var t=e.target.closest(".maptile");if(!t)return;
+    t.classList.toggle("sel");
+  });
   var a=document.getElementById("f-apply");if(a)a.onclick=function(){
     F.from=val("f-from");F.to=val("f-to");F.dmgMin=val("f-dmgmin");F.dmgMax=val("f-dmgmax");
-    F.maps=multiVal("f-maps");F.tanks=multiVal("f-tanks");F.tiers=multiVal("f-tiers");
+    F.maps=mapTilesVal();F.tanks=multiVal("f-tanks");F.tiers=multiVal("f-tiers");
     F.modes=multiVal("f-modes");F.types=multiVal("f-types");F.results=multiVal("f-results");
+    F.classes=multiVal("f-classes");F.nations=multiVal("f-nations");
     rerender();
   };
-  var r=document.getElementById("f-reset");if(r)r.onclick=function(){F={from:"",to:"",maps:[],tanks:[],tiers:[],modes:[],types:[],results:[],dmgMin:"",dmgMax:""};rerender();};
+  var r=document.getElementById("f-reset");if(r)r.onclick=function(){
+    F={from:"",to:"",maps:[],tanks:[],tiers:[],modes:[],types:[],results:[],classes:[],nations:[],dmgMin:"",dmgMax:""};
+    rerender();
+  };
   function val(id){var el=document.getElementById(id);return el?el.value:"";}
 }
 
