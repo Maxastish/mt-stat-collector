@@ -103,6 +103,28 @@ function pct(n){return n==null||isNaN(n)?"—":Number(n).toFixed(1)+"%";}
 function fmtDate(ts){if(!ts)return "—";var d=new Date(ts*1000);return d.toLocaleString("ru-RU",{day:"2-digit",month:"2-digit",year:"2-digit",hour:"2-digit",minute:"2-digit"});}
 function fmtDur(s){if(!s)return "—";var m=Math.floor(s/60),ss=s%60;return m+":"+(ss<10?"0":"")+ss;}
 function classRu(c){return {lightTank:"ЛТ",mediumTank:"СТ",heavyTank:"ТТ","AT-SPG":"ПТ",SPG:"САУ"}[c]||c||"?";}
+var CLASS_COLOR={lightTank:"#5aa9e6",mediumTank:"#4caf7d",heavyTank:"#e2604f","AT-SPG":"#c9a227",SPG:"#93a0b4"};
+function classBadge(c){
+  if(!c)return "";
+  var col=CLASS_COLOR[c]||"#5a6472";
+  return '<span class="tag" style="background:'+col+'22;color:'+col+'" title="'+esc(c)+'">'+esc(classRu(c))+'</span>';
+}
+var NATION_CODE={ussr:"SU",germany:"DE",usa:"US",uk:"GB",france:"FR",china:"CN",japan:"JP",
+  poland:"PL",italy:"IT",czech:"CZ",sweden:"SE"};
+var NATION_COLOR={ussr:"#c9776b",germany:"#8a93a6",usa:"#7fae6e",uk:"#5b9c8f",france:"#5a8fc9",
+  china:"#c9a227",japan:"#b85c8a",poland:"#9a6fc9",italy:"#5fb0b0",czech:"#8fa15c",sweden:"#c2b356"};
+function nationBadge(n){
+  if(!n)return "";
+  var col=NATION_COLOR[n]||"#5a6472";
+  return '<span class="tag" style="background:'+col+'22;color:'+col+'" title="'+esc(nationRu(n))+'">'+esc(NATION_CODE[n]||n)+'</span>';
+}
+var MASTERY_NAME=["","3 класс","2 класс","1 класс","Мастер"];
+var MASTERY_COLOR=["","#8a93a6","#6fae8f","#5a8fc9","#d4af37"];
+function masteryBadge(m,short){
+  if(!m)return short?"":'<span class="muted">нет</span>';
+  var col=MASTERY_COLOR[m];
+  return '<span class="tag" style="background:'+col+'22;color:'+col+'">'+esc(short?MASTERY_NAME[m].replace("класс","кл."):MASTERY_NAME[m])+'</span>';
+}
 function roman(t){return ["","I","II","III","IV","V","VI","VII","VIII","IX","X","XI"][t]||t||"?";}
 function achName(tok){return ACH[tok]||AGG_ACH_FALLBACK(tok);}
 function AGG_ACH_FALLBACK(t){return typeof t==="string"?t:("#"+t);}
@@ -357,10 +379,10 @@ function renderBattles(root){
       '<td>'+esc(e.battleType||"")+'</td>'+
       '<td>'+resultCell(e.result)+'</td>'+
       '<td>'+roman(e.tier)+'</td>'+
-      '<td>'+esc(e.tankName||e.tank||"?")+' <span class="muted">'+classRu(e["class"])+'</span></td>'+
+      '<td>'+nationBadge(e.nation)+' '+esc(e.tankName||e.tank||"?")+' '+classBadge(e["class"])+'</td>'+
       '<td>'+num(e.dmg)+'</td><td>'+num(e.frags)+'</td><td>'+num(e.assist)+'</td><td>'+num(e.blocked)+'</td>'+
       '<td>'+num(e.xp)+'</td><td>'+wn8Cell(e.wn8)+'</td><td>'+num(e.credits)+'</td>'+
-      '<td>'+(e.mastery?["","3 кл.","2 кл.","1 кл.","Мастер"][e.mastery]:"")+'</td></tr>';
+      '<td>'+masteryBadge(e.mastery,true)+'</td></tr>';
   });
   html+='</tbody></table>';
   var box=document.getElementById("bt");box.innerHTML=html;
@@ -393,7 +415,7 @@ function openBattle(id){
      kpi("Заблокировано",num(p.blocked))+kpi("Засвет",num(p.spotted))+
      kpi("Опыт",num(p.xp))+kpi("Серебро",num(p.credits))+
      kpi("WN8 за бой",p.wn8==null?"—":num(p.wn8),p.wn8==null?"нет в таблице WN8 (спец./коллекционный танк)":null,wn8Color(p.wn8))+
-     kpi("Знак классности",p.markOfMastery?["","3 класс","2 класс","1 класс","Мастер"][p.markOfMastery]:"нет")+
+     kpi("Знак классности",masteryBadge(p.markOfMastery))+
      '</div>';
 
   if((p.achievements||[]).length)
@@ -536,7 +558,7 @@ function teamTable(title,team,meId,killedIds,killerId){
     if(killerId&&pl.accountId===killerId)b+=' <span class="badge death">💀 убил меня</span>';
     return '<tr class="'+(me?"me":"")+'">'+
       '<td>'+esc(pl.name||"?")+(pl.clan?' <span class="muted">['+esc(pl.clan)+']</span>':'')+b+'</td>'+
-      '<td>'+roman(pl.tier)+' '+esc(pl.vehicleName||pl.vehicle||"")+' <span class="muted">'+classRu(pl["class"])+'</span></td>'+
+      '<td>'+roman(pl.tier)+' '+nationBadge(pl.nation)+' '+esc(pl.vehicleName||pl.vehicle||"")+' '+classBadge(pl["class"])+'</td>'+
       '<td>'+num(pl.damage)+'</td><td>'+num(pl.frags)+'</td>'+
       '<td>'+wn8Cell(st.wn8)+'</td><td>'+wrCell(st.winRate)+'</td>'+
       '<td>'+num(st.battles)+'</td><td>'+(pl.survived?'<span class="muted">жив</span>':'—')+'</td></tr>';
@@ -597,7 +619,8 @@ function renderSummary(root){
     '</div>'+(S.overall?'':'<div class="muted" style="margin-top:8px">Нет снимков аккаунта - включи API Lesta и сыграй бой, снимок берётся при входе в ангар.</div>')+'</div>';
 
   h+='<div class="card"><h3>Знаки классности</h3><div class="kpis">'+
-    kpi("Мастер",num(mom[4]))+kpi("1 класс",num(mom[3]))+kpi("2 класс",num(mom[2]))+kpi("3 класс",num(mom[1]))+
+    kpi("Мастер",num(mom[4]),null,MASTERY_COLOR[4])+kpi("1 класс",num(mom[3]),null,MASTERY_COLOR[3])+
+    kpi("2 класс",num(mom[2]),null,MASTERY_COLOR[2])+kpi("3 класс",num(mom[1]),null,MASTERY_COLOR[1])+
     '</div><div class="muted" style="margin-top:6px">за всё время'+(TAGG!==AGG?" ("+esc(F.types[0])+")":"")+': Мастер '+
     ((TAGG.marksOfMastery||{})["4"]||0)+' · 1 кл. '+((TAGG.marksOfMastery||{})["3"]||0)+
     ' · 2 кл. '+((TAGG.marksOfMastery||{})["2"]||0)+' · 3 кл. '+((TAGG.marksOfMastery||{})["1"]||0)+'</div></div>';
