@@ -472,6 +472,22 @@ def _spawn_point_number(player, pos, team):
 
 
 def _my_account_id(player):
+    # main._my_account_id is resolved via the exact same attribute chain but
+    # while sitting in the garage (onAccountShowGUI) - confirmed reliable
+    # there, since it's what results.parse() uses to find "me" in the
+    # post-battle payload. The same lookup done here, in-battle, off
+    # BigWorld.player() (the avatar/vehicle entity, not the garage account
+    # object) turned out unreliable: a real battle logged
+    # playerVehicleID=u'0' all game, meaning every attempt below failed and
+    # some vehicle's accountDBID coincidentally matched nothing so it just
+    # never got corrected - so prefer the already-proven garage value first.
+    try:
+        from statcollector import main as main_mod
+        v = getattr(main_mod, "_my_account_id", None)
+        if v:
+            return v
+    except Exception:
+        pass
     for attr in ("databaseID", "id"):
         try:
             v = getattr(player, attr, None)

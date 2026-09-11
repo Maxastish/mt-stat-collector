@@ -20,7 +20,7 @@ _BONUS_TYPE_RU = {
     5: u"Турнир",
     6: u"Клановые",
     7: u"Тренировочный",
-    20: u"Натиск",  # confirmed from a real battle: gameplay=assault2, 7v7 team size
+    20: u"Вылазка",  # gameplay=assault2, 7v7 - the RU client calls this "Вылазка", not "Натиск" (confirmed in game)
     22: u"Ранговый бой",
     23: u"Ранговый бой",
     30: u"Линия фронта",
@@ -64,6 +64,18 @@ def _orient_bounds(geometry, bounds):
     ax, az = _orient_xz(geometry, x0, z0)
     bx, bz = _orient_xz(geometry, x1, z1)
     return [[min(ax, bx), min(az, bz)], [max(ax, bx), max(az, bz)]]
+
+
+def _oriented_spawn_pos(geometry, pos):
+    # spawn.pos was the one place still storing raw, unflipped world coords
+    # while route/kills/mapBounds all got the orientation fix - confirmed
+    # from a real battle where route[0]'s z was the exact negation of
+    # spawn.pos's z (they're the same physical spot, sampled seconds apart),
+    # which is exactly what a missing flip looks like.
+    if not pos or len(pos) < 3:
+        return pos
+    x, z = _orient_xz(geometry, pos[0], pos[2])
+    return [x, pos[1], z]
 
 
 def _oriented_route(geometry, pts):
@@ -294,7 +306,7 @@ def parse(payload, expected_values, capture=None, my_account_id=None):
         "spawn": {
             "team": _int(my_team),
             "point": capture.get("spawnPoint"),
-            "pos": capture.get("spawnPos"),
+            "pos": _oriented_spawn_pos(geometry, capture.get("spawnPos")),
         },
         "personal": personal_block,
         "iKilled": i_killed,

@@ -124,6 +124,14 @@ def main():
           rec_team_fallback["myTeam"] == 1, rec_team_fallback["myTeam"])
     check("results: prebattleId captured", ally["prebattleId"] == 55)
     check("results: spawn captured", rec["spawn"]["point"] == 1 and rec["spawn"]["pos"][0] == 120.5)
+    # spawn.pos must go through the same orientation fix as route/kills - a
+    # real battle showed route[0]'s z as the exact negation of spawn.pos's z
+    # (same physical spot, so that's what a missing flip on one of them looks
+    # like). Raw sample_arena.json spawnPos z is -230.1, same as route[0]'s
+    # raw z, so both must flip to +230.1 identically.
+    check("results: spawn.pos gets the same orientation fix as the route",
+          rec["spawn"]["pos"][2] == rec["stream"]["route"][0][2] == 230.1,
+          (rec["spawn"]["pos"], rec["stream"]["route"][0]))
 
     # map-orientation correction - world Z runs opposite to the minimap
     # image's vertical axis on every map checked so far (Pearl River,
@@ -242,6 +250,19 @@ def main():
           bc._captures[spawn_uid]["spawnPos"] == [1.0, 2.0, 3.0], bc._captures[spawn_uid]["spawnPos"])
     del bc._captures[spawn_uid]
     bc._current_uid = None
+
+    # BigWorld.player() in-battle turned out unreliable for resolving "my
+    # account id" - a real battle logged playerVehicleID=u'0' for the whole
+    # match because of it. main._my_account_id is resolved the same way but
+    # while in the garage (confirmed reliable there - results.parse() relies
+    # on it to find "me" in the post-battle payload), so it must win here.
+    main_mod_for_acc = __import__("statcollector.main", fromlist=["_my_account_id"])
+    main_mod_for_acc._my_account_id = 999999
+    try:
+        check("battle_capture: _my_account_id prefers the garage-resolved value",
+              bc._my_account_id(None) == 999999)
+    finally:
+        main_mod_for_acc._my_account_id = None
 
     # an even earlier onArenaPeriodChange can read the vehicle's position
     # before it's actually placed, getting a (0,0,0) placeholder instead of
