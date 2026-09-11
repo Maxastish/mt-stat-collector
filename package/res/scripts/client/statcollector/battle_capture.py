@@ -359,6 +359,13 @@ def _capture_spawn():
         import BigWorld
         player = BigWorld.player()
         pos = _own_pos(player)
+        # diagnostic only (real data 2026-09 showed ~22% of standard battles
+        # still ending up with spawn.pos=[0,0,0] despite the origin guard
+        # below - this is cheap and fires only a handful of times per battle
+        # (one 3s timer + each arena period change), so it can stay on to
+        # catch the raw pre-rounding pos/vehicle-id on the next real battle).
+        logs.note("battle_capture: _capture_spawn attempt pos={0} playerVehicleID={1}",
+                  pos, getattr(player, "playerVehicleID", None))
         if pos is None or _is_origin(pos):
             # an even earlier onArenaPeriodChange can fire before the vehicle
             # is actually positioned, reading back a (0,0,0) placeholder
@@ -375,8 +382,14 @@ def _capture_spawn():
 
 
 def _is_origin(pos):
+    # threshold must be >= the 1-decimal rounding step used when writing
+    # spawnPos (round(pos[0], 1)) - anything smaller than that and a position
+    # like (0.02, y, -0.03) would slip past this guard as "valid" only to
+    # round down to the exact [0.0, ..., 0.0] this guard exists to catch.
+    # Real data (2026-09) showed ~22% of standard battles still ending up
+    # with a zeroed spawn.pos despite this guard when the threshold was 0.01.
     try:
-        return abs(pos[0]) < 0.01 and abs(pos[2]) < 0.01
+        return abs(pos[0]) < 0.05 and abs(pos[2]) < 0.05
     except Exception:
         return False
 

@@ -150,6 +150,11 @@ def main():
     enemy200 = rec["stream"]["enemySpots"]["200"][0]
     check("results: enemy spot captured and oriented", enemy200 == [18.0, 48.0, 58.0], enemy200)
 
+    # Comp7 (bonusType 43, gameplay="comp7") showed up in real data (2026-09)
+    # completely unmapped, falling back to raw "comp7" / "Бой #43" labels.
+    check("results: Comp7 battleType mapped", results_mod._BONUS_TYPE_RU.get(43) == u"Comp7")
+    check("results: Comp7 gameplay mapped", results_mod._GAMEPLAY_RU.get("comp7") == u"Comp7")
+
     # a per-map override fully replaces the default rather than adding to it.
     results_mod._MAP_ORIENTATION["_selftest_rotated"] = {"swapXZ": True, "flipZ": True}
     try:
@@ -275,6 +280,13 @@ def main():
           bc._is_origin([0.001, 999.0, -0.001]) is True)
     check("battle_capture: _is_origin does not flag a real position",
           bc._is_origin([22.3, 0.0, 343.1]) is False)
+    # real data (2026-09) showed ~22% of standard battles still ending up
+    # with spawn.pos=[0,0,0] despite the guard above - a pos like (0.02, y,
+    # -0.03) used to pass the old 0.01 threshold as "not origin" but then
+    # round(pos, 1) collapses it to exactly 0.0 anyway. Threshold widened to
+    # 0.05 to match the 1-decimal rounding step used when writing spawnPos.
+    check("battle_capture: _is_origin catches a position that would round to zero",
+          bc._is_origin([0.02, 5.0, -0.03]) is True)
 
     # a battle whose results haven't arrived yet (e.g. left before the arena
     # actually finished) must NOT have its capture forgotten - other mods

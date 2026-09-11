@@ -25,6 +25,7 @@ _BONUS_TYPE_RU = {
     23: u"Ранговый бой",
     30: u"Линия фронта",
     41: u"Натиск",
+    43: u"Comp7",  # gameplay=comp7, confirmed from real data (2026-09) - brand name, not translated
 }
 
 # Correction for the route/heat-map coordinate stream: world Z runs opposite
@@ -122,6 +123,7 @@ _GAMEPLAY_RU = {
     "ctf30x30": u"Линия фронта",
     "epic": u"Линия фронта",
     "maps_training": u"Полигон",
+    "comp7": u"Comp7",  # confirmed from real data (2026-09), brand name kept as-is
 }
 
 
