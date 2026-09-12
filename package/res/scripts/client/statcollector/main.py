@@ -86,10 +86,39 @@ def _subscribe_results():
         got.append("g_playerEvents.onBattleResults")
     except Exception:
         pass
+    try:
+        from messenger.proto.events import g_messengerEvents
+        g_messengerEvents.serviceChannel.onChatMessageReceived += _on_service_channel_message
+        got.append("serviceChannel.onChatMessageReceived")
+    except Exception:
+        logs.exception("main: serviceChannel.onChatMessageReceived unavailable")
     if got:
         logs.note("main: subscribed to {0}", ", ".join(got))
     else:
         logs.error("main: could NOT subscribe to any battle-results event")
+
+
+def _on_service_channel_message(messageId, message):
+    # experimental, diagnostic-only: reverse-engineered from a real third-
+    # party mod's decompiled source (BattlesHistory) - battle results also
+    # flow through the in-game chat "service channel" as a
+    # SYS_MESSAGE_TYPE.battleResults message, a completely different
+    # delivery path from IBattleResultsService/g_playerEvents above. This
+    # might be what actually delivers deferred results after an early exit
+    # (real python.log evidence this session showed our existing
+    # subscriptions never got one within one extra battle + ~17 minutes) -
+    # logging only for now to confirm it fires at all before mapping its
+    # different payload shape (playerVehicles/popUpRecords/isWinner, not
+    # vehicles/personal/players) into the save pipeline.
+    try:
+        from chat_shared import SYS_MESSAGE_TYPE
+        if message.type != SYS_MESSAGE_TYPE.battleResults.index():
+            return
+        data = message.data or {}
+        logs.note("main: service-channel battleResults message: arenaUniqueID={0}, keys={1}",
+                  data.get("arenaUniqueID"), list(data.keys()))
+    except Exception:
+        logs.exception("main: _on_service_channel_message")
 
 
 def _unsubscribe_results():
@@ -106,6 +135,11 @@ def _unsubscribe_results():
     try:
         from PlayerEvents import g_playerEvents
         g_playerEvents.onBattleResults -= _on_results_received
+    except Exception:
+        pass
+    try:
+        from messenger.proto.events import g_messengerEvents
+        g_messengerEvents.serviceChannel.onChatMessageReceived -= _on_service_channel_message
     except Exception:
         pass
 

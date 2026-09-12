@@ -514,7 +514,26 @@ _ACHIEVEMENT_FACTORY_PATHS = (
 _ACHIEVEMENT_SECTIONS = ("achievements", "achievements18", "epicAchievements", "battleAchievements")
 
 
+# A real, currently-working third-party mod (SessionStatistic) resolves
+# achievements correctly using a completely different path than what we'd
+# been guessing all along: the personal vehicle block's "dossierPopUps" (not
+# "achievements") is a list of (recordIdx, value) pairs, and recordIdx looks
+# up a (section, name) *tuple* in dossiers2.custom.records.DB_ID_TO_RECORD -
+# that tuple, not the raw numeric id, is what getAchievementFactory() wants.
+# This would explain why every attempt at resolving a raw id directly never
+# worked. Tried defensively (falls back to the old "achievements" array if
+# dossierPopUps isn't there) with logging at each step, since this hasn't
+# been confirmed against our own real python.log yet - only reverse-
+# engineered from another mod's decompiled source.
+_SKIP_RECORD_NAMES = ("maxXP", "maxFrags", "maxDamage", "markOfMastery")
+
+
 def _achievements(me_veh):
+    pop_ups = me_veh.get("dossierPopUps")
+    if pop_ups:
+        resolved = _achievements_from_pop_ups(pop_ups)
+        if resolved is not None:
+            return resolved
     out = []
     raw = me_veh.get("achievements") or []
     for a in raw:
@@ -525,6 +544,47 @@ def _achievements(me_veh):
         out.append({"id": token if not isinstance(token, (int, long)) else int(token),
                     "name": name})
     return out
+
+
+def _achievements_from_pop_ups(pop_ups):
+    try:
+        from dossiers2.custom.records import DB_ID_TO_RECORD
+    except Exception:
+        logs.exception("results: dossierPopUps present but DB_ID_TO_RECORD unavailable")
+        return None
+    out = []
+    for record_idx, value in pop_ups:
+        try:
+            record_name = DB_ID_TO_RECORD[record_idx]
+        except Exception:
+            logs.note("results: no DB_ID_TO_RECORD entry for dossierPopUps id {0!r}", record_idx)
+            continue
+        if len(record_name) > 1 and record_name[1] in _SKIP_RECORD_NAMES:
+            continue
+        name = _achievement_name_from_record(record_name, value)
+        out.append({"id": record_idx, "name": name})
+    logs.note("results: resolved {0}/{1} achievements from dossierPopUps",
+              sum(1 for a in out if a["name"]), len(out))
+    return out
+
+
+def _achievement_name_from_record(record_name, value):
+    for modpath in _ACHIEVEMENT_FACTORY_PATHS:
+        try:
+            mod = __import__(modpath, fromlist=["getAchievementFactory"])
+        except Exception:
+            continue
+        try:
+            f = mod.getAchievementFactory(record_name)
+            ach = f.create(value=value)
+            return ach.getUserName()
+        except Exception:
+            continue
+    if record_name not in _unresolved_medals_logged:
+        _unresolved_medals_logged.add(record_name)
+        logs.note("results: could not resolve achievement name for record {0!r}"
+                  " via any known factory path", record_name)
+    return None
 
 
 def _achievement_name(token):

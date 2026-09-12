@@ -116,6 +116,19 @@ def main():
     check("results: battle WN8 computed", rec["personal"]["wn8"] is not None, rec["personal"]["wn8"])
     check("results: mark of mastery", rec["personal"]["markOfMastery"] == 4)
     check("results: achievements parsed", len(rec["personal"]["achievements"]) == 2)
+    # reverse-engineered from a real third-party mod's decompiled source:
+    # achievements should resolve from "dossierPopUps" (recordIdx -> a
+    # (section, name) tuple via dossiers2.custom.records.DB_ID_TO_RECORD),
+    # not the raw "achievements" id list. That module only exists inside a
+    # real client, so outside of one this must degrade gracefully back to
+    # the old "achievements" array rather than losing data or crashing.
+    dpu_result = results_mod._achievements_from_pop_ups([(1614, 1), (521, 1)])
+    check("results: _achievements_from_pop_ups degrades to None outside a real client",
+          dpu_result is None, dpu_result)
+    veh_with_pop_ups = {"achievements": ["warrior"], "dossierPopUps": [(1614, 1)]}
+    check("results: _achievements falls back to the achievements array when dossierPopUps can't resolve",
+          len(results_mod._achievements(veh_with_pop_ups)) == 1,
+          results_mod._achievements(veh_with_pop_ups))
     ikilled = [k["name"] for k in rec["iKilled"]]
     check("results: i killed Vrag1", ikilled == ["Vrag1"], ikilled)
     check("results: killed me by Vrag2", rec["killedMeBy"] and rec["killedMeBy"]["name"] == "Vrag2",
