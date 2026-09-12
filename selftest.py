@@ -107,6 +107,11 @@ def main():
     check("results: record built", rec is not None)
     check("results: win detected", rec["result"] == "win", rec["result"])
     check("results: my damage", rec["personal"]["damage"] == 2400)
+    # "Серебро" must be the net amount after repair/reload costs, not the
+    # gross reward - confirmed from a real payload dump where credits=45000
+    # but factualCredits=44461 was what the client actually credited.
+    check("results: credits prefer factualCredits over gross credits",
+          rec["personal"]["credits"] == 47600, rec["personal"]["credits"])
     check("results: my tier via hint", rec["personal"]["vehicle"]["tier"] == 5)
     check("results: battle WN8 computed", rec["personal"]["wn8"] is not None, rec["personal"]["wn8"])
     check("results: mark of mastery", rec["personal"]["markOfMastery"] == 4)
@@ -115,9 +120,21 @@ def main():
     check("results: i killed Vrag1", ikilled == ["Vrag1"], ikilled)
     check("results: killed me by Vrag2", rec["killedMeBy"] and rec["killedMeBy"]["name"] == "Vrag2",
           rec.get("killedMeBy"))
+    # the game exposes both the (possibly anonymizer-faked) displayed name
+    # and the real account name separately - only report realName when it
+    # actually differs, so a de-anonymized badge can be shown on the
+    # dashboard for exactly those players.
+    check("results: killed me by exposes the real name behind an anonymizer fake",
+          rec["killedMeBy"].get("realName") == "RealVrag2", rec["killedMeBy"])
     t1 = rec["teams"]["1"]["tierHistogram"]
     check("results: team1 tier histogram", t1.get("5") == 1 and t1.get("7") == 1, t1)
     check("results: enemy team has 2", len(rec["teams"]["2"]["players"]) == 2)
+    vrag2_row = [x for x in rec["teams"]["2"]["players"] if x["accountId"] == 201][0]
+    check("results: roster entry also exposes the real name behind an anonymizer fake",
+          vrag2_row.get("realName") == "RealVrag2", vrag2_row)
+    vrag1_row = [x for x in rec["teams"]["2"]["players"] if x["accountId"] == 200][0]
+    check("results: roster realName is None when name isn't anonymized",
+          vrag1_row.get("realName") is None, vrag1_row)
     me_row = [x for x in rec["teams"]["1"]["players"] if x["accountId"] == 100][0]
     check("results: roster damage joined (vehicles keyed by vehicleID)",
           me_row["damage"] == 2400 and me_row["frags"] == 1, me_row)

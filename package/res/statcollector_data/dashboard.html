@@ -44,6 +44,30 @@
   .maptile.dim{opacity:.35}
   .maptile-count{position:absolute;top:5px;right:5px;background:rgba(0,0,0,.6);color:var(--fg);
     font-size:10px;line-height:1;padding:2px 5px;border-radius:9px;font-weight:700}
+  .maplabel{display:block;font-size:10px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;
+    color:var(--muted);margin:2px 0 6px}
+  .rangepair{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;margin-bottom:10px}
+  .rangepair label{display:flex;flex-direction:column;font-size:11px;color:var(--muted);gap:3px}
+  .rangepair input{background:var(--panel2);color:var(--fg);border:1px solid var(--line);
+    border-radius:6px;padding:5px 7px;font-size:13px;width:88px}
+  .chipgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px 14px;margin-bottom:8px}
+  .chipgroup label{display:block;font-size:10px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;
+    color:var(--muted);margin-bottom:4px}
+  .chiprow{display:flex;flex-wrap:wrap;gap:3px}
+  .chip{appearance:none;border:1px solid var(--line);background:var(--panel2);color:var(--muted);
+    font:inherit;font-size:11px;padding:3px 8px;border-radius:999px;cursor:pointer;line-height:1.3;
+    transition:background .12s,border-color .12s,color .12s}
+  .chip:hover{border-color:#3a4354;color:var(--fg)}
+  .chip.on{background:var(--accent);border-color:var(--accent);color:#08202f;font-weight:600}
+  .chip.on:hover{color:#08202f}
+  .chip.res-win.on{background:var(--win);border-color:var(--win);color:#08200f}
+  .chip.res-lose.on{background:var(--lose);border-color:var(--lose);color:#280a06}
+  .chip.res-draw.on{background:var(--draw);border-color:var(--draw);color:#2a2005}
+  .chipsearch{display:block;width:100%;max-width:260px;background:var(--panel2);color:var(--fg);
+    border:1px solid var(--line);border-radius:6px;padding:4px 8px;font-size:11px;margin-bottom:5px}
+  .chipscroll{max-height:84px;overflow-y:auto;padding-right:2px}
+  .chipscroll::-webkit-scrollbar{width:6px}
+  .chipscroll::-webkit-scrollbar-thumb{background:var(--line);border-radius:4px}
   table{border-collapse:collapse;width:100%;font-size:13px}
   th,td{padding:6px 9px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
   th:first-child,td:first-child{text-align:left}
@@ -53,6 +77,8 @@
   tr.clickable{cursor:pointer}
   .scroll{overflow-x:auto}
   .tag{display:inline-block;padding:1px 7px;border-radius:20px;font-size:11px;font-weight:600}
+  .cls-badge{display:inline-block;vertical-align:middle}
+  .cls-icon{height:16px;width:16px;object-fit:contain;vertical-align:middle;filter:drop-shadow(0 0 1px rgba(0,0,0,.6))}
   .r-win{color:var(--win)} .r-lose{color:var(--lose)} .r-draw{color:var(--draw)}
   .pill-win{background:rgba(76,175,125,.18);color:var(--win)}
   .pill-lose{background:rgba(226,96,79,.18);color:var(--lose)}
@@ -107,15 +133,25 @@ function fmtDate(ts){if(!ts)return "—";var d=new Date(ts*1000);return d.toLoca
 function fmtDur(s){if(!s)return "—";var m=Math.floor(s/60),ss=s%60;return m+":"+(ss<10?"0":"")+ss;}
 function classRu(c){return {lightTank:"ЛТ",mediumTank:"СТ",heavyTank:"ТТ","AT-SPG":"ПТ",SPG:"САУ"}[c]||c||"?";}
 var CLASS_COLOR={lightTank:"#5aa9e6",mediumTank:"#4caf7d",heavyTank:"#e2604f","AT-SPG":"#c9a227",SPG:"#93a0b4"};
+// real in-game class icons (same shapes as the minimap markers), same CDN
+// already used for map thumbnails - confirmed these paths exist and match
+// our internal class keys 1:1. Falls back to the old colored text pill if
+// the icon ever fails to load (offline preview, CDN hiccup, etc).
+var CLASS_ICON_CDN="https://glossary-static-cdn.lesta.ru/icons/wot/current/vehicleTypes/";
 function classBadge(c){
   if(!c)return "";
   var col=CLASS_COLOR[c]||"#5a6472";
-  return '<span class="tag" style="background:'+col+'22;color:'+col+'" title="'+esc(c)+'">'+esc(classRu(c))+'</span>';
+  return '<span class="cls-badge" title="'+esc(classRu(c))+'">'+
+    '<img class="cls-icon" src="'+CLASS_ICON_CDN+encodeURIComponent(c)+'.png" alt="'+esc(classRu(c))+'" '+
+      'onerror="this.style.display=\'none\';this.nextElementSibling.style.display=\'inline-block\'">'+
+    '<span class="tag" style="display:none;background:'+col+'22;color:'+col+'">'+esc(classRu(c))+'</span>'+
+  '</span>';
 }
 var NATION_CODE={ussr:"SU",germany:"DE",usa:"US",uk:"GB",france:"FR",china:"CN",japan:"JP",
-  poland:"PL",italy:"IT",czech:"CZ",sweden:"SE"};
+  poland:"PL",italy:"IT",czech:"CZ",sweden:"SE",intunion:"UN"};
 var NATION_COLOR={ussr:"#c9776b",germany:"#8a93a6",usa:"#7fae6e",uk:"#5b9c8f",france:"#5a8fc9",
-  china:"#c9a227",japan:"#b85c8a",poland:"#9a6fc9",italy:"#5fb0b0",czech:"#8fa15c",sweden:"#c2b356"};
+  china:"#c9a227",japan:"#b85c8a",poland:"#9a6fc9",italy:"#5fb0b0",czech:"#8fa15c",sweden:"#c2b356",
+  intunion:"#a89968"};
 function nationBadge(n){
   if(!n)return "";
   var col=NATION_COLOR[n]||"#5a6472";
@@ -129,17 +165,34 @@ function masteryBadge(m,short){
   return '<span class="tag" style="background:'+col+'22;color:'+col+'">'+esc(short?MASTERY_NAME[m].replace("класс","кл."):MASTERY_NAME[m])+'</span>';
 }
 function roman(t){return ["","I","II","III","IV","V","VI","VII","VIII","IX","X","XI"][t]||t||"?";}
+// the game exposes the real account name separately from whatever the
+// anonymizer showed in battle - only set when they actually differ (see
+// results._real_name()), so this only ever fires for genuinely anonymized
+// players, not everyone.
+function anonBadge(realName){
+  if(!realName)return "";
+  return ' <span class="tag" style="background:#5a647222;color:var(--muted)" title="Скрыл ник в бою - настоящий аккаунт">🕵 '+esc(realName)+'</span>';
+}
 function achName(tok){return ACH[tok]||AGG_ACH_FALLBACK(tok);}
 function AGG_ACH_FALLBACK(t){return typeof t==="string"?t:("#"+t);}
 function resultCell(r){var m={win:["pill-win","Победа"],lose:["pill-lose","Поражение"],draw:["pill-draw","Ничья"]}[r]||["","—"];return '<span class="tag '+m[0]+'">'+m[1]+'</span>';}
 // "Режим" as its own column was mostly just "Стандартный бой" repeated for
 // every random battle - only worth calling out when a random battle is one
 // of the non-default gameplay variants (встречка/domination, штурм/assault).
+function modeSuffixText(e){
+  return (e.mode==="domination"||e.mode==="assault")?(e.modeName||e.mode):"";
+}
 function battleTypeSuffix(e){
-  if(e.mode==="domination"||e.mode==="assault"){
-    return ' <span class="muted">('+esc(e.modeName||e.mode)+')</span>';
-  }
-  return '';
+  var s=modeSuffixText(e);
+  return s?' <span class="muted">('+esc(s)+')</span>':'';
+}
+// the "Тип боя" filter used to be split across two dropdowns ("Тип боя" +
+// "Режим") - folded into one combined value that matches exactly what the
+// Бои table already shows via battleTypeSuffix(), so filtering by "Случайный
+// бой (Штурм)" picks the same rows the table visually labels that way.
+function combinedType(e){
+  var s=modeSuffixText(e);
+  return (e.battleType||"")+(s?" ("+s+")":"");
 }
 
 function wn8Color(v){
@@ -157,13 +210,21 @@ function wn8Cell(v){return '<b style="color:'+wn8Color(v)+'"'+(v==null?' title="
 function wrCell(v){return '<b style="color:'+wrColor(v)+'">'+pct(v)+'</b>';}
 
 /* ---------- filter state ---------- */
-var F = {from:"",to:"",maps:[],tanks:[],tiers:[],modes:[],types:[],results:[],classes:[],nations:[],dmgMin:"",dmgMax:""};
+var F = {from:"",to:"",maps:[],tanks:[],tiers:[],types:[],results:[],classes:[],nations:[],dmgMin:"",dmgMax:""};
+var TANKQ="";
+var TANK_POOL={};
 var NATION_RU={ussr:"СССР",germany:"Германия",usa:"США",uk:"Великобритания",france:"Франция",
-  china:"Китай",japan:"Япония",poland:"Польша",italy:"Италия",czech:"Чехословакия",sweden:"Швеция"};
+  china:"Китай",japan:"Япония",poland:"Польша",italy:"Италия",czech:"Чехословакия",sweden:"Швеция",
+  intunion:"Сборная наций"};
 function nationRu(n){return NATION_RU[n]||n||"?";}
 
 function uniq(arr){var s={},o=[];arr.forEach(function(v){if(v!=null&&v!==""&&!s[v]){s[v]=1;o.push(v);}});return o;}
-function opts(values,labels){return values.map(function(v){return '<option value="'+esc(v)+'">'+esc(labels?labels(v):v)+'</option>';}).join("");}
+function clampDmg(v){
+  if(v==="")return "";
+  var n=+v;if(isNaN(n))return "";
+  if(n<0)n=0;if(n>20000)n=20000;
+  return String(n);
+}
 
 function applyFilters(list,opts){
   opts=opts||{};
@@ -173,10 +234,9 @@ function applyFilters(list,opts){
     if(fromTs&&e.ts<fromTs)return false;
     if(toTs&&e.ts>toTs)return false;
     if(!opts.skipMaps&&F.maps.length&&F.maps.indexOf(String(e.map))<0)return false;
-    if(F.tanks.length&&F.tanks.indexOf(String(e.tank))<0)return false;
+    if(!opts.skipTanks&&F.tanks.length&&F.tanks.indexOf(String(e.tank))<0)return false;
     if(F.tiers.length&&F.tiers.indexOf(String(e.tier))<0)return false;
-    if(F.modes.length&&F.modes.indexOf(String(e.mode))<0)return false;
-    if(F.types.length&&F.types.indexOf(String(e.battleType))<0)return false;
+    if(F.types.length&&F.types.indexOf(combinedType(e))<0)return false;
     if(F.results.length&&F.results.indexOf(String(e.result))<0)return false;
     if(F.classes.length&&F.classes.indexOf(String(e["class"]))<0)return false;
     if(F.nations.length&&F.nations.indexOf(String(e.nation))<0)return false;
@@ -214,6 +274,31 @@ function mapTiles(maps,mapNames,selected,counts){
 function mapTilesVal(){
   return Array.prototype.map.call(document.querySelectorAll("#f-maps-picker .maptile.sel"), function(t){return t.dataset.map;});
 }
+// compact toggle-pill filters (replaced the native <select multiple> boxes
+// per feedback - those "took up unreasonably much space"). Each group
+// is a row of buttons under [data-group], toggled via one delegated click
+// handler per row in bindFilters() - works after tankChipsHtml() replaces
+// the tank row's children too, since the handler lives on the row itself.
+function chip(group,value,label,extraClass,sel){
+  return '<button type="button" class="chip'+(extraClass?" "+extraClass:"")+(sel?" on":"")+
+    '" data-group="'+esc(group)+'" data-value="'+esc(value)+'">'+esc(label)+'</button>';
+}
+function chipRow(group,values,labelFn,selected){
+  return values.map(function(v){return chip(group,v,labelFn?labelFn(v):v,null,selected.indexOf(String(v))>=0);}).join("");
+}
+function tankChipsHtml(namesMap,selected,query){
+  var q=(query||"").trim().toLowerCase();
+  var keys=Object.keys(namesMap).filter(function(k){
+    return !q||(namesMap[k]||"").toLowerCase().indexOf(q)>=0;
+  });
+  keys.sort(function(a,b){return (namesMap[a]||"").localeCompare(namesMap[b]||"","ru");});
+  var shown=keys.slice(0,20);
+  // a tank picked before a narrower search query must not silently drop
+  // out of the selection just because it scrolled off the top-20 view
+  selected.forEach(function(s){if(namesMap[s]&&shown.indexOf(s)<0)shown.unshift(s);});
+  if(!shown.length)return '<span class="muted" style="font-size:11px">ничего не найдено</span>';
+  return shown.map(function(k){return chip("tank",k,namesMap[k]||k,null,selected.indexOf(k)>=0);}).join("");
+}
 function filtersBar(){
   var maps=uniq(IDX.map(function(e){return e.map;}));
   var mapNames={};IDX.forEach(function(e){if(e.map)mapNames[e.map]=e.mapName||e.map;});
@@ -223,52 +308,89 @@ function filtersBar(){
     if(cb!==ca)return cb-ca;
     return (mapNames[a]||a).localeCompare(mapNames[b]||b,"ru");
   });
-  var tanks=uniq(IDX.map(function(e){return e.tank;}));
-  var tankNames={};IDX.forEach(function(e){if(e.tank)tankNames[e.tank]=e.tankName||e.tank;});
   var tiers=uniq(IDX.map(function(e){return e.tier;})).sort(function(a,b){return a-b;});
-  var modes=uniq(IDX.map(function(e){return e.mode;}));
-  var modeNames={};IDX.forEach(function(e){if(e.mode)modeNames[e.mode]=e.modeName||e.mode;});
-  var types=uniq(IDX.map(function(e){return e.battleType;}));
+  var types=uniq(IDX.map(combinedType));
   var classes=uniq(IDX.map(function(e){return e["class"];}));
   var nations=uniq(IDX.map(function(e){return e.nation;}));
-  return '<div class="card"><div class="filters">'+
-    '<label>С даты<input type="date" id="f-from" value="'+esc(F.from)+'"></label>'+
-    '<label>По дату<input type="date" id="f-to" value="'+esc(F.to)+'"></label>'+
-    '<label>Танк<select id="f-tanks" multiple>'+opts(tanks,function(v){return tankNames[v];})+'</select></label>'+
-    '<label>Уровень<select id="f-tiers" multiple>'+opts(tiers,roman)+'</select></label>'+
-    '<label>Тип техники<select id="f-classes" multiple>'+opts(classes,classRu)+'</select></label>'+
-    '<label>Нация<select id="f-nations" multiple>'+opts(nations,nationRu)+'</select></label>'+
-    '<label>Режим<select id="f-modes" multiple>'+opts(modes,function(v){return modeNames[v];})+'</select></label>'+
-    '<label>Тип боя<select id="f-types" multiple>'+opts(types)+'</select></label>'+
-    '<label>Результат<select id="f-results" multiple>'+
-      '<option value="win">Победа</option><option value="lose">Поражение</option><option value="draw">Ничья</option></select></label>'+
-    '<label>Урон от<input type="number" id="f-dmgmin" value="'+esc(F.dmgMin)+'"></label>'+
-    '<label>Урон до<input type="number" id="f-dmgmax" value="'+esc(F.dmgMax)+'"></label>'+
-    '</div><label class="muted" style="display:block;margin-top:10px">Карта</label>'+
+  // tank candidates respect every *other* already-applied filter (same
+  // "skip this one dimension" trick mapCounts() uses for maps), so the
+  // search only ever offers tanks actually reachable under the rest of
+  // the current selection.
+  TANK_POOL={};
+  applyFilters(IDX,{skipTanks:true}).forEach(function(e){if(e.tank)TANK_POOL[e.tank]=e.tankName||e.tank;});
+
+  var html='<div class="card">'+
+    '<div class="rangepair">'+
+      '<label>С даты<input type="date" id="f-from" value="'+esc(F.from)+'"></label>'+
+      '<label>По дату<input type="date" id="f-to" value="'+esc(F.to)+'"></label>'+
+      '<label>Урон от<input type="number" id="f-dmgmin" min="0" max="20000" value="'+esc(F.dmgMin)+'"></label>'+
+      '<label>Урон до<input type="number" id="f-dmgmax" min="0" max="20000" value="'+esc(F.dmgMax)+'"></label>'+
+      [1000,2000,3000,4000].map(function(v){return '<button type="button" class="chip dmg-quick" data-dmg="'+v+'">'+v+'</button>';}).join("")+
+    '</div>'+
+    '<div class="chipgrid">'+
+      '<div class="chipgroup"><label>Уровень</label><div class="chiprow" data-group="tier">'+chipRow("tier",tiers,roman,F.tiers)+'</div></div>'+
+      '<div class="chipgroup"><label>Тип техники</label><div class="chiprow" data-group="class">'+chipRow("class",classes,classRu,F.classes)+'</div></div>'+
+      '<div class="chipgroup"><label>Нация</label><div class="chiprow" data-group="nation">'+chipRow("nation",nations,nationRu,F.nations)+'</div></div>'+
+      '<div class="chipgroup"><label>Тип боя</label><div class="chiprow" data-group="type">'+chipRow("type",types,null,F.types)+'</div></div>'+
+      '<div class="chipgroup"><label>Результат</label><div class="chiprow" data-group="result">'+
+        chip("result","win","Победа","res-win",F.results.indexOf("win")>=0)+
+        chip("result","lose","Поражение","res-lose",F.results.indexOf("lose")>=0)+
+        chip("result","draw","Ничья","res-draw",F.results.indexOf("draw")>=0)+
+      '</div></div>'+
+    '</div>'+
+    '<div class="chipgroup" style="margin-bottom:10px">'+
+      '<label>Танк</label>'+
+      '<input class="chipsearch" type="text" id="f-tank-search" placeholder="Поиск танка…" value="'+esc(TANKQ)+'">'+
+      '<div class="chipscroll"><div class="chiprow" id="f-tank-chips" data-group="tank">'+tankChipsHtml(TANK_POOL,F.tanks,TANKQ)+'</div></div>'+
+    '</div>'+
+    '<label class="muted maplabel">Карта</label>'+
     mapTiles(maps,mapNames,F.maps,mapCountsNow)+
     '<div style="margin-top:10px"><button class="btn" id="f-apply">Применить</button>'+
     '<button class="btn ghost" id="f-reset">Сбросить</button>'+
     '</div><div class="muted" id="f-count" style="margin-top:8px"></div></div>';
+  return html;
 }
-function multiVal(id){var el=document.getElementById(id);if(!el)return [];return Array.prototype.slice.call(el.selectedOptions).map(function(o){return o.value;});}
 function bindFilters(rerender){
-  function pre(id,arr){var el=document.getElementById(id);if(el)Array.prototype.forEach.call(el.options,function(o){o.selected=arr.indexOf(o.value)>=0;});}
-  pre("f-tanks",F.tanks);pre("f-tiers",F.tiers);pre("f-modes",F.modes);pre("f-types",F.types);
-  pre("f-results",F.results);pre("f-classes",F.classes);pre("f-nations",F.nations);
+  document.querySelectorAll(".chiprow").forEach(function(row){
+    row.onclick=function(e){
+      var b=e.target.closest(".chip");if(!b)return;
+      b.classList.toggle("on");
+    };
+  });
   var mp=document.getElementById("f-maps-picker");
   if(mp)mp.addEventListener("click",function(e){
     var t=e.target.closest(".maptile");if(!t)return;
     t.classList.toggle("sel");
   });
+  document.querySelectorAll(".dmg-quick").forEach(function(b){
+    b.onclick=function(){
+      var v=this.dataset.dmg;
+      var minEl=document.getElementById("f-dmgmin"),maxEl=document.getElementById("f-dmgmax");
+      if(!minEl.value)minEl.value=v;
+      else if(!maxEl.value)maxEl.value=v;
+      else maxEl.value=v;
+    };
+  });
+  var ts=document.getElementById("f-tank-search");
+  if(ts)ts.addEventListener("input",function(){
+    TANKQ=this.value;
+    document.getElementById("f-tank-chips").innerHTML=tankChipsHtml(TANK_POOL,F.tanks,TANKQ);
+  });
+  function chipVal(group){
+    var els=document.querySelectorAll('.chiprow[data-group="'+group+'"] .chip.on');
+    return Array.prototype.map.call(els,function(c){return c.dataset.value;});
+  }
   var a=document.getElementById("f-apply");if(a)a.onclick=function(){
-    F.from=val("f-from");F.to=val("f-to");F.dmgMin=val("f-dmgmin");F.dmgMax=val("f-dmgmax");
-    F.maps=mapTilesVal();F.tanks=multiVal("f-tanks");F.tiers=multiVal("f-tiers");
-    F.modes=multiVal("f-modes");F.types=multiVal("f-types");F.results=multiVal("f-results");
-    F.classes=multiVal("f-classes");F.nations=multiVal("f-nations");
+    F.from=val("f-from");F.to=val("f-to");
+    F.dmgMin=clampDmg(val("f-dmgmin"));F.dmgMax=clampDmg(val("f-dmgmax"));
+    F.maps=mapTilesVal();F.tanks=chipVal("tank");F.tiers=chipVal("tier");
+    F.types=chipVal("type");F.results=chipVal("result");
+    F.classes=chipVal("class");F.nations=chipVal("nation");
     rerender();
   };
   var r=document.getElementById("f-reset");if(r)r.onclick=function(){
-    F={from:"",to:"",maps:[],tanks:[],tiers:[],modes:[],types:[],results:[],classes:[],nations:[],dmgMin:"",dmgMax:""};
+    F={from:"",to:"",maps:[],tanks:[],tiers:[],types:[],results:[],classes:[],nations:[],dmgMin:"",dmgMax:""};
+    TANKQ="";
     rerender();
   };
   function val(id){var el=document.getElementById(id);return el?el.value:"";}
@@ -397,7 +519,7 @@ function renderMaps(root){
       'Наведи на точку смерти - покажет, кто убил. Миникарта - с CDN Лесты.</span>';
     box.appendChild(leg);
   }
-  document.getElementById("mapsel").onchange=function(){MAPSEL=this.value;MAPTYPESEL="";render();};
+  document.getElementById("mapsel").onchange=function(){MAPSEL=this.value;render();};
   var ts=document.getElementById("typesel");if(ts)ts.onchange=function(){MAPTYPESEL=curType=this.value;redraw();};
   ["l-route","l-death","l-kill","l-ally","l-enemy"].forEach(function(id){document.getElementById(id).onchange=redraw;});
   redraw();
@@ -606,7 +728,7 @@ function teamTable(title,team,meId,killedIds,killerId){
     if(killedIds[pl.accountId])b+=' <span class="badge kill">🎯 убил</span>';
     if(killerId&&pl.accountId===killerId)b+=' <span class="badge death">💀 убил меня</span>';
     return '<tr class="'+(me?"me":"")+'">'+
-      '<td>'+esc(pl.name||"?")+(pl.clan?' <span class="muted">['+esc(pl.clan)+']</span>':'')+b+'</td>'+
+      '<td>'+esc(pl.name||"?")+(pl.clan?' <span class="muted">['+esc(pl.clan)+']</span>':'')+anonBadge(pl.realName)+b+'</td>'+
       '<td>'+roman(pl.tier)+' '+esc(pl.vehicleName||pl.vehicle||"")+'</td>'+
       '<td>'+num(pl.damage)+'</td><td>'+num(pl.frags)+'</td>'+
       '<td>'+wn8Cell(st.wn8)+'</td><td>'+wrCell(st.winRate)+'</td>'+

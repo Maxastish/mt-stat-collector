@@ -29,6 +29,7 @@
       "xp": 1150,
       "originalXP": 940,
       "credits": 52000,
+      "factualCredits": 47600,
       "freeXP": 82,
       "achievements": ["warrior", "sniper"],
       "markOfMastery": 4,
@@ -41,7 +42,7 @@
     "100": {"name": "MoiTank", "realName": "MoiTank", "clanAbbrev": "ABC", "team": 1, "prebattleID": 0},
     "101": {"name": "Soyuznik1", "clanAbbrev": "", "team": 1, "prebattleID": 55},
     "200": {"name": "Vrag1", "clanAbbrev": "XYZ", "team": 2, "prebattleID": 0},
-    "201": {"name": "Vrag2", "clanAbbrev": "", "team": 2, "prebattleID": 55}
+    "201": {"name": "Vrag2", "realName": "RealVrag2", "clanAbbrev": "", "team": 2, "prebattleID": 55}
   },
   "vehicles": {
     "500": [{"accountDBID": 100, "typeCompDescr": 81, "team": 1, "deathReason": 1, "killerID": 701, "damageDealt": 2400, "kills": 1, "spotted": 5, "xp": 1150, "damageBlockedByArmor": 1800, "damageAssistedRadio": 500, "damageAssistedTrack": 120, "health": 0, "maxHealth": 1400, "damageReceived": 1400}],

@@ -266,6 +266,7 @@ def parse(payload, expected_values, capture=None, my_account_id=None):
         rec_pl = {
             "accountId": _int(acc_dbid),
             "name": plr.get("name") or plr.get("realName") or plr.get("fakeName") or u"",
+            "realName": _real_name(plr),
             "clan": plr.get("clanAbbrev") or u"",
             "prebattleId": plr.get("prebattleID") or 0,
             "vehicle": rv.get("name"),
@@ -451,7 +452,13 @@ def _personal_block(me_veh, me_id, my_vehicle_id, vehicles, players, id_to_accou
         "droppedCapturePoints": dropped,
         "xp": me_veh.get("xp", 0) or 0,
         "originalXP": me_veh.get("originalXP", 0) or 0,
-        "credits": me_veh.get("credits", 0) or 0,
+        # factualCredits is the net amount actually credited to the account
+        # after auto-repair/reload costs (confirmed from a real payload dump:
+        # credits=45000 vs factualCredits=44461, matching the "avatar"-scope
+        # credits value too) - "credits" alone is the gross reward before
+        # those deductions. Fall back to "credits" for older client formats
+        # that might not expose factualCredits.
+        "credits": me_veh.get("factualCredits", me_veh.get("credits", 0)) or 0,
         "freeXP": me_veh.get("freeXP", 0) or 0,
         "survived": _survived(me_veh),
         "wn8": battle_wn8,
@@ -479,6 +486,7 @@ def _mini_player(acc_dbid, players, vehicles, capture=None, id_to_account=None):
     return {
         "accountId": _int(acc_dbid),
         "name": plr.get("name") or plr.get("realName") or plr.get("fakeName") or u"?",
+        "realName": _real_name(plr),
         "vehicle": rv.get("name"),
         "vehicleName": rv.get("userName"),
         "tier": rv.get("tier"),
@@ -550,6 +558,19 @@ def _result(winner_team, my_team):
     if winner_team == 0:
         return "draw"
     return "win" if int(winner_team) == int(my_team) else "lose"
+
+
+def _real_name(plr):
+    # the payload carries "name" (what the battle UI actually showed - the
+    # anonymizer's fake nickname, if that player used one) and "realName"
+    # (their genuine account name) as separate fields; confirmed from real
+    # data that these *do* differ for an anonymized player. Only meaningful
+    # to report when it actually differs from the displayed name.
+    real = plr.get("realName")
+    shown = plr.get("name") or plr.get("fakeName")
+    if real and shown and real != shown:
+        return real
+    return None
 
 
 def _survived(vd):
