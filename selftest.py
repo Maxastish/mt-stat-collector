@@ -170,6 +170,7 @@ def main():
     # this mode "Натиск" in their client, same label as bonusType 41.
     check("results: Comp7 battleType mapped", results_mod._BONUS_TYPE_RU.get(43) == u"Натиск")
     check("results: Comp7 gameplay mapped", results_mod._GAMEPLAY_RU.get("comp7") == u"Натиск")
+    check("results: bonusType 50 mapped to Полигон", results_mod._BONUS_TYPE_RU.get(50) == u"Полигон")
 
     # a per-map override fully replaces the default rather than adding to it.
     results_mod._MAP_ORIENTATION["_selftest_rotated"] = {"swapXZ": True, "flipZ": True}

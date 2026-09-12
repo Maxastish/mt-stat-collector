@@ -217,6 +217,12 @@ function mapTilesVal(){
 function filtersBar(){
   var maps=uniq(IDX.map(function(e){return e.map;}));
   var mapNames={};IDX.forEach(function(e){if(e.map)mapNames[e.map]=e.mapName||e.map;});
+  var mapCountsNow=mapCounts();
+  maps.sort(function(a,b){
+    var ca=mapCountsNow[a]||0,cb=mapCountsNow[b]||0;
+    if(cb!==ca)return cb-ca;
+    return (mapNames[a]||a).localeCompare(mapNames[b]||b,"ru");
+  });
   var tanks=uniq(IDX.map(function(e){return e.tank;}));
   var tankNames={};IDX.forEach(function(e){if(e.tank)tankNames[e.tank]=e.tankName||e.tank;});
   var tiers=uniq(IDX.map(function(e){return e.tier;})).sort(function(a,b){return a-b;});
@@ -239,7 +245,7 @@ function filtersBar(){
     '<label>Урон от<input type="number" id="f-dmgmin" value="'+esc(F.dmgMin)+'"></label>'+
     '<label>Урон до<input type="number" id="f-dmgmax" value="'+esc(F.dmgMax)+'"></label>'+
     '</div><label class="muted" style="display:block;margin-top:10px">Карта</label>'+
-    mapTiles(maps,mapNames,F.maps,mapCounts())+
+    mapTiles(maps,mapNames,F.maps,mapCountsNow)+
     '<div style="margin-top:10px"><button class="btn" id="f-apply">Применить</button>'+
     '<button class="btn ghost" id="f-reset">Сбросить</button>'+
     '</div><div class="muted" id="f-count" style="margin-top:8px"></div></div>';

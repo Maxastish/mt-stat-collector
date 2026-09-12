@@ -30,6 +30,7 @@ _BONUS_TYPE_RU = {
     # this collision would merge two mechanically different queues under
     # one name in the byType/heat-map breakdowns - not observed yet.
     43: u"Натиск",
+    50: u"Полигон",  # ctf gameplay on ordinary maps (Himmelsdorf/Lakeville) - confirmed in game (2026-09)
 }
 
 # Correction for the route/heat-map coordinate stream: world Z runs opposite
