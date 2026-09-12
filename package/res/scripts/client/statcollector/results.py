@@ -321,10 +321,25 @@ def parse(payload, expected_values, capture=None, my_account_id=None):
         "killedMeBy": killed_me_by,
         "teams": teams,
         "stream": _oriented_stream(geometry, capture),
+        "peripheryID": _periphery_id(),
         "collectedAt": int(time.time()),
         "schema": 2,
     }
     return record
+
+
+def _periphery_id():
+    # which Lesta server/realm this battle was played on - reverse-
+    # engineered from a real third-party mod (SessionStatistic) that reads
+    # this the same way. Read at parse time (garage context, after the
+    # battle), not during the battle itself, so no new capture hook is
+    # needed. Best-effort: not yet confirmed against a real python.log.
+    try:
+        from helpers import dependency
+        from skeletons.connection_mgr import IConnectionManager
+        return dependency.instance(IConnectionManager).peripheryID
+    except Exception:
+        return None
 
 
 # ---------------------------------------------------------------------------

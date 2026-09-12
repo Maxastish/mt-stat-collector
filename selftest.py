@@ -407,6 +407,16 @@ def main():
         main_mod._greet, main_mod._resolve_account_id = orig_greet, orig_resolve
         main_mod._greeted_account_id = None
 
+    # modsListApi (a real third-party mod some users have installed) is an
+    # optional integration - gui.modsListApi doesn't exist outside a real
+    # client, so this must degrade to a silent no-op, not an exception.
+    try:
+        main_mod._register_mods_list_button()
+        ok = True
+    except Exception:
+        ok = False
+    check("main: modsListApi registration is a silent no-op without that mod installed", ok)
+
     # ---- storage ------------------------------------------------------
     from statcollector import storage
     path = storage.save_battle(rec)
@@ -434,6 +444,16 @@ def main():
     check("storage: aggregate iKilled", agg["iKilled"].get("Vrag1") == 1)
     check("storage: aggregate byMap", "30" in agg["byMap"] or len(agg["byMap"]) == 1)
     check("storage: players seen", storage.read_players_seen().get("200", {}).get("enemy") == 1)
+    seen200 = storage.read_players_seen().get("200", {})
+    check("storage: players seen tracks their tank (for favorite-tank lookup)",
+          seen200.get("tanks", {}).get("Tiger") == 1, seen200.get("tanks"))
+    check("storage: players seen tracks maps crossed together",
+          sum(seen200.get("maps", {}).values()) == 1, seen200.get("maps"))
+    check("storage: players seen tracks nation/class of tanks seen on them",
+          seen200.get("nations", {}).get("germany") == 1 and seen200.get("classes", {}).get("heavyTank") == 1,
+          seen200)
+    check("storage: players seen tracks my result when we met",
+          seen200.get("wins") == 1 and seen200.get("losses") == 0, seen200)
     check("results: stream merged", rec["stream"]["deathAt"] == 26.0 and len(rec["stream"]["route"]) == 5)
     hm = storage.read_heatmaps()
     check("storage: heatmap accumulated", "29_el_hallouf" in hm and len(hm) == 1)

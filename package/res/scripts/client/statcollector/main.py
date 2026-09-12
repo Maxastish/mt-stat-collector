@@ -3,6 +3,7 @@
 
 import time
 
+from statcollector import MOD_ID
 from statcollector import VERSION
 from statcollector import battle_capture
 from statcollector import config
@@ -41,7 +42,27 @@ def start():
     _subscribe_results()
     _subscribe_lobby()
     hotkey.install()
+    _register_mods_list_button()
     logs.note("Stat Collector ready (press {0} in garage for the dashboard)", config.get("hotkey"))
+
+
+def _register_mods_list_button():
+    # optional: if me.poliroid.modslistapi is installed (a widely used
+    # third-party mod that other mods register a garage button with),
+    # register a button there too so the dashboard is reachable without
+    # knowing the F9 hotkey. Does nothing if that mod is not installed.
+    try:
+        from gui.modsListApi import g_modsListApi
+    except Exception:
+        return
+    try:
+        g_modsListApi.addModification(
+            id=MOD_ID, name=u"Stat Collector",
+            description=u"Статистика боёв - открыть дашборд (F9)",
+            enabled=True, login=True, lobby=True, callback=hotkey.trigger)
+        logs.note("main: registered a garage button with modsListApi")
+    except Exception:
+        logs.exception("main: modsListApi registration failed")
 
 
 def stop():
@@ -54,6 +75,11 @@ def stop():
         battle_capture.remove()
         hotkey.remove()
         lesta_api.stop()
+        try:
+            from gui.modsListApi import g_modsListApi
+            g_modsListApi.removeModification(MOD_ID)
+        except Exception:
+            pass
     except Exception:
         logs.exception("main: stop")
     logs.note("Stat Collector stopped")

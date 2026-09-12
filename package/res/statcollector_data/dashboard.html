@@ -75,6 +75,14 @@
   th.nosort{cursor:default}
   tbody tr:hover{background:var(--panel2)}
   tr.clickable{cursor:pointer}
+  tr.session-break td{padding:10px 9px;border-bottom:none}
+  tr.session-break:hover{background:transparent}
+  .session-break-line{display:flex;align-items:center;gap:10px;color:var(--muted);
+    font-size:11px;font-weight:700;letter-spacing:.03em;text-transform:uppercase}
+  .session-break-line::before,.session-break-line::after{content:"";flex:1;height:1px;background:var(--line)}
+  tr.session-note td{padding:4px 9px;border-bottom:none;text-align:left}
+  tr.session-note:hover{background:transparent}
+  .session-note-tag{background:var(--panel2);color:var(--muted);font-weight:400}
   .scroll{overflow-x:auto}
   .tag{display:inline-block;padding:1px 7px;border-radius:20px;font-size:11px;font-weight:600}
   .cls-badge{display:inline-block;vertical-align:middle}
@@ -527,11 +535,92 @@ function renderMaps(root){
 var MAPSEL=null, MAPTYPESEL="";
 
 /* ---------- Бои ---------- */
+// min/avg/max across the currently filtered battle list, for damage/frags/
+// xp/wn8 - one compact tile per stat (avg as the headline number, min/max
+// as the subtitle) rather than 12 separate tiles.
+function statRange(list,key){
+  var vals=[];
+  list.forEach(function(e){var v=e[key];if(v!=null&&!isNaN(v))vals.push(v);});
+  if(!vals.length)return null;
+  var sum=0,min=vals[0],max=vals[0];
+  vals.forEach(function(v){sum+=v;if(v<min)min=v;if(v>max)max=v;});
+  return {avg:sum/vals.length,min:min,max:max};
+}
+function battlesSummaryKpis(list){
+  function tile(label,key){
+    var r=statRange(list,key);
+    if(!r)return kpi(label,"—");
+    return kpi(label,num(Math.round(r.avg)),"мин "+num(r.min)+" · макс "+num(r.max));
+  }
+  return '<div class="kpis" style="margin-bottom:12px">'+
+    tile("Ср. урон","dmg")+tile("Ср. фраги","frags")+tile("Ср. опыт","xp")+tile("Ср. WN8","wn8")+
+  '</div>';
+}
+// Sessions are a break of >1h between battles, computed from the *entire*
+// unfiltered history in chronological order - never from the currently
+// filtered/sorted list. Filtering to one mode must not create a *false*
+// session break just because a different-mode battle (invisible under the
+// filter) happened to fall in the gap - that's exactly the bug the user
+// flagged before this was even built. Cached once since IDX never changes
+// after the page loads.
+var SESSION_GAP_SEC=3600;
+var SESSION_CACHE=null;
+function sessionData(){
+  if(SESSION_CACHE)return SESSION_CACHE;
+  var chrono=IDX.slice().sort(function(a,b){return a.ts-b.ts;});
+  var sessions=[],sessionOfId={},chronoIndexOfId={};
+  chrono.forEach(function(e,i){
+    chronoIndexOfId[e.id]=i;
+    var prev=i>0?chrono[i-1]:null;
+    var gap=prev?(e.ts-(prev.ts+(prev.duration||0))):Infinity;
+    if(!prev||gap>SESSION_GAP_SEC)sessions.push({battles:[],start:e.ts,end:e.ts+(e.duration||0)});
+    var sess=sessions[sessions.length-1];
+    sess.battles.push(e);
+    sess.end=Math.max(sess.end,e.ts+(e.duration||0));
+    sessionOfId[e.id]=sess;
+  });
+  SESSION_CACHE={chrono:chrono,sessionOfId:sessionOfId,chronoIndexOfId:chronoIndexOfId};
+  return SESSION_CACHE;
+}
+function fmtSessionDur(sec){
+  sec=Math.max(0,Math.round(sec));
+  var h=Math.floor(sec/3600),m=Math.floor((sec%3600)/60);
+  return h?(h+"ч "+m+"м"):(m+"м");
+}
+function ruBattlesWord(n){
+  var n10=n%10,n100=n%100;
+  if(n100>=11&&n100<=14)return "боёв";
+  if(n10===1)return "бой";
+  if(n10>=2&&n10<=4)return "боя";
+  return "боёв";
+}
+// null if adjacent rows are genuinely chronologically adjacent (or belong
+// to the same session with nothing filtered between them); otherwise
+// describes either a real session boundary ("big") or just a filtered-out
+// stretch within the *same* session ("small", listing which other modes
+// were played in that gap) - only meaningful when sorted by date.
+function sessionDividerBetween(sd,aId,bId){
+  var sa=sd.sessionOfId[aId],sb=sd.sessionOfId[bId];
+  if(!sa||!sb)return null;
+  if(sa!==sb){
+    var earlier=sa.start<=sb.start?sa:sb;
+    return {big:true,session:earlier};
+  }
+  var ia=sd.chronoIndexOfId[aId],ib=sd.chronoIndexOfId[bId];
+  var lo=Math.min(ia,ib),hi=Math.max(ia,ib);
+  if(hi-lo<=1)return null;
+  var modes={};
+  for(var i=lo+1;i<hi;i++){
+    var e=sd.chrono[i];
+    modes[e.modeName||e.mode||"?"]=true;
+  }
+  return {big:false,modes:Object.keys(modes)};
+}
 function renderBattles(root){
   var list=applyFilters(IDX.slice());
   var s=SORT.battles;
   list.sort(function(a,b){var x=a[s.k],y=b[s.k];if(x==null)x=-Infinity;if(y==null)y=-Infinity;return x>y?s.dir:x<y?-s.dir:0;});
-  root.innerHTML=filtersBar()+'<div class="card scroll" id="bt"></div>';
+  root.innerHTML=filtersBar()+battlesSummaryKpis(list)+'<div class="card scroll" id="bt"></div>';
   document.getElementById("f-count").textContent="В выборке: "+list.length+" из "+IDX.length;
   bindFilters(render);
   var cols=[["ts","Дата"],["mapName","Карта"],["spawnSide","Респ"],["battleType","Тип"],["result","Итог"],
@@ -540,7 +629,21 @@ function renderBattles(root){
   var html='<table><thead><tr>'+cols.map(function(c){
     return '<th data-k="'+c[0]+'">'+c[1]+(s.k===c[0]?(s.dir<0?" ▼":" ▲"):"")+'</th>';}).join("")+'</tr></thead><tbody>';
   if(!list.length)html+='<tr><td colspan="17" class="empty">Нет боёв под фильтр</td></tr>';
-  list.forEach(function(e){
+  var sd=s.k==="ts"?sessionData():null;
+  list.forEach(function(e,i){
+    if(sd&&i>0){
+      var div=sessionDividerBetween(sd,list[i-1].id,e.id);
+      if(div){
+        if(div.big){
+          html+='<tr class="session-break"><td colspan="17"><div class="session-break-line">'+
+            '<span>Сессия · '+fmtSessionDur(div.session.end-div.session.start)+' · '+
+            div.session.battles.length+' '+ruBattlesWord(div.session.battles.length)+'</span></div></td></tr>';
+        }else{
+          html+='<tr class="session-note"><td colspan="17"><span class="tag session-note-tag">'+
+            '⋯ была сессия в другом режиме: '+esc(div.modes.join(", "))+'</span></td></tr>';
+        }
+      }
+    }
     html+='<tr class="clickable" data-id="'+esc(e.id)+'">'+
       '<td>'+fmtDate(e.ts)+'</td>'+
       '<td>'+esc(e.mapName||e.map||"?")+'</td>'+
@@ -828,35 +931,160 @@ function topTable(title,o){
 }
 
 /* ---------- Игроки ---------- */
-var PSORT={k:"met",dir:-1}, PQ="";
+var PSORT={k:"met",dir:-1}, PQ="", PSHOW_HIDDEN=false;
+var PLAYER_FILTERS={nations:[],classes:[],metMin:"",metMax:"",wrMin:"",wrMax:""};
+// hide/show-separately list lives in localStorage, not the exported data -
+// it's a personal viewing preference, not something that needs to survive
+// into a re-shared report, and it persists fine across F9 regenerations
+// since report/index.html is the same file:// origin every time.
+function hiddenPlayersSet(){
+  try{return JSON.parse(localStorage.getItem("sc_hidden_players")||"{}");}catch(e){return {};}
+}
+function setPlayerHidden(aid,hidden){
+  var h=hiddenPlayersSet();
+  if(hidden)h[aid]=true;else delete h[aid];
+  try{localStorage.setItem("sc_hidden_players",JSON.stringify(h));}catch(e){}
+}
+function topEntry(dict){
+  var bestK=null,bestV=-1;
+  Object.keys(dict||{}).forEach(function(k){if(dict[k]>bestV){bestV=dict[k];bestK=k;}});
+  return bestK?{name:bestK,count:bestV}:null;
+}
+function topList(dict,n){
+  return Object.keys(dict||{}).map(function(k){return [k,dict[k]];})
+    .sort(function(a,b){return b[1]-a[1];}).slice(0,n||10);
+}
 function renderPlayers(root){
   var seen=D.playersSeen||{}, cache=D.playerCache||{};
+  var hidden=hiddenPlayersSet();
+  var allNations={}, allClasses={};
   var rows=Object.keys(seen).map(function(aid){
     var s=seen[aid], c=cache[aid]||{};
+    Object.keys(s.nations||{}).forEach(function(n){allNations[n]=true;});
+    Object.keys(s.classes||{}).forEach(function(cl){allClasses[cl]=true;});
+    var fav=topEntry(s.tanks);
+    var metResults=(s.wins||0)+(s.losses||0)+(s.draws||0);
     return {id:aid,name:s.name||aid,met:s.met||0,ally:s.ally||0,enemy:s.enemy||0,
-      battles:c.battles,winRate:c.winRate,wn8:c.wn8,avgDamage:c.avgDamage,lastTs:s.lastTs};
+      battles:c.battles,winRate:c.winRate,wn8:c.wn8,avgDamage:c.avgDamage,lastTs:s.lastTs,
+      favTank:fav&&fav.name,favTankCount:fav?fav.count:0,
+      nations:s.nations||{},classes:s.classes||{},
+      myWr:metResults?(s.wins||0)/metResults*100:null,
+      hidden:!!hidden[aid]};
   });
   if(PQ)rows=rows.filter(function(r){return String(r.name).toLowerCase().indexOf(PQ.toLowerCase())>=0;});
+  rows=rows.filter(function(r){return PSHOW_HIDDEN?r.hidden:!r.hidden;});
+  if(PLAYER_FILTERS.nations.length)rows=rows.filter(function(r){return PLAYER_FILTERS.nations.some(function(n){return r.nations[n];});});
+  if(PLAYER_FILTERS.classes.length)rows=rows.filter(function(r){return PLAYER_FILTERS.classes.some(function(c){return r.classes[c];});});
+  if(PLAYER_FILTERS.metMin!=="")rows=rows.filter(function(r){return r.met>=+PLAYER_FILTERS.metMin;});
+  if(PLAYER_FILTERS.metMax!=="")rows=rows.filter(function(r){return r.met<=+PLAYER_FILTERS.metMax;});
+  if(PLAYER_FILTERS.wrMin!=="")rows=rows.filter(function(r){return r.myWr!=null&&r.myWr>=+PLAYER_FILTERS.wrMin;});
+  if(PLAYER_FILTERS.wrMax!=="")rows=rows.filter(function(r){return r.myWr!=null&&r.myWr<=+PLAYER_FILTERS.wrMax;});
   rows.sort(function(a,b){var x=a[PSORT.k],y=b[PSORT.k];if(x==null)x=-Infinity;if(y==null)y=-Infinity;return x>y?PSORT.dir:x<y?-PSORT.dir:0;});
-  var cols=[["name","Игрок"],["met","Встреч"],["ally","В команде"],["enemy","Против"],
-    ["battles","Боёв"],["winRate","% побед"],["wn8","WN8"],["avgDamage","Ср. урон"],["lastTs","Последний бой"]];
-  var h='<div class="card"><div class="filters"><label>Поиск по нику<input id="pq" value="'+esc(PQ)+'"></label>'+
-    '<button class="btn" id="pgo">Найти</button></div><div class="muted" style="margin-top:6px">Всего игроков встречено: '+
-    Object.keys(seen).length+'</div></div><div class="card scroll"><table><thead><tr>'+
+
+  var nationsList=Object.keys(allNations), classesList=Object.keys(allClasses);
+  var cols=[["name","Игрок"],["favTank","Любимый танк"],["met","Встреч"],["ally","В команде"],["enemy","Против"],
+    ["myWr","% побед со мной"],["battles","Боёв"],["winRate","% побед"],["wn8","WN8"],
+    ["avgDamage","Ср. урон"],["lastTs","Последний бой"]];
+  var h='<div class="card">'+
+    '<div class="rangepair">'+
+      '<label>Поиск по нику<input id="pq" value="'+esc(PQ)+'"></label>'+
+      '<button class="btn" id="pgo">Найти</button>'+
+      '<button class="btn ghost" id="ptoggle-hidden">'+(PSHOW_HIDDEN?"Показать всех":"Показать скрытых")+'</button>'+
+    '</div>'+
+    '<div class="chipgrid">'+
+      '<div class="chipgroup"><label>Нация</label><div class="chiprow" data-group="pnation">'+
+        nationsList.map(function(n){return chip("pnation",n,nationRu(n),null,PLAYER_FILTERS.nations.indexOf(n)>=0);}).join("")+
+      '</div></div>'+
+      '<div class="chipgroup"><label>Класс техники</label><div class="chiprow" data-group="pclass">'+
+        classesList.map(function(c){return chip("pclass",c,classRu(c),null,PLAYER_FILTERS.classes.indexOf(c)>=0);}).join("")+
+      '</div></div>'+
+    '</div>'+
+    '<div class="rangepair">'+
+      '<label>Встреч от<input type="number" id="p-metmin" min="0" value="'+esc(PLAYER_FILTERS.metMin)+'"></label>'+
+      '<label>до<input type="number" id="p-metmax" min="0" value="'+esc(PLAYER_FILTERS.metMax)+'"></label>'+
+      '<label>% побед со мной от<input type="number" id="p-wrmin" min="0" max="100" value="'+esc(PLAYER_FILTERS.wrMin)+'"></label>'+
+      '<label>до<input type="number" id="p-wrmax" min="0" max="100" value="'+esc(PLAYER_FILTERS.wrMax)+'"></label>'+
+      '<button class="btn" id="p-apply">Применить</button>'+
+      '<button class="btn ghost" id="p-reset">Сбросить</button>'+
+    '</div>'+
+    '<div class="muted" style="margin-top:6px">Всего игроков встречено: '+Object.keys(seen).length+
+      ' · в выборке: '+rows.length+'</div>'+
+    '</div><div class="card scroll"><table><thead><tr>'+
     cols.map(function(c){return '<th data-k="'+c[0]+'">'+c[1]+(PSORT.k===c[0]?(PSORT.dir<0?" ▼":" ▲"):"")+'</th>';}).join("")+
-    '</tr></thead><tbody>';
-  if(!rows.length)h+='<tr><td colspan="9" class="empty">нет данных</td></tr>';
+    '<th class="nosort"></th></tr></thead><tbody>';
+  if(!rows.length)h+='<tr><td colspan="12" class="empty">нет данных</td></tr>';
   rows.slice(0,1000).forEach(function(r){
-    h+='<tr><td>'+esc(r.name)+'</td><td>'+r.met+'</td><td>'+r.ally+'</td><td>'+r.enemy+'</td>'+
+    h+='<tr class="clickable" data-pid="'+esc(r.id)+'">'+
+      '<td>'+esc(r.name)+'</td>'+
+      '<td>'+(r.favTank?esc(r.favTank)+' <span class="muted">('+r.favTankCount+')</span>':'—')+'</td>'+
+      '<td>'+r.met+'</td><td>'+r.ally+'</td><td>'+r.enemy+'</td>'+
+      '<td>'+(r.myWr!=null?wrCell(r.myWr):'—')+'</td>'+
       '<td>'+num(r.battles)+'</td><td>'+wrCell(r.winRate)+'</td><td>'+wn8Cell(r.wn8)+'</td>'+
-      '<td>'+num(r.avgDamage)+'</td><td>'+fmtDate(r.lastTs)+'</td></tr>';
+      '<td>'+num(r.avgDamage)+'</td><td>'+fmtDate(r.lastTs)+'</td>'+
+      '<td><button class="btn ghost hide-btn" data-hide-id="'+esc(r.id)+'" data-hide-cur="'+(r.hidden?1:0)+'">'+
+        (r.hidden?"Вернуть":"Скрыть")+'</button></td></tr>';
   });
   h+='</tbody></table></div>';
   root.innerHTML=h;
   document.getElementById("pgo").onclick=function(){PQ=document.getElementById("pq").value;render();};
   document.getElementById("pq").onkeydown=function(e){if(e.key==="Enter"){PQ=this.value;render();}};
+  document.getElementById("ptoggle-hidden").onclick=function(){PSHOW_HIDDEN=!PSHOW_HIDDEN;render();};
+  root.querySelectorAll(".chiprow").forEach(function(row){
+    row.onclick=function(e){var b=e.target.closest(".chip");if(!b)return;b.classList.toggle("on");};
+  });
+  document.getElementById("p-apply").onclick=function(){
+    function chipVal(group){
+      var els=document.querySelectorAll('.chiprow[data-group="'+group+'"] .chip.on');
+      return Array.prototype.map.call(els,function(c){return c.dataset.value;});
+    }
+    function val(id){var el=document.getElementById(id);return el?el.value:"";}
+    PLAYER_FILTERS.nations=chipVal("pnation");PLAYER_FILTERS.classes=chipVal("pclass");
+    PLAYER_FILTERS.metMin=val("p-metmin");PLAYER_FILTERS.metMax=val("p-metmax");
+    PLAYER_FILTERS.wrMin=val("p-wrmin");PLAYER_FILTERS.wrMax=val("p-wrmax");
+    render();
+  };
+  document.getElementById("p-reset").onclick=function(){
+    PLAYER_FILTERS={nations:[],classes:[],metMin:"",metMax:"",wrMin:"",wrMax:""};
+    render();
+  };
   root.querySelectorAll("th[data-k]").forEach(function(th){th.onclick=function(){
     var k=th.dataset.k;if(PSORT.k===k)PSORT.dir=-PSORT.dir;else{PSORT.k=k;PSORT.dir=-1;}render();};});
+  root.querySelectorAll(".hide-btn").forEach(function(b){b.onclick=function(e){
+    e.stopPropagation();
+    setPlayerHidden(this.dataset.hideId,this.dataset.hideCur!=="1");
+    render();
+  };});
+  root.querySelectorAll("tr[data-pid]").forEach(function(tr){tr.onclick=function(){openPlayer(tr.dataset.pid);};});
+}
+
+function openPlayer(aid){
+  var s=(D.playersSeen||{})[aid];if(!s)return;
+  var root=document.getElementById("main");
+  var tanks=topList(s.tanks,10), maps=topList(s.maps,10), servers=topList(s.servers,10);
+  var metResults=(s.wins||0)+(s.losses||0)+(s.draws||0);
+  var h='<button class="back">← назад к игрокам</button>';
+  h+='<div class="card"><h2>'+esc(s.name||aid)+'</h2>'+
+     '<div class="muted">Встреч: '+(s.met||0)+' · в команде: '+(s.ally||0)+' · против: '+(s.enemy||0)+
+     ' · последний бой: '+fmtDate(s.lastTs)+'</div></div>';
+  if(metResults){
+    h+='<div class="grid3">'+kpi("Побед",num(s.wins||0))+kpi("Поражений",num(s.losses||0))+kpi("Ничьих",num(s.draws||0))+'</div>';
+  }
+  h+='<div class="grid2">'+
+    '<div class="card"><h3>Танки, на которых видели</h3><div class="medals">'+
+      (tanks.length?tanks.map(function(t){return '<div class="medal"><span>'+esc(t[0])+'</span><b>'+t[1]+'</b></div>';}).join(""):'<span class="muted">нет данных</span>')+
+    '</div></div>'+
+    '<div class="card"><h3>Карты, на которых пересекались</h3><div class="medals">'+
+      (maps.length?maps.map(function(t){return '<div class="medal"><span>'+esc(t[0])+'</span><b>'+t[1]+'</b></div>';}).join(""):'<span class="muted">нет данных</span>')+
+    '</div></div>'+
+  '</div>';
+  if(servers.length){
+    h+='<div class="card"><h3>Сервера</h3><div class="muted" style="margin-bottom:8px">'+
+      'Список серверов Lesta по числовому id - сопоставления с названиями пока нет.</div><div class="medals">'+
+      servers.map(function(t){return '<div class="medal"><span>Сервер '+esc(t[0])+'</span><b>'+t[1]+'</b></div>';}).join("")+
+    '</div></div>';
+  }
+  root.innerHTML=h;
+  root.querySelector(".back").onclick=render;
 }
 
 render();

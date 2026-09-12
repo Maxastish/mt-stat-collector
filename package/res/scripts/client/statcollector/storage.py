@@ -314,6 +314,17 @@ def _players_seen_file():
     return os.path.join(paths.data_dir(), "players_seen.json")
 
 
+def _blank_seen_entry(name):
+    return {"name": name, "met": 0, "ally": 0, "enemy": 0, "lastTs": 0,
+            "tanks": {}, "maps": {}, "nations": {}, "classes": {}, "servers": {},
+            "wins": 0, "losses": 0, "draws": 0}
+
+
+def _bump_dict(d, key):
+    if key:
+        d[key] = d.get(key, 0) + 1
+
+
 def _update_players_seen(record):
     path = _players_seen_file()
     seen = _read_json(path, {})
@@ -321,12 +332,23 @@ def _update_players_seen(record):
         seen = {}
     my_id = str(record.get("personal", {}).get("accountId") or "")
     ts = record.get("startedAt") or int(time.time())
+    result = record.get("result")
+    m = record.get("map") or {}
+    map_name = m.get("name") or m.get("geometry")
+    # peripheryID (which Lesta server/realm this battle was on) - everyone
+    # in the same battle is necessarily on the same server as us, so one
+    # value per battle covers every encountered player at once. Best-effort
+    # (see results._periphery_id()); may be None on older records or if the
+    # API isn't available, in which case we just don't add a server count.
+    periphery = record.get("peripheryID")
     for team_key, team in (record.get("teams") or {}).items():
         for pl in team.get("players", []) or []:
             aid = str(pl.get("accountId") or "")
             if not aid or aid == my_id:
                 continue
-            e = seen.setdefault(aid, {"name": pl.get("name"), "met": 0, "ally": 0, "enemy": 0, "lastTs": 0})
+            e = seen.setdefault(aid, _blank_seen_entry(pl.get("name")))
+            for k, v in _blank_seen_entry(None).items():
+                e.setdefault(k, v)  # upgrade an entry saved before these fields existed
             e["name"] = pl.get("name") or e.get("name")
             e["met"] += 1
             if str(record.get("myTeam")) == str(team_key):
@@ -334,6 +356,18 @@ def _update_players_seen(record):
             else:
                 e["enemy"] += 1
             e["lastTs"] = max(e.get("lastTs", 0), ts)
+            _bump_dict(e["tanks"], pl.get("vehicleName") or pl.get("vehicle"))
+            _bump_dict(e["maps"], map_name)
+            _bump_dict(e["nations"], pl.get("nation"))
+            _bump_dict(e["classes"], pl.get("class"))
+            if periphery is not None:
+                _bump_dict(e["servers"], str(periphery))
+            if result == "win":
+                e["wins"] += 1
+            elif result == "lose":
+                e["losses"] += 1
+            elif result == "draw":
+                e["draws"] += 1
     _write_json(path, seen)
 
 
