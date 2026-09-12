@@ -23,7 +23,22 @@ FAIL = []
 
 def check(name, cond, extra=""):
     mark = "ok  " if cond else "FAIL"
-    print("  [{0}] {1}{2}".format(mark, name, (" -> " + str(extra)) if extra else ""))
+    suffix = ""
+    if extra:
+        try:
+            suffix = " -> " + str(extra)
+        except UnicodeEncodeError:
+            # a bare Cyrillic unicode `extra` (not nested in a dict/list,
+            # whose repr() would auto-escape it) hits Python 2's str()
+            # trying to encode as ascii - confirmed by a real CI run under
+            # python:2.7-slim, which defaults to an ascii stdout. repr() is
+            # always ascii-safe in both py2 and py3.
+            suffix = " -> " + repr(extra)
+    line = "  [{0}] {1}{2}".format(mark, name, suffix)
+    try:
+        print(line)
+    except UnicodeEncodeError:
+        print(repr(line))
     if not cond:
         FAIL.append(name)
 
@@ -150,10 +165,11 @@ def main():
     enemy200 = rec["stream"]["enemySpots"]["200"][0]
     check("results: enemy spot captured and oriented", enemy200 == [18.0, 48.0, 58.0], enemy200)
 
-    # Comp7 (bonusType 43, gameplay="comp7") showed up in real data (2026-09)
-    # completely unmapped, falling back to raw "comp7" / "Бой #43" labels.
-    check("results: Comp7 battleType mapped", results_mod._BONUS_TYPE_RU.get(43) == u"Comp7")
-    check("results: Comp7 gameplay mapped", results_mod._GAMEPLAY_RU.get("comp7") == u"Comp7")
+    # bonusType 43/gameplay="comp7" showed up in real data (2026-09) completely
+    # unmapped, falling back to raw "comp7" / "Бой #43" labels. User calls
+    # this mode "Натиск" in their client, same label as bonusType 41.
+    check("results: Comp7 battleType mapped", results_mod._BONUS_TYPE_RU.get(43) == u"Натиск")
+    check("results: Comp7 gameplay mapped", results_mod._GAMEPLAY_RU.get("comp7") == u"Натиск")
 
     # a per-map override fully replaces the default rather than adding to it.
     results_mod._MAP_ORIENTATION["_selftest_rotated"] = {"swapXZ": True, "flipZ": True}

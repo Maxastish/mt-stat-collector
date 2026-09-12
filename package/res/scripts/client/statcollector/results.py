@@ -25,7 +25,11 @@ _BONUS_TYPE_RU = {
     23: u"Ранговый бой",
     30: u"Линия фронта",
     41: u"Натиск",
-    43: u"Comp7",  # gameplay=comp7, confirmed from real data (2026-09) - brand name, not translated
+    # gameplay=comp7 - user calls it "Натиск" too (2026-09), so both share
+    # this label now. If bonusType 41 ever actually shows up in real data,
+    # this collision would merge two mechanically different queues under
+    # one name in the byType/heat-map breakdowns - not observed yet.
+    43: u"Натиск",
 }
 
 # Correction for the route/heat-map coordinate stream: world Z runs opposite
@@ -123,7 +127,7 @@ _GAMEPLAY_RU = {
     "ctf30x30": u"Линия фронта",
     "epic": u"Линия фронта",
     "maps_training": u"Полигон",
-    "comp7": u"Comp7",  # confirmed from real data (2026-09), brand name kept as-is
+    "comp7": u"Натиск",  # confirmed in game: this is what the client calls it (2026-09)
 }
 
 
