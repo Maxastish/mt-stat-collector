@@ -510,7 +510,7 @@ function drawBattleStream(box,rec){
   var hp=r.filter(function(p){return p[3]!=null;});
   if(hp.length){
     var maxT=r[r.length-1][0]||1;
-    var padL=32,padB=18,padT=6,padR=6;
+    var padL=36,padB=22,padT=8,padR=6;
     var pw=W-padL-padR, ph=H-padT-padB;
     function px(t){return padL+t/maxT*pw;}
     function py(v){return padT+(1-v)*ph;}
@@ -519,7 +519,7 @@ function drawBattleStream(box,rec){
     [0,0.5,1].forEach(function(v){
       var y=py(v).toFixed(1);
       svg+='<line x1="'+padL+'" y1="'+y+'" x2="'+(W-padR)+'" y2="'+y+'" stroke="var(--line)" stroke-width="1"/>';
-      svg+='<text x="'+(padL-6)+'" y="'+(py(v)+3).toFixed(1)+'" font-size="9" fill="var(--muted)" text-anchor="end">'+Math.round(v*100)+'%</text>';
+      svg+='<text x="'+(padL-6)+'" y="'+(py(v)+3).toFixed(1)+'" font-size="12" fill="var(--muted)" text-anchor="end">'+Math.round(v*100)+'%</text>';
     });
     // X time ticks
     var tickStep=[10,15,30,60,120,300,600].reduce(function(best,s){return (maxT/s<=6)?(best==null?s:Math.min(best,s)):best;},null)||600;
@@ -527,7 +527,7 @@ function drawBattleStream(box,rec){
     for(var tt=0;tt<=maxT;tt+=tickStep){
       var x=px(tt).toFixed(1);
       svg+='<line x1="'+x+'" y1="'+padT+'" x2="'+x+'" y2="'+(H-padB)+'" stroke="var(--line)" stroke-width="1" opacity="0.5"/>';
-      svg+='<text x="'+x+'" y="'+(H-4)+'" font-size="9" fill="var(--muted)" text-anchor="middle">'+mmss(Math.round(tt))+'</text>';
+      svg+='<text x="'+x+'" y="'+(H-4)+'" font-size="12" fill="var(--muted)" text-anchor="middle">'+mmss(Math.round(tt))+'</text>';
     }
     svg+='<polyline fill="none" stroke="#4caf7d" stroke-width="2" points="'+
       hp.map(function(p){return px(p[0]).toFixed(1)+","+py(p[3]).toFixed(1);}).join(" ")+'"/>';
