@@ -33,7 +33,7 @@
     font-weight:600;cursor:pointer}
   .btn.ghost{background:var(--panel2);color:var(--muted);border:1px solid var(--line)}
   .mappicker{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
-  .maptile{width:84px;cursor:pointer;border:2px solid transparent;border-radius:8px;padding:3px;
+  .maptile{position:relative;width:84px;cursor:pointer;border:2px solid transparent;border-radius:8px;padding:3px;
     text-align:center;background:var(--panel2)}
   .maptile img{width:100%;height:52px;object-fit:cover;border-radius:5px;display:block;opacity:.75}
   .maptile span{display:block;font-size:10px;color:var(--muted);margin-top:3px;white-space:nowrap;
@@ -41,6 +41,9 @@
   .maptile.sel{border-color:var(--accent)}
   .maptile.sel img{opacity:1}
   .maptile.sel span{color:var(--fg)}
+  .maptile.dim{opacity:.35}
+  .maptile-count{position:absolute;top:5px;right:5px;background:rgba(0,0,0,.6);color:var(--fg);
+    font-size:10px;line-height:1;padding:2px 5px;border-radius:9px;font-weight:700}
   table{border-collapse:collapse;width:100%;font-size:13px}
   th,td{padding:6px 9px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
   th:first-child,td:first-child{text-align:left}
@@ -129,6 +132,15 @@ function roman(t){return ["","I","II","III","IV","V","VI","VII","VIII","IX","X",
 function achName(tok){return ACH[tok]||AGG_ACH_FALLBACK(tok);}
 function AGG_ACH_FALLBACK(t){return typeof t==="string"?t:("#"+t);}
 function resultCell(r){var m={win:["pill-win","Победа"],lose:["pill-lose","Поражение"],draw:["pill-draw","Ничья"]}[r]||["","—"];return '<span class="tag '+m[0]+'">'+m[1]+'</span>';}
+// "Режим" as its own column was mostly just "Стандартный бой" repeated for
+// every random battle - only worth calling out when a random battle is one
+// of the non-default gameplay variants (встречка/domination, штурм/assault).
+function battleTypeSuffix(e){
+  if(e.mode==="domination"||e.mode==="assault"){
+    return ' <span class="muted">('+esc(e.modeName||e.mode)+')</span>';
+  }
+  return '';
+}
 
 function wn8Color(v){
   if(v==null||isNaN(v))return "var(--muted)";
@@ -153,13 +165,14 @@ function nationRu(n){return NATION_RU[n]||n||"?";}
 function uniq(arr){var s={},o=[];arr.forEach(function(v){if(v!=null&&v!==""&&!s[v]){s[v]=1;o.push(v);}});return o;}
 function opts(values,labels){return values.map(function(v){return '<option value="'+esc(v)+'">'+esc(labels?labels(v):v)+'</option>';}).join("");}
 
-function applyFilters(list){
+function applyFilters(list,opts){
+  opts=opts||{};
   var fromTs = F.from?Date.parse(F.from)/1000:null;
   var toTs = F.to?Date.parse(F.to)/1000+86400:null;
   return list.filter(function(e){
     if(fromTs&&e.ts<fromTs)return false;
     if(toTs&&e.ts>toTs)return false;
-    if(F.maps.length&&F.maps.indexOf(String(e.map))<0)return false;
+    if(!opts.skipMaps&&F.maps.length&&F.maps.indexOf(String(e.map))<0)return false;
     if(F.tanks.length&&F.tanks.indexOf(String(e.tank))<0)return false;
     if(F.tiers.length&&F.tiers.indexOf(String(e.tier))<0)return false;
     if(F.modes.length&&F.modes.indexOf(String(e.mode))<0)return false;
@@ -173,11 +186,28 @@ function applyFilters(list){
   });
 }
 
-function mapTiles(maps,mapNames,selected){
+// counts battles per map under every *other* active filter (map selection
+// itself excluded), so the tile picker can show "0 under this filter" maps
+// as disabled and "played N times" as a badge, instead of a flat unfiltered
+// list that doesn't react to what's actually selected.
+function mapCounts(){
+  var counts={};
+  applyFilters(IDX,{skipMaps:true}).forEach(function(e){
+    if(e.map)counts[e.map]=(counts[e.map]||0)+1;
+  });
+  return counts;
+}
+function fmtCount(n){return n>=1000?Math.floor(n/1000)+"к+":String(n);}
+
+function mapTiles(maps,mapNames,selected,counts){
+  counts=counts||{};
   return '<div class="mappicker" id="f-maps-picker">'+maps.map(function(m){
     var sel=selected.indexOf(m)>=0;
-    return '<div class="maptile'+(sel?" sel":"")+'" data-map="'+esc(m)+'" title="'+esc(mapNames[m]||m)+'">'+
+    var c=counts[m]||0;
+    return '<div class="maptile'+(sel?" sel":"")+(c?"":" dim")+'" data-map="'+esc(m)+'" title="'+
+      esc(mapNames[m]||m)+(c?" - "+c+" боёв под фильтр":" - нет боёв под текущий фильтр")+'">'+
       '<img src="'+minimapURL(m)+'" alt="" onerror="this.style.display=\'none\'">'+
+      (c?'<b class="maptile-count">'+fmtCount(c)+'</b>':'')+
       '<span>'+esc(mapNames[m]||m)+'</span></div>';
   }).join("")+'</div>';
 }
@@ -209,7 +239,7 @@ function filtersBar(){
     '<label>Урон от<input type="number" id="f-dmgmin" value="'+esc(F.dmgMin)+'"></label>'+
     '<label>Урон до<input type="number" id="f-dmgmax" value="'+esc(F.dmgMax)+'"></label>'+
     '</div><label class="muted" style="display:block;margin-top:10px">Карта</label>'+
-    mapTiles(maps,mapNames,F.maps)+
+    mapTiles(maps,mapNames,F.maps,mapCounts())+
     '<div style="margin-top:10px"><button class="btn" id="f-apply">Применить</button>'+
     '<button class="btn ghost" id="f-reset">Сбросить</button>'+
     '</div><div class="muted" id="f-count" style="margin-top:8px"></div></div>';
@@ -376,21 +406,23 @@ function renderBattles(root){
   root.innerHTML=filtersBar()+'<div class="card scroll" id="bt"></div>';
   document.getElementById("f-count").textContent="В выборке: "+list.length+" из "+IDX.length;
   bindFilters(render);
-  var cols=[["ts","Дата"],["mapName","Карта"],["modeName","Режим"],["battleType","Тип"],["result","Итог"],
-    ["tier","Ур"],["tankName","Танк"],["dmg","Урон"],["frags","Фраги"],["assist","Ассист"],["blocked","Заблок."],
-    ["xp","Опыт"],["wn8","WN8"],["credits","Серебро"],["mastery","Знак"]];
+  var cols=[["ts","Дата"],["mapName","Карта"],["spawnSide","Респ"],["battleType","Тип"],["result","Итог"],
+    ["tier","Ур"],["nation","Нация"],["class","Класс"],["tankName","Танк"],["dmg","Урон"],["frags","Фраги"],
+    ["assist","Ассист"],["blocked","Заблок."],["xp","Опыт"],["wn8","WN8"],["credits","Серебро"],["mastery","Знак"]];
   var html='<table><thead><tr>'+cols.map(function(c){
     return '<th data-k="'+c[0]+'">'+c[1]+(s.k===c[0]?(s.dir<0?" ▼":" ▲"):"")+'</th>';}).join("")+'</tr></thead><tbody>';
-  if(!list.length)html+='<tr><td colspan="15" class="empty">Нет боёв под фильтр</td></tr>';
+  if(!list.length)html+='<tr><td colspan="17" class="empty">Нет боёв под фильтр</td></tr>';
   list.forEach(function(e){
     html+='<tr class="clickable" data-id="'+esc(e.id)+'">'+
       '<td>'+fmtDate(e.ts)+'</td>'+
-      '<td>'+esc(e.mapName||e.map||"?")+(e.spawnPoint?' <span class="muted">респ '+e.spawnPoint+'</span>':'')+'</td>'+
-      '<td>'+esc(e.modeName||e.mode||"")+'</td>'+
-      '<td>'+esc(e.battleType||"")+'</td>'+
+      '<td>'+esc(e.mapName||e.map||"?")+'</td>'+
+      '<td>'+(e.spawnSide?esc(e.spawnSide):'')+'</td>'+
+      '<td>'+esc(e.battleType||"")+battleTypeSuffix(e)+'</td>'+
       '<td>'+resultCell(e.result)+'</td>'+
       '<td>'+roman(e.tier)+'</td>'+
-      '<td>'+nationBadge(e.nation)+' '+esc(e.tankName||e.tank||"?")+' '+classBadge(e["class"])+'</td>'+
+      '<td>'+nationBadge(e.nation)+'</td>'+
+      '<td>'+classBadge(e["class"])+'</td>'+
+      '<td>'+esc(e.tankName||e.tank||"?")+'</td>'+
       '<td>'+num(e.dmg)+'</td><td>'+num(e.frags)+'</td><td>'+num(e.assist)+'</td><td>'+num(e.blocked)+'</td>'+
       '<td>'+num(e.xp)+'</td><td>'+wn8Cell(e.wn8)+'</td><td>'+num(e.credits)+'</td>'+
       '<td>'+masteryBadge(e.mastery,true)+'</td></tr>';

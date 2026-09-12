@@ -335,6 +335,31 @@ def main():
     bc._current_uid = None
     del bc._captures[abandoned_uid]
 
+    # the "mod loaded" greeting must fire again for a *different* account
+    # (switching server without exiting the client re-fires onAccountShowGUI
+    # for a new account id), not just once per process - a plain one-shot
+    # boolean flag never re-greets after the first garage visit ever
+    # (confirmed report: no toast after a mid-session server switch).
+    main_mod._greeted_account_id = None
+    greet_calls = []
+    orig_greet, orig_resolve = main_mod._greet, main_mod._resolve_account_id
+    main_mod._greet = lambda: greet_calls.append(main_mod._my_account_id)
+    try:
+        main_mod._resolve_account_id = lambda: 111
+        main_mod._on_account_show_gui()
+        check("main: greets on the first garage visit for an account",
+              greet_calls == [111], greet_calls)
+        main_mod._on_account_show_gui()
+        check("main: does not re-greet the same account",
+              greet_calls == [111], greet_calls)
+        main_mod._resolve_account_id = lambda: 222
+        main_mod._on_account_show_gui()
+        check("main: greets again after switching to a different account (server switch)",
+              greet_calls == [111, 222], greet_calls)
+    finally:
+        main_mod._greet, main_mod._resolve_account_id = orig_greet, orig_resolve
+        main_mod._greeted_account_id = None
+
     # ---- storage ------------------------------------------------------
     from statcollector import storage
     path = storage.save_battle(rec)
@@ -344,6 +369,18 @@ def main():
     check("storage: index entry carries wn8", idx[0]["wn8"] is not None)
     check("storage: index entry carries nation (for the dashboard's nation filter)",
           idx[0]["nation"] == "ussr", idx[0]["nation"])
+    # bare spawn-point numbers don't say which physical side of the map they
+    # are - _spawn_side turns (spawn.pos, mapBounds) into a "право"/"лево"/
+    # "верх"/"низ" label using the same (u,v) normalization as the heat-map
+    # grid, so it lines up with what the route map actually shows.
+    side_right = storage._spawn_side({"spawn": {"pos": [400.0, 0.0, 0.0]},
+                                       "stream": {"mapBounds": [[-500.0, -500.0], [500.0, 500.0]]}})
+    check("storage: _spawn_side picks the dominant horizontal axis", side_right == u"право", side_right)
+    side_top = storage._spawn_side({"spawn": {"pos": [0.0, 0.0, -450.0]},
+                                     "stream": {"mapBounds": [[-500.0, -500.0], [500.0, 500.0]]}})
+    check("storage: _spawn_side picks the dominant vertical axis", side_top == u"верх", side_top)
+    check("storage: _spawn_side is None without mapBounds",
+          storage._spawn_side({"spawn": {"pos": [1.0, 0.0, 1.0]}, "stream": {}}) is None)
     agg = storage.read_aggregate()
     check("storage: aggregate battles", agg["battles"] == 1 and agg["wins"] == 1)
     check("storage: aggregate mark of mastery", agg["marksOfMastery"]["4"] == 1)
@@ -399,6 +436,23 @@ def main():
 
     # ---- dashboard render -----------------------------------------------
     from statcollector import report_export
+    from statcollector import cache as cache_mod
+    # confirmed root cause of a real multi-second F9 delay at 68 battles:
+    # cache.overall() (a per-account disk read) used to be called once per
+    # (battle, player) pair *and* again per unique account across two more
+    # passes - thousands of redundant reads that could only ever return None
+    # for users without application_id set (the common case here). Now
+    # skipped entirely when the API isn't configured.
+    cache_calls = []
+    orig_overall = cache_mod.overall
+    cache_mod.overall = lambda aid: cache_calls.append(aid) or orig_overall(aid)
+    try:
+        report_export.build_data()
+        check("report_export: cache.overall never called when API is disabled",
+              cache_calls == [], cache_calls)
+    finally:
+        cache_mod.overall = orig_overall
+
     out = report_export.write_report()
     check("report: index.html written", out and os.path.isfile(out))
     html = io.open(out, "r", encoding="utf-8").read()

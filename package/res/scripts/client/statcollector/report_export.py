@@ -23,25 +23,39 @@ def build_data():
 
     keep = int(config.get("keep_full_battles", 500) or 500)
     recent = [e for e in idx if not e.get("pruned")][-keep:]
-    battles = {}
+    battle_recs = []
     account_ids = set()
     for e in recent:
         rec = storage.read_battle(e.get("file") or e.get("id"))
         if not rec:
             continue
-        _enrich_players(rec, account_ids)
-        battles[str(rec.get("id"))] = rec
+        _gather_account_ids(rec, account_ids)
+        battle_recs.append(rec)
 
+    # every account is read from disk at most once here, then reused both
+    # for the roster stats below and the standalone playerCache blob - the
+    # old code called cache.overall() once per (battle, player) pair *and*
+    # again per unique account across two more passes, which meant thousands
+    # of redundant synchronous disk reads on every F9 press as battle count
+    # grew (confirmed: multi-second delay opening the dashboard at 68
+    # battles). Skipped entirely when the API isn't configured, since every
+    # read is then guaranteed to come back empty anyway.
     player_cache = {}
-    for aid in list(account_ids)[:2000]:
-        ov = cache.overall(aid)
-        if ov:
-            player_cache[str(aid)] = ov
-    for aid in seen.keys():
-        if aid not in player_cache:
+    if config.api_enabled():
+        for aid in list(account_ids)[:2000]:
             ov = cache.overall(aid)
             if ov:
-                player_cache[aid] = ov
+                player_cache[str(aid)] = ov
+        for aid in seen.keys():
+            if aid not in player_cache:
+                ov = cache.overall(aid)
+                if ov:
+                    player_cache[aid] = ov
+
+    battles = {}
+    for rec in battle_recs:
+        _apply_player_cache(rec, player_cache)
+        battles[str(rec.get("id"))] = rec
 
     return {
         "generatedAt": int(time.time()),
@@ -58,14 +72,21 @@ def build_data():
     }
 
 
-def _enrich_players(rec, account_ids):
+def _gather_account_ids(rec, account_ids):
+    for team in (rec.get("teams") or {}).values():
+        for pl in team.get("players", []) or []:
+            aid = pl.get("accountId")
+            if aid:
+                account_ids.add(aid)
+
+
+def _apply_player_cache(rec, player_cache):
     for team in (rec.get("teams") or {}).values():
         for pl in team.get("players", []) or []:
             aid = pl.get("accountId")
             if not aid:
                 continue
-            account_ids.add(aid)
-            ov = cache.overall(aid)
+            ov = player_cache.get(str(aid))
             if ov:
                 pl["stats"] = {
                     "battles": ov.get("battles"),

@@ -105,6 +105,27 @@ def save_battle(record):
     return path
 
 
+def _spawn_side(record):
+    # a bare spawn-point NUMBER doesn't tell you which physical side of the
+    # map it is - useful for spotting respawn imbalance in Comp7/Вылазка, but
+    # only if it's legible at a glance. Reuses the same (u,v) normalization
+    # as the heat-map grid (_cell), which is already oriented the same way
+    # as the route map's left/top percentages, so "право"/"низ" here matches
+    # what the user would see if they opened the route map for that battle.
+    try:
+        pos = (record.get("spawn") or {}).get("pos")
+        bounds = (record.get("stream") or {}).get("mapBounds")
+        if not pos or not bounds or len(pos) < 3:
+            return None
+        _, u, v = _cell(bounds, pos[0], pos[2])
+        du, dv = u - 0.5, v - 0.5
+        if abs(du) >= abs(dv):
+            return u"право" if du > 0 else u"лево"
+        return u"низ" if dv > 0 else u"верх"
+    except Exception:
+        return None
+
+
 def _index_entry(record, rel):
     p = record.get("personal", {})
     veh = p.get("vehicle", {})
@@ -138,6 +159,7 @@ def _index_entry(record, rel):
         "medals": len(p.get("achievements", []) or []),
         "spawnTeam": sp.get("team"),
         "spawnPoint": sp.get("point"),
+        "spawnSide": _spawn_side(record),
     }
 
 

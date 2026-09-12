@@ -20,7 +20,7 @@ _results_svc = None
 _my_account_id = None
 _seen_arenas = set()
 _warned_arenas = set()
-_greeted = False
+_greeted_account_id = None
 
 
 def start():
@@ -119,13 +119,18 @@ def _subscribe_lobby():
 
 
 def _on_account_show_gui(*args):
-    global _my_account_id, _greeted
+    global _my_account_id, _greeted_account_id
     try:
         _my_account_id = _resolve_account_id()
         hotkey._try_bind_inputhandler()
         _check_abandoned_battle()
-        if not _greeted:
-            _greeted = True
+        # greet once per account id, not once per process: switching server
+        # without exiting the client re-fires onAccountShowGUI for a
+        # *different* account, and a plain one-shot flag would never greet
+        # again for it (confirmed report: no "mod loaded" toast after a
+        # server switch mid-session).
+        if _my_account_id and _my_account_id != _greeted_account_id:
+            _greeted_account_id = _my_account_id
             _greet()
         if config.get("snapshot_daily", True) and config.api_enabled() and _my_account_id:
             snapshot.mark_session_start(_my_account_id)
@@ -156,8 +161,76 @@ def _check_abandoned_battle():
         logs.note("main: arena {0} (geometry={1}) has no battle-results event yet "
                   "on returning to the garage - waiting for a deferred delivery",
                   uid, cap.get("geometry"))
+        _try_pull_battle_results(uid)
     except Exception:
         logs.exception("main: _check_abandoned_battle")
+
+
+def _try_pull_battle_results(arena_unique_id):
+    """Experimental, diagnostic-only: instead of only waiting for a push
+    event that real logs show often never arrives, actively ask the server
+    for results by arenaUniqueID - reverse-engineered from a decade-old
+    public mod (WoT-BRR) that used
+    ``BigWorld.player()._doCmdInt3(AccountCommands.CMD_REQ_BATTLE_RESULTS,
+    arenaUniqueID, 0, 0, callback)``. Not documented anywhere, not guaranteed
+    to still exist or behave the same way on this client build, and the
+    exact shape of whatever comes back is unconfirmed - this does NOT feed
+    into the normal save pipeline yet. It only logs how far it gets (command
+    sent? stream subscribed? payload decoded, and what does it look like?)
+    so a real python.log from an early-exit battle tells us whether this
+    path is even viable before investing in wiring it up for real. A "no
+    developer key" concern doesn't apply here either way: this is a client-
+    internal command available to any mod, unrelated to the Lesta web API's
+    application_id (that's for fetching *other players'* stats over HTTP)."""
+    try:
+        import BigWorld
+        import AccountCommands
+        player = BigWorld.player()
+        cmd = getattr(AccountCommands, "CMD_REQ_BATTLE_RESULTS", None)
+        if player is None or cmd is None or not hasattr(player, "_doCmdInt3"):
+            logs.note("main: active battle-results pull unavailable for arena {0} "
+                      "(player={1}, cmd={2}, hasDoCmdInt3={3})",
+                      arena_unique_id, player is not None, cmd,
+                      hasattr(player, "_doCmdInt3") if player is not None else False)
+            return
+
+        def _decode(raw):
+            try:
+                import zlib
+                try:
+                    import cPickle as pickle
+                except ImportError:
+                    import pickle
+                payload = pickle.loads(zlib.decompress(raw))
+                shape = list(payload.keys()) if isinstance(payload, dict) else type(payload).__name__
+                logs.note("main: active pull for arena {0} decoded ok, shape={1}",
+                          arena_unique_id, shape)
+            except Exception:
+                logs.exception("main: active pull for arena {0} - decode failed", arena_unique_id)
+
+        def _on_stream(requestID, resultID, data):
+            logs.note("main: active pull stream for arena {0}: resultID={1}, {2} bytes",
+                      arena_unique_id, resultID, len(data) if data else 0)
+            if data:
+                _decode(data)
+
+        def _on_cmd_response(resultID, data, ext=None):
+            res_stream = getattr(AccountCommands, "RES_STREAM", None)
+            logs.note("main: active pull response for arena {0}: resultID={1}",
+                      arena_unique_id, resultID)
+            if res_stream is not None and resultID == res_stream:
+                try:
+                    player._subscribeForStream(data, _on_stream)
+                except Exception:
+                    logs.exception("main: active pull - _subscribeForStream failed for arena {0}",
+                                    arena_unique_id)
+            elif data:
+                _decode(data)
+
+        player._doCmdInt3(cmd, arena_unique_id, 0, 0, _on_cmd_response)
+        logs.note("main: sent active battle-results pull for arena {0}", arena_unique_id)
+    except Exception:
+        logs.exception("main: active battle-results pull failed for arena {0}", arena_unique_id)
 
 
 def _greet():
