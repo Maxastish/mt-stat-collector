@@ -207,7 +207,7 @@ def _blank_totals():
         "damageSum": 0, "xpSum": 0, "creditsSum": 0, "assistSum": 0, "blockedSum": 0,
         "wn8Sum": 0.0, "wn8Count": 0,
         "byMap": {}, "byTier": {}, "byClass": {}, "byMode": {}, "byBattleType": {},
-        "medals": {}, "marksOfMastery": {"1": 0, "2": 0, "3": 0, "4": 0},
+        "medals": {}, "medalIcons": {}, "marksOfMastery": {"1": 0, "2": 0, "3": 0, "4": 0},
         "killedMeBy": {}, "iKilled": {},
         "firstBattleTs": None, "lastBattleTs": None,
     }
@@ -272,6 +272,8 @@ def _apply_to_totals(agg, record):
     for a in p.get("achievements", []) or []:
         k = _text_key(a.get("id"))
         agg["medals"][k] = agg["medals"].get(k, 0) + 1
+        if a.get("icon"):
+            agg.setdefault("medalIcons", {})[k] = a.get("icon")
     mom = p.get("markOfMastery")
     if mom in (1, 2, 3, 4):
         agg["marksOfMastery"][str(mom)] = agg["marksOfMastery"].get(str(mom), 0) + 1
@@ -314,6 +316,9 @@ def _players_seen_file():
     return os.path.join(paths.data_dir(), "players_seen.json")
 
 
+_OPPOSITE_RESULT = {"win": "lose", "lose": "win"}
+
+
 def _blank_seen_entry(name):
     return {"name": name, "met": 0, "ally": 0, "enemy": 0, "lastTs": 0,
             "tanks": {}, "maps": {}, "nations": {}, "classes": {}, "servers": {},
@@ -351,7 +356,8 @@ def _update_players_seen(record):
                 e.setdefault(k, v)  # upgrade an entry saved before these fields existed
             e["name"] = pl.get("name") or e.get("name")
             e["met"] += 1
-            if str(record.get("myTeam")) == str(team_key):
+            is_ally = str(record.get("myTeam")) == str(team_key)
+            if is_ally:
                 e["ally"] += 1
             else:
                 e["enemy"] += 1
@@ -362,11 +368,18 @@ def _update_players_seen(record):
             _bump_dict(e["classes"], pl.get("class"))
             if periphery is not None:
                 _bump_dict(e["servers"], str(periphery))
-            if result == "win":
+            # "result" is *my* battle's outcome. For an ally that's also their
+            # outcome, but an enemy was on the other side of the same result -
+            # if I won, the enemy's team lost, and vice versa. Bug report
+            # (2026-09, real dashboard): enemies were showing the exact same
+            # win rate as allies because this used to apply `result` to both
+            # sides unconditionally.
+            pl_result = result if is_ally else _OPPOSITE_RESULT.get(result, result)
+            if pl_result == "win":
                 e["wins"] += 1
-            elif result == "lose":
+            elif pl_result == "lose":
                 e["losses"] += 1
-            elif result == "draw":
+            elif pl_result == "draw":
                 e["draws"] += 1
     _write_json(path, seen)
 

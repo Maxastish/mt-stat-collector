@@ -79,6 +79,7 @@ def _new_capture():
         "spawnPoint": None,
         "geometry": None,
         "mapBounds": None,          # [[minX,minZ],[maxX,maxZ]]
+        "basePositions": None,      # {"bases": [{"team":1,"id":0,"pos":[x,z]}, ...], "neutral": [[x,z], ...]}
         "route": [],                # [[t, x, z, hpRatio], ...]
         "allyRoutes": {},           # accountId(str) -> [[t, x, z], ...] - allies are always visible
         "enemySpots": {},          # accountId(str) -> [[t, x, z], ...] - only while actually spotted
@@ -108,6 +109,7 @@ def _on_become_player():
             cap["geometry"] = (getattr(at, "geometryName", None)
                                or getattr(at, "geometry", None))
             cap["mapBounds"] = _bounding_box(at)
+            cap["basePositions"] = _read_base_positions(at)
         uid = cap["arenaUniqueID"] or int(time.time())
         _current_uid = uid
         _captures[uid] = cap
@@ -457,6 +459,39 @@ def _bounding_box(arena_type):
     logs.note("battle_capture: mapBounds unresolved, attrs={0}",
               dict((a, _describe_attr(arena_type, a)) for a in _BOUNDS_ATTRS))
     return None
+
+
+def _read_base_positions(arena_type):
+    # ArenaType.teamBasePositions - a tuple indexed by team (team1 at index 0),
+    # each a dict of {baseId: Vector2(x,z)} for that team's capture circle(s) -
+    # confirmed from a current decompiled client source (ArenaType.py's
+    # __readTeamBasePositions), which is a genuinely different attribute from
+    # teamSpawnPoints (a list of actual spawn positions) despite the similar
+    # name; ArenaType.controlPoints is a separate flat list of Vector2 for any
+    # unteamed/neutral contestable point (e.g. Encounter mode's shared base).
+    # Read once at battle start alongside mapBounds, since these are static
+    # per map/mode, not per-tick.
+    out = {"bases": [], "neutral": []}
+    try:
+        team_bases = getattr(arena_type, "teamBasePositions", None) or ()
+        for team_idx, bases in enumerate(team_bases):
+            if not bases:
+                continue
+            items = bases.items() if hasattr(bases, "items") else []
+            for bid, pos in items:
+                x, z = _xz(pos)
+                if x is not None:
+                    out["bases"].append({"team": team_idx + 1, "id": bid, "pos": [x, z]})
+    except Exception:
+        logs.exception("battle_capture: teamBasePositions failed")
+    try:
+        for pos in getattr(arena_type, "controlPoints", None) or ():
+            x, z = _xz(pos)
+            if x is not None:
+                out["neutral"].append([x, z])
+    except Exception:
+        logs.exception("battle_capture: controlPoints failed")
+    return out
 
 
 def _describe_attr(obj, name):

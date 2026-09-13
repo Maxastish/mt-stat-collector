@@ -116,7 +116,25 @@ def _oriented_stream(geometry, capture):
         "enemySpots": _oriented_route_dict(geometry, capture.get("enemySpots")),
         "kills": kills,
         "deathAt": capture.get("deathAt"),
+        "bases": _oriented_bases(geometry, (capture.get("basePositions") or {}).get("bases")),
+        "neutralPoints": _oriented_points(geometry, (capture.get("basePositions") or {}).get("neutral")),
     }
+
+
+def _oriented_points(geometry, pts):
+    out = []
+    for p in pts or []:
+        x, z = _orient_xz(geometry, p[0], p[1])
+        out.append([x, z])
+    return out
+
+
+def _oriented_bases(geometry, bases):
+    out = []
+    for b in bases or []:
+        x, z = _orient_xz(geometry, b["pos"][0], b["pos"][1])
+        out.append({"team": b.get("team"), "id": b.get("id"), "pos": [x, z]})
+    return out
 
 
 _GAMEPLAY_RU = {
@@ -254,6 +272,7 @@ def parse(payload, expected_values, capture=None, my_account_id=None):
 
     teams = {"1": _team_block(), "2": _team_block()}
     all_resolved = {"1": [], "2": []}
+    death_time_by_acc = _death_time_by_acc(capture)
 
     for acc_dbid, plr in players.items():
         acc_s = str(acc_dbid)
@@ -282,6 +301,8 @@ def parse(payload, expected_values, capture=None, my_account_id=None):
             "received": vd.get("damageReceived", 0) or 0,
             "spotted": vd.get("spotted", 0) or 0,
             "xp": vd.get("xp", 0) or 0,
+            "deathAt": death_time_by_acc.get(acc_s),
+            "achievements": _achievements_from_ids(vd.get("achievements")),
             "stats": None,
         }
         teams[team]["players"].append(rec_pl)
@@ -346,6 +367,21 @@ def _periphery_id():
 
 def _team_block():
     return {"tierHistogram": {}, "classHistogram": {}, "players": []}
+
+
+def _death_time_by_acc(capture):
+    # capture["kills"] (battle_capture.py) already carries "t" (seconds since
+    # battle start) and "victimAcc" for every kill the local client saw - the
+    # same feed the route map's kill markers use. Not every death necessarily
+    # has a matching entry (a kill can happen outside what the client's arena
+    # events cover), so a missing account here just means "unknown", not
+    # "survived" - _survived(vd) is the actual source of truth for that.
+    out = {}
+    for k in capture.get("kills") or []:
+        acc = k.get("victimAcc")
+        if acc is not None:
+            out[str(acc)] = k.get("t")
+    return out
 
 
 def _map_info(arena_type_id):
@@ -467,13 +503,18 @@ def _personal_block(me_veh, me_id, my_vehicle_id, vehicles, players, id_to_accou
         "droppedCapturePoints": dropped,
         "xp": me_veh.get("xp", 0) or 0,
         "originalXP": me_veh.get("originalXP", 0) or 0,
-        # factualCredits is the net amount actually credited to the account
-        # after auto-repair/reload costs (confirmed from a real payload dump:
-        # credits=45000 vs factualCredits=44461, matching the "avatar"-scope
-        # credits value too) - "credits" alone is the gross reward before
-        # those deductions. Fall back to "credits" for older client formats
-        # that might not expose factualCredits.
-        "credits": me_veh.get("factualCredits", me_veh.get("credits", 0)) or 0,
+        # "credits"/"factualCredits" are both *pre*-repair reward amounts -
+        # confirmed from a real payload dump where a battle with
+        # autoRepairCost=13488, autoLoadCost=[96680,0], autoEquipCost=
+        # [20000,0,0] still reported factualCredits=38280, i.e. neither field
+        # subtracts the post-battle auto-repair/reload/re-equip charges that
+        # the client actually deducts from the account. "credits" (net) below
+        # is what the player's balance actually changes by; creditsEarned/
+        # creditsSpent expose the breakdown for a "Заработано / Ремонт и
+        # снаряды" split in the UI.
+        "credits": _credits_net(me_veh),
+        "creditsEarned": _credits_gross(me_veh),
+        "creditsSpent": _credits_spent(me_veh),
         "freeXP": me_veh.get("freeXP", 0) or 0,
         "survived": _survived(me_veh),
         "wn8": battle_wn8,
@@ -481,6 +522,27 @@ def _personal_block(me_veh, me_id, my_vehicle_id, vehicles, players, id_to_accou
         "achievements": _achievements(me_veh),
     }
     return block, i_killed, killed_me_by
+
+
+def _credits_gross(me_veh):
+    return me_veh.get("factualCredits", me_veh.get("credits", 0)) or 0
+
+
+def _sum_cost(v):
+    if isinstance(v, (list, tuple)):
+        return sum(x or 0 for x in v)
+    return v or 0
+
+
+def _credits_spent(me_veh):
+    return (_sum_cost(me_veh.get("autoRepairCost"))
+            + _sum_cost(me_veh.get("autoLoadCost"))
+            + _sum_cost(me_veh.get("autoEquipCost"))
+            + _sum_cost(me_veh.get("autoEquipBoostersCost")))
+
+
+def _credits_net(me_veh):
+    return _credits_gross(me_veh) - _credits_spent(me_veh)
 
 
 def _mini_player(acc_dbid, players, vehicles, capture=None, id_to_account=None):
@@ -549,35 +611,69 @@ def _achievements(me_veh):
         resolved = _achievements_from_pop_ups(pop_ups)
         if resolved is not None:
             return resolved
+    return _achievements_from_ids(me_veh.get("achievements"))
+
+
+def _achievements_from_ids(raw):
+    # Every player's vehicle result block (not just "me") carries a plain
+    # list of raw numeric dossier ids under "achievements" - confirmed from a
+    # real payload dump. dossierPopUps (recordIdx+value pairs, resolved above)
+    # is only ever present for "me", so other players' medal badges have to
+    # go through this id-only path; same DB_ID_TO_RECORD lookup, just without
+    # a value (fine for one-off/boolean medals - tiered records are excluded
+    # via _SKIP_RECORD_NAMES either way).
     out = []
-    raw = me_veh.get("achievements") or []
-    for a in raw:
-        token = a
-        if isinstance(a, (list, tuple)) and a:
-            token = a[0]
-        name = _achievement_name(token)
-        out.append({"id": token if not isinstance(token, (int, long)) else int(token),
-                    "name": name})
+    for a in raw or []:
+        token = a[0] if isinstance(a, (list, tuple)) and a else a
+        d = _achievement_dict(token, _resolve_record(token), None)
+        if d:
+            out.append(d)
     return out
 
 
-def _achievements_from_pop_ups(pop_ups):
+def _resolve_record(record_idx):
+    """dossierPopUps/achievements numeric id -> (section, name) tuple, or None."""
     try:
         from dossiers2.custom.records import DB_ID_TO_RECORD
+        return DB_ID_TO_RECORD[record_idx]
     except Exception:
-        logs.exception("results: dossierPopUps present but DB_ID_TO_RECORD unavailable")
         return None
+
+
+def _achievement_dict(token, record_name, value):
+    if record_name is not None and len(record_name) > 1 and record_name[1] in _SKIP_RECORD_NAMES:
+        return None
+    tid = token if not isinstance(token, (int, long)) else int(token)
+    if record_name is None:
+        # DB_ID_TO_RECORD didn't have this id (or isn't available at all,
+        # e.g. outside a real client) - fall back to the old raw-id guessing
+        # path rather than losing the medal entirely.
+        return {"id": tid, "name": _achievement_name(token), "icon": None}
+    return {"id": tid, "name": _achievement_name_from_record(record_name, value),
+            # the record name's second element (e.g. "fighter", "duelist") is
+            # also the exact filename Lesta's own CDN serves the medal's icon
+            # under - confirmed live: glossary-static-cdn.lesta.ru/icons/wot/
+            # current/achievement/big/<name>.png returned 200 for every medal
+            # name in a real post-battle screen dump (fighter,
+            # duelist, shootToKill, bonecrusher), and .../achievement/
+            # markOfMastery{1..4}.png (no "big") for the class marks.
+            "icon": record_name[1] if len(record_name) > 1 else None}
+
+
+def _achievements_from_pop_ups(pop_ups):
     out = []
+    resolved_any = False
     for record_idx, value in pop_ups:
-        try:
-            record_name = DB_ID_TO_RECORD[record_idx]
-        except Exception:
+        record_name = _resolve_record(record_idx)
+        if record_name is None:
             logs.note("results: no DB_ID_TO_RECORD entry for dossierPopUps id {0!r}", record_idx)
             continue
-        if len(record_name) > 1 and record_name[1] in _SKIP_RECORD_NAMES:
-            continue
-        name = _achievement_name_from_record(record_name, value)
-        out.append({"id": record_idx, "name": name})
+        resolved_any = True
+        d = _achievement_dict(record_idx, record_name, value)
+        if d:
+            out.append(d)
+    if not resolved_any and pop_ups:
+        return None
     logs.note("results: resolved {0}/{1} achievements from dossierPopUps",
               sum(1 for a in out if a["name"]), len(out))
     return out

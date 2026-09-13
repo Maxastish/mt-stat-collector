@@ -336,8 +336,29 @@ def _on_results_received(*args):
     _handle(results_mod.normalize_payload(*args))
 
 
+def _is_replay_playback():
+    # BattleReplay.g_replayCtrl (module global, None outside a real client and
+    # while no replay is loaded) / BattleReplay.isPlaying (real property,
+    # confirmed against a current decompiled client source and against the
+    # real wot-public-mods/replays-manager mod, which checks the exact same
+    # module for this). Real bug (2026-09): watching someone else's replay in
+    # the client fired the same onResultPosted/onBattleResultsReceived events
+    # as a live battle, saving *their* personal stats under our own account -
+    # confirmed from a real saved battle whose personal.accountId didn't match
+    # any other battle's.
+    try:
+        import BattleReplay
+        return bool(BattleReplay.g_replayCtrl and BattleReplay.g_replayCtrl.isPlaying)
+    except Exception:
+        return False
+
+
 def _handle(payload):
     try:
+        if _is_replay_playback():
+            logs.note("main: battle-results fired during replay playback - "
+                      "not a live battle, skipping")
+            return
         if not payload:
             logs.warn("main: could not normalize battle-results payload "
                       "(see data/debug/*); nothing saved")

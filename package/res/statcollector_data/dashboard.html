@@ -87,6 +87,7 @@
   .tag{display:inline-block;padding:1px 7px;border-radius:20px;font-size:11px;font-weight:600}
   .cls-badge{display:inline-block;vertical-align:middle}
   .cls-icon{height:16px;width:16px;object-fit:contain;vertical-align:middle;filter:drop-shadow(0 0 1px rgba(0,0,0,.6))}
+  .mastery-icon-lg{height:48px;width:48px;object-fit:contain;vertical-align:middle;filter:drop-shadow(0 0 1px rgba(0,0,0,.6))}
   .r-win{color:var(--win)} .r-lose{color:var(--lose)} .r-draw{color:var(--draw)}
   .pill-win{background:rgba(76,175,125,.18);color:var(--win)}
   .pill-lose{background:rgba(226,96,79,.18);color:var(--lose)}
@@ -102,11 +103,15 @@
   .bar{height:10px;background:var(--panel2);border-radius:5px;overflow:hidden;display:inline-block;vertical-align:middle;width:120px}
   .bar > i{display:block;height:100%;background:var(--accent)}
   .me{background:rgba(90,169,230,.14)!important}
+  tr.selected{box-shadow:inset 3px 0 0 var(--accent2,#7ee0c0)}
   .badge{display:inline-block;margin-left:6px;font-size:11px;padding:0 6px;border-radius:10px}
   .badge.kill{background:rgba(126,224,192,.2);color:var(--accent2)}
   .badge.death{background:rgba(226,96,79,.2);color:var(--lose)}
   .medals{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px}
-  .medal{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 10px;display:flex;justify-content:space-between}
+  .medal{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 10px;display:flex;align-items:center;gap:8px}
+  .medal-icon{width:28px;height:28px;object-fit:contain;flex:none}
+  .mini-medals{display:flex;gap:3px;flex-wrap:wrap;max-width:120px}
+  .mini-medal-icon{width:18px;height:18px;object-fit:contain;filter:drop-shadow(0 0 1px rgba(0,0,0,.6))}
   .muted{color:var(--muted)}
   .empty{color:var(--muted);padding:30px;text-align:center}
   .back{background:none;border:1px solid var(--line);color:var(--muted);border-radius:6px;padding:5px 12px;cursor:pointer;margin-bottom:12px}
@@ -167,10 +172,64 @@ function nationBadge(n){
 }
 var MASTERY_NAME=["","3 класс","2 класс","1 класс","Мастер"];
 var MASTERY_COLOR=["","#8a93a6","#6fae8f","#5a8fc9","#d4af37"];
-function masteryBadge(m,short){
+// real medal/mark-of-mastery icons, same CDN as map thumbnails and class
+// icons - confirmed live (2026-09): .../achievement/big/<name>.png for
+// medals (name = the WG-internal record name, e.g. "fighter", "duelist"),
+// .../achievement/<name>.png (no "big") for markOfMastery1..4.
+var ACH_ICON_CDN="https://glossary-static-cdn.lesta.ru/icons/wot/current/achievement/";
+function achIconUrl(icon,big){return ACH_ICON_CDN+(big?"big/":"")+encodeURIComponent(icon)+".png";}
+function masteryBadge(m,short,big){
   if(!m)return short?"":'<span class="muted">нет</span>';
-  var col=MASTERY_COLOR[m];
-  return '<span class="tag" style="background:'+col+'22;color:'+col+'">'+esc(short?MASTERY_NAME[m].replace("класс","кл."):MASTERY_NAME[m])+'</span>';
+  var col=MASTERY_COLOR[m], name=short?MASTERY_NAME[m].replace("класс","кл."):MASTERY_NAME[m];
+  var iconCls=big?"mastery-icon-lg":"cls-icon";
+  return '<span class="cls-badge" title="'+esc(MASTERY_NAME[m])+'">'+
+    '<img class="'+iconCls+'" src="'+achIconUrl("markOfMastery"+m,false)+'" alt="'+esc(name)+'" '+
+      'onerror="this.style.display=\'none\';this.nextElementSibling.style.display=\'inline-block\'">'+
+    '<span class="tag" style="display:none;background:'+col+'22;color:'+col+'">'+esc(name)+'</span>'+
+  '</span>';
+}
+// one battle award badge - icon when we resolved the WG-internal record name
+// (see results._achievement_dict), plain text pill otherwise.
+function medalHtml(a){
+  var name=a.name||achName(a.id);
+  return medalCountTile(name,null,a.icon);
+}
+// one (icon +) name (+ count) tile, shared by every place that renders a
+// medal/award as a small card: battle-detail "Награды за бой" (medalHtml,
+// count-less), Сводка's "Награды за всё время" (count, from aggregate.json's
+// medals/medalIcons), and anywhere else a medal count shows up. One place to
+// fix icon/layout for all of them, instead of each spot rolling its own
+// inline markup.
+function medalCountTile(name,count,icon){
+  var countHtml=count!=null?'<b>'+count+'</b>':'';
+  if(icon){
+    return '<div class="medal" title="'+esc(name)+'">'+
+      '<img class="medal-icon" src="'+achIconUrl(icon,true)+'" alt="'+esc(name)+'" '+
+        'onerror="this.style.display=\'none\';this.nextElementSibling.style.display=\'inline\'">'+
+      '<span style="display:none">'+esc(name)+'</span>'+countHtml+'</div>';
+  }
+  return '<div class="medal"><span>'+esc(name)+'</span>'+countHtml+'</div>';
+}
+// plain name+count tile (no icon) - shared by openPlayer()'s "Танки"/"Карты"/
+// "Сервера" lists, so a future addition (e.g. a tank icon) only needs fixing
+// here, not in three copy-pasted spots.
+function countTile(label,count){
+  return '<div class="medal"><span>'+esc(label)+'</span><b>'+count+'</b></div>';
+}
+// compact per-row award icons for the roster table (teamTable) - the same
+// per-player badges the game's own post-battle screen shows next to a name.
+function miniMedals(list){
+  if(!list||!list.length)return "";
+  return '<div class="mini-medals">'+list.map(function(a){
+    var name=a.name||achName(a.id);
+    if(a.icon)return '<img class="mini-medal-icon" src="'+achIconUrl(a.icon,true)+'" alt="" title="'+esc(name)+'" onerror="this.style.display=\'none\'">';
+    return '<span class="tag" style="font-size:10px" title="'+esc(name)+'">'+esc(name)+'</span>';
+  }).join("")+'</div>';
+}
+function deathCell(pl){
+  if(pl.survived)return '<span class="muted">жив</span>';
+  if(pl.deathAt!=null)return fmtDur(Math.round(pl.deathAt));
+  return '<span class="muted">—</span>';
 }
 function roman(t){return ["","I","II","III","IV","V","VI","VII","VIII","IX","X","XI"][t]||t||"?";}
 // the game exposes the real account name separately from whatever the
@@ -203,16 +262,22 @@ function combinedType(e){
   return (e.battleType||"")+(s?" ("+s+")":"");
 }
 
+// The real 6-color XVM rating scale (very_bad/bad/normal/good/very_good/
+// unique) - hex values pulled straight from XVM's own colors.xc config
+// (def.colorRating), same colors modxvm.com and kttc.ru both use for WN8/
+// win-rate. Thresholds are kttc.ru's current WN8/win-rate scale
+// (kttc.ru/wot/ru/info/colorscale, 2026) - the same numbers XVM/КТТС show,
+// not this project's own invented breakpoints.
+var RATING_COLORS=["#FE0E00","#FE7903","#F8F400","#60FF00","#02C9B3","#D042F3"];
 function wn8Color(v){
   if(v==null||isNaN(v))return "var(--muted)";
-  var stops=[[0,"#930D0D"],[300,"#CD3333"],[450,"#CC7A00"],[650,"#CCB800"],[900,"#849B24"],
-            [1200,"#4D7326"],[1600,"#4A92B4"],[2000,"#9C4DCC"],[2450,"#7A1FA2"],[2900,"#4B0082"]];
-  var c=stops[0][1];for(var i=0;i<stops.length;i++){if(v>=stops[i][0])c=stops[i][1];}return c;
+  var stops=[0,487,1008,1601,2422,3285];
+  var c=RATING_COLORS[0];for(var i=0;i<stops.length;i++){if(v>=stops[i])c=RATING_COLORS[i];}return c;
 }
 function wrColor(v){
   if(v==null||isNaN(v))return "var(--muted)";
-  var stops=[[0,"#930D0D"],[46,"#CC7A00"],[48.5,"#CCB800"],[51.5,"#849B24"],[54,"#4D7326"],[57,"#4A92B4"],[61,"#9C4DCC"],[65,"#7A1FA2"]];
-  var c=stops[0][1];for(var i=0;i<stops.length;i++){if(v>=stops[i][0])c=stops[i][1];}return c;
+  var stops=[0,46.36,49.18,52.55,57.82,63.5];
+  var c=RATING_COLORS[0];for(var i=0;i<stops.length;i++){if(v>=stops[i])c=RATING_COLORS[i];}return c;
 }
 function wn8Cell(v){return '<b style="color:'+wn8Color(v)+'"'+(v==null?' title="Нет данных WN8 для этого танка (обычно коллекционные/спец. машины вне таблицы)"':'')+'>'+(v==null?"—":num(v))+'</b>';}
 function wrCell(v){return '<b style="color:'+wrColor(v)+'">'+pct(v)+'</b>';}
@@ -683,18 +748,19 @@ function openBattle(id){
      ' · респ: команда '+esc(rec.spawn&&rec.spawn.team||"?")+(rec.spawn&&rec.spawn.point?", точка "+rec.spawn.point:"")+
      (rec.spawn&&rec.spawn.pos?' <span class="muted">['+rec.spawn.pos.join(", ")+']</span>':"")+'</div></div>';
 
+  var creditsSub=(p.creditsSpent?"заработано "+num(p.creditsEarned)+" − ремонт/снаряды "+num(p.creditsSpent):null);
   h+='<div class="grid3">'+
      kpi("Мой урон",num(p.damage))+kpi("Фраги",num(p.frags))+
      kpi("Ассист",num((p.assistRadio||0)+(p.assistTrack||0)+(p.assistStun||0)))+
      kpi("Заблокировано",num(p.blocked))+kpi("Засвет",num(p.spotted))+
-     kpi("Опыт",num(p.xp))+kpi("Серебро",num(p.credits))+
+     kpi("Опыт",num(p.xp))+kpi("Серебро",num(p.credits),creditsSub,p.credits<0?"#e2604f":null)+
      kpi("WN8 за бой",p.wn8==null?"—":num(p.wn8),p.wn8==null?"нет в таблице WN8 (спец./коллекционный танк)":null,wn8Color(p.wn8))+
-     kpi("Знак классности",masteryBadge(p.markOfMastery))+
+     kpi("Знак классности",masteryBadge(p.markOfMastery,false,true))+
      '</div>';
 
   if((p.achievements||[]).length)
     h+='<div class="card"><h3>Награды за бой ('+p.achievements.length+')</h3><div class="medals">'+
-       p.achievements.map(function(a){return '<div class="medal"><span>'+esc(a.name||achName(a.id))+'</span></div>';}).join("")+'</div></div>';
+       p.achievements.map(medalHtml).join("")+'</div></div>';
 
   h+='<div class="grid2">'+teamTable("Моя команда",rec.teams[myTeam],p.accountId,killedIds,killerId)+
      teamTable("Противник",rec.teams[enemyTeam],p.accountId,killedIds,killerId)+'</div>';
@@ -706,18 +772,38 @@ function openBattle(id){
 
   root.innerHTML=h;
   root.querySelector(".back").onclick=render;
-  if(document.getElementById("battle-stream"))drawBattleStream(document.getElementById("battle-stream"),rec);
+
+  var stream=null;
+  if(document.getElementById("battle-stream"))stream=drawBattleStream(document.getElementById("battle-stream"),rec);
+
+  function selectPlayer(pid){
+    root.querySelectorAll("tr[data-pid]").forEach(function(tr){
+      tr.classList.toggle("selected",tr.dataset.pid===pid);
+    });
+    if(stream)stream.select(pid);
+  }
+  root.querySelectorAll("tr[data-pid]").forEach(function(tr){
+    tr.onclick=function(){selectPlayer(tr.dataset.pid);};
+  });
+  if(stream)selectPlayer(String(p.accountId));
 }
 
 function drawBattleStream(box,rec){
   var st=rec.stream||{}, size=380;
-  // route on minimap
+  var me=rec.personal||{}, myId=String(me.accountId);
   var geo=rec.map&&rec.map.geometry;
+
+  // zoomable viewport: fixed-size window with overflow hidden, wrap (map
+  // image + canvas together) scaled/panned inside it - lets tight spots on
+  // the map be told apart instead of everything collapsing into one pixel.
+  var viewport=document.createElement("div");
+  viewport.style.cssText="position:relative;width:"+size+"px;height:"+size+"px;overflow:hidden;background:#0c0f14;border:1px solid var(--line);border-radius:8px";
   var wrap=document.createElement("div");
-  wrap.style.cssText="position:relative;width:"+size+"px;height:"+size+"px;background:#0c0f14;border:1px solid var(--line);border-radius:8px;overflow:hidden";
+  wrap.style.cssText="position:absolute;top:0;left:0;width:"+size+"px;height:"+size+"px;transform-origin:50% 50%";
   if(geo){var img=new Image();img.src=minimapURL(geo);
     img.style.cssText="position:absolute;inset:0;width:100%;height:100%;opacity:.5";img.onerror=function(){img.style.display="none";};wrap.appendChild(img);}
   var cv=document.createElement("canvas");cv.width=cv.height=size;cv.style.cssText="position:absolute;inset:0;width:100%;height:100%";wrap.appendChild(cv);
+  viewport.appendChild(wrap);
   var ctx=cv.getContext("2d");
   var b=st.mapBounds;
   function xy(x,z){
@@ -725,96 +811,436 @@ function drawBattleStream(box,rec){
     var u=(x-b[0][0])/((b[1][0]-b[0][0])||1), v=(z-b[0][1])/((b[1][1]-b[0][1])||1);
     return [u*size, v*size];
   }
-  var r=st.route||[];
-  if(b&&r.length){
-    ctx.lineWidth=2;ctx.strokeStyle="rgba(90,169,230,.9)";ctx.beginPath();
-    var started=false;
-    r.forEach(function(pt){var q=xy(pt[1],pt[2]);if(!q)return;if(!started){ctx.moveTo(q[0],q[1]);started=true;}else ctx.lineTo(q[0],q[1]);});
-    ctx.stroke();
-    // prefer the actual recorded spawn position over route[0] - the route's
-    // first sample can land a couple seconds (and a few meters) after spawn
-    var spawnPos=rec.spawn&&rec.spawn.pos;
-    var s0=spawnPos?xy(spawnPos[0],spawnPos[2]):xy(r[0][1],r[0][2]);
-    if(s0){ctx.fillStyle="#7ee0c0";ctx.strokeStyle="#0c0f14";ctx.lineWidth=1.5;
-      ctx.beginPath();ctx.arc(s0[0],s0[1],5,0,7);ctx.fill();ctx.stroke();}
-  }
-  (st.kills||[]).forEach(function(k){
-    if(!b)return;
-    if(k.mine){
-      // mark both ends: where I fired the finishing shot from (ring) and
-      // where the enemy died (filled dot), joined by a thin line
-      var ap=k.attackerPos, vp=k.victimPos;
-      var qa=ap&&xy(ap[0],ap[1]), qv=vp&&xy(vp[0],vp[1]);
-      if(qa&&qv){ctx.strokeStyle="rgba(126,224,192,.7)";ctx.lineWidth=1;
-        ctx.beginPath();ctx.moveTo(qa[0],qa[1]);ctx.lineTo(qv[0],qv[1]);ctx.stroke();}
-      if(qa){ctx.fillStyle="#0c0f14";ctx.strokeStyle="#7ee0c0";ctx.lineWidth=2;
-        ctx.beginPath();ctx.arc(qa[0],qa[1],5,0,7);ctx.fill();ctx.stroke();}
-      if(qv){ctx.fillStyle="#7ee0c0";ctx.beginPath();ctx.arc(qv[0],qv[1],5,0,7);ctx.fill();}
-      return;
-    }
-    var pos=k.victimPos;if(!pos)return;var q=xy(pos[0],pos[1]);if(!q)return;
-    ctx.fillStyle=k.iDied?"#e2604f":"rgba(170,170,170,.35)";
-    ctx.beginPath();ctx.arc(q[0],q[1],k.iDied?6:3,0,7);ctx.fill();
-  });
-  box.appendChild(wrap);
-  var legend=document.createElement("div");legend.className="muted";legend.style.cssText="max-width:"+size+"px;margin-top:6px;font-size:11px;line-height:1.6";
-  legend.innerHTML='<span style="color:#5aa9e6">━</span> маршрут · '+
-    '<span style="color:#7ee0c0">●</span> респаун · '+
-    '<span style="color:#e2604f">●</span> твоя смерть · '+
-    '<span style="color:#7ee0c0">◌</span> твой выстрел → <span style="color:#7ee0c0">●</span> твой фраг · '+
-    '<span style="color:rgba(170,170,170,.9)">●</span> прочие фраги в бою (не твои)';
-  box.appendChild(legend);
-  if(!b){var w=document.createElement("div");w.className="muted";w.style.maxWidth="300px";
-    w.textContent="Границы карты не считались - маршрут не наложить. Появятся со следующих боёв.";box.appendChild(w);}
 
-  // HP timeline
-  var tl=document.createElement("div");tl.style.cssText="flex:1;min-width:280px";
-  var W=Math.max(280, box.clientWidth-size-40), H=140;
-  var hp=r.filter(function(p){return p[3]!=null;});
-  if(hp.length){
-    var maxT=r[r.length-1][0]||1;
-    var padL=36,padB=22,padT=8,padR=6;
-    var pw=W-padL-padR, ph=H-padT-padB;
-    function px(t){return padL+t/maxT*pw;}
-    function py(v){return padT+(1-v)*ph;}
-    var svg='<svg viewBox="0 0 '+W+' '+H+'" style="width:100%;height:'+H+'px;background:var(--panel2);border-radius:8px">';
-    // Y gridlines + % labels
-    [0,0.5,1].forEach(function(v){
-      var y=py(v).toFixed(1);
-      svg+='<line x1="'+padL+'" y1="'+y+'" x2="'+(W-padR)+'" y2="'+y+'" stroke="var(--line)" stroke-width="1"/>';
-      svg+='<text x="'+(padL-6)+'" y="'+(py(v)+3).toFixed(1)+'" font-size="12" fill="var(--muted)" text-anchor="end">'+Math.round(v*100)+'%</text>';
+  // everything map-related goes in one block column, not straight into
+  // `box` (a flex row) - box's default align-items:stretch would otherwise
+  // stretch each loose child to the row's full height, which for a nested
+  // flex row like zoomBar means its buttons stretch vertically too (real
+  // bug: zoom buttons rendered as ~380px-tall bars).
+  var mapCol=document.createElement("div");
+  mapCol.style.cssText="width:"+size+"px";
+  box.appendChild(mapCol);
+
+  // "Один игрок" (existing click-to-select behaviour) vs "Все сразу" (an
+  // animated everyone-at-once playback, built entirely from stream data
+  // that's already collected - no new capture needed).
+  var modeBar=document.createElement("div");
+  modeBar.style.cssText="display:flex;gap:4px;margin-bottom:6px";
+  modeBar.innerHTML='<button type="button" class="btn" data-mode="single">Один игрок</button>'+
+    '<button type="button" class="btn ghost" data-mode="all">Все сразу</button>';
+  mapCol.appendChild(modeBar);
+
+  var zoomBar=document.createElement("div");
+  zoomBar.style.cssText="display:flex;gap:4px;margin-bottom:6px";
+  zoomBar.innerHTML='<button type="button" class="btn ghost" data-zoom="out">−</button>'+
+    '<button type="button" class="btn ghost" data-zoom="reset">100%</button>'+
+    '<button type="button" class="btn ghost" data-zoom="in">+</button>';
+  mapCol.appendChild(zoomBar);
+
+  var infoBar=document.createElement("div");
+  infoBar.style.cssText="display:flex;gap:8px;align-items:center;margin-bottom:6px;flex-wrap:wrap";
+  mapCol.appendChild(infoBar);
+
+  mapCol.appendChild(viewport);
+
+  var scale=1, panX=0, panY=0, dragging=false, dragX=0, dragY=0, dragPanX=0, dragPanY=0;
+  function applyTransform(){wrap.style.transform="translate("+panX+"px,"+panY+"px) scale("+scale+")";}
+  zoomBar.querySelectorAll("button[data-zoom]").forEach(function(btn){
+    btn.onclick=function(){
+      var act=btn.dataset.zoom;
+      if(act==="in")scale=Math.min(4,scale+1);
+      else if(act==="out")scale=Math.max(1,scale-1);
+      else scale=1;
+      if(scale===1){panX=0;panY=0;}
+      viewport.style.cursor=scale>1?"grab":"default";
+      applyTransform();
+    };
+  });
+  viewport.onmousedown=function(e){
+    if(scale<=1)return;
+    dragging=true;dragX=e.clientX;dragY=e.clientY;dragPanX=panX;dragPanY=panY;
+    viewport.style.cursor="grabbing";
+  };
+  viewport.onmousemove=function(e){
+    if(!dragging)return;
+    panX=dragPanX+(e.clientX-dragX);panY=dragPanY+(e.clientY-dragY);
+    applyTransform();
+  };
+  viewport.onmouseup=viewport.onmouseleave=function(){
+    dragging=false;viewport.style.cursor=scale>1?"grab":"default";
+  };
+
+  // allies are always visible (stream.allyRoutes, a full route like mine)
+  // while enemies only resolve while actually spotted (stream.enemySpots, a
+  // sparse breadcrumb trail) - same live-position feed the heat-maps use.
+  var r=st.route||[];
+  function routeFor(id){
+    if(id===myId)return {pts:r.map(function(p){return [p[0],p[1],p[2]];}),full:true};
+    if((st.allyRoutes||{})[id])return {pts:st.allyRoutes[id].map(function(p){return [p[0],p[1],p[2]];}),full:true};
+    if((st.enemySpots||{})[id])return {pts:st.enemySpots[id].map(function(p){return [p[0],p[1],p[2]];}),full:false};
+    return {pts:[],full:true};
+  }
+  function isMineFor(k,id){return String(k.attackerAcc)===id;}
+  function isDiedFor(k,id){return String(k.victimAcc)===id;}
+
+  function drawBases(){
+    if(!b)return;
+    (st.bases||[]).forEach(function(base){
+      var q=xy(base.pos[0],base.pos[1]);if(!q)return;
+      ctx.fillStyle=base.team===1?"rgba(90,169,230,.55)":"rgba(226,166,79,.55)";
+      ctx.strokeStyle="rgba(255,255,255,.6)";ctx.lineWidth=1;
+      ctx.beginPath();ctx.rect(q[0]-5,q[1]-5,10,10);ctx.fill();ctx.stroke();
     });
-    // X time ticks
-    var tickStep=[10,15,30,60,120,300,600].reduce(function(best,s){return (maxT/s<=6)?(best==null?s:Math.min(best,s)):best;},null)||600;
-    function mmss(s){var m=Math.floor(s/60),ss=s%60;return m+":"+(ss<10?"0":"")+ss;}
-    for(var tt=0;tt<=maxT;tt+=tickStep){
-      var x=px(tt).toFixed(1);
-      svg+='<line x1="'+x+'" y1="'+padT+'" x2="'+x+'" y2="'+(H-padB)+'" stroke="var(--line)" stroke-width="1" opacity="0.5"/>';
-      svg+='<text x="'+x+'" y="'+(H-4)+'" font-size="12" fill="var(--muted)" text-anchor="middle">'+mmss(Math.round(tt))+'</text>';
-    }
-    svg+='<polyline fill="none" stroke="#4caf7d" stroke-width="2" points="'+
-      hp.map(function(p){return px(p[0]).toFixed(1)+","+py(p[3]).toFixed(1);}).join(" ")+'"/>';
-    // dots where HP actually changed (damage taken), so drops are easy to spot
-    for(var i=1;i<hp.length;i++){
-      if(hp[i][3]!==hp[i-1][3]){
-        svg+='<circle cx="'+px(hp[i][0]).toFixed(1)+'" cy="'+py(hp[i][3]).toFixed(1)+'" r="3" fill="#4caf7d">'+
-          '<title>'+fmtDur(Math.round(hp[i][0]))+' · HP '+Math.round(hp[i][3]*100)+'%</title></circle>';
+    (st.neutralPoints||[]).forEach(function(pos){
+      var q=xy(pos[0],pos[1]);if(!q)return;
+      ctx.fillStyle="rgba(226,226,120,.55)";ctx.strokeStyle="rgba(255,255,255,.6)";ctx.lineWidth=1;
+      ctx.beginPath();
+      ctx.moveTo(q[0],q[1]-6);ctx.lineTo(q[0]+6,q[1]);ctx.lineTo(q[0],q[1]+6);ctx.lineTo(q[0]-6,q[1]);
+      ctx.closePath();ctx.fill();ctx.stroke();
+    });
+  }
+
+  function redraw(id){
+    ctx.clearRect(0,0,size,size);
+    drawBases();
+    var route=routeFor(id);
+    if(b&&route.pts.length){
+      // draw connected runs only across a real *continuous* sighting - a gap
+      // over ~2.5s (sampling is ~1s) means we lost track in between, so a
+      // straight line there would imply movement we never actually saw. A
+      // short, dense sighting (several 1s samples close together) now reads
+      // as a visible mini-track instead of one indistinguishable dot cluster
+      // - real bug report: sparsely-spotted enemies looked like "just 2
+      // points" even though the underlying data had dozens, all overlapping.
+      var valid=[];
+      route.pts.forEach(function(pt){var q=xy(pt[1],pt[2]);if(q)valid.push({t:pt[0],x:q[0],y:q[1]});});
+      var runs=[],cur=[];
+      valid.forEach(function(p,i){
+        if(i>0&&(p.t-valid[i-1].t)>2.5){if(cur.length)runs.push(cur);cur=[];}
+        cur.push(p);
+      });
+      if(cur.length)runs.push(cur);
+      ctx.lineWidth=2;ctx.strokeStyle=route.full?"rgba(90,169,230,.9)":"rgba(226,166,79,.85)";
+      if(!route.full)ctx.setLineDash([4,4]);
+      runs.forEach(function(run){
+        if(run.length<2)return;
+        ctx.beginPath();
+        run.forEach(function(p,i){if(i===0)ctx.moveTo(p.x,p.y);else ctx.lineTo(p.x,p.y);});
+        ctx.stroke();
+      });
+      ctx.setLineDash([]);
+      if(!route.full){
+        // sparse/spotted-only trail - mark each known sighting too, since a
+        // lone sighting (run length 1) wouldn't get a line at all otherwise
+        ctx.fillStyle="rgba(226,166,79,.9)";
+        valid.forEach(function(p){ctx.beginPath();ctx.arc(p.x,p.y,3,0,7);ctx.fill();});
       }
+      // prefer the actual recorded spawn position over route[0] for "me" -
+      // the route's first sample can land a couple seconds (and a few
+      // meters) after spawn
+      var spawnPos=id===myId&&rec.spawn&&rec.spawn.pos;
+      var s0=spawnPos?xy(spawnPos[0],spawnPos[2]):(valid[0]&&[valid[0].x,valid[0].y]);
+      if(s0){ctx.fillStyle="#7ee0c0";ctx.strokeStyle="#0c0f14";ctx.lineWidth=1.5;
+        ctx.beginPath();ctx.arc(s0[0],s0[1],5,0,7);ctx.fill();ctx.stroke();}
     }
     (st.kills||[]).forEach(function(k){
-      var x=px(k.t).toFixed(1);
-      var col=k.iDied?"#e2604f":k.mine?"#7ee0c0":"#556";
-      svg+='<line x1="'+x+'" y1="'+padT+'" x2="'+x+'" y2="'+(H-padB)+'" stroke="'+col+'" stroke-width="'+(k.iDied?2:1)+'" opacity="'+(k.iDied||k.mine?0.9:0.3)+'"/>';
+      if(!b)return;
+      if(isMineFor(k,id)){
+        // mark both ends: where the selected player fired the finishing shot
+        // from (ring) and where the enemy died (filled dot), joined by a
+        // thin line
+        var ap=k.attackerPos, vp=k.victimPos;
+        var qa=ap&&xy(ap[0],ap[1]), qv=vp&&xy(vp[0],vp[1]);
+        if(qa&&qv){ctx.strokeStyle="rgba(126,224,192,.7)";ctx.lineWidth=1;
+          ctx.beginPath();ctx.moveTo(qa[0],qa[1]);ctx.lineTo(qv[0],qv[1]);ctx.stroke();}
+        if(qa){ctx.fillStyle="#0c0f14";ctx.strokeStyle="#7ee0c0";ctx.lineWidth=2;
+          ctx.beginPath();ctx.arc(qa[0],qa[1],5,0,7);ctx.fill();ctx.stroke();}
+        if(qv){ctx.fillStyle="#7ee0c0";ctx.beginPath();ctx.arc(qv[0],qv[1],5,0,7);ctx.fill();}
+        return;
+      }
+      if(isDiedFor(k,id)){
+        var pos=k.victimPos;if(!pos)return;var q=xy(pos[0],pos[1]);if(!q)return;
+        ctx.fillStyle="#e2604f";ctx.beginPath();ctx.arc(q[0],q[1],6,0,7);ctx.fill();
+        return;
+      }
+      // context only: other frags in the battle, unrelated to whoever's
+      // selected - small and dim so they don't compete with the highlighted
+      // ones above
+      var pos=k.victimPos;if(!pos)return;var q=xy(pos[0],pos[1]);if(!q)return;
+      ctx.fillStyle="rgba(170,170,170,.35)";
+      ctx.beginPath();ctx.arc(q[0],q[1],3,0,7);ctx.fill();
     });
-    svg+='</svg>';
-    tl.innerHTML='<div class="muted" style="margin-bottom:4px">HP по времени · зелёная линия - твоё HP, точки - момент изменения · '+
-      '<span style="color:#7ee0c0">│</span> твой фраг · <span style="color:#e2604f">│</span> твоя смерть · серые - прочие</div>'+svg+
-      '<div class="muted" style="margin-top:6px">бой 0:00 → '+fmtDur(Math.round(maxT))+
-      (st.deathAt?" · погиб на "+fmtDur(Math.round(st.deathAt)):" · дожил")+'</div>';
-  } else {
-    tl.innerHTML='<div class="muted">HP по времени не собран (нужен трекинг боя, v0.2+).</div>';
   }
+
+  var legend=document.createElement("div");legend.className="muted";legend.style.cssText="max-width:"+size+"px;margin-top:6px;font-size:11px;line-height:1.6";
+  legend.innerHTML='<span style="color:#5aa9e6">━</span> маршрут (виден всегда) · '+
+    '<span style="color:#e2a64f">┄</span> только пока засвечен (противник) · '+
+    '<span style="color:#7ee0c0">●</span> респаун/начало трека · '+
+    '<span style="color:#e2604f">●</span> смерть выбранного · '+
+    '<span style="color:#7ee0c0">◌</span> выстрел выбранного → <span style="color:#7ee0c0">●</span> его фраг · '+
+    '<span style="color:rgba(170,170,170,.9)">●</span> прочие фраги в бою'+
+    (((st.bases||[]).length||(st.neutralPoints||[]).length)?' · <span style="color:#5aa9e6">▪</span>/<span style="color:#e2a64f">▪</span> базы команд · <span style="color:#e2e278">◆</span> нейтральная точка':'');
+  mapCol.appendChild(legend);
+  if(!b){var w=document.createElement("div");w.className="muted";w.style.maxWidth="300px";
+    w.textContent="Границы карты не считались - маршрут не наложить. Появятся со следующих боёв.";mapCol.appendChild(w);}
+
+  // HP timeline - only "me" has continuous HP samples (nobody else's health
+  // is ever sampled), so the chart itself is built once and either shown or
+  // swapped for a note depending on who's selected.
+  var tl=document.createElement("div");tl.style.cssText="flex:1;min-width:280px";
   box.appendChild(tl);
+  var hpHtml=buildHpHtml(rec,r,st,box,size);
+
+  function select(id){
+    currentSingleId=id;
+    redraw(id);
+    var label=document.getElementById("stream-selected-label");
+    if(label)label.textContent=id===myId?"Показан: ты":"Показан: "+(playerNameById(rec,id)||"?");
+    tl.innerHTML=id===myId?hpHtml:'<div class="muted">HP по времени отслеживается только для тебя - у остальных игроков этих данных нет.</div>';
+  }
+
+  // "Все сразу": animate every vehicle's position at once. Unlike a replay
+  // site (which parses the .wotreplay file and knows everyone's position
+  // every tick), we only ever collected what the live client actually saw -
+  // full for me/allies, spotted-only bursts for enemies - so an enemy
+  // honestly vanishes from the animation when nobody can see them, rather
+  // than being made up.
+  var currentSingleId=myId, mode="single";
+  var tracks=buildTracks(rec);
+  var maxAllT=Object.keys(tracks).reduce(function(m,id){
+    var pts=tracks[id].pts;
+    return pts.length?Math.max(m,pts[pts.length-1][0]):m;
+  },0);
+  var showGroups={me:true,ally:true,enemy:true};
+  var playing=false,curT=0,speed=4,lastFrameTs=null,rafId=null;
+  function mmss(s){var m=Math.floor(s/60),ss=s%60;return m+":"+(ss<10?"0":"")+ss;}
+  function hpAt(t){
+    var hp=r.filter(function(p){return p[3]!=null;});
+    if(!hp.length)return null;
+    for(var i=0;i<hp.length-1;i++){if(t>=hp[i][0]&&t<=hp[i+1][0])return hp[i][3];}
+    return t<hp[0][0]?hp[0][3]:hp[hp.length-1][3];
+  }
+  function renderFrame(t){
+    ctx.clearRect(0,0,size,size);
+    drawBases();
+    if(b){
+      Object.keys(tracks).forEach(function(id){
+        var tr=tracks[id];
+        if(!showGroups[tr.team])return;
+        var p=positionAt(tr,t);if(!p)return;
+        var q=xy(p[0],p[1]);if(!q)return;
+        var col=tr.team==="me"?"#7ee0c0":tr.team==="ally"?"#5aa9e6":"#e2a64f";
+        var rad=tr.team==="me"?6:4;
+        if(tr.team==="me"){
+          var hp=hpAt(t);
+          if(hp!=null){
+            ctx.strokeStyle=hp>0.5?"#4caf7d":hp>0.2?"#c9a227":"#e2604f";
+            ctx.lineWidth=2;ctx.beginPath();ctx.arc(q[0],q[1],rad+3,0,7);ctx.stroke();
+          }
+        }
+        ctx.fillStyle=col;ctx.strokeStyle="#0c0f14";ctx.lineWidth=1;
+        ctx.beginPath();ctx.arc(q[0],q[1],rad,0,7);ctx.fill();ctx.stroke();
+      });
+    }
+    var timeLabel=document.getElementById("stream-time-label");
+    if(timeLabel)timeLabel.textContent=mmss(Math.round(t))+" / "+mmss(Math.round(maxAllT));
+    var scrubEl=document.getElementById("stream-scrub");
+    if(scrubEl&&document.activeElement!==scrubEl)scrubEl.value=t;
+  }
+  function updatePlayButton(){
+    var btn=document.getElementById("stream-playpause");
+    if(btn)btn.textContent=playing?"⏸":"▶";
+  }
+  function stopPlayback(){playing=false;lastFrameTs=null;if(rafId)cancelAnimationFrame(rafId);rafId=null;updatePlayButton();}
+  function tick(now){
+    if(!playing||!document.body.contains(viewport)){playing=false;return;}
+    if(lastFrameTs!=null)curT=Math.min(maxAllT,curT+(now-lastFrameTs)/1000*speed);
+    lastFrameTs=now;
+    renderFrame(curT);
+    if(curT>=maxAllT){stopPlayback();return;}
+    rafId=requestAnimationFrame(tick);
+  }
+  function togglePlay(){
+    playing=!playing;updatePlayButton();
+    if(playing){if(curT>=maxAllT)curT=0;lastFrameTs=null;rafId=requestAnimationFrame(tick);}
+    else if(rafId)cancelAnimationFrame(rafId);
+  }
+  function renderInfoBar(){
+    if(mode==="single"){
+      infoBar.innerHTML='<span class="muted" id="stream-selected-label"></span>';
+      return;
+    }
+    infoBar.innerHTML=
+      '<button type="button" class="btn ghost" id="stream-playpause">▶</button>'+
+      '<input type="range" id="stream-scrub" min="0" max="'+maxAllT+'" step="0.1" value="'+curT+'" style="flex:1;min-width:120px">'+
+      '<select id="stream-speed" class="btn ghost">'+
+        [1,2,4,8].map(function(s){return '<option value="'+s+'"'+(s===speed?" selected":"")+'>'+s+'×</option>';}).join("")+
+      '</select>'+
+      '<span class="muted" id="stream-time-label" style="min-width:80px">'+mmss(Math.round(curT))+' / '+mmss(Math.round(maxAllT))+'</span>'+
+      '<label class="muted" style="display:flex;align-items:center;gap:3px;margin-left:6px">'+
+        '<input type="checkbox" id="stream-show-me"'+(showGroups.me?" checked":"")+'> Я</label>'+
+      '<label class="muted" style="display:flex;align-items:center;gap:3px">'+
+        '<input type="checkbox" id="stream-show-ally"'+(showGroups.ally?" checked":"")+'> Союзники</label>'+
+      '<label class="muted" style="display:flex;align-items:center;gap:3px">'+
+        '<input type="checkbox" id="stream-show-enemy"'+(showGroups.enemy?" checked":"")+'> Противники</label>';
+    document.getElementById("stream-playpause").onclick=togglePlay;
+    document.getElementById("stream-scrub").oninput=function(){
+      stopPlayback();curT=parseFloat(this.value);renderFrame(curT);
+    };
+    document.getElementById("stream-speed").onchange=function(){speed=parseFloat(this.value);};
+    document.getElementById("stream-show-me").onchange=function(){showGroups.me=this.checked;renderFrame(curT);};
+    document.getElementById("stream-show-ally").onchange=function(){showGroups.ally=this.checked;renderFrame(curT);};
+    document.getElementById("stream-show-enemy").onchange=function(){showGroups.enemy=this.checked;renderFrame(curT);};
+  }
+  function setMode(m){
+    if(m===mode)return;
+    mode=m;
+    modeBar.querySelectorAll("button").forEach(function(btn){btn.className="btn"+(btn.dataset.mode===m?"":" ghost");});
+    stopPlayback();
+    renderInfoBar();
+    if(m==="single")select(currentSingleId);
+    else{curT=0;renderFrame(0);}
+  }
+  modeBar.querySelectorAll("button[data-mode]").forEach(function(btn){
+    btn.onclick=function(){setMode(btn.dataset.mode);};
+  });
+
+  function selectPlayerExternal(id){
+    if(mode!=="single")setMode("single");
+    else renderInfoBar();
+    select(id);
+  }
+  renderInfoBar();
+  select(myId);
+  return {select:selectPlayerExternal};
+}
+
+// per-vehicle position tracks for the "Все сразу" playback: full continuous
+// data for me/allies (stream.route/allyRoutes), sparse spotted-only bursts
+// for enemies (stream.enemySpots) - same source data routeFor() already uses
+// for the single-player view, just indexed by every account at once.
+function buildTracks(rec){
+  var st=rec.stream||{}, myId=String((rec.personal||{}).accountId);
+  var tracks={};
+  tracks[myId]={team:"me",full:true,pts:(st.route||[]).map(function(p){return [p[0],p[1],p[2]];})};
+  Object.keys(st.allyRoutes||{}).forEach(function(id){
+    if(id===myId)return;
+    tracks[id]={team:"ally",full:true,pts:st.allyRoutes[id]};
+  });
+  Object.keys(st.enemySpots||{}).forEach(function(id){
+    tracks[id]={team:"enemy",full:false,pts:st.enemySpots[id]};
+  });
+  return tracks;
+}
+
+// where a track's vehicle was at time t: linear interpolation between the
+// two bracketing samples, EXCEPT for a sparse (enemy) track where the gap
+// between them is a real "lost track of them" gap (>2.5s, same continuous-
+// sighting threshold as the single-player route line) - there, the vehicle
+// just isn't shown, honestly reflecting that nobody could see it right then.
+function positionAt(track,t){
+  var pts=track.pts;if(!pts.length)return null;
+  for(var i=0;i<pts.length-1;i++){
+    if(t>=pts[i][0]&&t<=pts[i+1][0]){
+      var gap=pts[i+1][0]-pts[i][0];
+      if(!track.full&&gap>2.5)return null;
+      var f=gap?(t-pts[i][0])/gap:0;
+      return [pts[i][1]+(pts[i+1][1]-pts[i][1])*f, pts[i][2]+(pts[i+1][2]-pts[i][2])*f];
+    }
+  }
+  if(t<pts[0][0])return track.full?[pts[0][1],pts[0][2]]:null;
+  var last=pts[pts.length-1];
+  if(!track.full&&(t-last[0])>2.5)return null;
+  return [last[1],last[2]];
+}
+
+function playerNameById(rec,id){
+  var found=null;
+  Object.keys(rec.teams||{}).forEach(function(tk){
+    (rec.teams[tk].players||[]).forEach(function(pl){if(String(pl.accountId)===id)found=pl.name;});
+  });
+  return found;
+}
+
+function buildHpHtml(rec,r,st,box,size){
+  var W=Math.max(280, box.clientWidth-size-40), H=140;
+  var hp=r.filter(function(p){return p[3]!=null;});
+  if(!hp.length)return '<div class="muted">HP по времени не собран (нужен трекинг боя, v0.2+).</div>';
+  var maxT=r[r.length-1][0]||1;
+  var padL=36,padB=22,padT=8,padR=6;
+  var pw=W-padL-padR, ph=H-padT-padB;
+  // Compress quiet stretches, expand action-dense ones: bucket the battle
+  // into 5s windows, weight each by whether HP changed / how many kills
+  // landed in it, then place a real timestamp `t` at its *cumulative
+  // weight* position instead of linearly - ticks still show real mm:ss,
+  // they just end up spaced by how much happened, not by how long it took.
+  var warp=buildTimeWarp(hp,st.kills,maxT);
+  function px(t){return padL+warp(t)/maxT*pw;}
+  function py(v){return padT+(1-v)*ph;}
+  var svg='<svg viewBox="0 0 '+W+' '+H+'" style="width:100%;height:'+H+'px;background:var(--panel2);border-radius:8px">';
+  [0,0.5,1].forEach(function(v){
+    var y=py(v).toFixed(1);
+    svg+='<line x1="'+padL+'" y1="'+y+'" x2="'+(W-padR)+'" y2="'+y+'" stroke="var(--line)" stroke-width="1"/>';
+    svg+='<text x="'+(padL-6)+'" y="'+(py(v)+3).toFixed(1)+'" font-size="12" fill="var(--muted)" text-anchor="end">'+Math.round(v*100)+'%</text>';
+  });
+  var tickStep=[10,15,30,60,120,300,600].reduce(function(best,s){return (maxT/s<=6)?(best==null?s:Math.min(best,s)):best;},null)||600;
+  function mmss(s){var m=Math.floor(s/60),ss=s%60;return m+":"+(ss<10?"0":"")+ss;}
+  for(var tt=0;tt<=maxT;tt+=tickStep){
+    var x=px(tt).toFixed(1);
+    svg+='<line x1="'+x+'" y1="'+padT+'" x2="'+x+'" y2="'+(H-padB)+'" stroke="var(--line)" stroke-width="1" opacity="0.5"/>';
+    svg+='<text x="'+x+'" y="'+(H-4)+'" font-size="12" fill="var(--muted)" text-anchor="middle">'+mmss(Math.round(tt))+'</text>';
+  }
+  svg+='<polyline fill="none" stroke="#4caf7d" stroke-width="2" points="'+
+    hp.map(function(p){return px(p[0]).toFixed(1)+","+py(p[3]).toFixed(1);}).join(" ")+'"/>';
+  for(var i=1;i<hp.length;i++){
+    if(hp[i][3]!==hp[i-1][3]){
+      svg+='<circle cx="'+px(hp[i][0]).toFixed(1)+'" cy="'+py(hp[i][3]).toFixed(1)+'" r="3" fill="#4caf7d">'+
+        '<title>'+fmtDur(Math.round(hp[i][0]))+' · HP '+Math.round(hp[i][3]*100)+'%</title></circle>';
+    }
+  }
+  (st.kills||[]).forEach(function(k){
+    var x=px(k.t).toFixed(1);
+    var col=k.iDied?"#e2604f":k.mine?"#7ee0c0":"#556";
+    svg+='<line x1="'+x+'" y1="'+padT+'" x2="'+x+'" y2="'+(H-padB)+'" stroke="'+col+'" stroke-width="'+(k.iDied?2:1)+'" opacity="'+(k.iDied||k.mine?0.9:0.3)+'"/>';
+  });
+  svg+='</svg>';
+  return '<div class="muted" style="margin-bottom:4px">HP по времени (шкала сжата в затишье, растянута в моменты урона/фрагов) · зелёная линия - твоё HP, точки - момент изменения · '+
+    '<span style="color:#7ee0c0">│</span> твой фраг · <span style="color:#e2604f">│</span> твоя смерть · серые - прочие</div>'+svg+
+    '<div class="muted" style="margin-top:6px">бой 0:00 → '+fmtDur(Math.round(maxT))+
+    (st.deathAt?" · погиб на "+fmtDur(Math.round(st.deathAt)):" · дожил")+'</div>';
+}
+
+// Non-linear time axis for the HP chart: bucket the battle into `bw`-second
+// windows, weight each by activity (HP change / kills), then map a real
+// timestamp to its position in the *cumulative weight* curve instead of
+// linear time. Idle buckets (weight 1, the floor) end up compressed together;
+// action-dense buckets get proportionally more horizontal room. The result
+// is still scaled back into [0,maxT] so callers can keep using it exactly
+// like a plain (warped) time value - real mm:ss tick labels just land at
+// wherever that timestamp's activity-weighted position actually is.
+function buildTimeWarp(hp,kills,maxT){
+  var bw=5;
+  var nb=Math.max(1,Math.ceil(maxT/bw));
+  var weight=[];for(var i=0;i<nb;i++)weight.push(1);
+  for(var j=1;j<hp.length;j++){
+    if(hp[j][3]!==hp[j-1][3]){
+      var bi=Math.min(nb-1,Math.max(0,Math.floor(hp[j][0]/bw)));
+      weight[bi]+=4;
+    }
+  }
+  (kills||[]).forEach(function(k){
+    var bi=Math.min(nb-1,Math.max(0,Math.floor((k.t||0)/bw)));
+    weight[bi]+=3;
+  });
+  var cum=[0];
+  for(var b=0;b<nb;b++)cum.push(cum[b]+weight[b]);
+  var total=cum[nb]||1;
+  return function(t){
+    var bi=Math.min(nb-1,Math.max(0,Math.floor(t/bw)));
+    var frac=Math.min(1,Math.max(0,(t-bi*bw)/bw));
+    var warped=cum[bi]+(cum[bi+1]-cum[bi])*frac;
+    return warped/total*maxT;
+  };
 }
 
 function kpi(l,v,sub,color){
@@ -830,16 +1256,17 @@ function teamTable(title,team,meId,killedIds,killerId){
     var b='';
     if(killedIds[pl.accountId])b+=' <span class="badge kill">🎯 убил</span>';
     if(killerId&&pl.accountId===killerId)b+=' <span class="badge death">💀 убил меня</span>';
-    return '<tr class="'+(me?"me":"")+'">'+
+    return '<tr class="clickable'+(me?" me":"")+'" data-pid="'+esc(pl.accountId)+'" title="Показать на карте и таймлайне">'+
       '<td>'+esc(pl.name||"?")+(pl.clan?' <span class="muted">['+esc(pl.clan)+']</span>':'')+anonBadge(pl.realName)+b+'</td>'+
       '<td>'+roman(pl.tier)+' '+esc(pl.vehicleName||pl.vehicle||"")+'</td>'+
       '<td>'+num(pl.damage)+'</td><td>'+num(pl.frags)+'</td>'+
       '<td>'+wn8Cell(st.wn8)+'</td><td>'+wrCell(st.winRate)+'</td>'+
-      '<td>'+num(st.battles)+'</td><td>'+(pl.survived?'<span class="muted">жив</span>':'—')+'</td></tr>';
+      '<td>'+num(st.battles)+'</td><td>'+miniMedals(pl.achievements)+'</td>'+
+      '<td>'+deathCell(pl)+'</td></tr>';
   }).join("");
   return '<div class="card scroll"><h3>'+esc(title)+'</h3><table><thead><tr>'+
-    '<th>Игрок</th><th>Танк</th><th>Урон</th><th>Фр</th><th>WN8</th><th>%&nbsp;побед</th><th>Боёв</th><th></th>'+
-    '</tr></thead><tbody>'+(rows||'<tr><td colspan="8" class="empty">нет данных</td></tr>')+'</tbody></table></div>';
+    '<th>Игрок</th><th>Танк</th><th>Урон</th><th>Фр</th><th>WN8</th><th>%&nbsp;побед</th><th>Боёв</th><th>Награды</th><th>Смерть</th>'+
+    '</tr></thead><tbody>'+(rows||'<tr><td colspan="9" class="empty">нет данных</td></tr>')+'</tbody></table></div>';
 }
 
 /* ---------- Сводка ---------- */
@@ -906,10 +1333,10 @@ function renderSummary(root){
   h+='<div class="grid2">'+topTable("Кого я убивал чаще всего",TAGG.iKilled||{})+
      topTable("Кто меня убивал чаще всего",TAGG.killedMeBy||{})+'</div>';
 
-  var medalsAll=TAGG.medals||{};
+  var medalsAll=TAGG.medals||{}, medalIconsAll=TAGG.medalIcons||{};
   var mk=Object.keys(medalsAll).sort(function(a,b){return medalsAll[b]-medalsAll[a];});
   h+='<div class="card"><h3>Награды за всё время'+(TAGG!==AGG?" ("+esc(F.types[0])+")":"")+' ('+mk.length+' видов)</h3><div class="medals">'+
-     (mk.length?mk.map(function(k){return '<div class="medal"><span>'+esc(achName(k))+'</span><b>'+medalsAll[k]+'</b></div>';}).join(""):'<span class="muted">пока нет</span>')+
+     (mk.length?mk.map(function(k){return medalCountTile(achName(k),medalsAll[k],medalIconsAll[k]);}).join(""):'<span class="muted">пока нет</span>')+
      '</div></div>';
 
   document.getElementById("sum").innerHTML=h;
@@ -1071,16 +1498,16 @@ function openPlayer(aid){
   }
   h+='<div class="grid2">'+
     '<div class="card"><h3>Танки, на которых видели</h3><div class="medals">'+
-      (tanks.length?tanks.map(function(t){return '<div class="medal"><span>'+esc(t[0])+'</span><b>'+t[1]+'</b></div>';}).join(""):'<span class="muted">нет данных</span>')+
+      (tanks.length?tanks.map(function(t){return countTile(t[0],t[1]);}).join(""):'<span class="muted">нет данных</span>')+
     '</div></div>'+
     '<div class="card"><h3>Карты, на которых пересекались</h3><div class="medals">'+
-      (maps.length?maps.map(function(t){return '<div class="medal"><span>'+esc(t[0])+'</span><b>'+t[1]+'</b></div>';}).join(""):'<span class="muted">нет данных</span>')+
+      (maps.length?maps.map(function(t){return countTile(t[0],t[1]);}).join(""):'<span class="muted">нет данных</span>')+
     '</div></div>'+
   '</div>';
   if(servers.length){
     h+='<div class="card"><h3>Сервера</h3><div class="muted" style="margin-bottom:8px">'+
       'Список серверов Lesta по числовому id - сопоставления с названиями пока нет.</div><div class="medals">'+
-      servers.map(function(t){return '<div class="medal"><span>Сервер '+esc(t[0])+'</span><b>'+t[1]+'</b></div>';}).join("")+
+      servers.map(function(t){return countTile("Сервер "+t[0],t[1]);}).join("")+
     '</div></div>';
   }
   root.innerHTML=h;

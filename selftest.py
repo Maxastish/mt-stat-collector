@@ -107,11 +107,21 @@ def main():
     check("results: record built", rec is not None)
     check("results: win detected", rec["result"] == "win", rec["result"])
     check("results: my damage", rec["personal"]["damage"] == 2400)
-    # "Серебро" must be the net amount after repair/reload costs, not the
-    # gross reward - confirmed from a real payload dump where credits=45000
-    # but factualCredits=44461 was what the client actually credited.
-    check("results: credits prefer factualCredits over gross credits",
-          rec["personal"]["credits"] == 47600, rec["personal"]["credits"])
+    # "Серебро" must be the *net* amount after auto-repair/reload/re-equip
+    # costs, not just the gross reward - confirmed from a real payload dump
+    # (2026-09) where factualCredits alone (38280) still didn't subtract a
+    # real battle's autoRepairCost=13488/autoLoadCost=[96680,0]/autoEquipCost
+    # =[20000,0,0]. Sample fixture: factualCredits=47600, autoRepairCost=1200,
+    # autoLoadCost=[800,0] -> net 45600.
+    check("results: credits is net of repair/reload/re-equip costs",
+          rec["personal"]["credits"] == 45600, rec["personal"]["credits"])
+    check("results: creditsEarned is the gross (pre-repair) reward",
+          rec["personal"]["creditsEarned"] == 47600, rec["personal"]["creditsEarned"])
+    check("results: creditsSpent sums repair+reload+re-equip",
+          rec["personal"]["creditsSpent"] == 2000, rec["personal"]["creditsSpent"])
+    check("results: _credits_net handles list-valued cost fields directly",
+          results_mod._credits_net({"credits": 10000, "autoRepairCost": 3000,
+                                     "autoLoadCost": [1000, 500], "autoEquipCost": [200]}) == 5300)
     check("results: my tier via hint", rec["personal"]["vehicle"]["tier"] == 5)
     check("results: battle WN8 computed", rec["personal"]["wn8"] is not None, rec["personal"]["wn8"])
     check("results: mark of mastery", rec["personal"]["markOfMastery"] == 4)
@@ -155,6 +165,29 @@ def main():
     check("results: roster survived flag", ally["survived"] is True and me_row["survived"] is False)
     check("results: roster assist summed", me_row["assist"] == 620, me_row["assist"])
 
+    # every player's vehicle block (not just "me") carries a raw achievement
+    # id list - resolve it the same DB_ID_TO_RECORD way, just without a
+    # dossierPopUps value (real payload dump, 2026-09: other players only
+    # ever have the plain id list, never dossierPopUps).
+    check("results: other players' achievements resolve from the raw id list",
+          vrag1_row.get("achievements") == [{"id": 521, "name": None, "icon": None}],
+          vrag1_row.get("achievements"))
+    check("results: roster player with no achievements gets an empty list",
+          me_row.get("achievements") == [], me_row.get("achievements"))
+
+    # per-player death time, sourced from capture["kills"] (battle_capture.py)
+    # rather than the post-battle payload - sample_arena.json has a kill at
+    # t=18.0 for account 200 (mine=true) and t=26.0 for account 100 (me,
+    # iDied=true). Account 201 has deathReason=1 in the payload (didn't
+    # survive) but no matching capture["kills"] entry - deathAt must be None
+    # rather than guessed, since _survived() is the actual source of truth
+    # for whether they died at all.
+    check("results: my own death time from the kill feed", me_row.get("deathAt") == 26.0, me_row)
+    check("results: enemy death time from the kill feed", vrag1_row.get("deathAt") == 18.0, vrag1_row)
+    check("results: death time is None without a matching kill-feed entry",
+          vrag2_row.get("deathAt") is None and vrag2_row.get("survived") is False, vrag2_row)
+    check("results: no death time recorded for a survivor", ally.get("deathAt") is None, ally)
+
     # my_team must not fall back to capture["team"] (BigWorld's live player.team,
     # which can use a different base/convention than the "1"/"2" strings used
     # everywhere else) when the personal/avatar team fields are missing but the
@@ -194,6 +227,18 @@ def main():
     check("results: ally route captured and oriented", ally101 == [5.0, 90.0, 170.0], ally101)
     enemy200 = rec["stream"]["enemySpots"]["200"][0]
     check("results: enemy spot captured and oriented", enemy200 == [18.0, 48.0, 58.0], enemy200)
+
+    # base/capture-point positions (ArenaType.teamBasePositions/controlPoints,
+    # confirmed from a current decompiled client source - a genuinely
+    # different attribute from teamSpawnPoints despite the similar name) get
+    # the same orientation fix as everything else in the stream.
+    bases = rec["stream"]["bases"]
+    check("results: team bases captured, oriented, and tagged by team",
+          bases == [{"team": 1, "id": 0, "pos": [50.0, 400.0]},
+                    {"team": 2, "id": 0, "pos": [-50.0, -400.0]}], bases)
+    neutral = rec["stream"]["neutralPoints"]
+    check("results: neutral control point captured and oriented",
+          neutral == [[0.0, 50.0]], neutral)
 
     # bonusType 43/gameplay="comp7" showed up in real data (2026-09) completely
     # unmapped, falling back to raw "comp7" / "Бой #43" labels. User calls
@@ -251,6 +296,26 @@ def main():
           bb3 == [[-500.0, -500.0], [500.0, 500.0]], bb3)
     bb_none = bc._bounding_box(_ArenaType(None))
     check("battle_capture: bounding box None when attr missing", bb_none is None)
+
+    # ArenaType.teamBasePositions (tuple-by-team of {baseId: Vector2}) and
+    # .controlPoints (flat list of Vector2, for an unteamed/neutral point) -
+    # confirmed real attributes from a current decompiled client source,
+    # genuinely distinct from teamSpawnPoints despite the similar name.
+    # One base id per team here so dict iteration order can't make this test
+    # flaky on Python 2.7 (plain dicts there aren't insertion-ordered).
+    class _FakeArenaTypeWithBases(object):
+        teamBasePositions = ({0: _Vec2(10.0, -20.0)}, {0: _Vec2(-10.0, 20.0)})
+        controlPoints = [_Vec2(0.0, 0.0)]
+
+    base_positions = bc._read_base_positions(_FakeArenaTypeWithBases())
+    check("battle_capture: _read_base_positions reads per-team bases and the neutral point",
+          base_positions == {"bases": [{"team": 1, "id": 0, "pos": [10.0, -20.0]},
+                                        {"team": 2, "id": 0, "pos": [-10.0, 20.0]}],
+                              "neutral": [[0.0, 0.0]]},
+          base_positions)
+    empty_bases = bc._read_base_positions(_ArenaType(None))
+    check("battle_capture: _read_base_positions degrades gracefully without those attrs",
+          empty_bases == {"bases": [], "neutral": []}, empty_bases)
 
     class _Player(object):
         def __init__(self, groups):
@@ -417,8 +482,43 @@ def main():
         ok = False
     check("main: modsListApi registration is a silent no-op without that mod installed", ok)
 
-    # ---- storage ------------------------------------------------------
+    # watching a replay in the client fires the same onResultPosted/
+    # onBattleResultsReceived events as a live battle - real bug (2026-09):
+    # a saved battle's personal.accountId didn't match the account behind any
+    # of the user's other battles, traced to a replay being watched mid-
+    # session. BattleReplay doesn't exist outside a real client, so the guard
+    # must degrade to "not a replay" there rather than ever blocking a real
+    # save.
+    check("main: _is_replay_playback is False outside a real client",
+          main_mod._is_replay_playback() is False)
+
     from statcollector import storage
+
+    class _FakeReplayCtrl(object):
+        isPlaying = True
+
+    class _FakeBattleReplayModule(object):
+        g_replayCtrl = _FakeReplayCtrl()
+
+    sys.modules["BattleReplay"] = _FakeBattleReplayModule()
+    try:
+        check("main: _is_replay_playback is True while BattleReplay.g_replayCtrl.isPlaying",
+              main_mod._is_replay_playback() is True)
+        handled = []
+        orig_save_battle = storage.save_battle
+        storage.save_battle = lambda r: handled.append(r)
+        try:
+            main_mod._handle(dict(payload))
+            check("main: _handle skips saving a battle result fired during replay playback",
+                  handled == [], handled)
+        finally:
+            storage.save_battle = orig_save_battle
+    finally:
+        del sys.modules["BattleReplay"]
+    check("main: _is_replay_playback is False again once the replay module is gone",
+          main_mod._is_replay_playback() is False)
+
+    # ---- storage ------------------------------------------------------
     path = storage.save_battle(rec)
     check("storage: battle file written", path and os.path.isfile(path))
     idx = storage.read_index()
@@ -442,6 +542,18 @@ def main():
     check("storage: aggregate battles", agg["battles"] == 1 and agg["wins"] == 1)
     check("storage: aggregate mark of mastery", agg["marksOfMastery"]["4"] == 1)
     check("storage: aggregate iKilled", agg["iKilled"].get("Vrag1") == 1)
+
+    # medalIcons rides along with medals so the Сводка "Награды за всё время"
+    # card can show the same real medal images as the battle-detail one
+    # (medalHtml()), instead of the old text-only tiles it used to duplicate.
+    icon_totals = storage._blank_totals()
+    storage._apply_to_totals(icon_totals, {
+        "result": "win", "map": {}, "battleType": "?",
+        "personal": {"achievements": [{"id": 521, "name": "Огонь на поражение", "icon": "shootToKill"}]},
+    })
+    check("storage: aggregate records the medal icon alongside its count",
+          icon_totals["medals"].get("521") == 1 and icon_totals["medalIcons"].get("521") == "shootToKill",
+          icon_totals)
     check("storage: aggregate byMap", "30" in agg["byMap"] or len(agg["byMap"]) == 1)
     check("storage: players seen", storage.read_players_seen().get("200", {}).get("enemy") == 1)
     seen200 = storage.read_players_seen().get("200", {})
@@ -452,8 +564,15 @@ def main():
     check("storage: players seen tracks nation/class of tanks seen on them",
           seen200.get("nations", {}).get("germany") == 1 and seen200.get("classes", {}).get("heavyTank") == 1,
           seen200)
-    check("storage: players seen tracks my result when we met",
-          seen200.get("wins") == 1 and seen200.get("losses") == 0, seen200)
+    # bug report (2026-09, real dashboard): enemies showed the exact same win
+    # rate as allies. account 200 (Vrag1) is on the *enemy* team and I won
+    # this battle, so *their* team lost - an ally met in the same win should
+    # get a win, but this enemy must get a loss, not a copy of my result.
+    seen101 = storage.read_players_seen().get("101", {})
+    check("storage: ally's win/loss mirrors my own result",
+          seen101.get("wins") == 1 and seen101.get("losses") == 0, seen101)
+    check("storage: enemy's win/loss is inverted from mine (I won -> they lost)",
+          seen200.get("losses") == 1 and seen200.get("wins") == 0, seen200)
     check("results: stream merged", rec["stream"]["deathAt"] == 26.0 and len(rec["stream"]["route"]) == 5)
     hm = storage.read_heatmaps()
     check("storage: heatmap accumulated", "29_el_hallouf" in hm and len(hm) == 1)

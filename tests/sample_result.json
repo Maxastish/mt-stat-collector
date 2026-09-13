@@ -30,6 +30,9 @@
       "originalXP": 940,
       "credits": 52000,
       "factualCredits": 47600,
+      "autoRepairCost": 1200,
+      "autoLoadCost": [800, 0],
+      "autoEquipCost": [0, 0, 0],
       "freeXP": 82,
       "achievements": ["warrior", "sniper"],
       "markOfMastery": 4,
@@ -47,7 +50,7 @@
   "vehicles": {
     "500": [{"accountDBID": 100, "typeCompDescr": 81, "team": 1, "deathReason": 1, "killerID": 701, "damageDealt": 2400, "kills": 1, "spotted": 5, "xp": 1150, "damageBlockedByArmor": 1800, "damageAssistedRadio": 500, "damageAssistedTrack": 120, "health": 0, "maxHealth": 1400, "damageReceived": 1400}],
     "501": [{"accountDBID": 101, "typeCompDescr": 113, "team": 1, "deathReason": -1, "health": 240, "maxHealth": 900, "damageDealt": 900, "kills": 1, "spotted": 2, "xp": 700}],
-    "700": [{"accountDBID": 200, "typeCompDescr": 145, "team": 2, "deathReason": 1, "killerID": 500, "damageDealt": 600, "kills": 0, "spotted": 1, "xp": 300}],
+    "700": [{"accountDBID": 200, "typeCompDescr": 145, "team": 2, "deathReason": 1, "killerID": 500, "damageDealt": 600, "kills": 0, "spotted": 1, "xp": 300, "achievements": [521]}],
     "701": [{"accountDBID": 201, "typeCompDescr": 177, "team": 2, "deathReason": 1, "killerID": 888, "damageDealt": 1200, "kills": 1, "spotted": 3, "xp": 520}]
   }
 }
