@@ -15,6 +15,10 @@
     --font-head:"Consolas","Cascadia Mono","SF Mono",monospace;
   }
   *{box-sizing:border-box}
+  /* scroll still works everywhere, the visual bar just doesn't show - the
+     default OS/browser scrollbar clashed with the rest of the design */
+  html{scrollbar-width:none;-ms-overflow-style:none}
+  ::-webkit-scrollbar{width:0;height:0;display:none}
   /* one long, barely-tinted vertical gradient (indigo-leaning, heavily
      darkened) instead of a flat fill - the one place the accent hue touches
      the background, and only just */
@@ -68,9 +72,9 @@
     letter-spacing:.05em;font-size:12px}
   .btn.ghost{background:transparent;color:var(--muted);border:1px solid var(--line)}
   .mappicker{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
-  .maptile{width:84px;cursor:pointer;border:1px solid var(--line);padding:3px;
+  .maptile{width:92px;cursor:pointer;border:1px solid var(--line);padding:3px;
     text-align:center;background:var(--panel2)}
-  .maptile img{width:100%;height:52px;object-fit:cover;display:block;opacity:.75}
+  .maptile img{width:100%;height:57px;object-fit:cover;display:block;opacity:.75}
   .maptile span{display:block;font-size:10px;color:var(--muted);margin-top:3px;white-space:nowrap;
     overflow:hidden;text-overflow:ellipsis}
   .maptile.sel{border-color:var(--accent)}
@@ -81,11 +85,13 @@
     font-size:10px;line-height:1;padding:2px 5px;font-weight:700}
   .maplabel{display:block;font-size:10px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;
     color:var(--muted);margin:2px 0 6px;font-family:var(--font-head)}
-  .rangepair{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;margin-bottom:10px}
-  .rangepair label{display:flex;flex-direction:column;font-size:11px;color:var(--muted);gap:3px}
+  .rangepair{display:flex;flex-wrap:wrap;gap:14px;align-items:flex-end;margin-bottom:8px}
+  .rangefield{display:flex;flex-direction:column;font-size:11px;color:var(--muted);gap:3px}
+  .rangefield-inputs{display:flex;align-items:center;gap:4px}
+  .rangefield-inputs .dash{color:var(--muted)}
   .rangepair input{background:var(--panel2);color:var(--fg);border:1px solid var(--line);
     padding:5px 7px;font-size:13px;width:88px}
-  .chipgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px 14px;margin-bottom:8px}
+  .chipgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px 12px;margin-bottom:6px}
   .chipgroup label{display:block;font-size:10px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;
     color:var(--muted);margin-bottom:4px;font-family:var(--font-head)}
   .chiprow{display:flex;flex-wrap:wrap;gap:3px}
@@ -124,6 +130,7 @@
   .cls-badge{display:inline-block;vertical-align:middle}
   .cls-icon{height:16px;width:16px;object-fit:contain;vertical-align:middle;filter:drop-shadow(0 0 1px rgba(0,0,0,.6))}
   .mastery-icon-lg{height:48px;width:48px;object-fit:contain;vertical-align:middle;filter:drop-shadow(0 0 1px rgba(0,0,0,.6))}
+  .mastery-icon-sm{height:21px;width:21px;object-fit:contain;vertical-align:middle;filter:drop-shadow(0 0 1px rgba(0,0,0,.6))}
   .r-win{color:var(--win)} .r-lose{color:var(--lose)} .r-draw{color:var(--draw)}
   /* battle-outcome pills get the same corner-bracket idea as everything
      else, but in their OWN darker color on both corners - a self-contained
@@ -149,8 +156,17 @@
   .kpi .v{font-family:var(--font-head);font-size:22px;font-weight:700;font-variant-numeric:tabular-nums}
   .kpi .l{color:var(--muted);font-size:12px;margin-top:2px}
   .kpi .sub{color:var(--muted);font-size:11px;margin-top:4px}
-  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
-  .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+  /* min-width:0 lets a wide table inside a grid column shrink to its 1fr
+     track and scroll internally (.scroll) instead of forcing the track
+     itself wider and overlapping the neighboring column - a real bug: team
+     roster tables (9 columns, all nowrap) were pushing past their column
+     and visually overlapping the KPI stats above. margin-bottom keeps a
+     real gap to whatever follows, since these are bare grids, not .card,
+     and had none - previously the KPI tiles sat flush against the roster
+     tables whenever a battle had no achievements card between them. */
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px}
+  .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-bottom:16px}
+  .grid2>*,.grid3>*{min-width:0}
   @media(max-width:900px){.grid2,.grid3{grid-template-columns:1fr}}
   .bar{height:10px;background:var(--panel2);overflow:hidden;display:inline-block;vertical-align:middle;width:120px}
   .bar > i{display:block;height:100%;background:var(--accent)}
@@ -169,6 +185,9 @@
   .back{background:none;border:1px solid var(--line);color:var(--muted);padding:5px 12px;cursor:pointer;
     margin-bottom:12px;font-family:var(--font-head);text-transform:uppercase;letter-spacing:.04em;font-size:12px}
   code{background:var(--panel2);padding:1px 5px}
+  .rep-btns{display:inline-flex;gap:3px;white-space:nowrap}
+  .rep-btn{padding:2px 6px;font-size:11px;line-height:1.4;text-transform:none;letter-spacing:0;font-family:"Segoe UI",Roboto,system-ui,sans-serif}
+  .rep-btn.rep-active{border-color:var(--accent);color:var(--fg)}
 </style>
 </head>
 <body>
@@ -234,7 +253,7 @@ function achIconUrl(icon,big){return ACH_ICON_CDN+(big?"big/":"")+encodeURICompo
 function masteryBadge(m,short,big){
   if(!m)return short?"":'<span class="muted">нет</span>';
   var col=MASTERY_COLOR[m], name=short?MASTERY_NAME[m].replace("класс","кл."):MASTERY_NAME[m];
-  var iconCls=big?"mastery-icon-lg":"cls-icon";
+  var iconCls=big?"mastery-icon-lg":"mastery-icon-sm";
   return '<span class="cls-badge" title="'+esc(MASTERY_NAME[m])+'">'+
     '<img class="'+iconCls+'" src="'+achIconUrl("markOfMastery"+m,false)+'" alt="'+esc(name)+'" '+
       'onerror="this.style.display=\'none\';this.nextElementSibling.style.display=\'inline-block\'">'+
@@ -336,7 +355,17 @@ function wn8Cell(v){return '<b style="color:'+wn8Color(v)+'"'+(v==null?' title="
 function wrCell(v){return '<b style="color:'+wrColor(v)+'">'+pct(v)+'</b>';}
 
 /* ---------- filter state ---------- */
-var F = {from:"",to:"",maps:[],tanks:[],tiers:[],types:[],results:[],classes:[],nations:[],dmgMin:"",dmgMax:""};
+// Defaults to "Случайный бой" rather than blending every mode together -
+// random/onslaught/clan-wars stats mean different things and averaging them
+// silently produced a number that matched no single mode. Falls back to
+// "all types" if this account has no random battles saved at all.
+function defaultTypes(){
+  return IDX.some(function(e){return e.battleType==="Случайный бой";})?["Случайный бой"]:[];
+}
+function emptyFilters(){
+  return {from:"",to:"",maps:[],tanks:[],tiers:[],types:defaultTypes(),results:[],classes:[],nations:[],dmgMin:"",dmgMax:""};
+}
+var F = emptyFilters();
 var TANKQ="";
 var TANK_POOL={};
 var NATION_RU={ussr:"СССР",germany:"Германия",usa:"США",uk:"Великобритания",france:"Франция",
@@ -447,10 +476,14 @@ function filtersBar(){
 
   var html='<div class="card">'+
     '<div class="rangepair">'+
-      '<label>С даты<input type="date" id="f-from" value="'+esc(F.from)+'"></label>'+
-      '<label>По дату<input type="date" id="f-to" value="'+esc(F.to)+'"></label>'+
-      '<label>Урон от<input type="number" id="f-dmgmin" min="0" max="20000" value="'+esc(F.dmgMin)+'"></label>'+
-      '<label>Урон до<input type="number" id="f-dmgmax" min="0" max="20000" value="'+esc(F.dmgMax)+'"></label>'+
+      '<div class="rangefield">Даты<div class="rangefield-inputs">'+
+        '<input type="date" id="f-from" value="'+esc(F.from)+'">'+
+        '<span class="dash">–</span>'+
+        '<input type="date" id="f-to" value="'+esc(F.to)+'"></div></div>'+
+      '<div class="rangefield">Урон<div class="rangefield-inputs">'+
+        '<input type="number" id="f-dmgmin" min="0" max="20000" value="'+esc(F.dmgMin)+'">'+
+        '<span class="dash">–</span>'+
+        '<input type="number" id="f-dmgmax" min="0" max="20000" value="'+esc(F.dmgMax)+'"></div></div>'+
       [1000,2000,3000,4000].map(function(v){return '<button type="button" class="chip dmg-quick" data-dmg="'+v+'">'+v+'</button>';}).join("")+
     '</div>'+
     '<div class="chipgrid">'+
@@ -515,7 +548,7 @@ function bindFilters(rerender){
     rerender();
   };
   var r=document.getElementById("f-reset");if(r)r.onclick=function(){
-    F={from:"",to:"",maps:[],tanks:[],tiers:[],types:[],results:[],classes:[],nations:[],dmgMin:"",dmgMax:""};
+    F=emptyFilters();
     TANKQ="";
     rerender();
   };
@@ -602,17 +635,21 @@ function renderMaps(root){
   var curType=MAPTYPESEL&&types.indexOf(MAPTYPESEL)>=0?MAPTYPESEL:"";
   MAPTYPESEL=curType;
   function bucket(){return curType&&hm.byType&&hm.byType[curType]?hm.byType[curType]:hm;}
+  var byMap=AGG.byMap||{};
+  function mapWinPct(k){
+    var b=byMap[k];
+    if(!b||!b.battles)return "";
+    return ", "+Math.round(100*(b.wins||0)/b.battles)+"% побед";
+  }
   var h='<div class="card"><div class="filters"><label>Карта<select id="mapsel">'+
     keys.map(function(k){return '<option value="'+esc(k)+'"'+(k===cur?" selected":"")+'>'+
-      esc(geoName(k))+' ('+(hms[k].battles||0)+')</option>';}).join("")+'</select></label>'+
+      esc(geoName(k))+' ('+(hms[k].battles||0)+mapWinPct(k)+')</option>';}).join("")+'</select></label>'+
     (types.length>1?'<label>Тип боя<select id="typesel"><option value="">Все ('+(hm.battles||0)+')</option>'+
       types.map(function(t){return '<option value="'+esc(t)+'"'+(t===curType?" selected":"")+'>'+
         esc(t)+' ('+((hm.byType[t]||{}).battles||0)+')</option>';}).join("")+'</select></label>':'')+
-    '<label style="flex-direction:row;gap:6px;align-items:center"><input type="checkbox" id="l-route" checked>маршрут</label>'+
-    '<label style="flex-direction:row;gap:6px;align-items:center"><input type="checkbox" id="l-death" checked>смерти</label>'+
-    '<label style="flex-direction:row;gap:6px;align-items:center"><input type="checkbox" id="l-kill" checked>убийства</label>'+
-    '<label style="flex-direction:row;gap:6px;align-items:center"><input type="checkbox" id="l-ally">союзники</label>'+
-    '<label style="flex-direction:row;gap:6px;align-items:center"><input type="checkbox" id="l-enemy">противник светился</label>'+
+    layerToggle("l-route","маршрут",true)+layerToggle("l-death","смерти",true)+
+    layerToggle("l-kill","убийства",true)+layerToggle("l-ally","союзники",false)+
+    layerToggle("l-enemy","противник светился",false)+
     '</div><div class="muted" style="margin-top:6px" id="mapcount"></div></div>'+
     '<div class="card" id="mapbox" style="display:flex;gap:20px;flex-wrap:wrap"></div>';
   root.innerHTML=h;
@@ -623,14 +660,14 @@ function renderMaps(root){
       (hm.bounds?"":" · нет границ карты - координаты не нормализованы");
     box.innerHTML="";
     var layers=[];
-    if(document.getElementById("l-route").checked)layers.push("route");
-    if(document.getElementById("l-kill").checked)layers.push("kill");
-    if(document.getElementById("l-ally").checked)layers.push("ally");
-    if(document.getElementById("l-enemy").checked)layers.push("enemySpot");
+    if(isOn("l-route"))layers.push("route");
+    if(isOn("l-kill"))layers.push("kill");
+    if(isOn("l-ally"))layers.push("ally");
+    if(isOn("l-enemy"))layers.push("enemySpot");
     var w=heatCanvas({geometry:hm.geometry,grid:hm.grid,route:b.route,death:b.death,kill:b.kill,
       ally:b.ally,enemySpot:b.enemySpot},layers,460);
-    if(document.getElementById("l-death").checked)markerLayer(w,b.deathSpots||[],"#e2604f","смерть");
-    if(document.getElementById("l-kill").checked)markerLayer(w,b.killSpots||[],"#7ee0c0","убийство");
+    if(isOn("l-death"))markerLayer(w,b.deathSpots||[],"#e2604f","смерть");
+    if(isOn("l-kill"))markerLayer(w,b.killSpots||[],"#7ee0c0","убийство");
     box.appendChild(w);
     var leg=document.createElement("div");
     leg.style.cssText="font-size:13px;color:var(--muted);max-width:260px";
@@ -647,10 +684,19 @@ function renderMaps(root){
   }
   document.getElementById("mapsel").onchange=function(){MAPSEL=this.value;render();};
   var ts=document.getElementById("typesel");if(ts)ts.onchange=function(){MAPTYPESEL=curType=this.value;redraw();};
-  ["l-route","l-death","l-kill","l-ally","l-enemy"].forEach(function(id){document.getElementById(id).onchange=redraw;});
+  ["l-route","l-death","l-kill","l-ally","l-enemy"].forEach(function(id){
+    document.getElementById(id).onclick=function(){this.classList.toggle("on");redraw();};
+  });
   redraw();
 }
 var MAPSEL=null, MAPTYPESEL="";
+// used for both the Карты layer toggles and the "Все сразу" playback group
+// toggles - a proper button with an on/off state instead of a native
+// checkbox, matching the .chip look already used for filter toggles.
+function layerToggle(id,label,on){
+  return '<button type="button" class="chip'+(on?' on':'')+'" id="'+id+'">'+esc(label)+'</button>';
+}
+function isOn(id){var el=document.getElementById(id);return !!el&&el.classList.contains("on");}
 
 /* ---------- Бои ---------- */
 // min/avg/max across the currently filtered battle list, for damage/frags/
@@ -665,13 +711,24 @@ function statRange(list,key){
   return {avg:sum/vals.length,min:min,max:max};
 }
 function battlesSummaryKpis(list){
-  function tile(label,key){
+  function tile(label,key,dec){
     var r=statRange(list,key);
     if(!r)return kpi(label,"—");
-    return kpi(label,num(Math.round(r.avg)),"мин "+num(r.min)+" · макс "+num(r.max));
+    return kpi(label,num(dec?r.avg:Math.round(r.avg),dec),"мин "+num(r.min)+" · макс "+num(r.max));
   }
-  return '<div class="kpis" style="margin-bottom:12px">'+
-    tile("Ср. урон","dmg")+tile("Ср. фраги","frags")+tile("Ср. опыт","xp")+tile("Ср. WN8","wn8")+
+  var wins=0,losses=0,draws=0;
+  list.forEach(function(e){
+    if(e.result==="win")wins++;else if(e.result==="lose")losses++;else if(e.result==="draw")draws++;
+  });
+  var total=list.length;
+  var winTile=total?kpi("% побед",pct(100*wins/total),wins+" побед · "+losses+" поражений · "+draws+" ничьих"):kpi("% побед","—");
+  var scopeNote=F.types.length?'Статистика по: '+F.types.join(", "):'Статистика по всем типам боя (разные режимы смешаны в одном среднем)';
+  return '<div class="muted" style="margin-bottom:8px;font-size:12px">'+esc(scopeNote)+'</div>'+
+    '<div class="kpis" style="margin-bottom:12px">'+
+    tile("Ср. урон","dmg")+tile("Ср. фраги","frags")+
+    tile("Ср. опыт (грязный)","xp")+tile("Ср. опыт (чистый)","xpClean")+
+    tile("Ср. WN8","wn8")+tile("Ср. серебро","credits")+
+    winTile+tile("Ср. уровень боя","tier",1)+
   '</div>';
 }
 // Sessions are a break of >1h between battles, computed from the *entire*
@@ -825,23 +882,28 @@ function openBattle(id){
 
   root.innerHTML=h;
   root.querySelector(".back").onclick=render;
+  bindRepButtons(root);
 
   var stream=null;
-  if(document.getElementById("battle-stream"))stream=drawBattleStream(document.getElementById("battle-stream"),rec);
 
-  function selectPlayer(pid){
+  function highlightRoster(pid){
     root.querySelectorAll("tr[data-pid]").forEach(function(tr){
       tr.classList.toggle("selected",tr.dataset.pid===pid);
     });
+  }
+  function selectPlayer(pid){
+    highlightRoster(pid);
     if(stream)stream.select(pid);
   }
   root.querySelectorAll("tr[data-pid]").forEach(function(tr){
     tr.onclick=function(){selectPlayer(tr.dataset.pid);};
   });
+  if(document.getElementById("battle-stream"))stream=drawBattleStream(document.getElementById("battle-stream"),rec,highlightRoster);
   if(stream)selectPlayer(String(p.accountId));
 }
 
-function drawBattleStream(box,rec){
+function drawBattleStream(box,rec,onMapSelect){
+  onMapSelect=onMapSelect||function(){};
   var st=rec.stream||{}, size=380;
   var me=rec.personal||{}, myId=String(me.accountId);
   var geo=rec.map&&rec.map.geometry;
@@ -1065,7 +1127,7 @@ function drawBattleStream(box,rec){
     return pts.length?Math.max(m,pts[pts.length-1][0]):m;
   },0);
   var showGroups={me:true,ally:true,enemy:true};
-  var playing=false,curT=0,speed=4,lastFrameTs=null,rafId=null;
+  var playing=false,curT=0,speed=4,lastFrameTs=null,rafId=null,hoverId=null,dragging2=false;
   function mmss(s){var m=Math.floor(s/60),ss=s%60;return m+":"+(ss<10?"0":"")+ss;}
   function hpAt(t){
     var hp=r.filter(function(p){return p[3]!=null;});
@@ -1073,26 +1135,73 @@ function drawBattleStream(box,rec){
     for(var i=0;i<hp.length-1;i++){if(t>=hp[i][0]&&t<=hp[i+1][0])return hp[i][3];}
     return t<hp[0][0]?hp[0][3]:hp[hp.length-1][3];
   }
+  var TEAM_COLOR={me:"#7ee0c0",ally:"#7c9a4e",enemy:"#a8432b"};
+  var SPOTTED_COLOR="#e0c847";
+  function drawMarker(q,color,cls,rad){
+    ctx.fillStyle=color;ctx.strokeStyle="#0c0f14";ctx.lineWidth=1;
+    ctx.beginPath();ctx.arc(q[0],q[1],rad,0,7);ctx.fill();ctx.stroke();
+    var icon=vehicleIcon(cls);
+    if(icon&&icon.complete&&icon.naturalWidth){
+      var s=rad*1.3;ctx.drawImage(icon,q[0]-s/2,q[1]-s/2,s,s);
+    }
+  }
   function renderFrame(t){
     ctx.clearRect(0,0,size,size);
     drawBases();
     if(b){
+      // two passes: first work out whether *any* enemy is actually visible
+      // right now, since that also drives the "someone on my team is
+      // spotting" indicator drawn on every ally dot (see the comment below -
+      // we can't attribute a spot to one specific ally, only to the team).
+      var anyEnemyLive=false;
+      Object.keys(tracks).forEach(function(id){
+        var tr=tracks[id];
+        if(tr.team==="enemy"&&showGroups.enemy&&positionAt(tr,t))anyEnemyLive=true;
+      });
       Object.keys(tracks).forEach(function(id){
         var tr=tracks[id];
         if(!showGroups[tr.team])return;
-        var p=positionAt(tr,t);if(!p)return;
+        var live=positionAt(tr,t);
+        var ghost=(!live&&tr.team==="enemy")?lastKnownAt(tr,t):null;
+        var p=live?live:(ghost&&[ghost.x,ghost.z]);
+        if(!p)return;
         var q=xy(p[0],p[1]);if(!q)return;
-        var col=tr.team==="me"?"#7ee0c0":tr.team==="ally"?"#5aa9e6":"#e2a64f";
-        var rad=tr.team==="me"?6:4;
-        if(tr.team==="me"){
-          var hp=hpAt(t);
-          if(hp!=null){
-            ctx.strokeStyle=hp>0.5?"#4caf7d":hp>0.2?"#c9a227":"#e2604f";
-            ctx.lineWidth=2;ctx.beginPath();ctx.arc(q[0],q[1],rad+3,0,7);ctx.stroke();
+        tr._lastQ=q;
+        var rad=(tr.team==="me"?7:5)+(hoverId===id?2:0);
+        if(ghost){
+          // last known position only (not live this frame) - a dashed hollow
+          // ring instead of a solid fill, so a stale sighting never reads as
+          // "still visible right now". Never invented beyond the last real
+          // sample: if there's no prior sample at all, nothing is drawn.
+          ctx.strokeStyle="rgba(168,67,43,.55)";ctx.lineWidth=1.5;ctx.setLineDash([2,2]);
+          ctx.beginPath();ctx.arc(q[0],q[1],rad,0,7);ctx.stroke();ctx.setLineDash([]);
+          var icon=vehicleIcon(tr.cls);
+          if(icon&&icon.complete&&icon.naturalWidth){
+            ctx.globalAlpha=.5;var s=rad*1.3;ctx.drawImage(icon,q[0]-s/2,q[1]-s/2,s,s);ctx.globalAlpha=1;
+          }
+        }else{
+          if(tr.team==="me"){
+            var hp=hpAt(t);
+            if(hp!=null){
+              ctx.strokeStyle=hp>0.5?"#4caf7d":hp>0.2?"#c9a227":"#e2604f";
+              ctx.lineWidth=2;ctx.beginPath();ctx.arc(q[0],q[1],rad+3,0,7);ctx.stroke();
+            }
+          }
+          var color=(tr.team==="enemy"&&live)?SPOTTED_COLOR:TEAM_COLOR[tr.team];
+          drawMarker(q,color,tr.cls,rad);
+          if(tr.team==="ally"&&anyEnemyLive){
+            // NOT "this ally spotted them" - the client only ever tells us
+            // *that* an enemy is visible right now, never *who* on the team
+            // is responsible for the spot, so this is an honest team-wide
+            // "someone's lighting them up" cue, not a per-ally attribution.
+            ctx.fillStyle=SPOTTED_COLOR;
+            ctx.beginPath();ctx.arc(q[0],q[1],Math.max(1.5,rad*0.3),0,7);ctx.fill();
           }
         }
-        ctx.fillStyle=col;ctx.strokeStyle="#0c0f14";ctx.lineWidth=1;
-        ctx.beginPath();ctx.arc(q[0],q[1],rad,0,7);ctx.fill();ctx.stroke();
+        if(hoverId===id){
+          ctx.strokeStyle="#fff";ctx.lineWidth=1.5;
+          ctx.beginPath();ctx.arc(q[0],q[1],rad+4,0,7);ctx.stroke();
+        }
       });
     }
     var timeLabel=document.getElementById("stream-time-label");
@@ -1100,6 +1209,42 @@ function drawBattleStream(box,rec){
     var scrubEl=document.getElementById("stream-scrub");
     if(scrubEl&&document.activeElement!==scrubEl)scrubEl.value=t;
   }
+  function canvasPoint(e){
+    var rect=cv.getBoundingClientRect();
+    return [(e.clientX-rect.left)/rect.width*size,(e.clientY-rect.top)/rect.height*size];
+  }
+  function trackAt(mx,my){
+    var best=null,bestD=14;
+    Object.keys(tracks).forEach(function(id){
+      var tr=tracks[id];
+      if(!showGroups[tr.team]||!tr._lastQ)return;
+      var dx=tr._lastQ[0]-mx,dy=tr._lastQ[1]-my,d=Math.sqrt(dx*dx+dy*dy);
+      if(d<bestD){bestD=d;best=id;}
+    });
+    return best;
+  }
+  // hover/click hit-testing is only meaningful in "all" mode, and only while
+  // paused - while playing, dots move every frame so a "hovered" one would
+  // stop matching the cursor a moment later anyway.
+  cv.addEventListener("mousemove",function(e){
+    if(mode!=="all"||playing||dragging)return;
+    var pt=canvasPoint(e);
+    var id=trackAt(pt[0],pt[1]);
+    if(id!==hoverId){
+      hoverId=id;
+      viewport.style.cursor=id?"pointer":(scale>1?"grab":"default");
+      renderFrame(curT);
+    }
+  });
+  cv.addEventListener("mouseleave",function(){
+    if(hoverId){hoverId=null;renderFrame(curT);}
+  });
+  cv.addEventListener("click",function(e){
+    if(mode!=="all"||playing)return;
+    var pt=canvasPoint(e);
+    var id=trackAt(pt[0],pt[1]);
+    if(id)onMapSelect(id);
+  });
   function updatePlayButton(){
     var btn=document.getElementById("stream-playpause");
     if(btn)btn.textContent=playing?"⏸":"▶";
@@ -1115,7 +1260,7 @@ function drawBattleStream(box,rec){
   }
   function togglePlay(){
     playing=!playing;updatePlayButton();
-    if(playing){if(curT>=maxAllT)curT=0;lastFrameTs=null;rafId=requestAnimationFrame(tick);}
+    if(playing){hoverId=null;if(curT>=maxAllT)curT=0;lastFrameTs=null;rafId=requestAnimationFrame(tick);}
     else if(rafId)cancelAnimationFrame(rafId);
   }
   function renderInfoBar(){
@@ -1127,29 +1272,28 @@ function drawBattleStream(box,rec){
       '<button type="button" class="btn ghost" id="stream-playpause">▶</button>'+
       '<input type="range" id="stream-scrub" min="0" max="'+maxAllT+'" step="0.1" value="'+curT+'" style="flex:1;min-width:120px">'+
       '<select id="stream-speed" class="btn ghost">'+
-        [1,2,4,8].map(function(s){return '<option value="'+s+'"'+(s===speed?" selected":"")+'>'+s+'×</option>';}).join("")+
+        [1,2,4,8,10,15,20].map(function(s){return '<option value="'+s+'"'+(s===speed?" selected":"")+'>'+s+'×</option>';}).join("")+
       '</select>'+
       '<span class="muted" id="stream-time-label" style="min-width:80px">'+mmss(Math.round(curT))+' / '+mmss(Math.round(maxAllT))+'</span>'+
-      '<label class="muted" style="display:flex;align-items:center;gap:3px;margin-left:6px">'+
-        '<input type="checkbox" id="stream-show-me"'+(showGroups.me?" checked":"")+'> Я</label>'+
-      '<label class="muted" style="display:flex;align-items:center;gap:3px">'+
-        '<input type="checkbox" id="stream-show-ally"'+(showGroups.ally?" checked":"")+'> Союзники</label>'+
-      '<label class="muted" style="display:flex;align-items:center;gap:3px">'+
-        '<input type="checkbox" id="stream-show-enemy"'+(showGroups.enemy?" checked":"")+'> Противники</label>';
+      layerToggle("stream-show-me","Я",showGroups.me)+
+      layerToggle("stream-show-ally","Союзники",showGroups.ally)+
+      layerToggle("stream-show-enemy","Противники",showGroups.enemy);
     document.getElementById("stream-playpause").onclick=togglePlay;
     document.getElementById("stream-scrub").oninput=function(){
       stopPlayback();curT=parseFloat(this.value);renderFrame(curT);
     };
     document.getElementById("stream-speed").onchange=function(){speed=parseFloat(this.value);};
-    document.getElementById("stream-show-me").onchange=function(){showGroups.me=this.checked;renderFrame(curT);};
-    document.getElementById("stream-show-ally").onchange=function(){showGroups.ally=this.checked;renderFrame(curT);};
-    document.getElementById("stream-show-enemy").onchange=function(){showGroups.enemy=this.checked;renderFrame(curT);};
+    ["me","ally","enemy"].forEach(function(k){
+      var el=document.getElementById("stream-show-"+k);
+      el.onclick=function(){el.classList.toggle("on");showGroups[k]=el.classList.contains("on");renderFrame(curT);};
+    });
   }
   function setMode(m){
     if(m===mode)return;
     mode=m;
     modeBar.querySelectorAll("button").forEach(function(btn){btn.className="btn"+(btn.dataset.mode===m?"":" ghost");});
     stopPlayback();
+    hoverId=null;
     renderInfoBar();
     if(m==="single")select(currentSingleId);
     else{curT=0;renderFrame(0);}
@@ -1168,6 +1312,27 @@ function drawBattleStream(box,rec){
   return {select:selectPlayerExternal};
 }
 
+// real vehicle-class icons, same CDN classBadge() already uses - fetched
+// once per class and cached, drawn on canvas only once loaded (.complete);
+// until then the plain colored dot underneath still carries the team/spot
+// color coding on its own.
+var VEHICLE_ICON_CACHE={};
+function vehicleIcon(cls){
+  if(!cls)return null;
+  if(!VEHICLE_ICON_CACHE[cls]){
+    var img=new Image();img.src=CLASS_ICON_CDN+encodeURIComponent(cls)+".png";
+    VEHICLE_ICON_CACHE[cls]=img;
+  }
+  return VEHICLE_ICON_CACHE[cls];
+}
+function playerClassById(rec,id){
+  var found=null;
+  Object.keys(rec.teams||{}).forEach(function(tk){
+    (rec.teams[tk].players||[]).forEach(function(pl){if(String(pl.accountId)===id)found=pl["class"];});
+  });
+  return found;
+}
+
 // per-vehicle position tracks for the "Все сразу" playback: full continuous
 // data for me/allies (stream.route/allyRoutes), sparse spotted-only bursts
 // for enemies (stream.enemySpots) - same source data routeFor() already uses
@@ -1175,13 +1340,15 @@ function drawBattleStream(box,rec){
 function buildTracks(rec){
   var st=rec.stream||{}, myId=String((rec.personal||{}).accountId);
   var tracks={};
-  tracks[myId]={team:"me",full:true,pts:(st.route||[]).map(function(p){return [p[0],p[1],p[2]];})};
+  tracks[myId]={team:"me",full:true,
+    cls:(rec.personal&&rec.personal.vehicle&&rec.personal.vehicle["class"])||playerClassById(rec,myId),
+    pts:(st.route||[]).map(function(p){return [p[0],p[1],p[2]];})};
   Object.keys(st.allyRoutes||{}).forEach(function(id){
     if(id===myId)return;
-    tracks[id]={team:"ally",full:true,pts:st.allyRoutes[id]};
+    tracks[id]={team:"ally",full:true,cls:playerClassById(rec,id),pts:st.allyRoutes[id]};
   });
   Object.keys(st.enemySpots||{}).forEach(function(id){
-    tracks[id]={team:"enemy",full:false,pts:st.enemySpots[id]};
+    tracks[id]={team:"enemy",full:false,cls:playerClassById(rec,id),pts:st.enemySpots[id]};
   });
   return tracks;
 }
@@ -1205,6 +1372,19 @@ function positionAt(track,t){
   var last=pts[pts.length-1];
   if(!track.full&&(t-last[0])>2.5)return null;
   return [last[1],last[2]];
+}
+
+// last real sample at or before t, regardless of how stale - used only to
+// draw a dim "last known spot" ghost marker for an enemy that positionAt()
+// says isn't visible right now, instead of the vehicle just vanishing.
+function lastKnownAt(track,t){
+  var pts=track.pts;if(!pts.length)return null;
+  var best=null;
+  for(var i=0;i<pts.length;i++){
+    if(pts[i][0]<=t)best=pts[i];else break;
+  }
+  if(!best)return null;
+  return {x:best[1],z:best[2],age:t-best[0]};
 }
 
 function playerNameById(rec,id){
@@ -1315,11 +1495,12 @@ function teamTable(title,team,meId,killedIds,killerId){
       '<td>'+num(pl.damage)+'</td><td>'+num(pl.frags)+'</td>'+
       '<td>'+wn8Cell(st.wn8)+'</td><td>'+wrCell(st.winRate)+'</td>'+
       '<td>'+num(st.battles)+'</td><td>'+miniMedals(pl.achievements)+'</td>'+
-      '<td>'+deathCell(pl)+'</td></tr>';
+      '<td>'+deathCell(pl)+'</td>'+
+      (me?'<td></td>':'<td>'+reputationCell(pl.accountId)+'</td>')+'</tr>';
   }).join("");
   return '<div class="card scroll"><h3>'+esc(title)+'</h3><table><thead><tr>'+
-    '<th>Игрок</th><th>Танк</th><th>Урон</th><th>Фр</th><th>WN8</th><th>%&nbsp;побед</th><th>Боёв</th><th>Награды</th><th>Смерть</th>'+
-    '</tr></thead><tbody>'+(rows||'<tr><td colspan="9" class="empty">нет данных</td></tr>')+'</tbody></table></div>';
+    '<th>Игрок</th><th>Танк</th><th>Урон</th><th>Фр</th><th>WN8</th><th>%&nbsp;побед</th><th>Боёв</th><th>Награды</th><th>Смерть</th><th class="nosort">Оценка</th>'+
+    '</tr></thead><tbody>'+(rows||'<tr><td colspan="10" class="empty">нет данных</td></tr>')+'</tbody></table></div>';
 }
 
 /* ---------- Сводка ---------- */
@@ -1425,6 +1606,46 @@ function setPlayerHidden(aid,hidden){
   if(hidden)h[aid]=true;else delete h[aid];
   try{localStorage.setItem("sc_hidden_players",JSON.stringify(h));}catch(e){}
 }
+// "похвалить/осудить" is the same kind of personal, local-only annotation
+// as the hide list above - there's no live connection back into the mod
+// from a static file:// page to write into players_seen.json, so this
+// can't be baked into the exported data. It survives F9 regenerations the
+// same way the hide list does (same file:// origin each time), but it's
+// NOT included in data.zip - lost if browser data is cleared, or if this
+// is opened in a different browser/profile than usual.
+function reputationData(){
+  try{return JSON.parse(localStorage.getItem("sc_reputation")||"{}");}catch(e){return {};}
+}
+function reputationFor(aid){
+  var e=reputationData()[aid];
+  return {praise:e&&e.praise?e.praise.length:0,report:e&&e.report?e.report.length:0,entry:e||null};
+}
+function addReputation(aid,kind,reason){
+  var r=reputationData();
+  var e=r[aid]||(r[aid]={praise:[],report:[]});
+  (e[kind]||(e[kind]=[])).push({ts:Math.floor(Date.now()/1000),reason:reason||""});
+  try{localStorage.setItem("sc_reputation",JSON.stringify(r));}catch(err){}
+}
+function reputationCell(aid){
+  var rep=reputationFor(aid);
+  return '<span class="rep-btns" data-rep-id="'+esc(aid)+'">'+
+    '<button type="button" class="btn ghost rep-btn'+(rep.praise?' rep-active':'')+'" data-rep-kind="praise" title="Похвалить">👍'+(rep.praise?" "+rep.praise:"")+'</button>'+
+    '<button type="button" class="btn ghost rep-btn'+(rep.report?' rep-active':'')+'" data-rep-kind="report" title="Осудить">👎'+(rep.report?" "+rep.report:"")+'</button>'+
+    '</span>';
+}
+function bindRepButtons(root){
+  root.querySelectorAll(".rep-btn").forEach(function(btn){
+    btn.onclick=function(e){
+      e.stopPropagation();
+      var wrap=btn.closest("[data-rep-id]"), aid=wrap.dataset.repId, kind=btn.dataset.repKind;
+      var reason=prompt((kind==="praise"?"Похвалить":"Осудить")+" - причина/комментарий (необязательно):","");
+      if(reason===null)return;
+      addReputation(aid,kind,reason);
+      wrap.outerHTML=reputationCell(aid);
+      bindRepButtons(root);
+    };
+  });
+}
 function topEntry(dict){
   var bestK=null,bestV=-1;
   Object.keys(dict||{}).forEach(function(k){if(dict[k]>bestV){bestV=dict[k];bestK=k;}});
@@ -1491,8 +1712,8 @@ function renderPlayers(root){
       ' · в выборке: '+rows.length+'</div>'+
     '</div><div class="card scroll"><table><thead><tr>'+
     cols.map(function(c){return '<th data-k="'+c[0]+'">'+c[1]+(PSORT.k===c[0]?(PSORT.dir<0?" ▼":" ▲"):"")+'</th>';}).join("")+
-    '<th class="nosort"></th></tr></thead><tbody>';
-  if(!rows.length)h+='<tr><td colspan="12" class="empty">нет данных</td></tr>';
+    '<th class="nosort">Оценка</th><th class="nosort"></th></tr></thead><tbody>';
+  if(!rows.length)h+='<tr><td colspan="13" class="empty">нет данных</td></tr>';
   rows.slice(0,1000).forEach(function(r){
     h+='<tr class="clickable" data-pid="'+esc(r.id)+'">'+
       '<td>'+esc(r.name)+'</td>'+
@@ -1501,6 +1722,7 @@ function renderPlayers(root){
       '<td>'+(r.myWr!=null?wrCell(r.myWr):'—')+'</td>'+
       '<td>'+num(r.battles)+'</td><td>'+wrCell(r.winRate)+'</td><td>'+wn8Cell(r.wn8)+'</td>'+
       '<td>'+num(r.avgDamage)+'</td><td>'+fmtDate(r.lastTs)+'</td>'+
+      '<td>'+reputationCell(r.id)+'</td>'+
       '<td><button class="btn ghost hide-btn" data-hide-id="'+esc(r.id)+'" data-hide-cur="'+(r.hidden?1:0)+'">'+
         (r.hidden?"Вернуть":"Скрыть")+'</button></td></tr>';
   });
@@ -1534,6 +1756,7 @@ function renderPlayers(root){
     setPlayerHidden(this.dataset.hideId,this.dataset.hideCur!=="1");
     render();
   };});
+  bindRepButtons(root);
   root.querySelectorAll("tr[data-pid]").forEach(function(tr){tr.onclick=function(){openPlayer(tr.dataset.pid);};});
 }
 
@@ -1543,7 +1766,7 @@ function openPlayer(aid){
   var tanks=topList(s.tanks,10), maps=topList(s.maps,10), servers=topList(s.servers,10);
   var metResults=(s.wins||0)+(s.losses||0)+(s.draws||0);
   var h='<button class="back">← назад к игрокам</button>';
-  h+='<div class="card"><h2>'+esc(s.name||aid)+'</h2>'+
+  h+='<div class="card"><h2>'+esc(s.name||aid)+' '+reputationCell(aid)+'</h2>'+
      '<div class="muted">Встреч: '+(s.met||0)+' · в команде: '+(s.ally||0)+' · против: '+(s.enemy||0)+
      ' · последний бой: '+fmtDate(s.lastTs)+'</div></div>';
   if(metResults){
@@ -1565,6 +1788,7 @@ function openPlayer(aid){
   }
   root.innerHTML=h;
   root.querySelector(".back").onclick=render;
+  bindRepButtons(root);
 }
 
 render();

@@ -152,6 +152,11 @@ def _index_entry(record, rel):
         "assist": (p.get("assistRadio", 0) or 0) + (p.get("assistTrack", 0) or 0) + (p.get("assistStun", 0) or 0),
         "blocked": p.get("blocked"),
         "xp": p.get("xp"),
+        # "xp" already includes every multiplier (premium account, personal
+        # reserves, first-victory-of-day, ...); "originalXP" is the game's
+        # own pre-multiplier figure - exposing both lets the dashboard show
+        # "чистый"/"грязный" XP side by side instead of just the bonused one.
+        "xpClean": p.get("originalXP"),
         "credits": p.get("credits"),
         "wn8": p.get("wn8"),
         "survived": p.get("survived"),

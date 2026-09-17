@@ -226,9 +226,15 @@ def _sample(gen):
         dt = float(config.get("route_sample_seconds", 1.0) or 1.0)
         maxp = int(config.get("route_max_points", 900) or 900)
 
-        pos = _own_pos(player)
-        hp = _own_hp_ratio(player, cap)
-        if pos is not None and len(cap["route"]) < maxp:
+        my_vid = cap.get("playerVehicleID")
+        pos = _own_pos(player, my_vid)
+        hp = _own_hp_ratio(player, cap, my_vid)
+        # stop the moment I die: once dead there is nothing left of mine to
+        # sample, and continuing to poll leaves the door open for whatever
+        # the client's post-mortem spectator camera is currently following
+        # to leak in as a false continuation of "my" route (see the vid
+        # freeze in _own_pos/_own_hp_ratio below for the other half of this).
+        if pos is not None and len(cap["route"]) < maxp and cap.get("deathAt") is None:
             t = round(time.time() - _battle_start_mono, 1)
             cap["route"].append([t, round(pos[0], 1), round(pos[2], 1),
                                  round(hp, 3) if hp is not None else None])
@@ -316,7 +322,22 @@ def _on_vehicle_killed(victim_id, attacker_id, *rest):
         logs.exception("battle_capture: _on_vehicle_killed")
 
 
-def _own_pos(player):
+def _own_pos(player, vid=None):
+    # Resolve strictly by the frozen, roster-cross-checked vehicle id
+    # (cap["playerVehicleID"], kept pinned to *my* accountDBID by
+    # _refresh_roster every tick) rather than player.getOwnVehiclePosition()/
+    # player.playerVehicleID: real battles showed the client repurposes both
+    # for the post-mortem spectator camera once you die and start cycling
+    # through teammates, which was silently appending the spectated ally's
+    # position into *my* route instead of stopping at my own death.
+    if vid is not None:
+        try:
+            import BigWorld
+            p = getattr(BigWorld.entity(vid), "position", None)
+            if p is not None:
+                return p
+        except Exception:
+            pass
     for getter in ("getOwnVehiclePosition",):
         try:
             p = getattr(player, getter)()
@@ -332,10 +353,12 @@ def _own_pos(player):
         return None
 
 
-def _own_hp_ratio(player, cap):
+def _own_hp_ratio(player, cap, vid=None):
+    if vid is None:
+        vid = getattr(player, "playerVehicleID", None)
     try:
         import BigWorld
-        ent = BigWorld.entity(player.playerVehicleID)
+        ent = BigWorld.entity(vid)
         hp = getattr(ent, "health", None)
         mx = getattr(ent, "maxHealth", None) or cap.get("myMaxHealth")
         if mx and cap.get("myMaxHealth") is None:
