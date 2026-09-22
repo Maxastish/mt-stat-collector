@@ -13,6 +13,7 @@ import os
 import shutil
 import sys
 import tempfile
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CLIENT = os.path.join(HERE, "package", "res", "scripts", "client")
@@ -676,6 +677,34 @@ def main():
           agg3["byType"][u"Натиск"])
     check("storage: top-level totals still blend everything",
           agg3["battles"] == 3 and agg3["damageSum"] == 2400 + 800 + 100, agg3["battles"])
+
+    # ---- backup -----------------------------------------------------------
+    from statcollector import backup
+    from statcollector import paths
+    import zipfile
+    backup_path = backup.create_backup()
+    check("backup: create_backup wrote a zip", bool(backup_path) and os.path.isfile(backup_path))
+    zf = zipfile.ZipFile(backup_path, "r")
+    try:
+        names = zf.namelist()
+    finally:
+        zf.close()
+    check("backup: zip contains index.json", "index.json" in names, names)
+    data_dir_before = paths.data_dir()
+    ok = backup.restore_backup(backup_path)
+    check("backup: restore_backup succeeded", ok)
+    check("backup: restored index.json readable",
+          os.path.isfile(os.path.join(paths.data_dir(), "index.json")))
+    parent, base = os.path.dirname(data_dir_before), os.path.basename(data_dir_before)
+    old_dirs = [d for d in os.listdir(parent) if d.startswith(base + "_old_")]
+    check("backup: previous data preserved alongside, not deleted", len(old_dirs) == 1, old_dirs)
+    marker = os.path.join(backup._backups_dir(), ".last_backup")
+    with open(marker, "wb") as fh:
+        fh.write(time.strftime("%Y-%m-%d").encode("utf-8"))
+    before = set(os.listdir(backup._backups_dir()))
+    backup.maybe_backup()
+    after = set(os.listdir(backup._backups_dir()))
+    check("backup: maybe_backup is a no-op the same calendar day", before == after, (before, after))
 
     print("")
     if FAIL:

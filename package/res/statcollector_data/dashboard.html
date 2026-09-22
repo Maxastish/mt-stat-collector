@@ -185,6 +185,26 @@
   .back{background:none;border:1px solid var(--line);color:var(--muted);padding:5px 12px;cursor:pointer;
     margin-bottom:12px;font-family:var(--font-head);text-transform:uppercase;letter-spacing:.04em;font-size:12px}
   code{background:var(--panel2);padding:1px 5px}
+  .cal-btn{padding:5px 8px;font-size:12px}
+  .calendar-pop{position:absolute;top:100%;left:0;z-index:20;margin-top:4px;padding:10px;
+    background:var(--panel);border:1px solid var(--line);box-shadow:0 8px 24px rgba(0,0,0,.5);width:238px}
+  .cal-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;
+    font-family:var(--font-head);font-size:12px;text-transform:uppercase;letter-spacing:.03em}
+  .cal-header button{padding:2px 8px;font-size:12px}
+  .cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:2px}
+  .cal-cell{position:relative;aspect-ratio:1;display:flex;align-items:center;justify-content:center;
+    font-size:11px;color:var(--muted);cursor:default}
+  .cal-cell.cal-dow{color:var(--muted);font-family:var(--font-head);font-size:10px;cursor:default}
+  .cal-cell[data-date]{cursor:pointer;border:1px solid transparent}
+  .cal-cell[data-date]:hover{border-color:var(--accent)}
+  .cal-cell.cal-has{color:var(--fg);font-weight:600}
+  .cal-cell.cal-sel{background:var(--accent);color:var(--accent-ink)}
+  .cal-dot{position:absolute;bottom:2px;width:3px;height:3px;background:var(--accent-b);border-radius:50%}
+  .cal-cell.cal-sel .cal-dot{background:var(--accent-ink)}
+  .hour-strip{display:flex;gap:2px}
+  .hour-cell{flex:1;height:44px;display:flex;align-items:flex-end;justify-content:center;
+    padding-bottom:3px;font-size:10px;font-family:var(--font-head);color:#fff;
+    text-shadow:0 0 3px #000,0 0 3px #000;border:1px solid var(--line);cursor:default}
   .rep-btns{display:inline-flex;gap:3px;white-space:nowrap}
   .rep-btn{padding:2px 6px;font-size:11px;line-height:1.4;text-transform:none;letter-spacing:0;font-family:"Segoe UI",Roboto,system-ui,sans-serif}
   .rep-btn.rep-active{border-color:var(--accent);color:var(--fg)}
@@ -363,7 +383,7 @@ function defaultTypes(){
   return IDX.some(function(e){return e.battleType==="Случайный бой";})?["Случайный бой"]:[];
 }
 function emptyFilters(){
-  return {from:"",to:"",maps:[],tanks:[],tiers:[],types:defaultTypes(),results:[],classes:[],nations:[],dmgMin:"",dmgMax:""};
+  return {from:"",to:"",timeFrom:"",timeTo:"",maps:[],tanks:[],tiers:[],types:defaultTypes(),results:[],classes:[],nations:[],dmgMin:"",dmgMax:""};
 }
 var F = emptyFilters();
 var TANKQ="";
@@ -381,13 +401,28 @@ function clampDmg(v){
   return String(n);
 }
 
+// time-of-day range applies across *every* day in the selected date range
+// (e.g. "battles between Aug 1-31, but only if played 18:00-23:00 that
+// day"), not a single absolute window - each battle's own local hour:minute
+// is checked against [timeFrom,timeTo], independent of its date.
+function timeToMinutes(t){
+  if(!t)return null;
+  var parts=t.split(":");
+  return (+parts[0])*60+(+(parts[1]||0));
+}
 function applyFilters(list,opts){
   opts=opts||{};
   var fromTs = F.from?Date.parse(F.from)/1000:null;
   var toTs = F.to?Date.parse(F.to)/1000+86400:null;
+  var timeFromMin=timeToMinutes(F.timeFrom), timeToMin=timeToMinutes(F.timeTo);
   return list.filter(function(e){
     if(fromTs&&e.ts<fromTs)return false;
     if(toTs&&e.ts>toTs)return false;
+    if((timeFromMin!=null||timeToMin!=null)&&e.ts){
+      var d=new Date(e.ts*1000), mins=d.getHours()*60+d.getMinutes();
+      if(timeFromMin!=null&&mins<timeFromMin)return false;
+      if(timeToMin!=null&&mins>timeToMin)return false;
+    }
     if(!opts.skipMaps&&F.maps.length&&F.maps.indexOf(String(e.map))<0)return false;
     if(!opts.skipTanks&&F.tanks.length&&F.tanks.indexOf(String(e.tank))<0)return false;
     if(F.tiers.length&&F.tiers.indexOf(String(e.tier))<0)return false;
@@ -476,10 +511,17 @@ function filtersBar(){
 
   var html='<div class="card">'+
     '<div class="rangepair">'+
-      '<div class="rangefield">Даты<div class="rangefield-inputs">'+
+      '<div class="rangefield" style="position:relative">Даты<div class="rangefield-inputs">'+
         '<input type="date" id="f-from" value="'+esc(F.from)+'">'+
+        '<button type="button" class="btn ghost cal-btn" data-cal-for="f-from" title="Календарь">📅</button>'+
         '<span class="dash">–</span>'+
-        '<input type="date" id="f-to" value="'+esc(F.to)+'"></div></div>'+
+        '<input type="date" id="f-to" value="'+esc(F.to)+'">'+
+        '<button type="button" class="btn ghost cal-btn" data-cal-for="f-to" title="Календарь">📅</button>'+
+        '</div><div class="calendar-pop" id="cal-pop" style="display:none"></div></div>'+
+      '<div class="rangefield">Время суток<div class="rangefield-inputs">'+
+        '<input type="time" id="f-timefrom" value="'+esc(F.timeFrom)+'">'+
+        '<span class="dash">–</span>'+
+        '<input type="time" id="f-timeto" value="'+esc(F.timeTo)+'"></div></div>'+
       '<div class="rangefield">Урон<div class="rangefield-inputs">'+
         '<input type="number" id="f-dmgmin" min="0" max="20000" value="'+esc(F.dmgMin)+'">'+
         '<span class="dash">–</span>'+
@@ -539,8 +581,26 @@ function bindFilters(rerender){
     var els=document.querySelectorAll('.chiprow[data-group="'+group+'"] .chip.on');
     return Array.prototype.map.call(els,function(c){return c.dataset.value;});
   }
+  document.querySelectorAll(".cal-btn").forEach(function(btn){
+    btn.onclick=function(e){
+      e.stopPropagation();
+      var forId=btn.dataset.calFor;
+      var pop=document.getElementById("cal-pop");
+      if(pop.style.display!=="none"&&pop.dataset.for===forId){pop.style.display="none";return;}
+      pop.dataset.for=forId;
+      CAL_MONTH=monthOfInput(forId);
+      pop.innerHTML=calendarHtml(forId);
+      pop.style.display="block";
+      bindCalendar(pop,forId);
+    };
+  });
+  document.addEventListener("click",function(e){
+    var pop=document.getElementById("cal-pop");
+    if(pop&&pop.style.display!=="none"&&!pop.contains(e.target)&&!e.target.closest(".cal-btn"))pop.style.display="none";
+  });
   var a=document.getElementById("f-apply");if(a)a.onclick=function(){
     F.from=val("f-from");F.to=val("f-to");
+    F.timeFrom=val("f-timefrom");F.timeTo=val("f-timeto");
     F.dmgMin=clampDmg(val("f-dmgmin"));F.dmgMax=clampDmg(val("f-dmgmax"));
     F.maps=mapTilesVal();F.tanks=chipVal("tank");F.tiers=chipVal("tier");
     F.types=chipVal("type");F.results=chipVal("result");
@@ -553,6 +613,75 @@ function bindFilters(rerender){
     rerender();
   };
   function val(id){var el=document.getElementById(id);return el?el.value:"";}
+}
+
+// calendar popover for the Даты inputs: a real month grid with a dot on
+// every day that has at least one battle (count shown on hover), instead
+// of a bare <input type=date> giving no sense of where the data actually
+// is. Two small buttons (one per input) each open/close the same popover
+// targeting whichever input was clicked; picking a day writes straight into
+// that native date input's value; the existing Apply button still has to
+// be pressed to actually filter, same as every other filter control.
+var CAL_MONTH=null;
+function battleCountsByDay(){
+  var counts={};
+  IDX.forEach(function(e){
+    if(!e.ts)return;
+    var d=new Date(e.ts*1000);
+    counts[d.getFullYear()+"-"+(d.getMonth()+1)+"-"+d.getDate()]=
+      (counts[d.getFullYear()+"-"+(d.getMonth()+1)+"-"+d.getDate()]||0)+1;
+  });
+  return counts;
+}
+function monthOfInput(inputId){
+  var v=document.getElementById(inputId).value;
+  var d=v?new Date(v+"T00:00:00"):new Date();
+  return {y:d.getFullYear(),m:d.getMonth()};
+}
+var CAL_MONTH_NAMES=["Январь","Февраль","Март","Апрель","Май","Июнь","Июль","Август","Сентябрь","Октябрь","Ноябрь","Декабрь"];
+function calendarHtml(forId){
+  var counts=battleCountsByDay();
+  var y=CAL_MONTH.y,m=CAL_MONTH.m;
+  var startDow=(new Date(y,m,1).getDay()+6)%7; // Monday-first
+  var daysInMonth=new Date(y,m+1,0).getDate();
+  var curVal=document.getElementById(forId).value;
+  var cells='<div class="cal-cell cal-dow">Пн</div><div class="cal-cell cal-dow">Вт</div>'+
+    '<div class="cal-cell cal-dow">Ср</div><div class="cal-cell cal-dow">Чт</div>'+
+    '<div class="cal-cell cal-dow">Пт</div><div class="cal-cell cal-dow">Сб</div><div class="cal-cell cal-dow">Вс</div>';
+  for(var i=0;i<startDow;i++)cells+='<div class="cal-cell cal-empty"></div>';
+  for(var day=1;day<=daysInMonth;day++){
+    var key=y+"-"+(m+1)+"-"+day;
+    var c=counts[key]||0;
+    var dateStr=y+"-"+(m+1<10?"0":"")+(m+1)+"-"+(day<10?"0":"")+day;
+    cells+='<div class="cal-cell'+(c?" cal-has":"")+(dateStr===curVal?" cal-sel":"")+
+      '" data-date="'+dateStr+'" title="'+dateStr+(c?": "+c+" бо"+(c===1?"й":c<5?"я":"ёв"):": нет боёв")+'">'+
+      '<span class="cal-day">'+day+'</span>'+(c?'<span class="cal-dot"></span>':'')+'</div>';
+  }
+  return '<div class="cal-header">'+
+    '<button type="button" class="btn ghost" id="cal-prev">‹</button>'+
+    '<span>'+CAL_MONTH_NAMES[m]+' '+y+'</span>'+
+    '<button type="button" class="btn ghost" id="cal-next">›</button>'+
+    '</div><div class="cal-grid">'+cells+'</div>';
+}
+function bindCalendar(pop,forId){
+  pop.querySelectorAll(".cal-cell[data-date]").forEach(function(cell){
+    cell.onclick=function(){
+      document.getElementById(forId).value=cell.dataset.date;
+      pop.style.display="none";
+    };
+  });
+  var prev=document.getElementById("cal-prev");
+  if(prev)prev.onclick=function(e){
+    e.stopPropagation();
+    CAL_MONTH.m--;if(CAL_MONTH.m<0){CAL_MONTH.m=11;CAL_MONTH.y--;}
+    pop.innerHTML=calendarHtml(forId);bindCalendar(pop,forId);
+  };
+  var next=document.getElementById("cal-next");
+  if(next)next.onclick=function(e){
+    e.stopPropagation();
+    CAL_MONTH.m++;if(CAL_MONTH.m>11){CAL_MONTH.m=0;CAL_MONTH.y++;}
+    pop.innerHTML=calendarHtml(forId);bindCalendar(pop,forId);
+  };
 }
 
 /* ---------- tabs ---------- */
@@ -725,7 +854,7 @@ function battlesSummaryKpis(list){
   var scopeNote=F.types.length?'Статистика по: '+F.types.join(", "):'Статистика по всем типам боя (разные режимы смешаны в одном среднем)';
   return '<div class="muted" style="margin-bottom:8px;font-size:12px">'+esc(scopeNote)+'</div>'+
     '<div class="kpis" style="margin-bottom:12px">'+
-    tile("Ср. урон","dmg")+tile("Ср. фраги","frags")+
+    tile("Ср. урон","dmg")+tile("Ср. фраги","frags")+tile("Ср. ассист","assist")+
     tile("Ср. опыт (грязный)","xp")+tile("Ср. опыт (чистый)","xpClean")+
     tile("Ср. WN8","wn8")+tile("Ср. серебро","credits")+
     winTile+tile("Ср. уровень боя","tier",1)+
@@ -1512,7 +1641,7 @@ function renderSummary(root){
 
   var n=list.length, wins=0,draws=0,dmg=0,xp=0,cr=0,asst=0,wn8s=0,wn8n=0,surv=0,medals=0;
   var mom={1:0,2:0,3:0,4:0};
-  var byMap={},byTier={},byClass={},byMode={};
+  var byMap={},byTier={},byClass={},byMode={},byTank={},byServer={},byWeekday={};
   list.forEach(function(e){
     if(e.result==="win")wins++;else if(e.result==="draw")draws++;
     dmg+=e.dmg||0;xp+=e.xp||0;cr+=e.credits||0;asst+=e.assist||0;
@@ -1522,6 +1651,9 @@ function renderSummary(root){
     if(e.mastery&&mom[e.mastery]!=null)mom[e.mastery]++;
     bucket(byMap,e.mapName||e.map,e);bucket(byTier,roman(e.tier),e);
     bucket(byClass,classRu(e["class"]),e);bucket(byMode,e.modeName||e.mode,e);
+    bucket(byTank,e.tankName||e.tank,e);
+    bucket(byServer,e.server!=null?"Сервер "+e.server:"?",e);
+    bucket(byWeekday,weekdayRu(e.ts),e);
   });
   var wr=n?100*wins/(n):null;
   var S=D.summary||{};
@@ -1564,6 +1696,15 @@ function renderSummary(root){
      bucketTable("По картам",byMap)+bucketTable("По уровням",byTier)+
      bucketTable("По типам техники",byClass)+bucketTable("По режимам",byMode)+'</div>';
 
+  h+=bucketTable("По танкам",byTank);
+
+  h+='<div class="grid2">'+
+     bucketTable("По серверам",byServer)+
+     bucketTable("По дням недели",byWeekday,["Пн","Вт","Ср","Чт","Пт","Сб","Вс"])+
+     '</div>';
+
+  h+=hourStripHtml(list);
+
   h+='<div class="grid2">'+topTable("Кого я убивал чаще всего",TAGG.iKilled||{})+
      topTable("Кто меня убивал чаще всего",TAGG.killedMeBy||{})+'</div>';
 
@@ -1574,15 +1715,91 @@ function renderSummary(root){
      '</div></div>';
 
   document.getElementById("sum").innerHTML=h;
+  root.querySelectorAll("[data-open-battle]").forEach(function(el){
+    el.onclick=function(){openBattle(this.dataset.openBattle);};
+  });
+  root.querySelectorAll("[data-hour-metric]").forEach(function(btn){
+    btn.onclick=function(){HOUR_METRIC=btn.dataset.hourMetric;render();};
+  });
 }
-function bucket(o,key,e){key=key||"?";var b=o[key]||(o[key]={n:0,w:0,dmg:0,wn8s:0,wn8n:0});b.n++;if(e.result==="win")b.w++;b.dmg+=e.dmg||0;if(e.wn8!=null){b.wn8s+=e.wn8;b.wn8n++;}}
-function bucketTable(title,o){
-  var keys=Object.keys(o).sort(function(a,b){return o[b].n-o[a].n;});
-  var rows=keys.map(function(k){var b=o[k];var wr=b.n?100*b.w/b.n:null;
-    return '<tr><td>'+esc(k)+'</td><td>'+b.n+'</td><td>'+wrCell(wr)+'</td><td>'+num(b.n?b.dmg/b.n:0)+'</td><td>'+(b.wn8n?wn8Cell(b.wn8s/b.wn8n):"—")+'</td></tr>';}).join("");
+function bucket(o,key,e){
+  key=key||"?";
+  var b=o[key]||(o[key]={n:0,w:0,dmg:0,wn8s:0,wn8n:0,best:null,bestId:null});
+  b.n++;if(e.result==="win")b.w++;b.dmg+=e.dmg||0;if(e.wn8!=null){b.wn8s+=e.wn8;b.wn8n++;}
+  if(e.dmg!=null&&(b.best==null||e.dmg>b.best)){b.best=e.dmg;b.bestId=e.id;}
+}
+// orderKeys lets a caller (e.g. weekdays) force Пн..Вс order instead of the
+// default sort-by-battle-count - missing keys still render as an empty row
+// rather than disappearing, so "0 battles on Tuesday" is visible, not silent.
+function bucketTable(title,o,orderKeys){
+  var keys=orderKeys||Object.keys(o).sort(function(a,b){return o[b].n-o[a].n;});
+  var rows=keys.map(function(k){var b=o[k]||{n:0,w:0,dmg:0,wn8s:0,wn8n:0,best:null,bestId:null};var wr=b.n?100*b.w/b.n:null;
+    return '<tr><td>'+esc(k)+'</td><td>'+b.n+'</td><td>'+wrCell(wr)+'</td><td>'+num(b.n?b.dmg/b.n:0)+'</td><td>'+(b.wn8n?wn8Cell(b.wn8s/b.wn8n):"—")+'</td>'+
+      '<td>'+(b.best!=null?'<span class="clickable" data-open-battle="'+esc(b.bestId)+'" style="text-decoration:underline;cursor:pointer">'+num(b.best)+'</span>':"—")+'</td></tr>';}).join("");
   return '<div class="card scroll"><h3>'+esc(title)+'</h3><table><thead><tr><th>'+esc(title.split(" ")[1]||"")+
-    '</th><th>Боёв</th><th>% побед</th><th>Ср. урон</th><th>Ср. WN8</th></tr></thead><tbody>'+
-    (rows||'<tr><td colspan="5" class="empty">нет данных</td></tr>')+'</tbody></table></div>';
+    '</th><th>Боёв</th><th>% побед</th><th>Ср. урон</th><th>Ср. WN8</th><th>Лучший бой</th></tr></thead><tbody>'+
+    (rows||'<tr><td colspan="6" class="empty">нет данных</td></tr>')+'</tbody></table></div>';
+}
+function weekdayRu(ts){
+  if(!ts)return "?";
+  return ["Вс","Пн","Вт","Ср","Чт","Пт","Сб"][new Date(ts*1000).getDay()];
+}
+// hour-of-day strip: all 24 hours in one row (not Bloody's cramped 2x5
+// grid covering only 12:00-1:59), color-graded by a pickable stat and with
+// the single best/worst hour outlined - see GitHub issue #4 for the
+// reasoning against the reference mod's version.
+var HOUR_METRIC="dmg";
+var HOUR_METRICS=[["dmg","Ср. урон"],["wn8","Ср. WN8"],["win","% побед"]];
+var HOUR_METRICS_RU={dmg:"ср. урон",wn8:"ср. WN8",win:"% побед"};
+function hourMetricValue(b,metric){
+  if(!b.n)return null;
+  if(metric==="dmg")return b.dmg/b.n;
+  if(metric==="win")return 100*b.w/b.n;
+  if(metric==="wn8")return b.wn8n?b.wn8s/b.wn8n:null;
+  return null;
+}
+// picks one of the same 6 muted rating-scale colors used for WN8/win-rate,
+// but by this stat's own min..max range in the current selection rather
+// than WN8's fixed absolute thresholds - there's no universal "good average
+// damage" number the way there is for WN8, only "good relative to my other
+// hours".
+function scaleColor(v,min,max){
+  if(v==null||min==null||max==null||max<=min)return "var(--panel2)";
+  var t=Math.max(0,Math.min(1,(v-min)/(max-min)));
+  return RATING_COLORS[Math.min(RATING_COLORS.length-1,Math.floor(t*RATING_COLORS.length))];
+}
+function hourStripHtml(list){
+  var byHour={};
+  for(var h=0;h<24;h++)byHour[h]={n:0,w:0,dmg:0,wn8s:0,wn8n:0,best:null,bestId:null};
+  list.forEach(function(e){if(!e.ts)return;bucket(byHour,new Date(e.ts*1000).getHours(),e);});
+  var vals=[];
+  for(h=0;h<24;h++){var v=hourMetricValue(byHour[h],HOUR_METRIC);if(v!=null)vals.push(v);}
+  var min=vals.length?Math.min.apply(null,vals):null, max=vals.length?Math.max.apply(null,vals):null;
+  var bestH=null,worstH=null;
+  for(h=0;h<24;h++){
+    var v=hourMetricValue(byHour[h],HOUR_METRIC);if(v==null)continue;
+    if(bestH==null||v>hourMetricValue(byHour[bestH],HOUR_METRIC))bestH=h;
+    if(worstH==null||v<hourMetricValue(byHour[worstH],HOUR_METRIC))worstH=h;
+  }
+  var cells="";
+  for(h=0;h<24;h++){
+    var b=byHour[h],v=hourMetricValue(b,HOUR_METRIC);
+    var col=scaleColor(v,min,max);
+    var ring=h===bestH?"box-shadow:inset 0 0 0 2px var(--win);":h===worstH?"box-shadow:inset 0 0 0 2px var(--lose);":"";
+    var hh=(h<10?"0":"")+h;
+    cells+='<div class="hour-cell" style="background:'+col+';'+ring+'" title="'+hh+':00 - '+
+      (b.n?num(b.n)+" боёв, "+HOUR_METRICS_RU[HOUR_METRIC]+": "+(v==null?"—":num(v,1)):"нет боёв")+'"><span>'+hh+'</span></div>';
+  }
+  var bestLabel=bestH!=null?"Лучший час: "+((bestH<10?"0":"")+bestH)+":00 ("+num(hourMetricValue(byHour[bestH],HOUR_METRIC),1)+")":"—";
+  var worstLabel=worstH!=null?"Худший час: "+((worstH<10?"0":"")+worstH)+":00 ("+num(hourMetricValue(byHour[worstH],HOUR_METRIC),1)+")":"—";
+  return '<div class="card"><h3>По часам суток</h3>'+
+    '<div class="chiprow" style="margin-bottom:10px">'+
+      HOUR_METRICS.map(function(m){return '<button type="button" class="chip'+(m[0]===HOUR_METRIC?" on":"")+'" data-hour-metric="'+m[0]+'">'+m[1]+'</button>';}).join("")+
+    '</div>'+
+    '<div class="hour-strip">'+cells+'</div>'+
+    '<div class="muted" style="margin-top:8px;display:flex;gap:16px;flex-wrap:wrap">'+
+      '<span style="color:var(--win)">'+esc(bestLabel)+'</span><span style="color:var(--lose)">'+esc(worstLabel)+'</span>'+
+    '</div></div>';
 }
 function topTable(title,o){
   var keys=Object.keys(o).sort(function(a,b){return o[b]-o[a];}).slice(0,15);

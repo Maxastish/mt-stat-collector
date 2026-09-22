@@ -165,6 +165,11 @@ def _index_entry(record, rel):
         "spawnTeam": sp.get("team"),
         "spawnPoint": sp.get("point"),
         "spawnSide": _spawn_side(record),
+        # raw Lesta peripheryID (realm/server) - no id->"EU1"-style name
+        # mapping exists yet (see openPlayer()'s "Сервера" section in
+        # dashboard.html, which already punted on this same question for
+        # other players), so this stays a bare number until one's confirmed.
+        "server": record.get("peripheryID"),
     }
 
 

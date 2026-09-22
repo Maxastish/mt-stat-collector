@@ -5,6 +5,7 @@ import time
 
 from statcollector import MOD_ID
 from statcollector import VERSION
+from statcollector import backup
 from statcollector import battle_capture
 from statcollector import config
 from statcollector import debug
@@ -195,6 +196,7 @@ def _on_account_show_gui(*args):
         if config.get("snapshot_daily", True) and config.api_enabled() and _my_account_id:
             snapshot.mark_session_start(_my_account_id)
             snapshot.refresh_async(_my_account_id)
+        backup.maybe_backup()
     except Exception:
         logs.exception("main: _on_account_show_gui")
 

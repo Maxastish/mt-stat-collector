@@ -29,6 +29,8 @@ DEFAULTS = {
     "enable_battle_tracking": True,
     "route_sample_seconds": 1.0,
     "route_max_points": 900,
+    "auto_backup": True,
+    "keep_backups": 14,
 }
 
 _cfg = dict(DEFAULTS)
