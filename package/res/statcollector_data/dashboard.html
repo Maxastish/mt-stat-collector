@@ -1635,7 +1635,20 @@ function teamTable(title,team,meId,killedIds,killerId){
 /* ---------- Сводка ---------- */
 function renderSummary(root){
   var list=applyFilters(IDX.slice());
-  root.innerHTML=filtersBar()+'<div id="sum"></div>';
+  var S=D.summary||{};
+  function acc(o,key){return o&&o[key]!=null?o[key]:null;}
+  // account-wide snapshot doesn't depend on the filter selection at all, so
+  // it renders above the filter bar instead of scrolling past it - it's
+  // context for the whole page, not part of what gets filtered.
+  var accountHtml='<div class="card"><h3>Аккаунт целиком</h3><div class="kpis">'+
+    kpi("% побед - всего",pct(acc(S.overall,"winRate")),null,wrColor(acc(S.overall,"winRate")))+
+    kpi("% побед - 30 дней",pct(acc(S.month,"winRate")),acc(S.month,"battles")?acc(S.month,"battles")+" боёв":"нет снимка",wrColor(acc(S.month,"winRate")))+
+    kpi("% побед - сессия",pct(acc(S.session,"winRate")),acc(S.session,"battles")?acc(S.session,"battles")+" боёв":"—",wrColor(acc(S.session,"winRate")))+
+    kpi("WN8 - всего",acc(S.overall,"wn8")==null?"—":num(acc(S.overall,"wn8")),null,wn8Color(acc(S.overall,"wn8")))+
+    kpi("WN8 - 30 дней",acc(S.month,"wn8")==null?"—":num(acc(S.month,"wn8")),null,wn8Color(acc(S.month,"wn8")))+
+    kpi("WN8 - сессия",acc(S.session,"wn8")==null?"—":num(acc(S.session,"wn8")),null,wn8Color(acc(S.session,"wn8")))+
+    '</div>'+(S.overall?'':'<div class="muted" style="margin-top:8px">Нет снимков аккаунта - включи API Lesta и сыграй бой, снимок берётся при входе в ангар.</div>')+'</div>';
+  root.innerHTML=accountHtml+filtersBar()+'<div id="sum"></div>';
   document.getElementById("f-count").textContent="В выборке: "+list.length+" из "+IDX.length;
   bindFilters(render);
 
@@ -1656,8 +1669,6 @@ function renderSummary(root){
     bucket(byWeekday,weekdayRu(e.ts),e);
   });
   var wr=n?100*wins/(n):null;
-  var S=D.summary||{};
-  function acc(o,key){return o&&o[key]!=null?o[key]:null;}
   // "за всё время" sections below (marks of mastery, nemesis/victims, medals)
   // read from the precomputed AGG blob rather than the filtered list (it has
   // history the lightweight index doesn't carry) - when exactly one battle
@@ -1675,15 +1686,6 @@ function renderSummary(root){
     kpi("Выжил",pct(n?100*surv/n:null))+
     kpi("Наград в выборке",num(medals))+
     '</div></div>';
-
-  h+='<div class="card"><h3>Аккаунт целиком</h3><div class="kpis">'+
-    kpi("% побед - всего",pct(acc(S.overall,"winRate")),null,wrColor(acc(S.overall,"winRate")))+
-    kpi("% побед - 30 дней",pct(acc(S.month,"winRate")),acc(S.month,"battles")?acc(S.month,"battles")+" боёв":"нет снимка",wrColor(acc(S.month,"winRate")))+
-    kpi("% побед - сессия",pct(acc(S.session,"winRate")),acc(S.session,"battles")?acc(S.session,"battles")+" боёв":"—",wrColor(acc(S.session,"winRate")))+
-    kpi("WN8 - всего",acc(S.overall,"wn8")==null?"—":num(acc(S.overall,"wn8")),null,wn8Color(acc(S.overall,"wn8")))+
-    kpi("WN8 - 30 дней",acc(S.month,"wn8")==null?"—":num(acc(S.month,"wn8")),null,wn8Color(acc(S.month,"wn8")))+
-    kpi("WN8 - сессия",acc(S.session,"wn8")==null?"—":num(acc(S.session,"wn8")),null,wn8Color(acc(S.session,"wn8")))+
-    '</div>'+(S.overall?'':'<div class="muted" style="margin-top:8px">Нет снимков аккаунта - включи API Lesta и сыграй бой, снимок берётся при входе в ангар.</div>')+'</div>';
 
   h+='<div class="card"><h3>Знаки классности</h3><div class="kpis">'+
     kpi("Мастер",num(mom[4]),null,MASTERY_COLOR[4])+kpi("1 класс",num(mom[3]),null,MASTERY_COLOR[3])+
