@@ -178,12 +178,13 @@
   .bar > i{display:block;height:100%;background:var(--accent)}
   .me{background:rgba(139,142,172,.14)!important}
   tr.selected{box-shadow:inset 3px 0 0 var(--accent2,#71987f)}
-  .badge{display:inline-block;margin-left:6px;font-size:11px;padding:0 6px}
+  .badge{display:inline-block;margin-right:4px;font-size:11px;padding:0 5px;cursor:default}
   .badge.kill{background:rgba(113,152,127,.2);color:var(--accent2)}
   .badge.death{background:rgba(168,67,43,.2);color:var(--lose)}
-  .medals{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px}
-  .medal{background:var(--panel2);border:1px solid var(--line);padding:8px 10px;display:flex;align-items:center;gap:8px}
-  .medal-icon{width:28px;height:28px;object-fit:contain;flex:none}
+  .medals{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px}
+  .medal{background:var(--panel2);border:1px solid var(--line);padding:8px 10px;display:flex;align-items:center;gap:10px}
+  .medal-icon{width:56px;height:56px;object-fit:contain;flex:none}
+  .medal-name{font-size:12px;line-height:1.3}
   .mini-medals{display:flex;gap:3px;flex-wrap:wrap;max-width:120px}
   .mini-medal-icon{width:18px;height:18px;object-fit:contain;filter:drop-shadow(0 0 1px rgba(0,0,0,.6))}
   .muted{color:var(--muted)}
@@ -225,6 +226,9 @@
   .rep-btns{display:inline-flex;gap:3px;white-space:nowrap}
   .rep-btn{padding:2px 6px;font-size:11px;line-height:1.4;text-transform:none;letter-spacing:0;font-family:"Segoe UI",Roboto,system-ui,sans-serif}
   .rep-btn.rep-active{border-color:var(--accent);color:var(--fg)}
+  .rep-clear{background:none;border:none;color:var(--muted);font-size:10px;padding:0 2px;
+    cursor:pointer;margin-right:2px}
+  .rep-clear:hover{color:var(--lose)}
 </style>
 </head>
 <body>
@@ -321,10 +325,10 @@ function medalCountTile(name,count,icon){
   if(icon){
     return '<div class="medal" title="'+esc(name)+'">'+
       '<img class="medal-icon" src="'+achIconUrl(icon,true)+'" alt="'+esc(name)+'" '+
-        'onerror="this.style.display=\'none\';this.nextElementSibling.style.display=\'inline\'">'+
-      '<span style="display:none">'+esc(name)+'</span>'+countHtml+'</div>';
+        'onerror="this.style.display=\'none\'">'+
+      '<span class="medal-name">'+esc(name)+'</span>'+countHtml+'</div>';
   }
-  return '<div class="medal"><span>'+esc(name)+'</span>'+countHtml+'</div>';
+  return '<div class="medal" title="'+esc(name)+'"><span class="medal-name">'+esc(name)+'</span>'+countHtml+'</div>';
 }
 // plain name+count tile (no icon) - shared by openPlayer()'s "Танки"/"Карты"/
 // "Сервера" lists, so a future addition (e.g. a tank icon) only needs fixing
@@ -351,10 +355,14 @@ function roman(t){return ["","I","II","III","IV","V","VI","VII","VIII","IX","X",
 // the game exposes the real account name separately from whatever the
 // anonymizer showed in battle - only set when they actually differ (see
 // results._real_name()), so this only ever fires for genuinely anonymized
-// players, not everyone.
-function anonBadge(realName){
-  if(!realName)return "";
-  return ' <span class="tag" style="background:#5a647222;color:var(--muted)" title="Скрыл ник в бою - настоящий аккаунт">🕵 '+esc(realName)+'</span>';
+// players, not everyone. The real name is now the primary visible name
+// everywhere (see teamTable()); this badge is just the emoji-only hint
+// that they were anonymized in-battle, with the in-battle name on hover -
+// flipped from the old behavior (in-battle name primary, real name in a
+// visible badge) per explicit feedback.
+function anonBadge(inBattleName){
+  if(!inBattleName)return "";
+  return ' <span class="tag" style="background:#5a647222;color:var(--muted);cursor:default" title="В бою показывался как: '+esc(inBattleName)+'">🕵</span>';
 }
 function achName(tok){return ACH[tok]||AGG_ACH_FALLBACK(tok);}
 function AGG_ACH_FALLBACK(t){return typeof t==="string"?t:("#"+t);}
@@ -908,6 +916,15 @@ function battlesSummaryKpis(list){
     if(!r)return kpi(label,"—");
     return kpi(label,num(dec?r.avg:Math.round(r.avg),dec),"мин "+num(r.min)+" · макс "+num(r.max));
   }
+  // net/gross XP used to be two separate tiles - one widget now, gross as
+  // the headline with net folded into the subtitle alongside the usual
+  // min/max, same shape every other tile already uses.
+  function xpTile(){
+    var r=statRange(list,"xp"), rc=statRange(list,"xpClean");
+    if(!r)return kpi("Ср. опыт","—");
+    var sub="чистый "+(rc?num(Math.round(rc.avg)):"—")+" · мин "+num(r.min)+" · макс "+num(r.max);
+    return kpi("Ср. опыт",num(Math.round(r.avg)),sub);
+  }
   var wins=0,losses=0,draws=0;
   list.forEach(function(e){
     if(e.result==="win")wins++;else if(e.result==="lose")losses++;else if(e.result==="draw")draws++;
@@ -915,12 +932,15 @@ function battlesSummaryKpis(list){
   var total=list.length;
   var winTile=total?kpi("% побед",pct(100*wins/total),wins+" побед · "+losses+" поражений · "+draws+" ничьих"):kpi("% побед","—");
   var scopeNote=F.types.length?'Статистика по: '+F.types.join(", "):'Статистика по всем типам боя (разные режимы смешаны в одном среднем)';
+  // shared order everywhere a KPI row shows these stats together: combat
+  // stats first, meta (%побед/уровень) next, серебро/опыт/боны as a block,
+  // WN8 last - see openBattle()/renderSummary() for the same order.
   return '<div class="muted" style="margin-bottom:8px;font-size:12px">'+esc(scopeNote)+'</div>'+
     '<div class="kpis" style="margin-bottom:12px">'+
     tile("Ср. урон","dmg")+tile("Ср. фраги","frags")+tile("Ср. ассист","assist")+
-    tile("Ср. опыт (грязный)","xp")+tile("Ср. опыт (чистый)","xpClean")+
-    tile("Ср. WN8","wn8")+tile("Ср. серебро","credits")+
     winTile+tile("Ср. уровень боя","tier",1)+
+    tile("Ср. серебро","credits")+xpTile()+tile("Ср. боны","bonds")+
+    tile("Ср. WN8","wn8")+
   '</div>';
 }
 // Sessions are a break of >1h between battles, computed from the *entire*
@@ -1055,12 +1075,18 @@ function openBattle(id){
      ' · респ: команда '+esc(rec.spawn&&rec.spawn.team||"?")+(rec.spawn&&rec.spawn.point?", точка "+rec.spawn.point:"")+
      (rec.spawn&&rec.spawn.pos?' <span class="muted">['+rec.spawn.pos.join(", ")+']</span>':"")+'</div></div>';
 
+  // shared order everywhere a KPI row shows these stats together: combat
+  // stats first, then серебро/опыт/боны as a block, WN8 second-to-last,
+  // знак классности (when present) absolute last - see battlesSummaryKpis()
+  // and renderSummary() for the same order.
   var creditsSub=(p.creditsSpent?"заработано "+num(p.creditsEarned)+" − ремонт/снаряды "+num(p.creditsSpent):null);
   h+='<div class="grid3">'+
      kpi("Мой урон",num(p.damage))+kpi("Фраги",num(p.frags))+
      kpi("Ассист",num((p.assistRadio||0)+(p.assistTrack||0)+(p.assistStun||0)))+
      kpi("Заблокировано",num(p.blocked))+kpi("Засвет",num(p.spotted))+
-     kpi("Опыт",num(p.xp))+kpi("Серебро",num(p.credits),creditsSub,p.credits<0?"#e2604f":null)+
+     kpi("Серебро",num(p.credits),creditsSub,p.credits<0?"#e2604f":null)+
+     kpi("Опыт",num(p.xp),"чистый: "+num(p.originalXP))+
+     kpi("Боны",num(p.bonds))+
      kpi("WN8 за бой",p.wn8==null?"—":num(p.wn8),p.wn8==null?"нет в таблице WN8 (спец./коллекционный танк)":null,wn8Color(p.wn8))+
      kpi("Знак классности",masteryBadge(p.markOfMastery,false,true))+
      '</div>';
@@ -1683,11 +1709,18 @@ function teamTable(title,team,meId,killedIds,killerId){
   var rows=(team.players||[]).map(function(pl){
     var st=pl.stats||{};
     var me=pl.accountId&&pl.accountId===meId;
-    var b='';
-    if(killedIds[pl.accountId])b+=' <span class="badge kill">🎯 убил</span>';
-    if(killerId&&pl.accountId===killerId)b+=' <span class="badge death">💀 убил меня</span>';
+    // kill/death badges go BEFORE the name as emoji-only, text on hover -
+    // "убил"/"убил меня" spelled out was part of why this table didn't fit
+    // at some window widths. Real name (not whatever the anonymizer showed
+    // in-battle) is now the primary visible name; the in-battle name is a
+    // hover-only emoji badge after the name+clan, same spot anonBadge()
+    // used to put the real name in before this flipped.
+    var kb='';
+    if(killedIds[pl.accountId])kb+='<span class="badge kill" title="Убил">🎯</span>';
+    if(killerId&&pl.accountId===killerId)kb+='<span class="badge death" title="Убил меня">💀</span>';
+    var displayName=pl.realName||pl.name||"?";
     return '<tr class="clickable'+(me?" me":"")+'" data-pid="'+esc(pl.accountId)+'" title="Показать на карте и таймлайне">'+
-      '<td>'+esc(pl.name||"?")+(pl.clan?' <span class="muted">['+esc(pl.clan)+']</span>':'')+anonBadge(pl.realName)+b+'</td>'+
+      '<td>'+kb+esc(displayName)+(pl.clan?' <span class="muted">['+esc(pl.clan)+']</span>':'')+(pl.realName?anonBadge(pl.name):'')+'</td>'+
       '<td>'+roman(pl.tier)+' '+esc(pl.vehicleName||pl.vehicle||"")+'</td>'+
       '<td>'+num(pl.damage)+'</td><td>'+num(pl.frags)+'</td>'+
       '<td>'+wn8Cell(st.wn8)+'</td><td>'+wrCell(st.winRate)+'</td>'+
@@ -1720,12 +1753,12 @@ function renderSummary(root){
   document.getElementById("f-count").textContent="В выборке: "+list.length+" из "+IDX.length;
   bindFilters(render);
 
-  var n=list.length, wins=0,draws=0,dmg=0,xp=0,cr=0,asst=0,wn8s=0,wn8n=0,surv=0,medals=0;
+  var n=list.length, wins=0,draws=0,dmg=0,xp=0,xpc=0,cr=0,bn=0,asst=0,wn8s=0,wn8n=0,surv=0,medals=0;
   var mom={1:0,2:0,3:0,4:0};
   var byMap={},byTier={},byClass={},byMode={},byTank={},byServer={},byWeekday={};
   list.forEach(function(e){
     if(e.result==="win")wins++;else if(e.result==="draw")draws++;
-    dmg+=e.dmg||0;xp+=e.xp||0;cr+=e.credits||0;asst+=e.assist||0;
+    dmg+=e.dmg||0;xp+=e.xp||0;xpc+=e.xpClean||0;cr+=e.credits||0;bn+=e.bonds||0;asst+=e.assist||0;
     if(e.wn8!=null){wn8s+=e.wn8;wn8n++;}
     if(e.survived)surv++;
     medals+=e.medals||0;
@@ -1747,12 +1780,14 @@ function renderSummary(root){
   var h='<div class="card"><h3>Итоги по выборке</h3><div class="kpis">'+
     kpi("Боёв",num(n))+
     kpi("Побед",pct(wr),wins+" П / "+(n-wins-draws)+" Пор"+(draws?" / "+draws+" Н":""),wrColor(wr))+
-    kpi("WN8 (ср. за бой)",wn8n?num(wn8s/wn8n):"—",wn8n+" боёв с оценкой",wn8Color(wn8n?wn8s/wn8n:null))+
-    kpi("Ср. урон",n?num(dmg/n):"—")+
-    kpi("Ср. опыт",n?num(xp/n):"—")+
-    kpi("Ср. ассист",n?num(asst/n):"—")+
     kpi("Выжил",pct(n?100*surv/n:null))+
     kpi("Наград в выборке",num(medals))+
+    kpi("Ср. урон",n?num(dmg/n):"—")+
+    kpi("Ср. ассист",n?num(asst/n):"—")+
+    kpi("Ср. серебро",n?num(cr/n):"—")+
+    kpi("Ср. опыт",n?num(xp/n):"—",n?"чистый "+num(xpc/n):null)+
+    kpi("Ср. боны",n?num(bn/n):"—")+
+    kpi("WN8 (ср. за бой)",wn8n?num(wn8s/wn8n):"—",wn8n+" боёв с оценкой",wn8Color(wn8n?wn8s/wn8n:null))+
     '</div></div>';
 
   h+='<div class="card"><h3>Знаки классности</h3><div class="kpis">'+
@@ -1913,11 +1948,26 @@ function addReputation(aid,kind,reason){
   (e[kind]||(e[kind]=[])).push({ts:Math.floor(Date.now()/1000),reason:reason||""});
   try{localStorage.setItem("sc_reputation",JSON.stringify(r));}catch(err){}
 }
+// there was no way to undo a praise/report - clears every entry of one
+// kind for this player (not a single entry - the count was never meant to
+// track "how many times", just "have I marked this", so a full clear per
+// kind is the right undo, not picking one entry out of a list).
+function clearReputation(aid,kind){
+  var r=reputationData();
+  if(r[aid]){
+    r[aid][kind]=[];
+    try{localStorage.setItem("sc_reputation",JSON.stringify(r));}catch(err){}
+  }
+}
 function reputationCell(aid){
   var rep=reputationFor(aid);
+  function btn(kind,emoji,count,label){
+    var b='<button type="button" class="btn ghost rep-btn'+(count?' rep-active':'')+'" data-rep-kind="'+kind+'" title="'+esc(label)+'">'+emoji+(count?" "+count:"")+'</button>';
+    if(count)b+='<button type="button" class="rep-clear" data-rep-clear="'+kind+'" title="Убрать: '+esc(label).toLowerCase()+'">✕</button>';
+    return b;
+  }
   return '<span class="rep-btns" data-rep-id="'+esc(aid)+'">'+
-    '<button type="button" class="btn ghost rep-btn'+(rep.praise?' rep-active':'')+'" data-rep-kind="praise" title="Похвалить">👍'+(rep.praise?" "+rep.praise:"")+'</button>'+
-    '<button type="button" class="btn ghost rep-btn'+(rep.report?' rep-active':'')+'" data-rep-kind="report" title="Осудить">👎'+(rep.report?" "+rep.report:"")+'</button>'+
+    btn("praise","👍",rep.praise,"Похвалить")+btn("report","👎",rep.report,"Осудить")+
     '</span>';
 }
 function bindRepButtons(root){
@@ -1928,6 +1978,16 @@ function bindRepButtons(root){
       var reason=prompt((kind==="praise"?"Похвалить":"Осудить")+" - причина/комментарий (необязательно):","");
       if(reason===null)return;
       addReputation(aid,kind,reason);
+      wrap.outerHTML=reputationCell(aid);
+      bindRepButtons(root);
+    };
+  });
+  root.querySelectorAll(".rep-clear").forEach(function(btn){
+    btn.onclick=function(e){
+      e.stopPropagation();
+      var wrap=btn.closest("[data-rep-id]"), aid=wrap.dataset.repId, kind=btn.dataset.repClear;
+      if(!confirm((kind==="praise"?"Убрать похвалу":"Убрать осуждение")+" для этого игрока?"))return;
+      clearReputation(aid,kind);
       wrap.outerHTML=reputationCell(aid);
       bindRepButtons(root);
     };

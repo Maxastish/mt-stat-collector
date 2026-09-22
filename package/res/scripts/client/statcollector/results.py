@@ -503,6 +503,14 @@ def _personal_block(me_veh, me_id, my_vehicle_id, vehicles, players, id_to_accou
         "droppedCapturePoints": dropped,
         "xp": me_veh.get("xp", 0) or 0,
         "originalXP": me_veh.get("originalXP", 0) or 0,
+        # "crystal" is the raw payload's actual field name for what the game
+        # UI itself labels "Бонды"/Bonds - confirmed from a real payload dump
+        # (personal[tcd]["crystal"], alongside originalCrystal/subtotalCrystal/
+        # eventCrystal siblings). Only Ranked Battles and some special modes
+        # award bonds at all, so 0 here is usually a genuine "not this mode",
+        # not a data gap - same as WN8 being a real None for uncovered tanks,
+        # this is left as a plain number rather than papered over.
+        "bonds": me_veh.get("crystal", 0) or 0,
         # "credits"/"factualCredits" are both *pre*-repair reward amounts -
         # confirmed from a real payload dump where a battle with
         # autoRepairCost=13488, autoLoadCost=[96680,0], autoEquipCost=

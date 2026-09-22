@@ -158,6 +158,7 @@ def _index_entry(record, rel):
         # "чистый"/"грязный" XP side by side instead of just the bonused one.
         "xpClean": p.get("originalXP"),
         "credits": p.get("credits"),
+        "bonds": p.get("bonds"),
         "wn8": p.get("wn8"),
         "survived": p.get("survived"),
         "mastery": p.get("markOfMastery"),
@@ -214,7 +215,7 @@ def _blank_aggregate():
 def _blank_totals():
     return {
         "battles": 0, "wins": 0, "draws": 0, "survived": 0,
-        "damageSum": 0, "xpSum": 0, "creditsSum": 0, "assistSum": 0, "blockedSum": 0,
+        "damageSum": 0, "xpSum": 0, "creditsSum": 0, "bondsSum": 0, "assistSum": 0, "blockedSum": 0,
         "wn8Sum": 0.0, "wn8Count": 0,
         "byMap": {}, "byTier": {}, "byClass": {}, "byMode": {}, "byBattleType": {},
         "medals": {}, "medalIcons": {}, "marksOfMastery": {"1": 0, "2": 0, "3": 0, "4": 0},
@@ -267,6 +268,7 @@ def _apply_to_totals(agg, record):
     agg["damageSum"] += p.get("damage", 0) or 0
     agg["xpSum"] += p.get("xp", 0) or 0
     agg["creditsSum"] += p.get("credits", 0) or 0
+    agg["bondsSum"] += p.get("bonds", 0) or 0
     agg["assistSum"] += (p.get("assistRadio", 0) or 0) + (p.get("assistTrack", 0) or 0) + (p.get("assistStun", 0) or 0)
     agg["blockedSum"] += p.get("blocked", 0) or 0
     if p.get("wn8") is not None:
@@ -361,10 +363,16 @@ def _update_players_seen(record):
             aid = str(pl.get("accountId") or "")
             if not aid or aid == my_id:
                 continue
-            e = seen.setdefault(aid, _blank_seen_entry(pl.get("name")))
+            # prefer the real account name over whatever the anonymizer
+            # showed in that specific battle - players_seen is a "who have
+            # I met" tracker, and an anonymized in-battle nickname defeats
+            # that purpose. Falls back to the in-battle name when a real
+            # one isn't available (not anonymized, or realName unresolved).
+            display_name = pl.get("realName") or pl.get("name")
+            e = seen.setdefault(aid, _blank_seen_entry(display_name))
             for k, v in _blank_seen_entry(None).items():
                 e.setdefault(k, v)  # upgrade an entry saved before these fields existed
-            e["name"] = pl.get("name") or e.get("name")
+            e["name"] = display_name or e.get("name")
             e["met"] += 1
             is_ally = str(record.get("myTeam")) == str(team_key)
             if is_ally:
