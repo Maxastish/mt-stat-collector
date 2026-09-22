@@ -407,7 +407,7 @@ function defaultTypes(){
   return IDX.some(function(e){return e.battleType==="Случайный бой";})?["Случайный бой"]:[];
 }
 function emptyFilters(){
-  return {from:"",to:"",timeFrom:"",timeTo:"",maps:[],tanks:[],tiers:[],types:defaultTypes(),results:[],classes:[],nations:[],dmgMin:"",dmgMax:""};
+  return {from:"",to:"",timeFrom:"",timeTo:"",session:"",maps:[],tanks:[],tiers:[],types:defaultTypes(),results:[],classes:[],nations:[],dmgMin:"",dmgMax:""};
 }
 var F = emptyFilters();
 var TANKQ="";
@@ -439,7 +439,14 @@ function applyFilters(list,opts){
   var fromTs = F.from?Date.parse(F.from)/1000:null;
   var toTs = F.to?Date.parse(F.to)/1000+86400:null;
   var timeFromMin=timeToMinutes(F.timeFrom), timeToMin=timeToMinutes(F.timeTo);
+  var sessionIds=null;
+  if(F.session!==""){
+    var sess=sessionData().sessions[+F.session];
+    sessionIds=sess?{}:null;
+    if(sess)sess.battles.forEach(function(e){sessionIds[e.id]=1;});
+  }
   return list.filter(function(e){
+    if(sessionIds&&!sessionIds[e.id])return false;
     if(fromTs&&e.ts<fromTs)return false;
     if(toTs&&e.ts>toTs)return false;
     if((timeFromMin!=null||timeToMin!=null)&&e.ts){
@@ -546,6 +553,12 @@ function filtersBar(){
         '<input type="time" id="f-timefrom" value="'+esc(F.timeFrom)+'">'+
         '<span class="dash">–</span>'+
         '<input type="time" id="f-timeto" value="'+esc(F.timeTo)+'"></div></div>'+
+      '<div class="rangefield">Сессия<div class="rangefield-inputs">'+
+        '<select id="f-session"><option value="">Все бои</option>'+
+          sessionData().sessions.map(function(sess,i){
+            return '<option value="'+i+'"'+(F.session===String(i)?" selected":"")+'>'+esc(sessionLabel(sess,i))+'</option>';
+          }).join("")+
+        '</select></div></div>'+
       '<div class="rangefield" style="position:relative">Урон<div class="rangefield-inputs">'+
         '<input type="number" id="f-dmgmin" min="0" max="20000" value="'+esc(F.dmgMin)+'" autocomplete="off">'+
         '<span class="dash">–</span>'+
@@ -627,6 +640,7 @@ function bindFilters(rerender){
   var a=document.getElementById("f-apply");if(a)a.onclick=function(){
     F.from=val("f-from");F.to=val("f-to");
     F.timeFrom=val("f-timefrom");F.timeTo=val("f-timeto");
+    F.session=val("f-session");
     F.dmgMin=clampDmg(val("f-dmgmin"));F.dmgMax=clampDmg(val("f-dmgmax"));
     F.maps=mapTilesVal();F.tanks=chipVal("tank");F.tiers=chipVal("tier");
     F.types=chipVal("type");F.results=chipVal("result");
@@ -932,8 +946,12 @@ function sessionData(){
     sess.end=Math.max(sess.end,e.ts+(e.duration||0));
     sessionOfId[e.id]=sess;
   });
-  SESSION_CACHE={chrono:chrono,sessionOfId:sessionOfId,chronoIndexOfId:chronoIndexOfId};
+  SESSION_CACHE={chrono:chrono,sessions:sessions,sessionOfId:sessionOfId,chronoIndexOfId:chronoIndexOfId};
   return SESSION_CACHE;
+}
+function sessionLabel(sess,idx){
+  return (idx+1)+": "+fmtDate(sess.start)+" · "+
+    sess.battles.length+" "+ruBattlesWord(sess.battles.length)+" · "+fmtSessionDur(sess.end-sess.start);
 }
 function fmtSessionDur(sec){
   sec=Math.max(0,Math.round(sec));
@@ -1862,7 +1880,7 @@ function topTable(title,o){
 
 /* ---------- Игроки ---------- */
 var PSORT={k:"met",dir:-1}, PQ="", PSHOW_HIDDEN=false;
-var PLAYER_FILTERS={nations:[],classes:[],metMin:"",metMax:"",wrMin:"",wrMax:""};
+var PLAYER_FILTERS={nations:[],classes:[],types:[],metMin:"",metMax:"",wrMin:"",wrMax:""};
 // hide/show-separately list lives in localStorage, not the exported data -
 // it's a personal viewing preference, not something that needs to survive
 // into a re-shared report, and it persists fine across F9 regenerations
@@ -1927,17 +1945,18 @@ function topList(dict,n){
 function renderPlayers(root){
   var seen=D.playersSeen||{}, cache=D.playerCache||{};
   var hidden=hiddenPlayersSet();
-  var allNations={}, allClasses={};
+  var allNations={}, allClasses={}, allTypes={};
   var rows=Object.keys(seen).map(function(aid){
     var s=seen[aid], c=cache[aid]||{};
     Object.keys(s.nations||{}).forEach(function(n){allNations[n]=true;});
     Object.keys(s.classes||{}).forEach(function(cl){allClasses[cl]=true;});
+    Object.keys(s.types||{}).forEach(function(t){allTypes[t]=true;});
     var fav=topEntry(s.tanks);
     var metResults=(s.wins||0)+(s.losses||0)+(s.draws||0);
     return {id:aid,name:s.name||aid,met:s.met||0,ally:s.ally||0,enemy:s.enemy||0,
       battles:c.battles,winRate:c.winRate,wn8:c.wn8,avgDamage:c.avgDamage,lastTs:s.lastTs,
       favTank:fav&&fav.name,favTankCount:fav?fav.count:0,
-      nations:s.nations||{},classes:s.classes||{},
+      nations:s.nations||{},classes:s.classes||{},types:s.types||{},
       myWr:metResults?(s.wins||0)/metResults*100:null,
       hidden:!!hidden[aid]};
   });
@@ -1945,13 +1964,14 @@ function renderPlayers(root){
   rows=rows.filter(function(r){return PSHOW_HIDDEN?r.hidden:!r.hidden;});
   if(PLAYER_FILTERS.nations.length)rows=rows.filter(function(r){return PLAYER_FILTERS.nations.some(function(n){return r.nations[n];});});
   if(PLAYER_FILTERS.classes.length)rows=rows.filter(function(r){return PLAYER_FILTERS.classes.some(function(c){return r.classes[c];});});
+  if(PLAYER_FILTERS.types.length)rows=rows.filter(function(r){return PLAYER_FILTERS.types.some(function(t){return r.types[t];});});
   if(PLAYER_FILTERS.metMin!=="")rows=rows.filter(function(r){return r.met>=+PLAYER_FILTERS.metMin;});
   if(PLAYER_FILTERS.metMax!=="")rows=rows.filter(function(r){return r.met<=+PLAYER_FILTERS.metMax;});
   if(PLAYER_FILTERS.wrMin!=="")rows=rows.filter(function(r){return r.myWr!=null&&r.myWr>=+PLAYER_FILTERS.wrMin;});
   if(PLAYER_FILTERS.wrMax!=="")rows=rows.filter(function(r){return r.myWr!=null&&r.myWr<=+PLAYER_FILTERS.wrMax;});
   rows.sort(function(a,b){var x=a[PSORT.k],y=b[PSORT.k];if(x==null)x=-Infinity;if(y==null)y=-Infinity;return x>y?PSORT.dir:x<y?-PSORT.dir:0;});
 
-  var nationsList=Object.keys(allNations), classesList=Object.keys(allClasses);
+  var nationsList=Object.keys(allNations), classesList=Object.keys(allClasses), typesList=Object.keys(allTypes);
   var cols=[["name","Игрок"],["favTank","Любимый танк"],["met","Встреч"],["ally","В команде"],["enemy","Против"],
     ["myWr","% побед со мной"],["battles","Боёв"],["winRate","% побед"],["wn8","WN8"],
     ["avgDamage","Ср. урон"],["lastTs","Последний бой"]];
@@ -1967,6 +1987,9 @@ function renderPlayers(root){
       '</div></div>'+
       '<div class="chipgroup"><label>Класс техники</label><div class="chiprow" data-group="pclass">'+
         classesList.map(function(c){return chip("pclass",c,classRu(c),null,PLAYER_FILTERS.classes.indexOf(c)>=0);}).join("")+
+      '</div></div>'+
+      '<div class="chipgroup"><label>Тип боя</label><div class="chiprow" data-group="ptype">'+
+        typesList.map(function(t){return chip("ptype",t,t,null,PLAYER_FILTERS.types.indexOf(t)>=0);}).join("")+
       '</div></div>'+
     '</div>'+
     '<div class="rangepair">'+
@@ -2010,12 +2033,13 @@ function renderPlayers(root){
     }
     function val(id){var el=document.getElementById(id);return el?el.value:"";}
     PLAYER_FILTERS.nations=chipVal("pnation");PLAYER_FILTERS.classes=chipVal("pclass");
+    PLAYER_FILTERS.types=chipVal("ptype");
     PLAYER_FILTERS.metMin=val("p-metmin");PLAYER_FILTERS.metMax=val("p-metmax");
     PLAYER_FILTERS.wrMin=val("p-wrmin");PLAYER_FILTERS.wrMax=val("p-wrmax");
     render();
   };
   document.getElementById("p-reset").onclick=function(){
-    PLAYER_FILTERS={nations:[],classes:[],metMin:"",metMax:"",wrMin:"",wrMax:""};
+    PLAYER_FILTERS={nations:[],classes:[],types:[],metMin:"",metMax:"",wrMin:"",wrMax:""};
     render();
   };
   root.querySelectorAll("th[data-k]").forEach(function(th){th.onclick=function(){

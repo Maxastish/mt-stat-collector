@@ -332,7 +332,7 @@ _OPPOSITE_RESULT = {"win": "lose", "lose": "win"}
 def _blank_seen_entry(name):
     return {"name": name, "met": 0, "ally": 0, "enemy": 0, "lastTs": 0,
             "tanks": {}, "maps": {}, "nations": {}, "classes": {}, "servers": {},
-            "wins": 0, "losses": 0, "draws": 0}
+            "types": {}, "wins": 0, "losses": 0, "draws": 0}
 
 
 def _bump_dict(d, key):
@@ -376,6 +376,7 @@ def _update_players_seen(record):
             _bump_dict(e["maps"], map_name)
             _bump_dict(e["nations"], pl.get("nation"))
             _bump_dict(e["classes"], pl.get("class"))
+            _bump_dict(e["types"], record.get("battleType"))
             if periphery is not None:
                 _bump_dict(e["servers"], str(periphery))
             # "result" is *my* battle's outcome. For an ally that's also their
