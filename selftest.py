@@ -426,6 +426,21 @@ def main():
     check("battle_capture: _refresh_roster picks up an enemy revealed on a later tick",
           cap_roster["vehicleIdToTeam"].get("200") == "2", cap_roster["vehicleIdToTeam"])
 
+    # real data (2026-09) showed arena.vehicles can contain an entry with
+    # accountDBID literally 0 (mostly seen in Comp7/Натиск battles) - the
+    # old `is None` check let it straight through into vehicleIdToAccount,
+    # where it then polluted allyRoutes/enemySpots under a fake "player 0"
+    # for the whole match. Real accountDBIDs are always positive, so this
+    # must be filtered like a missing account, not treated as a real one.
+    cap_zero = bc._new_capture()
+    p3 = _FakePlayer({100: {"accountDBID": 1, "team": "1"},
+                       300: {"accountDBID": 0, "team": "2", "vehicleType": None}})
+    bc._refresh_roster(cap_zero, p3)
+    check("battle_capture: _refresh_roster drops a vehicle with accountDBID=0",
+          "300" not in cap_zero["vehicleIdToAccount"], cap_zero["vehicleIdToAccount"])
+    check("battle_capture: _refresh_roster still keeps a real account alongside it",
+          cap_zero["vehicleIdToAccount"].get("100") == "1", cap_zero["vehicleIdToAccount"])
+
     # a battle whose results haven't arrived yet (e.g. left before the arena
     # actually finished) must NOT have its capture forgotten - other mods
     # show a "previous battle finished" toast even after queueing into a new

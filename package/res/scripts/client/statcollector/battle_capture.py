@@ -139,7 +139,19 @@ def _refresh_roster(cap, player):
         vehicles = getattr(arena, "vehicles", {}) or {}
         for vid, info in vehicles.items():
             acc = info.get("accountDBID")
-            if acc is None:
+            # real accountDBIDs are always positive - confirmed from real
+            # data (2026-09) that `arena.vehicles` can contain an entry
+            # with accountDBID literally 0 (mostly seen in Comp7/Натиск
+            # battles), which the old `is None` check let straight through
+            # and into allyRoutes/enemySpots under a fake "player 0" that
+            # polluted the heat-maps for the whole match. Root cause of
+            # what that vehicle actually *is* isn't confirmed yet - log it
+            # once per arena (vehicleType, if any) instead of guessing.
+            if not acc:
+                if vid not in cap.setdefault("_zeroAccVids", set()):
+                    cap["_zeroAccVids"].add(vid)
+                    logs.note("battle_capture: vehicle {0} has accountDBID={1!r} (vehicleType={2!r}) - skipped, not a real account",
+                              vid, acc, info.get("vehicleType"))
                 continue
             cap["vehicleIdToAccount"][str(vid)] = str(acc)
             vteam = info.get("team")
