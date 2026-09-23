@@ -10,6 +10,7 @@ from statcollector import battle_capture
 from statcollector import config
 from statcollector import debug
 from statcollector import expected
+from statcollector import gameface_widget
 from statcollector import hotkey
 from statcollector import lesta_api
 from statcollector import logs
@@ -43,6 +44,7 @@ def start():
     _subscribe_results()
     _subscribe_lobby()
     hotkey.install()
+    gameface_widget.install()
     _register_mods_list_button()
     logs.note("Stat Collector ready (press {0} in garage for the dashboard)", config.get("hotkey"))
 
@@ -75,6 +77,7 @@ def stop():
         _unsubscribe_results()
         battle_capture.remove()
         hotkey.remove()
+        gameface_widget.remove()
         lesta_api.stop()
         try:
             from gui.modsListApi import g_modsListApi
@@ -184,6 +187,7 @@ def _on_account_show_gui(*args):
     try:
         _my_account_id = _resolve_account_id()
         hotkey._try_bind_inputhandler()
+        gameface_widget._try_bind_inputhandler()
         _check_abandoned_battle()
         # greet once per account id, not once per process: switching server
         # without exiting the client re-fires onAccountShowGUI for a

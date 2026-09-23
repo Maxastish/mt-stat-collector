@@ -1,0 +1,395 @@
+# -*- coding: utf-8 -*-
+"""Experimental: a native Gameface lobby panel (opened with F10 by default)
+showing StatCollector's own quick stats without leaving the garage.
+
+Off by default (``enable_gameface_widget`` in config.json) - this registers a
+resource-map entry via the vendored ``openwg_gameface`` helper, which can
+trigger a one-time game restart the first time it's turned on. Unverified
+against a live client; every entry point is guarded so a failure here can't
+take the rest of the mod down with it.
+"""
+
+from statcollector import config
+from statcollector import logs
+from statcollector import storage
+
+MOD_KEY = "mods/statcollector/layoutID"
+
+_installed = False
+_ih_bound = False
+_bind_attempts = 0
+_accessor = None
+_is_open = False
+
+try:
+    from frameworks.wulf import ViewModel, ViewSettings, ViewFlags
+    from gui.impl.pub import ViewImpl
+    _FRAMEWORK_AVAILABLE = True
+except Exception:
+    ViewModel = object
+    ViewImpl = object
+    _FRAMEWORK_AVAILABLE = False
+
+
+def install():
+    global _installed
+    if _installed:
+        return
+    if not config.get("enable_gameface_widget", False):
+        return
+    if not _FRAMEWORK_AVAILABLE:
+        logs.warn("gameface_widget: frameworks.wulf/gui.impl.pub unavailable on this client, disabled")
+        return
+    try:
+        _prepare_accessor()
+        _try_bind_inputhandler()
+        _installed = True
+        logs.note("gameface_widget: installed (hotkey {0})", config.get("gameface_widget_hotkey"))
+    except Exception:
+        logs.exception("gameface_widget: install failed")
+
+
+def remove():
+    global _installed, _ih_bound
+    if not _installed:
+        return
+    try:
+        close_widget()
+    except Exception:
+        pass
+    try:
+        from gui import InputHandler
+        InputHandler.g_instance.onKeyDown -= _on_key_down
+    except Exception:
+        pass
+    _ih_bound = False
+    _installed = False
+
+
+def _prepare_accessor():
+    global _accessor
+    from statcollector.vendor.openwg_gameface import ModDynAccessor
+    _accessor = ModDynAccessor(MOD_KEY)
+
+
+def _try_bind_inputhandler():
+    global _ih_bound, _bind_attempts
+    if _ih_bound:
+        return
+    _bind_attempts += 1
+    try:
+        from gui import InputHandler
+        inst = getattr(InputHandler, "g_instance", None)
+        if inst is None:
+            raise RuntimeError("InputHandler.g_instance not ready")
+        inst.onKeyDown += _on_key_down
+        _ih_bound = True
+        logs.note("gameface_widget: bound to InputHandler.onKeyDown ({0})", config.get("gameface_widget_hotkey"))
+        return
+    except Exception:
+        if _bind_attempts <= 20:
+            try:
+                import BigWorld
+                BigWorld.callback(3.0, _try_bind_inputhandler)
+            except Exception:
+                pass
+        else:
+            logs.warn("gameface_widget: gave up binding InputHandler")
+
+
+def _target_key():
+    try:
+        import Keys
+        return getattr(Keys, config.get("gameface_widget_hotkey", "KEY_F10"), None)
+    except Exception:
+        return None
+
+
+def _on_key_down(event):
+    try:
+        key = getattr(event, "key", None)
+        if key is None or key != _target_key():
+            return
+        if not event.isKeyDown():
+            return
+        try:
+            if event.isRepeatedEvent():
+                return
+        except Exception:
+            pass
+        toggle_widget()
+    except Exception:
+        logs.exception("gameface_widget: key handler")
+
+
+def toggle_widget():
+    if _is_open:
+        close_widget()
+    else:
+        open_widget()
+
+
+def open_widget():
+    if _is_open or _accessor is None:
+        return
+    try:
+        from statcollector.vendor.openwg_gameface import on_ready
+        on_ready(_open_now)
+    except Exception:
+        logs.exception("gameface_widget: open_widget failed")
+
+
+def _open_now():
+    global _is_open
+    if _is_open:
+        return
+    try:
+        layout_id = _accessor()
+        if layout_id is None or layout_id < 0:
+            logs.warn("gameface_widget: no resourceID resolved for {0} yet "
+                      "(res_map registration may still be pending a restart)", MOD_KEY)
+            _notify(u"панель ещё не готова - возможно, требуется перезапуск игры", good=False)
+            return
+        from gui.shared import events, g_eventBus
+        from gui.shared.event_bus import EVENT_BUS_SCOPE
+        from gui.Scaleform.framework import ScopeTemplates
+        from gui.Scaleform.framework.managers.loaders import GuiImplViewLoadParams
+        g_eventBus.handleEvent(
+            events.LoadGuiImplViewEvent(
+                GuiImplViewLoadParams(layout_id, StatCollectorView, ScopeTemplates.LOBBY_SUB_SCOPE)),
+            scope=EVENT_BUS_SCOPE.LOBBY)
+        _is_open = True
+        logs.note("gameface_widget: opened (layoutID={0})", layout_id)
+    except Exception:
+        logs.exception("gameface_widget: _open_now failed")
+        _notify(u"не удалось открыть панель, смотри python.log", good=False)
+
+
+def close_widget():
+    global _is_open
+    if not _is_open:
+        return
+    try:
+        layout_id = _accessor() if _accessor is not None else None
+        if layout_id is not None and layout_id >= 0:
+            from gui.shared import events, g_eventBus
+            g_eventBus.handleEvent(events.DestroyGuiImplViewEvent(layout_id))
+    except Exception:
+        logs.exception("gameface_widget: close_widget failed")
+    finally:
+        _is_open = False
+
+
+def _on_view_finalized():
+    global _is_open
+    _is_open = False
+
+
+def _notify(text, good=True):
+    try:
+        from statcollector import notify
+        notify.garage_message(u"Stat Collector: " + text, good=good)
+    except Exception:
+        pass
+
+
+def _fmt_int(n):
+    try:
+        return u"{:,}".format(int(n)).replace(",", u" ")
+    except Exception:
+        return u"0"
+
+
+_RESULT_LABELS = {"win": u"Победа", "lose": u"Поражение", "draw": u"Ничья"}
+
+
+def _populate(view_model):
+    idx = storage.read_index()
+    agg = storage.read_aggregate()
+    battles = agg.get("battles", 0) or 0
+    dmg_sum = agg.get("damageSum", 0) or 0
+    wins = agg.get("wins", 0) or 0
+    avg_dmg = int(round(float(dmg_sum) / battles)) if battles else 0
+    winrate = (100.0 * wins / battles) if battles else 0.0
+    last = idx[-1] if idx else None
+
+    with view_model.transaction() as m:
+        m.setBattlesTotal(_fmt_int(battles))
+        m.setAvgDamage(_fmt_int(avg_dmg))
+        m.setWinrate(u"{0:.1f}%".format(winrate))
+        if last:
+            m.setLastResult(_RESULT_LABELS.get(last.get("result"), u"?"))
+            m.setLastMap(last.get("mapName") or last.get("map") or u"?")
+            m.setLastVehicle(last.get("tankName") or last.get("tank") or u"?")
+            m.setLastDamage(_fmt_int(last.get("dmg") or 0))
+            m.setLastFrags(_fmt_int(last.get("frags") or 0))
+            m.setLastXp(_fmt_int(last.get("xp") or 0))
+            m.setLastCredits(_fmt_int(last.get("credits") or 0))
+            m.setLastBonds(_fmt_int(last.get("bonds") or 0))
+            wn8 = last.get("wn8")
+            m.setLastWn8(_fmt_int(wn8) if wn8 is not None else u"—")
+        else:
+            for setter in (m.setLastResult, m.setLastMap, m.setLastVehicle):
+                setter(u"—")
+            for setter in (m.setLastDamage, m.setLastFrags, m.setLastXp,
+                            m.setLastCredits, m.setLastBonds, m.setLastWn8):
+                setter(u"—")
+
+
+if _FRAMEWORK_AVAILABLE:
+
+    class StatCollectorViewModel(ViewModel):
+
+        def __init__(self):
+            super(StatCollectorViewModel, self).__init__(properties=12, commands=1)
+
+        def getBattlesTotal(self):
+            return self._getString(0)
+
+        def setBattlesTotal(self, value):
+            self._setString(0, value)
+
+        def getAvgDamage(self):
+            return self._getString(1)
+
+        def setAvgDamage(self, value):
+            self._setString(1, value)
+
+        def getWinrate(self):
+            return self._getString(2)
+
+        def setWinrate(self, value):
+            self._setString(2, value)
+
+        def getLastResult(self):
+            return self._getString(3)
+
+        def setLastResult(self, value):
+            self._setString(3, value)
+
+        def getLastMap(self):
+            return self._getString(4)
+
+        def setLastMap(self, value):
+            self._setString(4, value)
+
+        def getLastVehicle(self):
+            return self._getString(5)
+
+        def setLastVehicle(self, value):
+            self._setString(5, value)
+
+        def getLastDamage(self):
+            return self._getString(6)
+
+        def setLastDamage(self, value):
+            self._setString(6, value)
+
+        def getLastFrags(self):
+            return self._getString(7)
+
+        def setLastFrags(self, value):
+            self._setString(7, value)
+
+        def getLastXp(self):
+            return self._getString(8)
+
+        def setLastXp(self, value):
+            self._setString(8, value)
+
+        def getLastCredits(self):
+            return self._getString(9)
+
+        def setLastCredits(self, value):
+            self._setString(9, value)
+
+        def getLastBonds(self):
+            return self._getString(10)
+
+        def setLastBonds(self, value):
+            self._setString(10, value)
+
+        def getLastWn8(self):
+            return self._getString(11)
+
+        def setLastWn8(self, value):
+            self._setString(11, value)
+
+        def _initialize(self, *args, **kwargs):
+            super(StatCollectorViewModel, self)._initialize(*args, **kwargs)
+            self._addStringProperty("battlesTotal", u"—")
+            self._addStringProperty("avgDamage", u"—")
+            self._addStringProperty("winrate", u"—")
+            self._addStringProperty("lastResult", u"—")
+            self._addStringProperty("lastMap", u"—")
+            self._addStringProperty("lastVehicle", u"—")
+            self._addStringProperty("lastDamage", u"—")
+            self._addStringProperty("lastFrags", u"—")
+            self._addStringProperty("lastXp", u"—")
+            self._addStringProperty("lastCredits", u"—")
+            self._addStringProperty("lastBonds", u"—")
+            self._addStringProperty("lastWn8", u"—")
+            self.close = self._addCommand("close")
+            try:
+                from statcollector.vendor.openwg_gameface import gf_mod_inject
+                gf_mod_inject(
+                    self, "StatCollectorView",
+                    styles=["coui://gui/gameface/mods/StatCollector/StatCollector.css"],
+                    modules=["coui://gui/gameface/mods/StatCollector/StatCollector.js"])
+            except Exception:
+                logs.exception("gameface_widget: gf_mod_inject failed")
+
+
+    class StatCollectorView(ViewImpl):
+
+        def __init__(self, layoutID):
+            settings = ViewSettings(layoutID, flags=ViewFlags.LOBBY_TOP_SUB_VIEW,
+                                     model=StatCollectorViewModel())
+            super(StatCollectorView, self).__init__(settings)
+
+        @property
+        def viewModel(self):
+            return super(StatCollectorView, self).getViewModel()
+
+        def _initialize(self, *args, **kwargs):
+            super(StatCollectorView, self)._initialize(*args, **kwargs)
+            try:
+                self.viewModel.close += self._onClose
+            except Exception:
+                logs.exception("gameface_widget: view _initialize")
+            try:
+                from gui import InputHandler
+                InputHandler.g_instance.onKeyDown += self._onEscDown
+            except Exception:
+                pass
+
+        def _finalize(self):
+            try:
+                self.viewModel.close -= self._onClose
+            except Exception:
+                pass
+            try:
+                from gui import InputHandler
+                InputHandler.g_instance.onKeyDown -= self._onEscDown
+            except Exception:
+                pass
+            super(StatCollectorView, self)._finalize()
+            _on_view_finalized()
+
+        def _onLoading(self, *args, **kwargs):
+            super(StatCollectorView, self)._onLoading(*args, **kwargs)
+            try:
+                _populate(self.viewModel)
+            except Exception:
+                logs.exception("gameface_widget: _onLoading populate failed")
+
+        def _onClose(self, *args, **kwargs):
+            close_widget()
+
+        def _onEscDown(self, event):
+            try:
+                import Keys
+                if getattr(event, "key", None) == Keys.KEY_ESCAPE:
+                    close_widget()
+            except Exception:
+                pass

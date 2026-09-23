@@ -1,0 +1,12 @@
+[
+    {
+        "itemID": "mods/statcollector/layoutID",
+        "type": "Layout",
+        "path": "coui://gui/gameface/mods/StatCollector/StatCollector.html",
+        "parameters": {
+            "extension": "",
+            "entrance": "StatCollector",
+            "impl": "gameface"
+        }
+    }
+]

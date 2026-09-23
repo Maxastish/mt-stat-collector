@@ -132,6 +132,13 @@ def build_mtmod(py2, keep_source):
         shutil.copytree(os.path.join(SRC, "res", "statcollector_data"),
                         os.path.join(tmp, "res", "statcollector_data"))
 
+        # gameface widget (experimental, off by default): HTML/CSS/JS resources,
+        # the res_map registration config, and the vendored library's license.
+        for rel in ("gui", "mods", "licenses"):
+            src_sub = os.path.join(SRC, "res", rel)
+            if os.path.isdir(src_sub):
+                shutil.copytree(src_sub, os.path.join(tmp, "res", rel))
+
         drop = set() if keep_source else {".py"}
         out = os.path.join(OUT_DIR, "stat_collector.mtmod")
         n = zip_dir(out, tmp, drop_ext=drop, add_dir_entries=True)

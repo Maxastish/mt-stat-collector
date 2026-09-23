@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <link rel="stylesheet" href="coui://gui/gameface/mods/StatCollector/StatCollector.css">
+</head>
+<body>
+  <div id="sc-root" class="sc-panel">
+    <div class="sc-header">
+      <span class="sc-title">Stat Collector</span>
+      <button id="sc-close" class="sc-close" title="Закрыть (Esc)">×</button>
+    </div>
+    <div class="sc-section">
+      <div class="sc-row"><span class="sc-label">Боёв записано</span><span id="sc-battlesTotal" class="sc-value">—</span></div>
+      <div class="sc-row"><span class="sc-label">Ср. урон</span><span id="sc-avgDamage" class="sc-value">—</span></div>
+      <div class="sc-row"><span class="sc-label">Winrate</span><span id="sc-winrate" class="sc-value">—</span></div>
+    </div>
+    <div class="sc-section">
+      <div class="sc-subtitle">Последний бой</div>
+      <div class="sc-row"><span class="sc-label">Результат</span><span id="sc-lastResult" class="sc-value">—</span></div>
+      <div class="sc-row"><span class="sc-label">Карта</span><span id="sc-lastMap" class="sc-value">—</span></div>
+      <div class="sc-row"><span class="sc-label">Техника</span><span id="sc-lastVehicle" class="sc-value">—</span></div>
+      <div class="sc-row"><span class="sc-label">Урон</span><span id="sc-lastDamage" class="sc-value">—</span></div>
+      <div class="sc-row"><span class="sc-label">Фраги</span><span id="sc-lastFrags" class="sc-value">—</span></div>
+      <div class="sc-row"><span class="sc-label">Опыт</span><span id="sc-lastXp" class="sc-value">—</span></div>
+      <div class="sc-row"><span class="sc-label">Серебро</span><span id="sc-lastCredits" class="sc-value">—</span></div>
+      <div class="sc-row"><span class="sc-label">Боны</span><span id="sc-lastBonds" class="sc-value">—</span></div>
+      <div class="sc-row"><span class="sc-label">WN8</span><span id="sc-lastWn8" class="sc-value">—</span></div>
+    </div>
+    <div class="sc-footer">Полный дашборд - клавиша F9</div>
+  </div>
+  <script type="module" src="coui://gui/gameface/mods/StatCollector/StatCollector.js"></script>
+</body>
+</html>

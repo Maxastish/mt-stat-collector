@@ -31,6 +31,12 @@ DEFAULTS = {
     "route_max_points": 900,
     "auto_backup": True,
     "keep_backups": 14,
+    # off by default: this feature registers a resource-map entry with the
+    # client (via the vendored openwg_gameface helper) and can trigger a
+    # one-time game restart the first time it activates - not something an
+    # existing install should hit unannounced on an ordinary update.
+    "enable_gameface_widget": False,
+    "gameface_widget_hotkey": "KEY_F10",
 }
 
 _cfg = dict(DEFAULTS)
