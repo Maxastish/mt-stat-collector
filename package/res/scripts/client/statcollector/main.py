@@ -14,6 +14,7 @@ from statcollector import gameface_widget
 from statcollector import hotkey
 from statcollector import lesta_api
 from statcollector import logs
+from statcollector import report_export
 from statcollector import results as results_mod
 from statcollector import snapshot
 from statcollector import storage
@@ -388,6 +389,12 @@ def _handle(payload):
             _notify(u"бой НЕ записан - ошибка разбора, пришли data/debug", good=False)
             return
         storage.save_battle(record)
+        # regenerate index.html now (not just on F9) so a dashboard tab left
+        # open in a browser shows this battle on a plain page reload -
+        # write_report() is a local, side-effect-free file write, cheap
+        # enough to run after every battle without gating it behind a config
+        # flag the way the F9-triggered auto-*open* behaviour is.
+        report_export.write_report_async()
 
         m = record.get("map", {})
         res = {"win": u"победа", "lose": u"поражение", "draw": u"ничья"}.get(record.get("result"), u"?")

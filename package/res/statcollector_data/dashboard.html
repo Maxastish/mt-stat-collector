@@ -908,7 +908,7 @@ function statRange(list,key){
   if(!vals.length)return null;
   var sum=0,min=vals[0],max=vals[0];
   vals.forEach(function(v){sum+=v;if(v<min)min=v;if(v>max)max=v;});
-  return {avg:sum/vals.length,min:min,max:max};
+  return {sum:sum,avg:sum/vals.length,min:min,max:max};
 }
 function battlesSummaryKpis(list){
   function tile(label,key,dec){
@@ -916,14 +916,23 @@ function battlesSummaryKpis(list){
     if(!r)return kpi(label,"—");
     return kpi(label,num(dec?r.avg:Math.round(r.avg),dec),"мин "+num(r.min)+" · макс "+num(r.max));
   }
-  // net/gross XP used to be two separate tiles - one widget now, gross as
-  // the headline with net folded into the subtitle alongside the usual
-  // min/max, same shape every other tile already uses.
+  // credits/bonds read better as a total across the selection than an
+  // average per battle - headline is now the sum, with the average folded
+  // into the subtitle alongside the usual min/max.
+  function sumTile(label,key){
+    var r=statRange(list,key);
+    if(!r)return kpi(label,"—");
+    return kpi(label,num(Math.round(r.sum)),"ср. "+num(Math.round(r.avg))+" · мин "+num(r.min)+" · макс "+num(r.max));
+  }
+  // net/gross XP used to be two separate tiles - one widget now, the total
+  // gross XP as the headline with the average and net XP folded into the
+  // subtitle alongside the usual min/max.
   function xpTile(){
     var r=statRange(list,"xp"), rc=statRange(list,"xpClean");
-    if(!r)return kpi("Ср. опыт","—");
-    var sub="чистый "+(rc?num(Math.round(rc.avg)):"—")+" · мин "+num(r.min)+" · макс "+num(r.max);
-    return kpi("Ср. опыт",num(Math.round(r.avg)),sub);
+    if(!r)return kpi("Опыт","—");
+    var sub="ср. "+num(Math.round(r.avg))+" · чистый "+(rc?num(Math.round(rc.avg)):"—")+
+      " · мин "+num(r.min)+" · макс "+num(r.max);
+    return kpi("Опыт",num(Math.round(r.sum)),sub);
   }
   var wins=0,losses=0,draws=0;
   list.forEach(function(e){
@@ -939,7 +948,7 @@ function battlesSummaryKpis(list){
     '<div class="kpis" style="margin-bottom:12px">'+
     tile("Ср. урон","dmg")+tile("Ср. фраги","frags")+tile("Ср. ассист","assist")+
     winTile+tile("Ср. уровень боя","tier",1)+
-    tile("Ср. серебро","credits")+xpTile()+tile("Ср. боны","bonds")+
+    sumTile("Серебро","credits")+xpTile()+sumTile("Боны","bonds")+
     tile("Ср. WN8","wn8")+
   '</div>';
 }

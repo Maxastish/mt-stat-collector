@@ -3,6 +3,7 @@
 
 import json
 import os
+import threading
 import time
 
 from statcollector import VERSION
@@ -14,6 +15,7 @@ from statcollector import snapshot
 from statcollector import storage
 
 _PLACEHOLDER = "/*__STATCOLLECTOR_DATA__*/"
+_write_lock = threading.Lock()
 
 
 def build_data():
@@ -138,27 +140,37 @@ def _safe(fn):
 
 def write_report():
     """Render ``data/report/index.html`` and return its path (or None)."""
-    tpl = _bundled_text("dashboard.html")
-    if not tpl:
-        logs.error("report_export: dashboard.html not available")
-        return None
-    data = build_data()
-    blob = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
-    payload = "window.__DATA__=" + blob + ";"
-    if _PLACEHOLDER in tpl:
-        html = tpl.replace(_PLACEHOLDER, payload)
-    else:
-        html = tpl.replace("</head>", "<script>{0}</script></head>".format(payload), 1)
-    out = os.path.join(paths.report_dir(), "index.html")
-    tmp = out + ".tmp"
-    try:
-        with open(tmp, "wb") as fh:
-            fh.write(html.encode("utf-8"))
-        if os.path.isfile(out):
-            os.remove(out)
-        os.rename(tmp, out)
-        logs.note("report_export: wrote {0} ({1} battles)", out, len(data.get("battles", {})))
-        return out
-    except Exception:
-        logs.exception("report_export: write failed")
-        return None
+    with _write_lock:
+        tpl = _bundled_text("dashboard.html")
+        if not tpl:
+            logs.error("report_export: dashboard.html not available")
+            return None
+        data = build_data()
+        blob = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+        payload = "window.__DATA__=" + blob + ";"
+        if _PLACEHOLDER in tpl:
+            html = tpl.replace(_PLACEHOLDER, payload)
+        else:
+            html = tpl.replace("</head>", "<script>{0}</script></head>".format(payload), 1)
+        out = os.path.join(paths.report_dir(), "index.html")
+        tmp = out + ".tmp"
+        try:
+            with open(tmp, "wb") as fh:
+                fh.write(html.encode("utf-8"))
+            if os.path.isfile(out):
+                os.remove(out)
+            os.rename(tmp, out)
+            logs.note("report_export: wrote {0} ({1} battles)", out, len(data.get("battles", {})))
+            return out
+        except Exception:
+            logs.exception("report_export: write failed")
+            return None
+
+
+def write_report_async():
+    """Regenerate index.html on a background thread, without opening a browser
+    or notifying - keeps an already-open dashboard tab current on a plain
+    page reload (F5), without needing to press the hotkey first."""
+    t = threading.Thread(target=write_report, name="StatCollectorAutoRefresh")
+    t.setDaemon(True)
+    t.start()
