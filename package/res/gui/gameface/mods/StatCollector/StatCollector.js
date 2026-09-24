@@ -1,10 +1,10 @@
-// EXPERIMENTAL / UNVERIFIED against a live client: the exact JS binding
-// surface for frameworks.wulf ViewModel properties/commands was not
-// confirmed from real working source (only the Python side is confirmed).
-// This uses the standard, publicly documented Coherent Gameface engine.on/
-// engine.call bridge as the most likely-correct binding, named after the
-// view class ("StatCollectorView") the same way gf_mod_inject links this
-// bundle to it. May need adjustment once tested in-game.
+// Confirmed against real, unprotected working source (WG/Lesta mod
+// "battlesHistory", res/gui/gameface/mods/BattlesHistory/BattlesResults.js):
+// frameworks.wulf ViewModel properties/commands are exposed on a plain
+// global `window.model` object, populated by the time `engine.whenReady`
+// resolves - properties are read directly (`window.model.battles`), no
+// engine.on/engine.call event bridge involved at all. Commands are called
+// as plain methods (`window.model.howManyClicks({...})`).
 (function () {
   var FIELDS = ['battlesTotal', 'avgDamage', 'winrate', 'lastResult', 'lastMap',
                 'lastVehicle', 'lastDamage', 'lastFrags', 'lastXp', 'lastCredits',
@@ -17,29 +17,27 @@
     }
   }
 
-  function bind() {
-    if (typeof engine === 'undefined') {
-      setTimeout(bind, 200);
+  function render() {
+    var m = window.model;
+    if (!m) {
       return;
     }
     FIELDS.forEach(function (name) {
-      var capitalized = name.charAt(0).toUpperCase() + name.slice(1);
-      engine.on('StatCollectorView.' + capitalized + 'Changed', function (value) {
-        setField(name, value);
-      });
+      setField(name, m[name]);
     });
-    engine.call('StatCollectorView.ready');
-  }
-
-  document.addEventListener('DOMContentLoaded', function () {
     var closeBtn = document.getElementById('sc-close');
     if (closeBtn) {
       closeBtn.addEventListener('click', function () {
-        if (typeof engine !== 'undefined') {
-          engine.call('StatCollectorView.close');
+        if (typeof m.close === 'function') {
+          m.close();
         }
       });
     }
-    bind();
-  });
+  }
+
+  if (typeof engine !== 'undefined' && engine.whenReady) {
+    engine.whenReady.then(render);
+  } else {
+    document.addEventListener('DOMContentLoaded', render);
+  }
 })();
