@@ -135,6 +135,7 @@
   .tag{display:inline-block;padding:2px 8px;font-size:11px;font-weight:600}
   .cls-badge{display:inline-block;vertical-align:middle}
   .cls-icon{height:16px;width:16px;object-fit:contain;vertical-align:middle;filter:drop-shadow(0 0 1px rgba(0,0,0,.6))}
+  .nation-icon{height:14px;width:auto;object-fit:contain;vertical-align:middle;filter:drop-shadow(0 0 1px rgba(0,0,0,.6))}
   .mastery-icon-lg{height:48px;width:48px;object-fit:contain;vertical-align:middle;filter:drop-shadow(0 0 1px rgba(0,0,0,.6))}
   .mastery-icon-sm{height:21px;width:21px;object-fit:contain;vertical-align:middle;filter:drop-shadow(0 0 1px rgba(0,0,0,.6))}
   .r-win{color:var(--win)} .r-lose{color:var(--lose)} .r-draw{color:var(--draw)}
@@ -285,10 +286,19 @@ var NATION_CODE={ussr:"SU",germany:"DE",usa:"US",uk:"GB",france:"FR",china:"CN",
 var NATION_COLOR={ussr:"#c9776b",germany:"#8a93a6",usa:"#7fae6e",uk:"#5b9c8f",france:"#5a8fc9",
   china:"#c9a227",japan:"#b85c8a",poland:"#9a6fc9",italy:"#5fb0b0",czech:"#8fa15c",sweden:"#c2b356",
   intunion:"#a89968"};
+// real flag icons, same CDN/pattern as classBadge() - confirmed live
+// (2026-09): glossary-static-cdn.lesta.ru/icons/wot/current/nations/
+// <nation>_131x31.png returns 200 for every nation key we use. Falls back
+// to the old colored text pill if the icon ever fails to load.
+var NATION_FLAG_CDN="https://glossary-static-cdn.lesta.ru/icons/wot/current/nations/";
 function nationBadge(n){
   if(!n)return "";
   var col=NATION_COLOR[n]||"#5a6472";
-  return '<span class="tag" style="background:'+col+'22;color:'+col+'" title="'+esc(nationRu(n))+'">'+esc(NATION_CODE[n]||n)+'</span>';
+  return '<span class="cls-badge" title="'+esc(nationRu(n))+'">'+
+    '<img class="nation-icon" src="'+NATION_FLAG_CDN+encodeURIComponent(n)+'_131x31.png" alt="'+esc(nationRu(n))+'" '+
+      'onerror="this.style.display=\'none\';this.nextElementSibling.style.display=\'inline-block\'">'+
+    '<span class="tag" style="display:none;background:'+col+'22;color:'+col+'">'+esc(NATION_CODE[n]||n)+'</span>'+
+  '</span>';
 }
 var MASTERY_NAME=["","3 класс","2 класс","1 класс","Мастер"];
 var MASTERY_COLOR=["","#8a93a6","#6fae8f","#5a8fc9","#d4af37"];
@@ -529,15 +539,28 @@ function fmtCount(n){return n>=1000?Math.floor(n/1000)+"к+":String(n);}
 
 function mapTiles(maps,mapNames,selected,counts){
   counts=counts||{};
+  var urlFn=MAP_ART_MODE?loadingArtURL:minimapURL;
   return '<div class="mappicker" id="f-maps-picker">'+maps.map(function(m){
     var sel=selected.indexOf(m)>=0;
     var c=counts[m]||0;
     return '<div class="maptile'+(sel?" sel":"")+(c?"":" dim")+'" data-map="'+esc(m)+'" title="'+
       esc(mapNames[m]||m)+(c?" - "+c+" боёв под фильтр":" - нет боёв под текущий фильтр")+'">'+
-      '<img src="'+minimapURL(m)+'" alt="" onerror="this.style.display=\'none\'">'+
+      '<img src="'+urlFn(m)+'" alt="" onerror="this.style.display=\'none\'">'+
       (c?'<b class="maptile-count">'+fmtCount(c)+'</b>':'')+
       '<span>'+esc(mapNames[m]||m)+'</span></div>';
   }).join("")+'</div>';
+}
+// toggle the map picker between the minimap thumbnail and the loading-
+// screen splash art - just swaps each tile's <img src>, no full re-render.
+function toggleMapArt(){
+  MAP_ART_MODE=!MAP_ART_MODE;
+  var urlFn=MAP_ART_MODE?loadingArtURL:minimapURL;
+  document.querySelectorAll("#f-maps-picker .maptile").forEach(function(t){
+    var img=t.querySelector("img");
+    if(img){img.style.display="";img.src=urlFn(t.dataset.map);}
+  });
+  var btn=document.getElementById("f-map-art-toggle");
+  if(btn)btn.textContent=MAP_ART_MODE?"🖼 арт":"🗺 миникарта";
 }
 function mapTilesVal(){
   return Array.prototype.map.call(document.querySelectorAll("#f-maps-picker .maptile.sel"), function(t){return t.dataset.map;});
@@ -628,7 +651,9 @@ function filtersBar(){
       '<input class="chipsearch" type="text" id="f-tank-search" placeholder="Поиск танка…" value="'+esc(TANKQ)+'">'+
       '<div class="chipscroll"><div class="chiprow" id="f-tank-chips" data-group="tank">'+tankChipsHtml(TANK_POOL,F.tanks,TANKQ)+'</div></div>'+
     '</div>'+
-    '<label class="muted maplabel">Карта</label>'+
+    '<label class="muted maplabel">Карта <button type="button" class="chip" id="f-map-art-toggle" '+
+      'style="font-size:10px;padding:1px 6px;margin-left:6px" title="Переключить миникарта/загрузочный экран">'+
+      (MAP_ART_MODE?"🖼 арт":"🗺 миникарта")+'</button></label>'+
     mapTiles(maps,mapNames,F.maps,mapCountsNow)+
     '<div style="margin-top:10px"><button class="btn" id="f-apply">Применить</button>'+
     '<button class="btn ghost" id="f-reset">Сбросить</button>'+
@@ -642,6 +667,8 @@ function bindFilters(rerender){
       b.classList.toggle("on");
     };
   });
+  var mapArtBtn=document.getElementById("f-map-art-toggle");
+  if(mapArtBtn)mapArtBtn.onclick=function(e){e.stopPropagation();toggleMapArt();};
   var mp=document.getElementById("f-maps-picker");
   if(mp)mp.addEventListener("click",function(e){
     var t=e.target.closest(".maptile");if(!t)return;
@@ -816,6 +843,13 @@ function render(){
 /* ---------- миникарта / хитмапы ---------- */
 var MINIMAP_CDN = "https://glossary-static-cdn.lesta.ru/icons/wot/current/arenas/";
 function minimapURL(geo){return MINIMAP_CDN+geo+".png";}
+// loading-screen splash art, as an alternative to the minimap thumbnail in
+// the map picker - confirmed live (2026-09) by matching the client's own
+// internal filename (gui/maps/icons/map/battleLoading/<geo>.png, found in
+// res/packages/gui-part1.pkg) against the glossary CDN's folder layout.
+var LOADING_ART_CDN = "https://glossary-static-cdn.lesta.ru/icons/wot/current/arenas/battleLoading/";
+function loadingArtURL(geo){return LOADING_ART_CDN+geo+".png";}
+var MAP_ART_MODE = false; // false = minimap, true = loading-screen art
 var GEO_NAME={};IDX.forEach(function(e){if(e.map)GEO_NAME[e.map]=e.mapName||e.map;});
 function geoName(g){return GEO_NAME[g]||g;}
 
