@@ -677,6 +677,20 @@ def main():
     check("report: index length 2", len(blob["index"]) == 2)
     check("report: full battle retained", "999001" in blob["battles"])
     check("report: aggregate present", blob["aggregate"]["battles"] == 2)
+    check("report: moeSnapshots present as a list (empty outside a real client)",
+          isinstance(blob.get("moeSnapshots"), list), blob.get("moeSnapshots"))
+
+    # ---- moe_snapshot ------------------------------------------------------
+    from statcollector import moe_snapshot
+    check("moe_snapshot: read_snapshots is empty before anything is captured",
+          moe_snapshot.read_snapshots() == [])
+    moe_snapshot._append("germany:G100_Tiger_I", 82.5, 2450.0)
+    moe_snapshot._append("ussr:R226_Object_757A", 40.0, 3100.0)
+    snaps = moe_snapshot.read_snapshots()
+    check("moe_snapshot: _append persists a snapshot per tank", len(snaps) == 2, snaps)
+    check("moe_snapshot: snapshot carries the real damageRating/movingAvgDamage",
+          snaps[0]["tank"] == "germany:G100_Tiger_I" and snaps[0]["damageRating"] == 82.5
+          and snaps[0]["movingAvgDamage"] == 2450.0, snaps[0])
 
     # battleType must not get blended in the Сводка tab's stats - a bad Onslaught
     # battle shouldn't drag down (or inflate) the random-battles win rate, etc.

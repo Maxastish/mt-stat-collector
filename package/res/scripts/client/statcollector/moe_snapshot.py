@@ -1,0 +1,149 @@
+# -*- coding: utf-8 -*-
+"""Marks-of-excellence (отметка на орудии) real percentage, captured from the
+vehicle's own dossier in the garage - confirmed real API (matches a real,
+actively-maintained community mod, spoter's marksOnGunExtended, read from its
+unminified source):
+
+    g_currentVehicle.getDossier().getRecordValue(ACHIEVEMENT_BLOCK.TOTAL, "damageRating")
+    g_currentVehicle.getDossier().getRecordValue(ACHIEVEMENT_BLOCK.TOTAL, "movingAvgDamage")
+
+This is a real WG-computed percentage (already divided by 100 below), not a
+derived/approximated one - but it's only ever available in the garage for
+whatever tank is currently selected, never from the battle-results payload
+(confirmed absent from two independent real payload dumps this session,
+including one embedded in a completed .mtreplay). So capture is entirely
+garage-side and only loosely time-correlated with individual battles: we log
+a timestamped snapshot per tank whenever it's selected (initial garage entry
+or a tech-tree click), and the dashboard brackets a battle's timestamp
+between the nearest snapshots before/after it to show a real "было X% ->
+стало Y%" delta - not an exact per-battle contribution, but real WG numbers,
+not an invented formula.
+"""
+
+import os
+import time
+
+from statcollector import logs
+from statcollector import paths
+
+_installed = False
+_last_values = {}
+
+
+def install():
+    global _installed
+    if _installed:
+        return
+    try:
+        from gui.shared.personality import ServicesLocator
+        ServicesLocator.hangarSpace.onVehicleChangeStarted += _on_vehicle_changed
+        _installed = True
+        logs.note("moe_snapshot: installed")
+    except Exception:
+        logs.exception("moe_snapshot: install failed")
+
+
+def remove():
+    global _installed
+    if not _installed:
+        return
+    try:
+        from gui.shared.personality import ServicesLocator
+        ServicesLocator.hangarSpace.onVehicleChangeStarted -= _on_vehicle_changed
+    except Exception:
+        pass
+    _installed = False
+
+
+def _on_vehicle_changed(*args):
+    capture_current()
+
+
+def capture_current():
+    """Best-effort: snapshot whatever tank is currently selected in the
+    garage. Safe to call speculatively (e.g. right after returning to the
+    garage post-battle) - does nothing if there's no vehicle selected yet."""
+    try:
+        from CurrentVehicle import g_currentVehicle
+        if not g_currentVehicle.item:
+            return
+        _capture(g_currentVehicle)
+    except Exception:
+        logs.exception("moe_snapshot: capture_current failed")
+
+
+def _capture(current_vehicle):
+    try:
+        from dossiers2.ui.achievements import ACHIEVEMENT_BLOCK
+        name = current_vehicle.item.name
+        dossier = current_vehicle.getDossier()
+        if dossier is None:
+            return
+        rating = dossier.getRecordValue(ACHIEVEMENT_BLOCK.TOTAL, "damageRating")
+        avg_damage = dossier.getRecordValue(ACHIEVEMENT_BLOCK.TOTAL, "movingAvgDamage")
+        if not avg_damage:
+            return
+        rating = (rating or 0) / 100.0
+        # skip re-logging the exact same reading (idle tech-tree browsing
+        # re-selects the same tank without anything actually changing) -
+        # only real changes (post-battle recompute) get a new entry.
+        last = _last_values.get(name)
+        if last == (rating, avg_damage):
+            return
+        _last_values[name] = (rating, avg_damage)
+        _append(name, rating, avg_damage)
+    except Exception:
+        logs.exception("moe_snapshot: _capture failed")
+
+
+def _append(tank, damage_rating, moving_avg_damage):
+    path = _log_file()
+    log = _read_json(path, [])
+    log.append({"ts": int(time.time()), "tank": tank,
+                "damageRating": damage_rating, "movingAvgDamage": moving_avg_damage})
+    if len(log) > 5000:
+        log = log[-5000:]
+    _write_json(path, log)
+    # logs.note()'s formatter stringifies every arg before .format() runs (so
+    # a bare non-ASCII value never blows up the call), which means format
+    # specs like "{:.2f}" silently no-op - pre-format the floats ourselves.
+    logs.note("moe_snapshot: captured {0} = {1}% (movingAvgDamage={2})",
+              tank, round(damage_rating, 2), int(moving_avg_damage))
+
+
+def _log_file():
+    return os.path.join(paths.data_dir(), "moe_snapshots.json")
+
+
+def read_snapshots():
+    return _read_json(_log_file(), [])
+
+
+def _read_json(path, default):
+    import json
+    try:
+        if os.path.isfile(path):
+            with open(path, "rb") as fh:
+                return json.loads(fh.read().decode("utf-8"))
+    except Exception:
+        logs.exception("moe_snapshot: could not read {0}", path)
+    return default
+
+
+def _write_json(path, obj):
+    import json
+    tmp = path + ".tmp"
+    try:
+        blob = json.dumps(obj, ensure_ascii=False, separators=(",", ":"))
+        with open(tmp, "wb") as fh:
+            fh.write(blob.encode("utf-8"))
+        if os.path.isfile(path):
+            os.remove(path)
+        os.rename(tmp, path)
+    except Exception:
+        logs.exception("moe_snapshot: could not write {0}", path)
+        try:
+            if os.path.isfile(tmp):
+                os.remove(tmp)
+        except Exception:
+            pass

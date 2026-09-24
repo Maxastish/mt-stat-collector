@@ -10,6 +10,7 @@ from statcollector import VERSION
 from statcollector import cache
 from statcollector import config
 from statcollector import logs
+from statcollector import moe_snapshot
 from statcollector import paths
 from statcollector import snapshot
 from statcollector import storage
@@ -71,6 +72,13 @@ def build_data():
         "summary": _safe(snapshot.summary),
         "achievementsRu": _achievements_map(),
         "heatmaps": _safe(storage.read_heatmaps),
+        # real "отметка на орудии" (marks of excellence) percentage, captured
+        # from the vehicle's own dossier in the garage - see moe_snapshot.py.
+        # Garage-only data, only loosely time-correlated with any one battle
+        # (timestamped independently whenever that tank was next selected).
+        # _safe() isn't used here since it falls back to {} (a dict), but
+        # this is a list - an empty dict would break the dashboard's .forEach.
+        "moeSnapshots": _safe_list(moe_snapshot.read_snapshots),
     }
 
 
@@ -136,6 +144,14 @@ def _safe(fn):
     except Exception:
         logs.exception("report_export: {0} failed", getattr(fn, "__name__", fn))
         return {}
+
+
+def _safe_list(fn):
+    try:
+        return fn() or []
+    except Exception:
+        logs.exception("report_export: {0} failed", getattr(fn, "__name__", fn))
+        return []
 
 
 def write_report():

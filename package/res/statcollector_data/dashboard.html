@@ -309,11 +309,18 @@ function masteryBadge(m,short,big){
   '</span>';
 }
 // "отметки на орудии" (marks of excellence) - a *different* rolling
-// percentile system from markOfMastery: 0-3 stars at 65/85/95% accuracy
-// percentile vs other players on the same gun. WG doesn't hand us a
-// "previous value" the way it does for markOfMastery/prevMarkOfMastery, so
-// prevGunMarks() below derives it by looking up this tank's own last battle
-// in our own history instead of inventing a formula.
+// system from markOfMastery: 0-3 stars at the 65/85/95th percentile of
+// combined damage (direct + best assist type) vs other players on the same
+// gun. WG doesn't hand us a "previous value" the way it does for
+// markOfMastery/prevMarkOfMastery in the battle-results payload, so
+// prevGunMarks() derives the discrete delta from this tank's own last
+// battle in our history. moeBracket()/moeSnapshots (below) is the *real*
+// continuous percentage instead - read from the vehicle's own dossier in
+// the garage (moe_snapshot.py, confirmed real via a real community mod's
+// unminified source: g_currentVehicle.getDossier().getRecordValue(
+// ACHIEVEMENT_BLOCK.TOTAL, "damageRating")). Garage-only data, so it's only
+// loosely time-correlated with any one battle - brackets the battle's
+// timestamp between the nearest snapshot before and after it.
 function gunMarksStars(n){
   n=n||0;
   var s="";
@@ -330,6 +337,15 @@ function prevGunMarks(rec){
     }
   });
   return best?best.marksOnGun:null;
+}
+function moeBracket(tank,ts){
+  var before=null,after=null;
+  (D.moeSnapshots||[]).forEach(function(s){
+    if(s.tank!==tank)return;
+    if(s.ts<=ts){if(!before||s.ts>before.ts)before=s;}
+    else{if(!after||s.ts<after.ts)after=s;}
+  });
+  return {before:before,after:after};
 }
 // one battle award badge - icon when we resolved the WG-internal record name
 // (see results._achievement_dict), plain text pill otherwise.
@@ -1115,6 +1131,19 @@ function openBattle(id){
   var gmPrev=prevGunMarks(rec);
   var gmSub=gmPrev==null?"первый бой на этом танке в нашей истории":
     (p.marksOnGun===gmPrev?"без изменений":"было "+gunMarksStars(gmPrev)+" → "+(p.marksOnGun>gmPrev?"+":"")+(p.marksOnGun-gmPrev));
+  // real % (from the vehicle's dossier in the garage) brackets this battle's
+  // timestamp when we have snapshots on both sides of it - only possible
+  // for battles played after moe_snapshot.py started capturing, and only if
+  // the tank got reselected in the garage before/after. Falls back to the
+  // discrete-star delta above (always available) when it doesn't.
+  var moe=(v.name)?moeBracket(v.name,rec.startedAt):{before:null,after:null};
+  var gmValue=gunMarksStars(p.marksOnGun);
+  if(moe.after)gmValue=moe.after.damageRating.toFixed(1)+"% "+gmValue;
+  if(moe.before&&moe.after){
+    var moeDelta=moe.after.damageRating-moe.before.damageRating;
+    gmSub="было "+moe.before.damageRating.toFixed(1)+"% → "+moe.after.damageRating.toFixed(1)+"% ("+
+      (moeDelta>=0?"+":"")+moeDelta.toFixed(1)+"%) · "+gmSub;
+  }
   h+='<div class="grid3">'+
      kpi("Мой урон",num(p.damage))+kpi("Фраги",num(p.frags))+
      kpi("Ассист",num((p.assistRadio||0)+(p.assistTrack||0)+(p.assistStun||0)))+
@@ -1124,7 +1153,7 @@ function openBattle(id){
      kpi("Боны",num(p.bonds))+
      kpi("WN8 за бой",p.wn8==null?"—":num(p.wn8),p.wn8==null?"нет в таблице WN8 (спец./коллекционный танк)":null,wn8Color(p.wn8))+
      kpi("Знак классности",masteryBadge(p.markOfMastery,false,true))+
-     kpi("Отметка на орудии",gunMarksStars(p.marksOnGun),gmSub)+
+     kpi("Отметка на орудии",gmValue,gmSub)+
      '</div>';
 
   if((p.achievements||[]).length)
