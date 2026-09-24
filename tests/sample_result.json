@@ -36,6 +36,7 @@
       "freeXP": 82,
       "achievements": ["warrior", "sniper"],
       "markOfMastery": 4,
+      "marksOnGun": 2,
       "killerID": 701,
       "deathReason": 1,
       "health": 0

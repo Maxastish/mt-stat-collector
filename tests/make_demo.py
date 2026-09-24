@@ -70,6 +70,7 @@ for i in range(40):
                      "spotted": random.randint(0, 8), "droppedCapturePoints": random.randint(0, 3), "xp": me["xp"], "originalXP": me["xp"],
                      "credits": random.randint(20000, 120000), "freeXP": random.randint(20, 200), "survived": res == "win",
                      "wn8": round(random.uniform(200, 4200), 1), "markOfMastery": random.choice([0, 0, 0, 1, 2, 3, 4]),
+                     "marksOnGun": random.choice([0, 0, 1, 1, 2, 3]),
                      "achievements": random.choice([[], [{"id": "warrior", "name": u"Воин"}], [{"id": "sniper", "name": u"Снайпер"}, {"id": "steelwall", "name": u"Стальная стена"}]])},
         "iKilled": [{"accountId": victim["accountId"], "name": victim["name"], "vehicle": victim["vehicle"], "vehicleName": victim["vehicleName"], "tier": victim["tier"]}] if me["frags"] else [],
         "killedMeBy": None if res == "win" else {"accountId": killer["accountId"], "name": killer["name"], "vehicle": killer["vehicle"], "vehicleName": killer["vehicleName"], "tier": killer["tier"]},

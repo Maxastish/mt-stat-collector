@@ -527,6 +527,15 @@ def _personal_block(me_veh, me_id, my_vehicle_id, vehicles, players, id_to_accou
         "survived": _survived(me_veh),
         "wn8": battle_wn8,
         "markOfMastery": me_veh.get("markOfMastery", 0) or 0,
+        # "marks on gun" (отметки на орудии/стволе) - a *different* rolling
+        # percentile system from markOfMastery (overall battle-performance
+        # class): 0-3 stars, awarded at 65/85/95% accuracy percentile vs
+        # other players on the same gun. Confirmed real field name from a
+        # real payload dump (personal[tcd]["marksOnGun"]) - unlike
+        # markOfMastery there's no "prevMarksOnGun" sibling, so any per-
+        # battle delta has to be derived by comparing against this tank's
+        # previous battle in our own history, not read directly.
+        "marksOnGun": me_veh.get("marksOnGun", 0) or 0,
         "achievements": _achievements(me_veh),
     }
     return block, i_killed, killed_me_by

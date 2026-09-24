@@ -126,6 +126,12 @@ def main():
     check("results: my tier via hint", rec["personal"]["vehicle"]["tier"] == 5)
     check("results: battle WN8 computed", rec["personal"]["wn8"] is not None, rec["personal"]["wn8"])
     check("results: mark of mastery", rec["personal"]["markOfMastery"] == 4)
+    # "marks on gun" (отметки на орудии) is a *different* rolling percentile
+    # system from markOfMastery (65/85/95% accuracy percentile, not overall
+    # battle performance) - confirmed real field name from a real payload
+    # dump. Unlike markOfMastery there's no "prev" sibling from WG, so any
+    # delta has to come from our own battle history, not the payload.
+    check("results: marks on gun captured", rec["personal"]["marksOnGun"] == 2, rec["personal"]["marksOnGun"])
     check("results: achievements parsed", len(rec["personal"]["achievements"]) == 2)
     # reverse-engineered from a real third-party mod's decompiled source:
     # achievements should resolve from "dossierPopUps" (recordIdx -> a
@@ -542,6 +548,8 @@ def main():
     check("storage: index entry carries wn8", idx[0]["wn8"] is not None)
     check("storage: index entry carries nation (for the dashboard's nation filter)",
           idx[0]["nation"] == "ussr", idx[0]["nation"])
+    check("storage: index entry carries marksOnGun (dashboard derives its own delta from this)",
+          idx[0]["marksOnGun"] == 2, idx[0]["marksOnGun"])
     # bare spawn-point numbers don't say which physical side of the map they
     # are - _spawn_side turns (spawn.pos, mapBounds) into a "право"/"лево"/
     # "верх"/"низ" label using the same (u,v) normalization as the heat-map

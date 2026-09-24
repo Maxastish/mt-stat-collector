@@ -162,6 +162,7 @@ def _index_entry(record, rel):
         "wn8": p.get("wn8"),
         "survived": p.get("survived"),
         "mastery": p.get("markOfMastery"),
+        "marksOnGun": p.get("marksOnGun"),
         "medals": len(p.get("achievements", []) or []),
         "spawnTeam": sp.get("team"),
         "spawnPoint": sp.get("point"),

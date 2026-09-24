@@ -308,6 +308,29 @@ function masteryBadge(m,short,big){
     '<span class="tag" style="display:none;background:'+col+'22;color:'+col+'">'+esc(name)+'</span>'+
   '</span>';
 }
+// "отметки на орудии" (marks of excellence) - a *different* rolling
+// percentile system from markOfMastery: 0-3 stars at 65/85/95% accuracy
+// percentile vs other players on the same gun. WG doesn't hand us a
+// "previous value" the way it does for markOfMastery/prevMarkOfMastery, so
+// prevGunMarks() below derives it by looking up this tank's own last battle
+// in our own history instead of inventing a formula.
+function gunMarksStars(n){
+  n=n||0;
+  var s="";
+  for(var i=0;i<3;i++)s+=(i<n?"★":"☆");
+  return s;
+}
+function prevGunMarks(rec){
+  var tank=rec.personal&&rec.personal.vehicle&&rec.personal.vehicle.name;
+  if(!tank)return null;
+  var best=null;
+  IDX.forEach(function(e){
+    if(e.tank===tank&&e.ts<rec.startedAt&&e.marksOnGun!=null){
+      if(!best||e.ts>best.ts)best=e;
+    }
+  });
+  return best?best.marksOnGun:null;
+}
 // one battle award badge - icon when we resolved the WG-internal record name
 // (see results._achievement_dict), plain text pill otherwise.
 function medalHtml(a){
@@ -1086,9 +1109,12 @@ function openBattle(id){
 
   // shared order everywhere a KPI row shows these stats together: combat
   // stats first, then серебро/опыт/боны as a block, WN8 second-to-last,
-  // знак классности (when present) absolute last - see battlesSummaryKpis()
-  // and renderSummary() for the same order.
+  // знак классности / отметка на орудии (when present) absolute last - see
+  // battlesSummaryKpis() and renderSummary() for the same order.
   var creditsSub=(p.creditsSpent?"заработано "+num(p.creditsEarned)+" − ремонт/снаряды "+num(p.creditsSpent):null);
+  var gmPrev=prevGunMarks(rec);
+  var gmSub=gmPrev==null?"первый бой на этом танке в нашей истории":
+    (p.marksOnGun===gmPrev?"без изменений":"было "+gunMarksStars(gmPrev)+" → "+(p.marksOnGun>gmPrev?"+":"")+(p.marksOnGun-gmPrev));
   h+='<div class="grid3">'+
      kpi("Мой урон",num(p.damage))+kpi("Фраги",num(p.frags))+
      kpi("Ассист",num((p.assistRadio||0)+(p.assistTrack||0)+(p.assistStun||0)))+
@@ -1098,6 +1124,7 @@ function openBattle(id){
      kpi("Боны",num(p.bonds))+
      kpi("WN8 за бой",p.wn8==null?"—":num(p.wn8),p.wn8==null?"нет в таблице WN8 (спец./коллекционный танк)":null,wn8Color(p.wn8))+
      kpi("Знак классности",masteryBadge(p.markOfMastery,false,true))+
+     kpi("Отметка на орудии",gunMarksStars(p.marksOnGun),gmSub)+
      '</div>';
 
   if((p.achievements||[]).length)
