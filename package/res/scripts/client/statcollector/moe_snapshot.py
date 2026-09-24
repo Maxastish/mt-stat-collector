@@ -1,11 +1,26 @@
 # -*- coding: utf-8 -*-
 """Marks-of-excellence (отметка на орудии) real percentage, captured from the
-vehicle's own dossier in the garage - confirmed real API (matches a real,
-actively-maintained community mod, spoter's marksOnGunExtended, read from its
-unminified source):
+vehicle's own dossier in the garage. Confirmed real, end to end, against the
+actual decompiled client source (github.com/izeberg/wot-src, EU branch) -
+not just a third-party mod's usage of it:
 
     g_currentVehicle.getDossier().getRecordValue(ACHIEVEMENT_BLOCK.TOTAL, "damageRating")
     g_currentVehicle.getDossier().getRecordValue(ACHIEVEMENT_BLOCK.TOTAL, "movingAvgDamage")
+
+- ACHIEVEMENT_BLOCK.TOTAL = 'achievements' (dossiers2/ui/achievements.py)
+- CurrentVehicle.py: getDossier() = self.itemsCache.items.getVehicleDossier(
+  self.item.intCD) - so this *is* the sanctioned way to reach a vehicle's
+  dossier, not a workaround.
+- _Dossier.getRecordValue(block, key) is a plain self._dossier[block][key]
+  lookup (gui/shared/gui_items/dossier/__init__.py); 'movingAvgDamage'
+  appears throughout dossiers2/custom/ (records.py, updaters.py,
+  battle_results_processors.py) as a real record key.
+- g_currentVehicle.onChanged is the officially documented event for
+  "player selected a different tank in the hangar" (wgmods.dev's own
+  Reading Game Data guide uses exactly this, with a worked example) - used
+  here instead of the lower-level ServicesLocator.hangarSpace.
+  onVehicleChangeStarted an earlier version of this file used (also real,
+  just not the documented/recommended one).
 
 This is a real WG-computed percentage (already divided by 100 below), not a
 derived/approximated one - but it's only ever available in the garage for
@@ -35,8 +50,8 @@ def install():
     if _installed:
         return
     try:
-        from gui.shared.personality import ServicesLocator
-        ServicesLocator.hangarSpace.onVehicleChangeStarted += _on_vehicle_changed
+        from CurrentVehicle import g_currentVehicle
+        g_currentVehicle.onChanged += _on_vehicle_changed
         _installed = True
         logs.note("moe_snapshot: installed")
     except Exception:
@@ -48,8 +63,8 @@ def remove():
     if not _installed:
         return
     try:
-        from gui.shared.personality import ServicesLocator
-        ServicesLocator.hangarSpace.onVehicleChangeStarted -= _on_vehicle_changed
+        from CurrentVehicle import g_currentVehicle
+        g_currentVehicle.onChanged -= _on_vehicle_changed
     except Exception:
         pass
     _installed = False
