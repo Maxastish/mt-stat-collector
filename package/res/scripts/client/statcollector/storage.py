@@ -206,9 +206,17 @@ def read_battle(rel_or_id):
 
 # ---------------------------------------------------------------------------
 
+# bumped whenever a field is added to _blank_totals() that an existing
+# aggregate.json on disk wouldn't have - forces one rebuild_all() replay
+# (see maybe_rebuild()) so historical data picks up the new field instead of
+# staying silently stuck at whatever count it had when the field was added.
+AGGREGATE_SCHEMA_VERSION = 2
+
+
 def _blank_aggregate():
     agg = _blank_totals()
     agg["byType"] = {}
+    agg["schemaVersion"] = AGGREGATE_SCHEMA_VERSION
     return agg
 
 
@@ -222,6 +230,20 @@ def _blank_totals():
         "killedMeBy": {}, "iKilled": {},
         "firstBattleTs": None, "lastBattleTs": None,
     }
+
+
+def _upgrade_totals(bucket):
+    """Merge in any keys added to _blank_totals() since ``bucket`` was written
+    to disk, so bumping e.g. ``agg["bondsSum"]`` on an older bucket never
+    KeyErrors. Real bug (2026-09, confirmed from a real python.log): an
+    un-upgraded aggregate.json threw here uncaught inside save_battle(),
+    which silently aborted the players_seen/heatmap updates that come after
+    it too - not just the aggregate - for every battle since v0.3.23 added
+    "bondsSum". See rebuild_all() for the one-time recovery of what that
+    dropped."""
+    for k, v in _blank_totals().items():
+        bucket.setdefault(k, v)
+    return bucket
 
 
 def _text_key(x):
@@ -304,22 +326,71 @@ def _apply_to_totals(agg, record):
 
 
 def _update_aggregate(record):
-    path = paths.aggregate_file()
-    agg = _read_json(path, None) or _blank_aggregate()
-    if "byType" not in agg:
-        agg["byType"] = {}  # upgrade an aggregate.json saved before this field existed
+    try:
+        path = paths.aggregate_file()
+        agg = _read_json(path, None) or _blank_aggregate()
+        if "byType" not in agg:
+            agg["byType"] = {}  # upgrade an aggregate.json saved before this field existed
+        _upgrade_totals(agg)
+        agg["schemaVersion"] = AGGREGATE_SCHEMA_VERSION
 
-    _apply_to_totals(agg, record)
+        _apply_to_totals(agg, record)
 
-    btype = _text_key(record.get("battleType") or "?")
-    bucket = agg["byType"].setdefault(btype, _blank_totals())
-    _apply_to_totals(bucket, record)
+        btype = _text_key(record.get("battleType") or "?")
+        bucket = _upgrade_totals(agg["byType"].setdefault(btype, _blank_totals()))
+        _apply_to_totals(bucket, record)
 
-    _write_json(path, agg)
+        _write_json(path, agg)
+    except Exception:
+        logs.exception("storage: _update_aggregate")
 
 
 def read_aggregate():
     return _read_json(paths.aggregate_file(), None) or _blank_aggregate()
+
+
+def maybe_rebuild():
+    """Call once at startup: if aggregate.json predates AGGREGATE_SCHEMA_VERSION,
+    replay every battle still on disk (via index.json) to rebuild aggregate.json
+    / players_seen.json / heatmaps from scratch. Cheap no-op once caught up -
+    only actually walks the battle history the one time the version bumps."""
+    agg = _read_json(paths.aggregate_file(), None)
+    if agg is not None and agg.get("schemaVersion") == AGGREGATE_SCHEMA_VERSION:
+        return
+    idx = read_index()
+    logs.note("storage: aggregate schema outdated (have {0}, need {1}) - "
+              "rebuilding aggregate/players_seen/heatmaps from {2} battles",
+              agg.get("schemaVersion") if agg else None, AGGREGATE_SCHEMA_VERSION, len(idx))
+    rebuild_all(idx)
+
+
+def rebuild_all(idx=None):
+    """Full rebuild of aggregate.json / players_seen.json / heatmaps from every
+    battle still on disk. Individual battle files + index.json are untouched -
+    this only resets and replays the *derived* stores, so it's safe to run
+    whenever those fall out of sync with the index (see maybe_rebuild())."""
+    idx = read_index() if idx is None else idx
+    _write_json(paths.aggregate_file(), _blank_aggregate())
+    _write_json(_players_seen_file(), {})
+    heatmaps_dir = paths.sub("heatmaps")
+    for fn in os.listdir(heatmaps_dir):
+        if fn.endswith(".json.gz"):
+            try:
+                os.remove(os.path.join(heatmaps_dir, fn))
+            except Exception:
+                logs.exception("storage: rebuild_all could not remove heatmap {0}", fn)
+
+    n = 0
+    for e in idx:
+        record = read_battle(e.get("file") or e.get("id"))
+        if not record:
+            continue
+        _update_aggregate(record)
+        _update_players_seen(record)
+        _update_heatmap(record)
+        n += 1
+    logs.note("storage: rebuild_all replayed {0}/{1} battles", n, len(idx))
+    return n
 
 
 # ---------------------------------------------------------------------------

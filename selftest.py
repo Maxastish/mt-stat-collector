@@ -693,6 +693,46 @@ def main():
     check("storage: top-level totals still blend everything",
           agg3["battles"] == 3 and agg3["damageSum"] == 2400 + 800 + 100, agg3["battles"])
 
+    # ---- aggregate.json schema-upgrade regression -------------------------
+    # real bug (2026-09, confirmed via a real python.log): an aggregate.json
+    # written before "bondsSum" existed threw KeyError uncaught inside
+    # save_battle(), which silently skipped the players_seen/heatmap updates
+    # that come *after* it too - not just the aggregate - for every battle
+    # since v0.3.23 added bonds tracking.
+    stale_agg = storage._blank_totals()
+    del stale_agg["bondsSum"]
+    stale_agg["byType"] = {}
+    storage._write_json(storage.paths.aggregate_file(), stale_agg)
+    rec4 = json.loads(json.dumps(rec))
+    rec4["id"] = 999004
+    rec4["startedAt"] = rec["startedAt"] + 10800
+    rec4["personal"]["achievements"] = []
+    storage.save_battle(rec4)
+    agg4 = storage.read_aggregate()
+    check("storage: aggregate survives an old-schema file missing bondsSum",
+          agg4["battles"] == 1 and agg4.get("schemaVersion") == storage.AGGREGATE_SCHEMA_VERSION,
+          agg4)
+    check("storage: players_seen still updates even though aggregate.json needed an upgrade",
+          "101" in storage.read_players_seen(), list(storage.read_players_seen().keys()))
+
+    # ---- maybe_rebuild() recovery -------------------------------------------
+    # simulates the *aftermath* of that bug: aggregate.json/players_seen.json
+    # stuck stale while index.json (and the individual battle files) kept
+    # growing normally - maybe_rebuild() should replay everything and catch
+    # the derived stores back up to the full index.
+    storage._write_json(storage.paths.aggregate_file(), stale_agg)
+    storage._write_json(storage._players_seen_file(), {})
+    idx_len = len(storage.read_index())
+    storage.maybe_rebuild()
+    agg5 = storage.read_aggregate()
+    check("storage: maybe_rebuild recovers every battle still in the index",
+          agg5["battles"] == idx_len and agg5.get("schemaVersion") == storage.AGGREGATE_SCHEMA_VERSION,
+          (agg5["battles"], idx_len))
+    before_rebuild = storage.read_aggregate()
+    storage.maybe_rebuild()
+    check("storage: maybe_rebuild is a no-op once schemaVersion already matches",
+          storage.read_aggregate() == before_rebuild)
+
     # ---- backup -----------------------------------------------------------
     from statcollector import backup
     from statcollector import paths

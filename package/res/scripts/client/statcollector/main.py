@@ -34,6 +34,7 @@ def start():
     logs.note("=== Stat Collector {0} starting ===", VERSION)
 
     config.load()
+    storage.maybe_rebuild()
     ev = expected.load()
     lesta_api.set_expected(ev)
     snapshot.set_expected(ev)
