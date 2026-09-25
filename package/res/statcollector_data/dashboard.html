@@ -357,6 +357,24 @@ function moeBracket(tank,ts){
   });
   return {before:before,after:after};
 }
+// replay_actions.py copies each battle's replay out of WG's single-slot
+// "last battle" auto-save into our own data/replays/<id>.mtreplay the
+// moment we save the battle record, so it survives the next battle
+// overwriting that slot. A browser can't launch a local .exe from a
+// clicked link (WorldOfTanks.exe "<path>" is the real, documented way to
+// open one - not something a web page is allowed to trigger), so this just
+// shows the saved path for the user to open themselves - double-clicking
+// it in Explorer plays it via the client's own file association.
+function replayInfoHtml(id){
+  if(!D.replaysDir)return "";
+  var idxEntry=IDX.filter(function(e){return String(e.id)===String(id);})[0];
+  if(!idxEntry||!idxEntry.hasReplay)return "";
+  var full=D.replaysDir.replace(/\\/g,"/")+"/"+id+".mtreplay";
+  var fileUrl="file:///"+full.replace(/^\/+/,"");
+  return '<div class="muted" style="margin-top:6px">🎬 Реплей сохранён - '+
+    '<a href="'+esc(fileUrl)+'">попробовать открыть</a> или скопируй путь и открой в проводнике:<br>'+
+    '<code style="font-size:11px;user-select:all">'+esc(full.replace(/\//g,"\\"))+'</code></div>';
+}
 // one battle award badge - icon when we resolved the WG-internal record name
 // (see results._achievement_dict), plain text pill otherwise.
 function medalHtml(a){
@@ -1155,7 +1173,8 @@ function openBattle(id){
   h+='<div class="card"><h2>'+esc(rec.map.name)+' · '+esc(rec.map.modeName||"")+' '+resultCell(rec.result)+'</h2>'+
      '<div class="muted">'+fmtDate(rec.startedAt)+' · бой '+fmtDur(rec.duration)+' · '+esc(rec.battleType||"")+
      ' · респ: команда '+esc(rec.spawn&&rec.spawn.team||"?")+(rec.spawn&&rec.spawn.point?", точка "+rec.spawn.point:"")+
-     (rec.spawn&&rec.spawn.pos?' <span class="muted">['+rec.spawn.pos.join(", ")+']</span>':"")+'</div></div>';
+     (rec.spawn&&rec.spawn.pos?' <span class="muted">['+rec.spawn.pos.join(", ")+']</span>':"")+'</div>'+
+     replayInfoHtml(id)+'</div>';
 
   // shared order everywhere a KPI row shows these stats together: combat
   // stats first, then серебро/опыт/боны as a block, WN8 second-to-last,

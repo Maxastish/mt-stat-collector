@@ -79,6 +79,13 @@ def build_data():
         # _safe() isn't used here since it falls back to {} (a dict), but
         # this is a list - an empty dict would break the dashboard's .forEach.
         "moeSnapshots": _safe_list(moe_snapshot.read_snapshots),
+        # absolute path to our permanent per-battle replay copies (see
+        # replay_actions.py) - battles with index entry "hasReplay":true
+        # have a file at "<replaysDir>/<id>.mtreplay". Browsers won't launch
+        # a local .exe from a clicked link, so the dashboard just shows this
+        # path for the user to open themselves (double-click in Explorer
+        # plays it via the client's own file association).
+        "replaysDir": _safe_str(lambda: paths.sub("replays")),
     }
 
 
@@ -152,6 +159,14 @@ def _safe_list(fn):
     except Exception:
         logs.exception("report_export: {0} failed", getattr(fn, "__name__", fn))
         return []
+
+
+def _safe_str(fn):
+    try:
+        return fn() or None
+    except Exception:
+        logs.exception("report_export: {0} failed", getattr(fn, "__name__", fn))
+        return None
 
 
 def write_report():

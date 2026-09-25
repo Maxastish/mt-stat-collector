@@ -15,6 +15,7 @@ from statcollector import hotkey
 from statcollector import lesta_api
 from statcollector import logs
 from statcollector import moe_snapshot
+from statcollector import replay_actions
 from statcollector import report_export
 from statcollector import results as results_mod
 from statcollector import snapshot
@@ -371,6 +372,7 @@ def _handle(payload):
             _notify(u"бой НЕ записан - ошибка разбора, пришли data/debug", good=False)
             return
         storage.save_battle(record)
+        _save_replay(record.get("id"))
         # regenerate index.html now (not just on F9) so a dashboard tab left
         # open in a browser shows this battle on a plain page reload -
         # write_report() is a local, side-effect-free file write, cheap
@@ -400,6 +402,19 @@ def _notify(text, good=True):
         notify.garage_message(u"Stat Collector: " + text, good=good)
     except Exception:
         pass
+
+
+def _save_replay(arena_id):
+    """Best-effort: copy WG's "last battle" replay slot out to a permanent,
+    per-battle location before the *next* battle overwrites it - see
+    replay_actions.py. Never blocks/breaks saving the battle record itself
+    if this fails."""
+    try:
+        path = replay_actions.save_battle_replay(arena_id)
+        if path:
+            storage.mark_replay_saved(arena_id)
+    except Exception:
+        logs.exception("main: _save_replay")
 
 
 def _collect_account_ids(record):

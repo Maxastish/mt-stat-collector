@@ -711,18 +711,32 @@ def main():
           and snaps[0]["movingAvgDamage"] == 2450.0, snaps[0])
 
     # ---- replay_actions -----------------------------------------------
-    # show_last_battle_results()/watch_last_replay() call into
-    # gui.shared.event_dispatcher/BattleReplay, neither importable outside a
-    # real client - both must degrade to a guarded no-op (False), same as
-    # every other client-API entry point in this project, rather than raise.
+    # WG only auto-saves ONE "last battle" replay slot, overwritten by the
+    # next battle - save_battle_replay() must copy it out to a permanent,
+    # per-arena file the moment a battle is saved, or watching an arbitrary
+    # *past* battle's replay later is impossible. No real client is needed
+    # for this - it's just a file copy - so fake the source replay directly.
     from statcollector import replay_actions
-    last_rec = replay_actions._last_battle_record()
-    check("replay_actions: _last_battle_record reads the most recent saved battle",
-          last_rec is not None and last_rec.get("id") is not None, last_rec)
-    check("replay_actions: show_last_battle_results degrades to a no-op outside a real client",
-          replay_actions.show_last_battle_results() is False)
-    check("replay_actions: watch_last_replay degrades to a no-op outside a real client",
-          replay_actions.watch_last_replay() is False)
+    from statcollector import paths as paths_mod
+    src_dir = os.path.join(paths_mod.game_dir(), "replays")
+    if not os.path.isdir(src_dir):
+        os.makedirs(src_dir)
+    with open(os.path.join(src_dir, "replay_last_battle.mtreplay"), "wb") as fh:
+        fh.write(b"fake replay bytes")
+    check("replay_actions: has_saved_replay is False before anything is copied",
+          replay_actions.has_saved_replay(999099) is False)
+    saved_path = replay_actions.save_battle_replay(999099)
+    check("replay_actions: save_battle_replay copies the last-battle replay to a permanent per-id file",
+          saved_path is not None and os.path.isfile(saved_path), saved_path)
+    check("replay_actions: has_saved_replay confirms the copy", replay_actions.has_saved_replay(999099) is True)
+    check("replay_actions: has_saved_replay is False for an id with no saved copy",
+          replay_actions.has_saved_replay(999098) is False)
+
+    check("storage: mark_replay_saved flags the matching index entry", storage.mark_replay_saved(999001) is True)
+    entry001 = [e for e in storage.read_index() if str(e.get("id")) == "999001"][0]
+    check("storage: index entry now carries hasReplay:true", entry001.get("hasReplay") is True, entry001)
+    check("storage: mark_replay_saved is idempotent (no-op once already flagged)",
+          storage.mark_replay_saved(999001) is False)
 
     # battleType must not get blended in the Сводка tab's stats - a bad Onslaught
     # battle shouldn't drag down (or inflate) the random-battles win rate, etc.

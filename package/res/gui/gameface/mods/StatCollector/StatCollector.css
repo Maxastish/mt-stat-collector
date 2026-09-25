@@ -67,28 +67,6 @@
   color: #f0f0f0;
 }
 
-.sc-actions {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin-bottom: 10px;
-}
-
-.sc-action-btn {
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 4px;
-  color: #e6e6e6;
-  font-size: 12px;
-  padding: 6px 8px;
-  cursor: pointer;
-  text-align: center;
-}
-
-.sc-action-btn:hover {
-  background: rgba(255, 255, 255, 0.16);
-}
-
 .sc-footer {
   font-size: 11px;
   color: #6d7580;

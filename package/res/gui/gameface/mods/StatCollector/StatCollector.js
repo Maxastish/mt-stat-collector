@@ -29,8 +29,6 @@
     // command bindings may rely on `this`, same as the confirmed-working
     // reference (window.model.howManyClicks({...})).
     bindCommand('sc-close', 'close');
-    bindCommand('sc-show-results', 'showResults');
-    bindCommand('sc-watch-replay', 'watchReplay');
 
     function bindCommand(elementId, commandName) {
       var el = document.getElementById(elementId);
