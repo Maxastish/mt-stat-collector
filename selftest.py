@@ -497,6 +497,39 @@ def main():
     bc._current_uid = None
     del bc._captures[abandoned_uid]
 
+    # real bug (2026-09, "опять не показываются бои из которых вышел до конца
+    # боя"): _check_abandoned_battle() used to only ever inspect
+    # battle_capture.latest() (== _captures[_current_uid]). Leaving battle A
+    # early, then playing battle B to completion, moves _current_uid to B -
+    # A is still sitting in _captures unresolved but latest() can never see
+    # it again, so it silently stopped being retried forever. Fixed by
+    # walking every battle_capture.pending() uid instead of just the current
+    # one, and by retrying the pull every garage visit (not just once).
+    pull_calls = []
+    orig_pull = main_mod._try_pull_battle_results
+    main_mod._try_pull_battle_results = lambda uid: pull_calls.append(uid)
+    try:
+        uid_a, uid_b = 111111, 222222
+        bc._captures[uid_a] = {"arenaUniqueID": uid_a, "geometry": "05_prohorovka"}
+        bc._captures[uid_b] = {"arenaUniqueID": uid_b, "geometry": "28_desert"}
+        bc._current_uid = uid_b  # simulates: left A early, then played B to completion
+        main_mod._check_abandoned_battle()
+        check("main: _check_abandoned_battle pulls an older abandoned arena, "
+              "not just the current one", uid_a in pull_calls, pull_calls)
+        check("main: _check_abandoned_battle also pulls the current one if still unresolved",
+              uid_b in pull_calls, pull_calls)
+        pull_calls[:] = []
+        main_mod._check_abandoned_battle()
+        check("main: a still-unresolved arena keeps getting retried on later garage visits "
+              "(not just warned once and dropped)", uid_a in pull_calls, pull_calls)
+    finally:
+        main_mod._try_pull_battle_results = orig_pull
+        bc._captures.pop(uid_a, None)
+        bc._captures.pop(uid_b, None)
+        bc._current_uid = None
+        main_mod._warned_arenas.discard(uid_a)
+        main_mod._warned_arenas.discard(uid_b)
+
     # the "mod loaded" greeting must fire again for a *different* account
     # (switching server without exiting the client re-fires onAccountShowGUI
     # for a new account id), not just once per process - a plain one-shot

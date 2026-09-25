@@ -204,26 +204,34 @@ def _on_account_show_gui(*args):
 def _check_abandoned_battle():
     """Saving is entirely event-driven off onResultPosted/onBattleResultsReceived
     /onBattleResults. If the player leaves before the arena actually finishes
-    for everyone, none of those fire *yet* - but other mods show a "previous
-    battle finished" chat toast even after you're already in a new one, so WoT
-    does deliver these deferred results eventually, just later, to whatever
-    screen you're on. We stay subscribed for the whole session regardless of
-    game state, so that should still reach `_handle()` and save normally -
-    this is purely a diagnostic in case it *doesn't*, so do NOT forget() the
-    capture here: `_handle()` needs it (via battle_capture.get(uid)) to enrich
-    the record whenever the deferred result does show up."""
+    for everyone, none of those fire *yet*, so we also actively pull
+    (`_try_pull_battle_results`) every still-unresolved capture on each
+    garage visit.
+
+    Real bug (2026-09, "опять не показываются бои из которых вышел до конца
+    боя"): this used to only look at `battle_capture.latest()`, i.e. only
+    the *current* arena (`_current_uid`). Leaving battle A early, then
+    playing battle B to completion, moves `_current_uid` to B - A is still
+    sitting unresolved in battle_capture's captures dict, but latest() can
+    never see it again, so it was warned about (and pulled) exactly once,
+    right after leaving A, and never retried even if that first pull failed
+    because the server hadn't finished computing A's results yet. Now walks
+    every pending capture (`battle_capture.pending()`), not just the latest
+    one, and retries the pull on every garage visit until `_handle()`
+    actually saves it (which calls battle_capture.forget(uid), dropping it
+    out of pending()) - safe to repeat, `_handle()` dedupes by
+    arenaUniqueID via _seen_arenas regardless of which path delivers it."""
     try:
-        cap = battle_capture.latest()
-        if not cap:
-            return
-        uid = cap.get("arenaUniqueID")
-        if not uid or uid in _seen_arenas or uid in _warned_arenas:
-            return
-        _warned_arenas.add(uid)
-        logs.note("main: arena {0} (geometry={1}) has no battle-results event yet "
-                  "on returning to the garage - waiting for a deferred delivery",
-                  uid, cap.get("geometry"))
-        _try_pull_battle_results(uid)
+        for uid in battle_capture.pending():
+            if not uid or uid in _seen_arenas:
+                continue
+            if uid not in _warned_arenas:
+                _warned_arenas.add(uid)
+                cap = battle_capture.get(uid)
+                logs.note("main: arena {0} (geometry={1}) has no battle-results event yet "
+                          "on returning to the garage - waiting for a deferred delivery",
+                          uid, cap.get("geometry") if cap else None)
+            _try_pull_battle_results(uid)
     except Exception:
         logs.exception("main: _check_abandoned_battle")
 

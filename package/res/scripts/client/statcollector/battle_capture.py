@@ -37,6 +37,18 @@ def latest():
     return _captures.get(_current_uid) if _current_uid is not None else None
 
 
+def pending():
+    # Every arenaUniqueID still sitting in _captures represents a battle
+    # whose results were never successfully handed to _handle() (a
+    # successful save calls forget(uid) to clean it up) - so this is every
+    # "abandoned" battle still waiting for a deferred result, not just the
+    # most recent one. Real bug (2026-09): main._check_abandoned_battle()
+    # used to only ever look at latest() (== _captures[_current_uid]), so
+    # leaving battle A early, then playing battle B to completion, moved
+    # _current_uid to B and silently stopped retrying A forever.
+    return list(_captures.keys())
+
+
 def forget(arena_unique_id):
     _captures.pop(arena_unique_id, None)
 
