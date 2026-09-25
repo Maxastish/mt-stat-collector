@@ -25,13 +25,22 @@
     FIELDS.forEach(function (name) {
       setField(name, m[name]);
     });
-    var closeBtn = document.getElementById('sc-close');
-    if (closeBtn) {
-      closeBtn.addEventListener('click', function () {
-        if (typeof m.close === 'function') {
-          m.close();
-        }
-      });
+    // call as m.<name>() (not a detached reference) - native Gameface
+    // command bindings may rely on `this`, same as the confirmed-working
+    // reference (window.model.howManyClicks({...})).
+    bindCommand('sc-close', 'close');
+    bindCommand('sc-show-results', 'showResults');
+    bindCommand('sc-watch-replay', 'watchReplay');
+
+    function bindCommand(elementId, commandName) {
+      var el = document.getElementById(elementId);
+      if (el) {
+        el.addEventListener('click', function () {
+          if (typeof m[commandName] === 'function') {
+            m[commandName]();
+          }
+        });
+      }
     }
   }
 

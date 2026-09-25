@@ -710,6 +710,20 @@ def main():
           snaps[0]["tank"] == "germany:G100_Tiger_I" and snaps[0]["damageRating"] == 82.5
           and snaps[0]["movingAvgDamage"] == 2450.0, snaps[0])
 
+    # ---- replay_actions -----------------------------------------------
+    # show_last_battle_results()/watch_last_replay() call into
+    # gui.shared.event_dispatcher/BattleReplay, neither importable outside a
+    # real client - both must degrade to a guarded no-op (False), same as
+    # every other client-API entry point in this project, rather than raise.
+    from statcollector import replay_actions
+    last_rec = replay_actions._last_battle_record()
+    check("replay_actions: _last_battle_record reads the most recent saved battle",
+          last_rec is not None and last_rec.get("id") is not None, last_rec)
+    check("replay_actions: show_last_battle_results degrades to a no-op outside a real client",
+          replay_actions.show_last_battle_results() is False)
+    check("replay_actions: watch_last_replay degrades to a no-op outside a real client",
+          replay_actions.watch_last_replay() is False)
+
     # battleType must not get blended in the Сводка tab's stats - a bad Onslaught
     # battle shouldn't drag down (or inflate) the random-battles win rate, etc.
     rec3 = json.loads(json.dumps(rec))

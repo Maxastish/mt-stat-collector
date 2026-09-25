@@ -241,7 +241,7 @@ if _FRAMEWORK_AVAILABLE:
     class StatCollectorViewModel(ViewModel):
 
         def __init__(self):
-            super(StatCollectorViewModel, self).__init__(properties=12, commands=1)
+            super(StatCollectorViewModel, self).__init__(properties=12, commands=3)
 
         def getBattlesTotal(self):
             return self._getString(0)
@@ -330,6 +330,8 @@ if _FRAMEWORK_AVAILABLE:
             self._addStringProperty("lastBonds", u"—")
             self._addStringProperty("lastWn8", u"—")
             self.close = self._addCommand("close")
+            self.showResults = self._addCommand("showResults")
+            self.watchReplay = self._addCommand("watchReplay")
             try:
                 from statcollector.vendor.openwg_gameface import gf_mod_inject
                 gf_mod_inject(
@@ -355,6 +357,8 @@ if _FRAMEWORK_AVAILABLE:
             super(StatCollectorView, self)._initialize(*args, **kwargs)
             try:
                 self.viewModel.close += self._onClose
+                self.viewModel.showResults += self._onShowResults
+                self.viewModel.watchReplay += self._onWatchReplay
             except Exception:
                 logs.exception("gameface_widget: view _initialize")
             try:
@@ -366,6 +370,8 @@ if _FRAMEWORK_AVAILABLE:
         def _finalize(self):
             try:
                 self.viewModel.close -= self._onClose
+                self.viewModel.showResults -= self._onShowResults
+                self.viewModel.watchReplay -= self._onWatchReplay
             except Exception:
                 pass
             try:
@@ -385,6 +391,20 @@ if _FRAMEWORK_AVAILABLE:
 
         def _onClose(self, *args, **kwargs):
             close_widget()
+
+        def _onShowResults(self, *args, **kwargs):
+            try:
+                from statcollector import replay_actions
+                replay_actions.show_last_battle_results()
+            except Exception:
+                logs.exception("gameface_widget: _onShowResults")
+
+        def _onWatchReplay(self, *args, **kwargs):
+            try:
+                from statcollector import replay_actions
+                replay_actions.watch_last_replay()
+            except Exception:
+                logs.exception("gameface_widget: _onWatchReplay")
 
         def _onEscDown(self, event):
             try:
