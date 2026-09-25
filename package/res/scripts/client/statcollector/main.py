@@ -116,12 +116,6 @@ def _subscribe_results():
     except Exception:
         logs.exception("main: onBattleResultsReceived unavailable")
     try:
-        from PlayerEvents import g_playerEvents
-        g_playerEvents.onBattleResults += _on_results_received
-        got.append("g_playerEvents.onBattleResults")
-    except Exception:
-        pass
-    try:
         from messenger.proto.events import g_messengerEvents
         g_messengerEvents.serviceChannel.onChatMessageReceived += _on_service_channel_message
         got.append("serviceChannel.onChatMessageReceived")
@@ -165,11 +159,6 @@ def _unsubscribe_results():
     try:
         from PlayerEvents import g_playerEvents
         g_playerEvents.onBattleResultsReceived -= _on_results_received
-    except Exception:
-        pass
-    try:
-        from PlayerEvents import g_playerEvents
-        g_playerEvents.onBattleResults -= _on_results_received
     except Exception:
         pass
     try:
@@ -239,67 +228,46 @@ def _check_abandoned_battle():
 
 
 def _try_pull_battle_results(arena_unique_id):
-    """Experimental, diagnostic-only: instead of only waiting for a push
-    event that real logs show often never arrives, actively ask the server
-    for results by arenaUniqueID - reverse-engineered from a decade-old
-    public mod (WoT-BRR) that used
-    ``BigWorld.player()._doCmdInt3(AccountCommands.CMD_REQ_BATTLE_RESULTS,
-    arenaUniqueID, 0, 0, callback)``. Not documented anywhere, not guaranteed
-    to still exist or behave the same way on this client build, and the
-    exact shape of whatever comes back is unconfirmed - this does NOT feed
-    into the normal save pipeline yet. It only logs how far it gets (command
-    sent? stream subscribed? payload decoded, and what does it look like?)
-    so a real python.log from an early-exit battle tells us whether this
-    path is even viable before investing in wiring it up for real. A "no
-    developer key" concern doesn't apply here either way: this is a client-
-    internal command available to any mod, unrelated to the Lesta web API's
-    application_id (that's for fetching *other players'* stats over HTTP)."""
+    """Actively ask the client's own battle-results cache for a deferred
+    result instead of only waiting for a push event that real logs show can
+    take ~17 minutes or never arrive after an early exit.
+
+    Was previously a hand-rolled ``_doCmdInt3(CMD_REQ_BATTLE_RESULTS, ...)``
+    +  ``_subscribeForStream`` pair reverse-engineered from a decade-old
+    public mod - confirmed (2026-09, real decompiled client source) that
+    call was right but both callbacks had swapped/wrong argument order
+    (Account._doCmdInt3 invokes its callback as (requestID, resultID,
+    errorStr), not (resultID, data, ext); the stream callback fires as
+    (isSuccess, data), not (requestID, resultID, data)), so it silently
+    never worked. Replaced with the real official wrapper instead -
+    ``BigWorld.player().battleResultsCache.get(arenaUniqueID, callback)`` -
+    confirmed to be exactly what IBattleResultsService.requestResults uses
+    internally (gui/shared/gui_items/processors/common.py::
+    BattleResultsGetter._request). Its callback receives
+    (errorCode, resultsDict) where resultsDict is already run through
+    convertToFullForm() - the same shape onBattleResultsReceived hands
+    _on_results_received, so it can go straight through the normal
+    normalize_payload()/_handle() pipeline. _handle() already dedupes by
+    arenaUniqueID via _seen_arenas, so this is safe to fire even if the
+    normal push event ends up arriving too (whichever gets there first
+    wins, the second is a no-op)."""
     try:
         import BigWorld
-        import AccountCommands
         player = BigWorld.player()
-        cmd = getattr(AccountCommands, "CMD_REQ_BATTLE_RESULTS", None)
-        if player is None or cmd is None or not hasattr(player, "_doCmdInt3"):
+        cache = getattr(player, "battleResultsCache", None)
+        if player is None or cache is None:
             logs.note("main: active battle-results pull unavailable for arena {0} "
-                      "(player={1}, cmd={2}, hasDoCmdInt3={3})",
-                      arena_unique_id, player is not None, cmd,
-                      hasattr(player, "_doCmdInt3") if player is not None else False)
+                      "(player={1}, hasCache={2})",
+                      arena_unique_id, player is not None, cache is not None)
             return
 
-        def _decode(raw):
-            try:
-                import zlib
-                try:
-                    import cPickle as pickle
-                except ImportError:
-                    import pickle
-                payload = pickle.loads(zlib.decompress(raw))
-                shape = list(payload.keys()) if isinstance(payload, dict) else type(payload).__name__
-                logs.note("main: active pull for arena {0} decoded ok, shape={1}",
-                          arena_unique_id, shape)
-            except Exception:
-                logs.exception("main: active pull for arena {0} - decode failed", arena_unique_id)
+        def _on_result(error_code, results_dict):
+            logs.note("main: active pull response for arena {0}: errorCode={1}",
+                      arena_unique_id, error_code)
+            if results_dict:
+                _handle(results_mod.normalize_payload(results_dict))
 
-        def _on_stream(requestID, resultID, data):
-            logs.note("main: active pull stream for arena {0}: resultID={1}, {2} bytes",
-                      arena_unique_id, resultID, len(data) if data else 0)
-            if data:
-                _decode(data)
-
-        def _on_cmd_response(resultID, data, ext=None):
-            res_stream = getattr(AccountCommands, "RES_STREAM", None)
-            logs.note("main: active pull response for arena {0}: resultID={1}",
-                      arena_unique_id, resultID)
-            if res_stream is not None and resultID == res_stream:
-                try:
-                    player._subscribeForStream(data, _on_stream)
-                except Exception:
-                    logs.exception("main: active pull - _subscribeForStream failed for arena {0}",
-                                    arena_unique_id)
-            elif data:
-                _decode(data)
-
-        player._doCmdInt3(cmd, arena_unique_id, 0, 0, _on_cmd_response)
+        cache.get(arena_unique_id, _on_result)
         logs.note("main: sent active battle-results pull for arena {0}", arena_unique_id)
     except Exception:
         logs.exception("main: active battle-results pull failed for arena {0}", arena_unique_id)
@@ -335,10 +303,20 @@ def _resolve_account_id():
 # ---------------------------------------------------------------------------
 
 def _on_result_posted(*args):
+    # diagnostic-only: confirmed (2026-09, real decompiled client source)
+    # that IBattleResultsService.onResultPosted fires with
+    # (reusableInfo, statsCtrl, resultsWindow) - wrapper objects with
+    # __slots__ and none of the dict-like shapes normalize_payload() looks
+    # for, so this can never actually parse. Calling _handle() here used to
+    # fire a spurious "бой НЕ записан" toast on *every* battle, right
+    # alongside the real, correct one from onBattleResultsReceived below.
+    # Kept subscribed (and dumped) only so debug.dump_raw() can capture a
+    # real reusableInfo/statsCtrl/resultsWindow triple if this ever needs a
+    # proper parser (see reusableInfo.common/.personal/.players/.vehicles/
+    # .avatars properties) - not attempting that until there's a real need.
     logs.note("main: onResultPosted fired ({0} args: {1})",
               len(args), ", ".join(type(a).__name__ for a in args))
     debug.dump_raw(args, "onResultPosted")
-    _handle(results_mod.normalize_payload(*args))
 
 
 def _on_results_received(*args):

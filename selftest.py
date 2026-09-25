@@ -537,6 +537,24 @@ def main():
             storage.save_battle = orig_save_battle
     finally:
         del sys.modules["BattleReplay"]
+
+    # real bug (2026-09, confirmed via real decompiled client source):
+    # IBattleResultsService.onResultPosted fires with wrapper objects
+    # (reusableInfo, statsCtrl, resultsWindow), not a dict - normalize_payload
+    # can never parse them, so _on_result_posted calling _handle() produced a
+    # spurious "бой НЕ записан" toast on *every* battle, right alongside the
+    # real, correct one from onBattleResultsReceived. _on_result_posted must
+    # stay diagnostic-only (dump_raw for later parser work) and never call
+    # _handle().
+    handle_calls = []
+    orig_handle = main_mod._handle
+    main_mod._handle = lambda p: handle_calls.append(p)
+    try:
+        main_mod._on_result_posted(object(), object(), object())
+        check("main: onResultPosted no longer triggers _handle (was a spurious 'not recorded' toast)",
+              handle_calls == [], handle_calls)
+    finally:
+        main_mod._handle = orig_handle
     check("main: _is_replay_playback is False again once the replay module is gone",
           main_mod._is_replay_playback() is False)
 

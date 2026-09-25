@@ -394,10 +394,12 @@ def _map_info(arena_type_id):
     try:
         at = ArenaType.g_cache[arena_type_id]
         geometry = getattr(at, "geometryName", None) or getattr(at, "geometry", None)
-        try:
-            gameplay = at.getGameplayName()
-        except Exception:
-            gameplay = getattr(at, "gameplayName", None)
+        # getGameplayName() (confirmed real, izeberg/wot-src ArenaType.py) is a
+        # *module-level* function, not an ArenaType method - at.getGameplayName
+        # always resolves via ArenaType.__getattr__'s cfg-dict fallback (which
+        # returns None for anything absent) then raises calling None(). The
+        # gameplayName attribute below is the one __readGameplayCfg actually sets.
+        gameplay = getattr(at, "gameplayName", None)
         return (geometry, gameplay)
     except Exception:
         logs.exception("results: map info failed for arenaTypeID={0}", arena_type_id)
@@ -697,6 +699,19 @@ def _achievements_from_pop_ups(pop_ups):
 
 
 def _achievement_name_from_record(record_name, value):
+    # gui.shared.gui_items.dossier.getAchievementFactory(record) is the
+    # confirmed-correct path (2026-09, real decompiled client source: this
+    # is byte-for-byte the same call the client's own
+    # gui/battle_results/reusable/shared.py::makeAchievementFromPersonal
+    # makes) - still falls through to the other guessed paths below in case
+    # a future client version moves it again, same as the legacy
+    # _achievement_name() fallback already does.
+    try:
+        from gui.shared.gui_items.dossier import getAchievementFactory
+        ach = getAchievementFactory(record_name).create(value=value)
+        return ach.getUserName()
+    except Exception:
+        pass
     for modpath in _ACHIEVEMENT_FACTORY_PATHS:
         try:
             mod = __import__(modpath, fromlist=["getAchievementFactory"])
