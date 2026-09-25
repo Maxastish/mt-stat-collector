@@ -13,17 +13,36 @@
     --win:#7c9a4e; --lose:#a8432b; --draw:#b3924f;
     --win-dark:#526a35; --lose-dark:#7a3020; --draw-dark:#7d6737;
     --font-head:"Consolas","Cascadia Mono","SF Mono",monospace;
+    --font-body:"Segoe UI",Roboto,system-ui,sans-serif;
+    --card-bg:rgba(255,255,255,.035);
   }
+  /* light theme (default is dark - see :root above) - only surface/text
+     colors change; semantic win/lose/draw and the accent2 "kill" tint stay
+     fixed across both so they keep meaning the same thing everywhere. Set
+     via data-theme on <html> (see applyTheme() - "system" resolves to one
+     of these before the attribute is written, so no separate branch is
+     needed here for it). */
+  :root[data-theme="light"]{
+    --bg:#eef0f4; --tint:#ffffff; --panel:#ffffff; --panel2:#e7e9ee; --line:#d3d7de;
+    --fg:#1b1d24; --muted:#666b78; --card-bg:rgba(20,22,30,.045);
+  }
+  /* fixed, full-viewport background layer behind everything - holds
+     whatever the theme drawer's "Фон" section picked (a built-in gradient
+     or a user-uploaded image, see applyTheme()/THEME.bg), with its own
+     blur/brightness filter so panels stay readable over a busy image. */
+  #bg-layer{position:fixed;inset:0;z-index:-1;background-size:cover;background-position:center;
+    background-repeat:no-repeat;transition:filter .15s}
   *{box-sizing:border-box}
   /* scroll still works everywhere, the visual bar just doesn't show - the
      default OS/browser scrollbar clashed with the rest of the design */
   html{scrollbar-width:none;-ms-overflow-style:none}
   ::-webkit-scrollbar{width:0;height:0;display:none}
-  /* one long, barely-tinted vertical gradient (indigo-leaning, heavily
-     darkened) instead of a flat fill - the one place the accent hue touches
-     the background, and only just */
-  body{margin:0;background:linear-gradient(180deg,var(--tint) 0%,var(--bg) 55%);
-    color:var(--fg);font:14px/1.45 "Segoe UI",Roboto,system-ui,sans-serif}
+  /* the default gradient (indigo-leaning, heavily darkened) now lives on
+     #bg-layer as the default THEME.bg option (see applyTheme()) instead of
+     directly on body, so a custom background image can take its place the
+     same way - body itself stays transparent so #bg-layer always shows
+     through. */
+  body{margin:0;color:var(--fg);font:14px/1.45 var(--font-body)}
   a{color:var(--accent)}
   h1,h2,h3{font-family:var(--font-head);font-weight:600;margin:0 0 .5em;text-transform:uppercase;letter-spacing:.03em}
   /* one fixed-width, centered column for header/nav/main together, instead
@@ -65,7 +84,7 @@
     border-image:linear-gradient(135deg,rgba(113,116,152,.35),rgba(113,152,127,.35)) 1;
   }
 
-  .card{background:rgba(255,255,255,.035);border:1px solid var(--line);padding:14px 16px;margin-bottom:16px;
+  .card{background:var(--card-bg);border:1px solid var(--line);padding:14px 16px;margin-bottom:16px;
     backdrop-filter:blur(14px) saturate(1.3);-webkit-backdrop-filter:blur(14px) saturate(1.3);
     box-shadow:inset 0 1px 0 rgba(255,255,255,.06)}
   .filters{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end}
@@ -230,12 +249,61 @@
   .rep-clear{background:none;border:none;color:var(--muted);font-size:10px;padding:0 2px;
     cursor:pointer;margin-right:2px}
   .rep-clear:hover{color:var(--lose)}
+
+  /* ---------- theme drawer (Оформление) ---------- */
+  .gear-btn{margin-left:auto;background:transparent;color:var(--muted);border:1px solid var(--line);
+    padding:6px 10px;cursor:pointer;font-size:14px;align-self:center}
+  .gear-btn:hover{color:var(--fg);border-color:var(--accent)}
+  .theme-backdrop{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:40;
+    opacity:0;pointer-events:none;transition:opacity .15s}
+  .theme-backdrop.on{opacity:1;pointer-events:auto}
+  .theme-drawer{position:fixed;top:0;right:0;bottom:0;width:340px;max-width:92vw;
+    background:var(--panel);border-left:1px solid var(--line);z-index:41;
+    transform:translateX(100%);transition:transform .18s ease-out;
+    display:flex;flex-direction:column;box-shadow:-8px 0 24px rgba(0,0,0,.35)}
+  .theme-drawer.on{transform:translateX(0)}
+  .theme-drawer-head{display:flex;align-items:center;justify-content:space-between;
+    padding:14px 16px;border-bottom:1px solid var(--line);flex:none}
+  .theme-drawer-head h3{margin:0;font-size:14px}
+  .theme-drawer-close{background:transparent;border:none;color:var(--muted);font-size:20px;
+    line-height:1;cursor:pointer;padding:2px 6px}
+  .theme-drawer-close:hover{color:var(--fg)}
+  .theme-drawer-body{overflow-y:auto;padding:14px 16px 24px;flex:1}
+  .theme-section{margin-bottom:22px}
+  .theme-section-label{display:block;font-size:10px;font-weight:700;letter-spacing:.05em;
+    text-transform:uppercase;color:var(--muted);margin-bottom:8px;font-family:var(--font-head)}
+  .theme-mode-row,.theme-font-row{display:flex;gap:6px;flex-wrap:wrap}
+  .theme-swatch-row{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+  .theme-swatch{width:46px;height:32px;border:1px solid var(--line);cursor:pointer;padding:0}
+  .theme-swatch.sel{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+  .theme-swatch-none{background:var(--panel2);color:var(--muted);font-size:9px}
+  .theme-upload-btn{font-size:11px;padding:5px 10px}
+  .theme-range-row{display:flex;flex-direction:column;gap:3px;margin-top:10px}
+  .theme-range-row label{display:flex;justify-content:space-between;font-size:11px;color:var(--muted)}
+  .theme-range-row input[type=range]{width:100%}
+  .wheel-wrap{position:relative;width:180px;height:180px;margin:4px auto 10px;
+    border-radius:50%;cursor:crosshair;touch-action:none;
+    background:radial-gradient(circle,#fff 0%,rgba(255,255,255,0) 100%),
+      conic-gradient(red,yellow,lime,cyan,blue,magenta,red)}
+  .wheel-dot{position:absolute;width:12px;height:12px;border-radius:50%;
+    border:2px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.5);
+    transform:translate(-50%,-50%);pointer-events:none}
+  .value-bar{position:relative;height:14px;margin-bottom:10px;cursor:pointer;touch-action:none;
+    border:1px solid var(--line)}
+  .value-dot{position:absolute;top:-2px;width:4px;height:18px;background:#fff;
+    box-shadow:0 0 0 1px rgba(0,0,0,.6);transform:translateX(-50%);pointer-events:none}
+  .theme-color-fields{display:flex;gap:6px;align-items:center}
+  .theme-color-fields input{background:var(--panel2);color:var(--fg);border:1px solid var(--line);
+    padding:5px 6px;font-size:12px;width:0;flex:1;min-width:0}
+  .theme-color-fields .swatch-preview{width:26px;height:26px;border:1px solid var(--line);flex:none}
 </style>
 </head>
 <body>
+<div id="bg-layer"></div>
 <header>
   <span class="title">Stat Collector</span>
   <span class="meta" id="meta"></span>
+  <button type="button" class="gear-btn" id="theme-gear" title="Оформление">⚙</button>
 </header>
 <nav id="nav">
   <button data-tab="battles" class="active">Бои</button>
@@ -244,6 +312,65 @@
   <button data-tab="players">Игроки</button>
 </nav>
 <main id="main"></main>
+
+<div class="theme-backdrop" id="theme-backdrop"></div>
+<div class="theme-drawer" id="theme-drawer">
+  <div class="theme-drawer-head">
+    <h3>Оформление</h3>
+    <button type="button" class="theme-drawer-close" id="theme-close">×</button>
+  </div>
+  <div class="theme-drawer-body">
+    <div class="theme-section">
+      <span class="theme-section-label">Режим</span>
+      <div class="theme-mode-row" id="theme-mode-row">
+        <button type="button" class="chip" data-mode="dark">Тёмный</button>
+        <button type="button" class="chip" data-mode="light">Светлый</button>
+        <button type="button" class="chip" data-mode="system">Как в системе</button>
+      </div>
+    </div>
+    <div class="theme-section">
+      <span class="theme-section-label">Акцентный цвет</span>
+      <div class="wheel-wrap" id="theme-wheel"><div class="wheel-dot" id="theme-wheel-dot"></div></div>
+      <div class="value-bar" id="theme-value-bar"><div class="value-dot" id="theme-value-dot"></div></div>
+      <div class="theme-color-fields">
+        <div class="swatch-preview" id="theme-swatch-preview"></div>
+        <input type="text" id="theme-hex" maxlength="7" placeholder="#8b8eac">
+        <button type="button" class="btn ghost theme-upload-btn" id="theme-accent-reset">Сброс</button>
+      </div>
+    </div>
+    <div class="theme-section">
+      <span class="theme-section-label">Шрифт</span>
+      <div class="theme-font-row" id="theme-font-row">
+        <button type="button" class="chip" data-font="system">Системный</button>
+        <button type="button" class="chip" data-font="mono">Моноширинный</button>
+        <button type="button" class="chip" data-font="compact">Компакт</button>
+      </div>
+    </div>
+    <div class="theme-section">
+      <span class="theme-section-label">Фон</span>
+      <div class="theme-swatch-row" id="theme-bg-row">
+        <button type="button" class="theme-swatch" data-bg="default"
+          style="background:linear-gradient(180deg,#1d1d21,#111111)" title="По умолчанию"></button>
+        <button type="button" class="theme-swatch" data-bg="charcoal"
+          style="background:linear-gradient(160deg,#232323,#101010)" title="Уголь"></button>
+        <button type="button" class="theme-swatch" data-bg="moss"
+          style="background:linear-gradient(160deg,#1c2a1f,#111111)" title="Мох"></button>
+        <button type="button" class="theme-swatch theme-swatch-none" data-bg="none" title="Без градиента">—</button>
+      </div>
+      <input type="file" id="theme-bg-file" accept="image/*" style="display:none">
+      <button type="button" class="btn ghost theme-upload-btn" id="theme-bg-upload">Своё изображение…</button>
+      <button type="button" class="btn ghost theme-upload-btn" id="theme-bg-clear-custom" style="display:none">Убрать своё изображение</button>
+      <div class="theme-range-row">
+        <label><span>Размытие</span><span id="theme-blur-val">0px</span></label>
+        <input type="range" id="theme-blur" min="0" max="20" step="1" value="0">
+      </div>
+      <div class="theme-range-row">
+        <label><span>Яркость</span><span id="theme-brightness-val">100%</span></label>
+        <input type="range" id="theme-brightness" min="40" max="160" step="5" value="100">
+      </div>
+    </div>
+  </div>
+</div>
 
 <script>
 "use strict";
@@ -258,6 +385,265 @@ var IDX = (D.index||[]).filter(function(e){return e && e.ts;});
 IDX.forEach(function(e,i){e.seq=i+1;});
 var AGG = D.aggregate||{};
 var ACH = D.achievementsRu||{};
+
+/* ---------- theme (Оформление) ---------- */
+// Design pattern inspiration only (per project convention) - a settings
+// drawer offering theme mode, an accent color wheel, a font choice and a
+// customizable background, in the spirit of a gaming-peripheral config
+// app's personalization panel. No assets/code copied - built fresh in the
+// dashboard's own vocabulary (the corner-bracket card motif, --accent/
+// --accent-a/--accent-b already drove that motif's two-tone border before
+// this, now user-driven instead of fixed). Persisted client-side only
+// (localStorage) - this is a static, offline HTML file with no server to
+// save preferences to.
+var THEME_KEY = "statcollector_theme_v1";
+var THEME_DEFAULTS = {
+  mode: "dark", accent: "#8b8eac", font: "system",
+  bg: "default", bgCustom: null, bgBlur: 0, bgBrightness: 100
+};
+var THEME = loadTheme();
+
+function loadTheme(){
+  try{
+    var raw = localStorage.getItem(THEME_KEY);
+    if(raw){
+      var parsed = JSON.parse(raw);
+      var merged = {};
+      Object.keys(THEME_DEFAULTS).forEach(function(k){
+        merged[k] = (parsed[k]===undefined) ? THEME_DEFAULTS[k] : parsed[k];
+      });
+      return merged;
+    }
+  }catch(e){}
+  var copy = {}; Object.keys(THEME_DEFAULTS).forEach(function(k){copy[k]=THEME_DEFAULTS[k];}); return copy;
+}
+function saveTheme(){ try{ localStorage.setItem(THEME_KEY, JSON.stringify(THEME)); }catch(e){} }
+
+function hexToRgb(hex){
+  var m = /^#?([0-9a-f]{6})$/i.exec(hex||"");
+  if(!m)return null;
+  var n = parseInt(m[1],16);
+  return {r:(n>>16)&255, g:(n>>8)&255, b:n&255};
+}
+function rgbToHex(r,g,b){
+  function h(v){return ("0"+Math.max(0,Math.min(255,Math.round(v))).toString(16)).slice(-2);}
+  return "#"+h(r)+h(g)+h(b);
+}
+function rgbToHsv(r,g,b){
+  r/=255;g/=255;b/=255;
+  var max=Math.max(r,g,b),min=Math.min(r,g,b),d=max-min,h=0,s=max===0?0:d/max,v=max;
+  if(d!==0){
+    if(max===r)h=((g-b)/d)%6;
+    else if(max===g)h=(b-r)/d+2;
+    else h=(r-g)/d+4;
+    h*=60; if(h<0)h+=360;
+  }
+  return {h:h,s:s,v:v};
+}
+function hsvToRgb(h,s,v){
+  var c=v*s, x=c*(1-Math.abs((h/60)%2-1)), m=v-c, r,g,b;
+  if(h<60){r=c;g=x;b=0;} else if(h<120){r=x;g=c;b=0;} else if(h<180){r=0;g=c;b=x;}
+  else if(h<240){r=0;g=x;b=c;} else if(h<300){r=x;g=0;b=c;} else {r=c;g=0;b=x;}
+  return {r:(r+m)*255, g:(g+m)*255, b:(b+m)*255};
+}
+
+// "default" follows the resolved light/dark mode (see applyTheme()) - the
+// other named gradients are explicit aesthetic choices made on
+// purpose, so they stay fixed regardless of mode.
+var BG_GRADIENTS = {
+  "default":{dark:"linear-gradient(180deg,#1d1d21 0%,#111111 55%)",
+             light:"linear-gradient(180deg,#ffffff 0%,#e4e7ec 55%)"},
+  "charcoal":"linear-gradient(160deg,#232323 0%,#101010 70%)",
+  "moss":"linear-gradient(160deg,#1c2a1f 0%,#111111 70%)",
+  "none":"var(--bg)"
+};
+
+function applyTheme(){
+  var mode = THEME.mode;
+  if(mode === "system"){
+    mode = (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches) ? "light" : "dark";
+  }
+  document.documentElement.setAttribute("data-theme", mode);
+
+  var rgb = hexToRgb(THEME.accent) || hexToRgb(THEME_DEFAULTS.accent);
+  var hsv = rgbToHsv(rgb.r,rgb.g,rgb.b);
+  var b2 = hsvToRgb((hsv.h+40)%360, hsv.s, hsv.v);
+  var lum = 0.299*rgb.r+0.587*rgb.g+0.114*rgb.b;
+  var ink = lum > 150 ? "#14151c" : "#f2f3f6";
+  var rs = document.documentElement.style;
+  rs.setProperty("--accent", THEME.accent);
+  rs.setProperty("--accent-ink", ink);
+  rs.setProperty("--accent-a", THEME.accent);
+  rs.setProperty("--accent-b", rgbToHex(b2.r,b2.g,b2.b));
+
+  var fontMap = {
+    system:'"Segoe UI",Roboto,system-ui,sans-serif',
+    mono:'"Consolas","Cascadia Mono","SF Mono",monospace',
+    compact:'Tahoma,Verdana,Arial,sans-serif'
+  };
+  rs.setProperty("--font-body", fontMap[THEME.font] || fontMap.system);
+
+  var bgLayer = document.getElementById("bg-layer");
+  if(bgLayer){
+    if(THEME.bg === "custom" && THEME.bgCustom){
+      bgLayer.style.backgroundImage = 'url("'+THEME.bgCustom+'")';
+    } else if(THEME.bg === "default" || !BG_GRADIENTS[THEME.bg]){
+      bgLayer.style.backgroundImage = BG_GRADIENTS.default[mode] || BG_GRADIENTS.default.dark;
+    } else {
+      bgLayer.style.backgroundImage = BG_GRADIENTS[THEME.bg];
+    }
+    bgLayer.style.filter = "blur("+(THEME.bgBlur||0)+"px) brightness("+((THEME.bgBrightness||100)/100)+")";
+  }
+  syncThemeUI();
+}
+
+function syncThemeUI(){
+  var modeRow = document.getElementById("theme-mode-row");
+  if(modeRow)modeRow.querySelectorAll(".chip").forEach(function(b){
+    b.classList.toggle("on", b.dataset.mode===THEME.mode);
+  });
+  var fontRow = document.getElementById("theme-font-row");
+  if(fontRow)fontRow.querySelectorAll(".chip").forEach(function(b){
+    b.classList.toggle("on", b.dataset.font===THEME.font);
+  });
+  var bgRow = document.getElementById("theme-bg-row");
+  if(bgRow)bgRow.querySelectorAll(".theme-swatch").forEach(function(b){
+    b.classList.toggle("sel", b.dataset.bg===THEME.bg && THEME.bg!=="custom");
+  });
+  var clearBtn = document.getElementById("theme-bg-clear-custom");
+  if(clearBtn)clearBtn.style.display = (THEME.bg==="custom"&&THEME.bgCustom) ? "" : "none";
+
+  var blurEl=document.getElementById("theme-blur"), blurVal=document.getElementById("theme-blur-val");
+  if(blurEl){blurEl.value=THEME.bgBlur||0; if(blurVal)blurVal.textContent=(THEME.bgBlur||0)+"px";}
+  var brEl=document.getElementById("theme-brightness"), brVal=document.getElementById("theme-brightness-val");
+  if(brEl){brEl.value=THEME.bgBrightness||100; if(brVal)brVal.textContent=(THEME.bgBrightness||100)+"%";}
+
+  var hexInput = document.getElementById("theme-hex");
+  if(hexInput && document.activeElement!==hexInput)hexInput.value = THEME.accent;
+  var preview = document.getElementById("theme-swatch-preview");
+  if(preview)preview.style.background = THEME.accent;
+
+  var rgb = hexToRgb(THEME.accent) || hexToRgb(THEME_DEFAULTS.accent);
+  var hsv = rgbToHsv(rgb.r,rgb.g,rgb.b);
+  var wheel = document.getElementById("theme-wheel"), dot = document.getElementById("theme-wheel-dot");
+  if(wheel && dot){
+    var rad = wheel.clientWidth/2 || 90;
+    var ang = hsv.h*Math.PI/180;
+    var r = hsv.s*rad;
+    dot.style.left = (rad + Math.cos(ang)*r)+"px";
+    dot.style.top = (rad + Math.sin(ang)*r)+"px";
+  }
+  var vbar = document.getElementById("theme-value-bar"), vdot = document.getElementById("theme-value-dot");
+  if(vbar && vdot){
+    var w = vbar.clientWidth || 300;
+    vdot.style.left = (hsv.v*w)+"px";
+  }
+}
+
+function setAccentFromHsv(h,s,v){
+  var rgb = hsvToRgb(h,s,v);
+  THEME.accent = rgbToHex(rgb.r,rgb.g,rgb.b);
+  saveTheme(); applyTheme();
+}
+
+function bindThemeDrawer(){
+  var gear=document.getElementById("theme-gear"), drawer=document.getElementById("theme-drawer"),
+      backdrop=document.getElementById("theme-backdrop"), closeBtn=document.getElementById("theme-close");
+  function openDrawer(){drawer.classList.add("on"); backdrop.classList.add("on"); syncThemeUI();}
+  function closeDrawer(){drawer.classList.remove("on"); backdrop.classList.remove("on");}
+  if(gear)gear.onclick=openDrawer;
+  if(closeBtn)closeBtn.onclick=closeDrawer;
+  if(backdrop)backdrop.onclick=closeDrawer;
+
+  var modeRow=document.getElementById("theme-mode-row");
+  if(modeRow)modeRow.onclick=function(e){
+    var b=e.target.closest(".chip"); if(!b)return;
+    THEME.mode=b.dataset.mode; saveTheme(); applyTheme();
+  };
+  var fontRow=document.getElementById("theme-font-row");
+  if(fontRow)fontRow.onclick=function(e){
+    var b=e.target.closest(".chip"); if(!b)return;
+    THEME.font=b.dataset.font; saveTheme(); applyTheme();
+  };
+  var bgRow=document.getElementById("theme-bg-row");
+  if(bgRow)bgRow.onclick=function(e){
+    var b=e.target.closest(".theme-swatch"); if(!b)return;
+    THEME.bg=b.dataset.bg; saveTheme(); applyTheme();
+  };
+
+  var blurEl=document.getElementById("theme-blur");
+  if(blurEl)blurEl.oninput=function(){THEME.bgBlur=+this.value; document.getElementById("theme-blur-val").textContent=this.value+"px"; saveTheme(); applyTheme();};
+  var brEl=document.getElementById("theme-brightness");
+  if(brEl)brEl.oninput=function(){THEME.bgBrightness=+this.value; document.getElementById("theme-brightness-val").textContent=this.value+"%"; saveTheme(); applyTheme();};
+
+  var upload=document.getElementById("theme-bg-upload"), fileInput=document.getElementById("theme-bg-file");
+  if(upload&&fileInput){
+    upload.onclick=function(){fileInput.click();};
+    fileInput.onchange=function(){
+      var f=this.files&&this.files[0]; if(!f)return;
+      // kept local (localStorage) only, never sent anywhere - a big image
+      // can blow the ~5-10MB localStorage quota, so keep a soft cap.
+      if(f.size>4*1024*1024){alert("Файл слишком большой (максимум ~4МБ)"); return;}
+      var reader=new FileReader();
+      reader.onload=function(){THEME.bgCustom=reader.result; THEME.bg="custom"; saveTheme(); applyTheme();};
+      reader.readAsDataURL(f);
+    };
+  }
+  var clearCustom=document.getElementById("theme-bg-clear-custom");
+  if(clearCustom)clearCustom.onclick=function(){THEME.bgCustom=null; THEME.bg="default"; saveTheme(); applyTheme();};
+
+  var accentReset=document.getElementById("theme-accent-reset");
+  if(accentReset)accentReset.onclick=function(){THEME.accent=THEME_DEFAULTS.accent; saveTheme(); applyTheme();};
+
+  var hexInput=document.getElementById("theme-hex");
+  if(hexInput)hexInput.onchange=function(){
+    var v=this.value.trim(); if(v[0]!=="#")v="#"+v;
+    if(hexToRgb(v)){THEME.accent=v; saveTheme(); applyTheme();} else {this.value=THEME.accent;}
+  };
+
+  var wheel=document.getElementById("theme-wheel");
+  if(wheel)bindDrag(wheel, function(x,y){
+    var rad=wheel.clientWidth/2, dx=x-rad, dy=y-rad;
+    var ang=Math.atan2(dy,dx)*180/Math.PI; if(ang<0)ang+=360;
+    var dist=Math.min(1, Math.sqrt(dx*dx+dy*dy)/rad);
+    var rgb=hexToRgb(THEME.accent)||hexToRgb(THEME_DEFAULTS.accent);
+    var v=rgbToHsv(rgb.r,rgb.g,rgb.b).v;
+    setAccentFromHsv(ang, dist, v);
+  });
+  var vbar=document.getElementById("theme-value-bar");
+  if(vbar)bindDrag(vbar, function(x){
+    var w=vbar.clientWidth||1;
+    var v=Math.max(0,Math.min(1, x/w));
+    var rgb=hexToRgb(THEME.accent)||hexToRgb(THEME_DEFAULTS.accent);
+    var hsv=rgbToHsv(rgb.r,rgb.g,rgb.b);
+    setAccentFromHsv(hsv.h, hsv.s, v);
+  });
+}
+function bindDrag(el, onMove){
+  function point(e){
+    var r=el.getBoundingClientRect();
+    var cx=(e.touches?e.touches[0].clientX:e.clientX)-r.left;
+    var cy=(e.touches?e.touches[0].clientY:e.clientY)-r.top;
+    onMove(cx,cy);
+  }
+  el.addEventListener("mousedown",function(e){
+    point(e);
+    function move(ev){point(ev);}
+    function up(){document.removeEventListener("mousemove",move); document.removeEventListener("mouseup",up);}
+    document.addEventListener("mousemove",move);
+    document.addEventListener("mouseup",up);
+  });
+  el.addEventListener("touchstart",function(e){point(e);},{passive:true});
+  el.addEventListener("touchmove",function(e){point(e);},{passive:true});
+}
+if(window.matchMedia){
+  try{
+    window.matchMedia("(prefers-color-scheme: light)").addEventListener("change", function(){
+      if(THEME.mode==="system")applyTheme();
+    });
+  }catch(e){}
+}
+applyTheme(); // as early as possible - before any tab content renders, to avoid a flash of the default theme
 
 /* ---------- helpers ---------- */
 function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
@@ -2262,6 +2648,7 @@ function openPlayer(aid){
   bindRepButtons(root);
 }
 
+bindThemeDrawer();
 render();
 </script>
 </body>
