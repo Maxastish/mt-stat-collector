@@ -132,6 +132,34 @@ def main():
     # dump. Unlike markOfMastery there's no "prev" sibling from WG, so any
     # delta has to come from our own battle history, not the payload.
     check("results: marks on gun captured", rec["personal"]["marksOnGun"] == 2, rec["personal"]["marksOnGun"])
+
+    # real bug (2026-09, confirmed from 40+ real battles across 9 different
+    # maps): winter/event map variants (geometry ending "_wt") have no
+    # "#arenas:<geometry>/name" localization key, so the old hand-built
+    # i18n guess fell back to the raw unresolved key string as the map's
+    # displayed "name" ("11_murovanka_wt/name" shown literally in the
+    # dashboard). ArenaType's own .name attribute (same __getattr__ pattern
+    # already confirmed working for .gameplayName) is resolved from
+    # whatever key the map's own XML config actually specifies, which
+    # correctly points a variant at its base map's name - _map_info() must
+    # read that instead of guessing.
+    class _FakeArenaTypeCfg(object):
+        geometryName = "11_murovanka_wt"
+        gameplayName = "ctf"
+        name = u"Мурованка"
+
+    class _FakeArenaTypeModule(object):
+        g_cache = {123: _FakeArenaTypeCfg()}
+
+    sys.modules["ArenaType"] = _FakeArenaTypeModule()
+    try:
+        geometry, gameplay, map_name = results_mod._map_info(123)
+        check("results: _map_info reads ArenaType's own .name instead of guessing an i18n key",
+              map_name == u"Мурованка", map_name)
+        check("results: _map_info still reads geometry/gameplay correctly alongside the fix",
+              geometry == "11_murovanka_wt" and gameplay == "ctf", (geometry, gameplay))
+    finally:
+        del sys.modules["ArenaType"]
     check("results: achievements parsed", len(rec["personal"]["achievements"]) == 2)
     # reverse-engineered from a real third-party mod's decompiled source:
     # achievements should resolve from "dossierPopUps" (recordIdx -> a

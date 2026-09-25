@@ -154,9 +154,10 @@
   .tag{display:inline-block;padding:2px 8px;font-size:11px;font-weight:600}
   .cls-badge{display:inline-block;vertical-align:middle}
   .cls-icon{height:16px;width:16px;object-fit:contain;vertical-align:middle;filter:drop-shadow(0 0 1px rgba(0,0,0,.6))}
-  .nation-icon{height:14px;width:auto;object-fit:contain;vertical-align:middle;filter:drop-shadow(0 0 1px rgba(0,0,0,.6))}
   .mastery-icon-lg{height:48px;width:48px;object-fit:contain;vertical-align:middle;filter:drop-shadow(0 0 1px rgba(0,0,0,.6))}
-  .mastery-icon-sm{height:21px;width:21px;object-fit:contain;vertical-align:middle;filter:drop-shadow(0 0 1px rgba(0,0,0,.6))}
+  /* bumped from 21px per real feedback (2026-09) - too small to read the
+     class number at a glance in the Бои table's ЗНАК column */
+  .mastery-icon-sm{height:28px;width:28px;object-fit:contain;vertical-align:middle;filter:drop-shadow(0 0 1px rgba(0,0,0,.6))}
   .r-win{color:var(--win)} .r-lose{color:var(--lose)} .r-draw{color:var(--draw)}
   /* battle-outcome pills get the same corner-bracket idea as everything
      else, but in their OWN darker color on both corners - a self-contained
@@ -672,19 +673,22 @@ var NATION_CODE={ussr:"SU",germany:"DE",usa:"US",uk:"GB",france:"FR",china:"CN",
 var NATION_COLOR={ussr:"#c9776b",germany:"#8a93a6",usa:"#7fae6e",uk:"#5b9c8f",france:"#5a8fc9",
   china:"#c9a227",japan:"#b85c8a",poland:"#9a6fc9",italy:"#5fb0b0",czech:"#8fa15c",sweden:"#c2b356",
   intunion:"#a89968"};
-// real flag icons, same CDN/pattern as classBadge() - confirmed live
-// (2026-09): glossary-static-cdn.lesta.ru/icons/wot/current/nations/
-// <nation>_131x31.png returns 200 for every nation key we use. Falls back
-// to the old colored text pill if the icon ever fails to load.
-var NATION_FLAG_CDN="https://glossary-static-cdn.lesta.ru/icons/wot/current/nations/";
+// tried a real flag image here (glossary-static-cdn.lesta.ru/icons/wot/
+// current/nations/<nation>_131x31.png, confirmed live) but real feedback
+// (2026-09, screenshot) was that it reads as a dark, illegibly long smear
+// at table-row size - turns out that CDN asset is a muted, diagonal
+// decorative banner (an emblem faded into a dark gradient ribbon), not a
+// crisp flag icon, so shrinking it to ~14px just loses the emblem
+// entirely. The compact, square, clearly-a-flag icon set that WOULD work
+// here (gui/maps/icons/filters/nations/<nation>.png) isn't mirrored on the
+// public CDN (confirmed 404) - and per project convention we don't bundle
+// extracted client assets, only reference the real public CDN. Reverted
+// to the plain colored code pill, which is small, sharp and unambiguous
+// at any size.
 function nationBadge(n){
   if(!n)return "";
   var col=NATION_COLOR[n]||"#5a6472";
-  return '<span class="cls-badge" title="'+esc(nationRu(n))+'">'+
-    '<img class="nation-icon" src="'+NATION_FLAG_CDN+encodeURIComponent(n)+'_131x31.png" alt="'+esc(nationRu(n))+'" '+
-      'onerror="this.style.display=\'none\';this.nextElementSibling.style.display=\'inline-block\'">'+
-    '<span class="tag" style="display:none;background:'+col+'22;color:'+col+'">'+esc(NATION_CODE[n]||n)+'</span>'+
-  '</span>';
+  return '<span class="tag" style="background:'+col+'22;color:'+col+'" title="'+esc(nationRu(n))+'">'+esc(NATION_CODE[n]||n)+'</span>';
 }
 var MASTERY_NAME=["","3 класс","2 класс","1 класс","Мастер"];
 var MASTERY_COLOR=["","#8a93a6","#6fae8f","#5a8fc9","#d4af37"];

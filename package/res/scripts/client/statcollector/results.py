@@ -237,8 +237,9 @@ def parse(payload, expected_values, capture=None, my_account_id=None):
     winner_team = common.get("winnerTeam", 0)
     bonus_type = common.get("bonusType") or capture.get("bonusType") or common.get("guiType")
 
-    geometry, gameplay = _map_info(arena_type_id)
+    geometry, gameplay, map_name = _map_info(arena_type_id)
     geometry = geometry or capture.get("geometry")
+    map_name = map_name or _map_name(geometry)
 
     me_id, me_veh, me_key = _find_personal(personal, my_account_id)
 
@@ -324,7 +325,7 @@ def parse(payload, expected_values, capture=None, my_account_id=None):
         "duration": _int(duration),
         "map": {
             "geometry": geometry,
-            "name": _map_name(geometry),
+            "name": map_name,
             "mode": gameplay,
             "modeName": _GAMEPLAY_RU.get(gameplay, gameplay),
         },
@@ -386,11 +387,11 @@ def _death_time_by_acc(capture):
 
 def _map_info(arena_type_id):
     if not arena_type_id:
-        return (None, None)
+        return (None, None, None)
     try:
         import ArenaType
     except ImportError:
-        return (None, None)
+        return (None, None, None)
     try:
         at = ArenaType.g_cache[arena_type_id]
         geometry = getattr(at, "geometryName", None) or getattr(at, "geometry", None)
@@ -400,10 +401,22 @@ def _map_info(arena_type_id):
         # returns None for anything absent) then raises calling None(). The
         # gameplayName attribute below is the one __readGameplayCfg actually sets.
         gameplay = getattr(at, "gameplayName", None)
-        return (geometry, gameplay)
+        # real bug (2026-09, confirmed from real battles): winter/event map
+        # variants (geometry ending "_wt" etc.) have no "#arenas:<geometry>/
+        # name" localization key, so _map_name()'s hand-built guess falls
+        # back to the raw unresolved key string ("11_murovanka_wt/name"
+        # literally shown as the map name). ArenaType's own "name" attribute
+        # (izeberg/wot-src ArenaType.py: __readGeometryCfg sets
+        # cfg['name'] = i18n.makeString(_readString('name', section, ...))
+        # - already resolved from whatever key the map's own XML config
+        # actually specifies, which correctly points a variant at its base
+        # map's name) is the same __getattr__ pattern already confirmed
+        # working for gameplayName above - use it instead of guessing.
+        name = getattr(at, "name", None)
+        return (geometry, gameplay, name)
     except Exception:
         logs.exception("results: map info failed for arenaTypeID={0}", arena_type_id)
-        return (None, None)
+        return (None, None, None)
 
 
 def _map_name(geometry):
