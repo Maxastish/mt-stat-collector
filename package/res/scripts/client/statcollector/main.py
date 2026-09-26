@@ -27,6 +27,8 @@ _my_account_id = None
 _seen_arenas = set()
 _warned_arenas = set()
 _greeted_account_id = None
+_pending_replay_arena_id = None
+_pending_replay_mtime = None
 
 
 def start():
@@ -79,6 +81,10 @@ def stop():
         return
     _started = False
     try:
+        # best-effort: if the game happens to close with a replay still
+        # pending (see _flush_pending_replay), one last check costs nothing
+        # and might catch a slot refresh that already happened.
+        _flush_pending_replay()
         _unsubscribe_results()
         battle_capture.remove()
         hotkey.remove()
@@ -185,6 +191,11 @@ def _on_account_show_gui(*args):
         gameface_widget._try_bind_inputhandler()
         moe_snapshot.capture_current_soon()
         _check_abandoned_battle()
+        # extra safety net alongside the flush already attempted from
+        # _handle() at the next battle's results - covers a slot refresh
+        # that happens later than that for whatever reason, at essentially
+        # no cost (a single mtime check).
+        _flush_pending_replay()
         # greet once per account id, not once per process: switching server
         # without exiting the client re-fires onAccountShowGUI for a
         # *different* account, and a plain one-shot flag would never greet
@@ -413,16 +424,47 @@ def _notify(text, good=True):
 
 
 def _save_replay(arena_id):
-    """Best-effort: copy WG's "last battle" replay slot out to a permanent,
-    per-battle location before the *next* battle overwrites it - see
-    replay_actions.py. Never blocks/breaks saving the battle record itself
-    if this fails."""
+    """Queue this just-finished battle's replay for saving - NOT an
+    immediate copy. Real bug (2026-09, "для боя 92 показывается реплей от
+    боя 91"): WG's shared "last battle" replay slot does not yet reflect
+    *this* battle by the time we're handed its results (confirmed by a real,
+    consistent one-battle lag) - copying immediately just re-saves the
+    *previous* battle's recording under the new battle's id every time.
+    Instead: flush whatever was already pending (from the previous battle -
+    by now its recording should genuinely be the one sitting in the slot),
+    then remember *this* battle's id + the slot's current mtime as the new
+    pending entry. See _flush_pending_replay()."""
+    global _pending_replay_arena_id, _pending_replay_mtime
     try:
-        path = replay_actions.save_battle_replay(arena_id)
-        if path:
-            storage.mark_replay_saved(arena_id)
+        _flush_pending_replay()
+        _pending_replay_arena_id = arena_id
+        _pending_replay_mtime = replay_actions.source_mtime()
     except Exception:
         logs.exception("main: _save_replay")
+
+
+def _flush_pending_replay():
+    """Copy the pending battle's replay out of WG's shared slot, but only
+    once that slot's mtime has actually changed since the battle finished -
+    i.e. only once we can be sure it holds a *new* recording, not whatever
+    was already sitting there. Safe to call opportunistically as often as
+    we like (on the next battle's results, every garage visit, mod
+    shutdown): a no-op if there's nothing pending or the slot hasn't
+    refreshed yet."""
+    global _pending_replay_arena_id, _pending_replay_mtime
+    if _pending_replay_arena_id is None:
+        return
+    try:
+        mtime = replay_actions.source_mtime()
+        if mtime is None or mtime == _pending_replay_mtime:
+            return  # slot hasn't been refreshed yet - keep waiting
+        path = replay_actions.save_battle_replay(_pending_replay_arena_id)
+        if path:
+            storage.mark_replay_saved(_pending_replay_arena_id)
+    except Exception:
+        logs.exception("main: _flush_pending_replay")
+    _pending_replay_arena_id = None
+    _pending_replay_mtime = None
 
 
 def _collect_account_ids(record):

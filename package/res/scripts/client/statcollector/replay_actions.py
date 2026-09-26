@@ -18,11 +18,20 @@ the saved file's path so the user can open it themselves (double-click in
 Explorer plays it via the client's own file association) - see
 ``openBattle()`` in dashboard.html.
 
-Timing assumption, unverified against a live client: that the "last battle"
-replay slot already reflects *this* battle by the time its results are
-delivered to us (i.e. recording finalizes at/before battle end, not
-sometime after). If that's wrong, save_battle_replay() will just copy the
-*previous* battle's replay under the new battle's id - logged either way.
+Real bug (2026-09, "для боя 92 показывается реплей от боя 91"): the timing
+assumption this module used to make - that the "last battle" replay slot
+already reflects *this* battle by the time its results are delivered to us -
+was wrong, confirmed by a real, consistent one-battle lag reported by the
+user (every single battle showed the *previous* one's replay). WG evidently
+doesn't finalize the slot until sometime after we've already been handed
+results (most likely when the *next* battle's recording starts, though the
+exact trigger isn't confirmed - only the fact that it's later than we
+assumed). Fixed in main.py: instead of copying the slot immediately and
+mislabeling whatever's still sitting in it, main.py remembers the finishing
+battle's arena id as "pending" together with the slot's current mtime
+(source_mtime() below), and only actually copies it once that mtime
+changes - whenever that turns out to happen, the changed content is finally
+guaranteed to be a *new* recording, not the stale one.
 """
 
 import os
@@ -40,6 +49,21 @@ def _source_replay_path():
 
 def _dest_replay_path(arena_unique_id):
     return os.path.join(paths.sub("replays"), u"{0}.mtreplay".format(arena_unique_id))
+
+
+def source_mtime():
+    """Modification time of WG's shared "last battle" replay slot, or None
+    if it doesn't exist (yet, or replay recording is disabled). Used by
+    main.py to detect when the slot has actually been refreshed with a new
+    recording, instead of assuming it's already ready the moment a battle's
+    results arrive."""
+    try:
+        src = _source_replay_path()
+        if os.path.isfile(src):
+            return os.path.getmtime(src)
+    except Exception:
+        logs.exception("replay_actions: source_mtime failed")
+    return None
 
 
 def save_battle_replay(arena_unique_id):

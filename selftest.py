@@ -869,6 +869,44 @@ def main():
     check("storage: mark_replay_saved is idempotent (no-op once already flagged)",
           storage.mark_replay_saved(999001) is False)
 
+    # real bug (2026-09, "для боя 92 показывается реплей от боя 91"):
+    # main._save_replay() used to copy WG's shared "last battle" slot
+    # immediately when a battle's results arrived, but the slot doesn't
+    # actually hold *that* battle's recording yet at that point - confirmed
+    # by a real, consistent one-battle lag. Fixed with a pending/mtime gate
+    # in main.py: _save_replay() only *queues* the finishing battle's id,
+    # and _flush_pending_replay() only actually copies once the slot's
+    # mtime has changed since then (proof it's a fresh recording, not the
+    # same stale one). Exercise the whole state machine here without a real
+    # client - it's just file mtimes.
+    src_replay_path = os.path.join(src_dir, "replay_last_battle.mtreplay")
+    main_mod._pending_replay_arena_id = None
+    main_mod._pending_replay_mtime = None
+    with open(src_replay_path, "wb") as fh:
+        fh.write(b"battle 111's recording")
+    os.utime(src_replay_path, (1000000000, 1000000000))
+    main_mod._save_replay(111)
+    check("main: _save_replay does NOT copy immediately - the slot isn't this battle's yet",
+          replay_actions.has_saved_replay(111) is False)
+    check("main: _save_replay records the pending arena id", main_mod._pending_replay_arena_id == 111)
+
+    main_mod._flush_pending_replay()
+    check("main: _flush_pending_replay is a no-op while the slot's mtime hasn't changed",
+          replay_actions.has_saved_replay(111) is False and main_mod._pending_replay_arena_id == 111)
+
+    # the slot "refreshes" (next battle's recording lands in the same file) -
+    # force a distinct mtime so the test doesn't depend on filesystem
+    # timestamp resolution.
+    with open(src_replay_path, "wb") as fh:
+        fh.write(b"battle 112's recording")
+    os.utime(src_replay_path, (1000000100, 1000000100))
+    main_mod._save_replay(112)  # battle 112 finishing should flush 111's now-stale-but-ready pending entry
+    check("main: the next battle's _save_replay flushes the previous pending battle "
+          "once the slot has actually changed",
+          replay_actions.has_saved_replay(111) is True)
+    check("main: the newly-finished battle becomes the new pending entry",
+          main_mod._pending_replay_arena_id == 112)
+
     # battleType must not get blended in the Сводка tab's stats - a bad Onslaught
     # battle shouldn't drag down (or inflate) the random-battles win rate, etc.
     rec3 = json.loads(json.dumps(rec))

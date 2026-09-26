@@ -760,9 +760,17 @@ function replayInfoHtml(id){
   var idxEntry=IDX.filter(function(e){return String(e.id)===String(id);})[0];
   if(!idxEntry||!idxEntry.hasReplay)return "";
   var full=D.replaysDir.replace(/\\/g,"/")+"/"+id+".mtreplay";
-  var fileUrl="file:///"+full.replace(/^\/+/,"");
-  return '<div class="muted" style="margin-top:6px">🎬 Реплей сохранён - '+
-    '<a href="'+esc(fileUrl)+'">попробовать открыть</a> или скопируй путь и открой в проводнике:<br>'+
+  // real bug (2026-09, "реплей скачивается, вместо запуска"): a file:// link
+  // to a .mtreplay isn't something a browser knows how to display, so
+  // clicking it triggers a *download* of a duplicate copy instead of
+  // launching the client's replay player - browsers cannot invoke a local
+  // program's file association from a clicked link (a real platform
+  // restriction, not something fixable here - see the module-level comment
+  // in replay_actions.py). Dropped the misleading "попробовать открыть"
+  // link; copying the path into Explorer is the only thing that actually
+  // works.
+  return '<div class="muted" style="margin-top:6px">🎬 Реплей сохранён - скопируй путь и открой в '+
+    'проводнике (двойной клик запустит его в клиенте):<br>'+
     '<code style="font-size:11px;user-select:all">'+esc(full.replace(/\//g,"\\"))+'</code></div>';
 }
 // one battle award badge - icon when we resolved the WG-internal record name
