@@ -423,8 +423,30 @@ def _players_seen_file():
 _OPPOSITE_RESULT = {"win": "lose", "lose": "win"}
 
 
+def _combined_battle_type(record):
+    # Mirrors dashboard.html's combinedType()/modeSuffixText() exactly - the
+    # "Тип боя" filter on Бои/Сводка treats "Случайный бой (Штурм)" and
+    # "Случайный бой (Встречный бой)" as distinct from plain "Случайный бой".
+    # Real bug (2026-09, "фильтр по типу боя в игроках применяется немного не
+    # так"): players_seen's own "types" bucket used the bare battleType with
+    # no gameplay-submode suffix, so the Игроки tab's "Тип боя" chips (built
+    # from this same bucket) couldn't tell those apart - picking "Штурм"
+    # there silently also matched players only ever met in a plain standard
+    # battle or an Encounter, since all three collapsed into one "Случайный
+    # бой" bucket. Must stay byte-for-byte in sync with the JS version.
+    bt = record.get("battleType") or u""
+    m = record.get("map") or {}
+    mode = m.get("mode")
+    if mode in ("domination", "assault"):
+        suffix = m.get("modeName") or mode
+        if bt:
+            return u"{0} ({1})".format(bt, suffix)
+        return bt
+    return bt
+
+
 def _blank_seen_entry(name):
-    return {"name": name, "met": 0, "ally": 0, "enemy": 0, "lastTs": 0,
+    return {"name": name, "clan": u"", "met": 0, "ally": 0, "enemy": 0, "lastTs": 0,
             "tanks": {}, "maps": {}, "nations": {}, "classes": {}, "servers": {},
             "types": {}, "wins": 0, "losses": 0, "draws": 0}
 
@@ -465,6 +487,12 @@ def _update_players_seen(record):
             for k, v in _blank_seen_entry(None).items():
                 e.setdefault(k, v)  # upgrade an entry saved before these fields existed
             e["name"] = display_name or e.get("name")
+            # clan tags change (people join/leave), so keep the most recently
+            # seen one, same "don't let a blank erase a known value" rule as
+            # name above - the alternative (always overwrite) would flash the
+            # tag blank between battles for players outside a clan whose
+            # earlier games happened to be captured before this field existed.
+            e["clan"] = pl.get("clan") or e.get("clan")
             e["met"] += 1
             is_ally = str(record.get("myTeam")) == str(team_key)
             if is_ally:
@@ -476,7 +504,7 @@ def _update_players_seen(record):
             _bump_dict(e["maps"], map_name)
             _bump_dict(e["nations"], pl.get("nation"))
             _bump_dict(e["classes"], pl.get("class"))
-            _bump_dict(e["types"], record.get("battleType"))
+            _bump_dict(e["types"], _combined_battle_type(record))
             if periphery is not None:
                 _bump_dict(e["servers"], str(periphery))
             # "result" is *my* battle's outcome. For an ally that's also their

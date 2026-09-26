@@ -87,6 +87,32 @@ def capture_current():
         logs.exception("moe_snapshot: capture_current failed")
 
 
+def capture_current_soon():
+    """Real bug (2026-09, "отметка отображается не в процентах"): called
+    from onAccountShowGUI, capture_current() almost never actually captured
+    anything on an ordinary post-battle return to the garage - confirmed
+    from a real moe_snapshots.json: only 3 entries total across 124 saved
+    battles, and every one of those 3 lines up with a genuine manual
+    tech-tree click (which fires g_currentVehicle.onChanged directly, not
+    this path) rather than a battle just played. Root cause: right as
+    onAccountShowGUI fires, g_currentVehicle.item is still very often not
+    populated yet (the dossier/inventory sync that fills it in hasn't
+    caught up), so capture_current()'s "nothing selected yet" guard bails
+    out - and nothing ever retries it, since onChanged only fires on an
+    actual vehicle *change*, not once the already-selected vehicle's data
+    finally loads. Same class of "too early" bug as battle_capture.
+    _capture_spawn(), fixed there with the same medicine: try immediately in
+    case it already works, then let BigWorld.callback give the client a
+    couple of seconds to finish loading before trying again."""
+    capture_current()
+    try:
+        import BigWorld
+        BigWorld.callback(2.0, capture_current)
+        BigWorld.callback(5.0, capture_current)
+    except Exception:
+        logs.exception("moe_snapshot: capture_current_soon could not schedule a retry")
+
+
 def _capture(current_vehicle):
     try:
         from dossiers2.ui.achievements import ACHIEVEMENT_BLOCK

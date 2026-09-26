@@ -65,6 +65,13 @@ def _build(my_id):
         "wins": acc.get("wins"),
         "damage_dealt": acc.get("damage_dealt"),
         "wn8": w,
+        # WG's own "Личный рейтинг" (global_rating), straight from account/
+        # info - unlike wn8 this isn't ours to recompute from a delta of raw
+        # per-tank stats (WG never published the formula, same reason issue
+        # #1/WNX got closed), so month/session below can only report how
+        # much this absolute number moved, not a from-scratch "session
+        # rating".
+        "globalRating": acc.get("global_rating"),
         "tanks": tanks,
     }
 
@@ -112,11 +119,16 @@ def _delta(cur, base):
     cw = (cur.get("wins") or 0) - (base.get("wins") or 0)
     cd = (cur.get("damage_dealt") or 0) - (base.get("damage_dealt") or 0)
     w, _ = wn8mod.wn8_from_totals(_tank_delta(cur.get("tanks"), base.get("tanks")), _expected)
+    gr_cur, gr_base = cur.get("globalRating"), base.get("globalRating")
     return {
         "battles": cb,
         "winRate": round(100.0 * cw / cb, 2),
         "avgDamage": round(float(cd) / cb, 1) if cd else None,
         "wn8": w,
+        # raw diff of WG's own absolute rating over the window, not a
+        # recomputed "session-only" value (see _build()'s comment) - still
+        # honest/useful as "your rating moved from X to Y in this session".
+        "globalRating": (gr_cur - gr_base) if (gr_cur is not None and gr_base is not None) else None,
     }
 
 
@@ -178,6 +190,7 @@ def summary():
         "winRate": round(100.0 * (cur.get("wins") or 0) / cur["battles"], 2) if cur.get("battles") else None,
         "avgDamage": round(float(cur.get("damage_dealt") or 0) / cur["battles"], 1) if cur.get("battles") else None,
         "wn8": cur.get("wn8"),
+        "globalRating": cur.get("globalRating"),
     }}
     m = _delta(cur, _oldest_monthly())
     if m:

@@ -183,7 +183,7 @@ def _on_account_show_gui(*args):
         _my_account_id = _resolve_account_id()
         hotkey._try_bind_inputhandler()
         gameface_widget._try_bind_inputhandler()
-        moe_snapshot.capture_current()
+        moe_snapshot.capture_current_soon()
         _check_abandoned_battle()
         # greet once per account id, not once per process: switching server
         # without exiting the client re-fires onAccountShowGUI for a

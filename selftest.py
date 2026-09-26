@@ -676,6 +676,37 @@ def main():
           seen101.get("wins") == 1 and seen101.get("losses") == 0, seen101)
     check("storage: enemy's win/loss is inverted from mine (I won -> they lost)",
           seen200.get("losses") == 1 and seen200.get("wins") == 0, seen200)
+    check("storage: players seen tracks clan tag",
+          seen200.get("clan") == "XYZ", seen200)
+
+    # real bug (2026-09, "фильтр по типу боя в игроках применяется немного не
+    # так"): players_seen's "types" bucket used the bare battleType, with no
+    # gameplay-submode suffix - so the Игроки tab's "Тип боя" chips (built
+    # from this bucket) couldn't distinguish "Случайный бой (Штурм)" from a
+    # plain standard battle or an Encounter, unlike the identical-looking
+    # filter on Бои/Сводка (dashboard.html's combinedType()). Confirm the
+    # Python helper matches that JS logic exactly.
+    check("storage: _combined_battle_type leaves a plain battle type alone",
+          storage._combined_battle_type({"battleType": u"Случайный бой", "map": {"mode": "ctf"}})
+          == u"Случайный бой")
+    check("storage: _combined_battle_type appends the Штурм/Encounter submode",
+          storage._combined_battle_type({"battleType": u"Случайный бой",
+                                          "map": {"mode": "assault", "modeName": u"Штурм"}})
+          == u"Случайный бой (Штурм)")
+    seen_before_assault_test = storage.read_players_seen()
+    assault_rec = {
+        "personal": {"accountId": 100}, "myTeam": "1", "result": "win",
+        "startedAt": 1725800000, "battleType": u"Случайный бой",
+        "map": {"mode": "assault", "modeName": u"Штурм", "name": u"Прохоровка"},
+        "teams": {"1": {"players": [{"accountId": 100}]},
+                  "2": {"players": [{"accountId": 999, "name": "Enemy999", "clan": ""}]}},
+    }
+    storage._update_players_seen(assault_rec)
+    seen999 = storage.read_players_seen().get("999", {})
+    check("storage: players_seen 'types' bucket uses the combined label, "
+          "matching the Бои/Сводка filter's own granularity",
+          seen999.get("types", {}).get(u"Случайный бой (Штурм)") == 1, seen999.get("types"))
+    storage._write_json(storage._players_seen_file(), seen_before_assault_test)  # restore
     check("results: stream merged", rec["stream"]["deathAt"] == 26.0 and len(rec["stream"]["route"]) == 5)
     hm = storage.read_heatmaps()
     check("storage: heatmap accumulated", "29_el_hallouf" in hm and len(hm) == 1)
@@ -715,13 +746,30 @@ def main():
     # ---- snapshot deltas --------------------------------------------------
     from statcollector import snapshot
     snapshot.set_expected(seed)
-    base = {"battles": 1000, "wins": 520, "damage_dealt": 1500000, "tanks": [
+    base = {"battles": 1000, "wins": 520, "damage_dealt": 1500000, "globalRating": 7800, "tanks": [
         {"tank_id": 81, "battles": 400, "wins": 210, "damage": 640000, "frags": 300, "spotted": 500, "def_points": 100}]}
-    cur = {"battles": 1100, "wins": 585, "damage_dealt": 1700000, "tanks": [
+    cur = {"battles": 1100, "wins": 585, "damage_dealt": 1700000, "globalRating": 7940, "tanks": [
         {"tank_id": 81, "battles": 470, "wins": 250, "damage": 760000, "frags": 360, "spotted": 590, "def_points": 120}]}
     d = snapshot._delta(cur, base)
     check("snapshot: delta battles", d and d["battles"] == 100, d)
     check("snapshot: delta winrate", d and abs(d["winRate"] - 65.0) < 0.01, d and d["winRate"])
+    # WG's own "Личный рейтинг" (global_rating) has no published formula to
+    # recompute from a delta of raw stats (same reason WNX/issue #1 stayed
+    # closed) - month/session can only report how much the absolute number
+    # itself moved, not a from-scratch "session rating".
+    check("snapshot: delta globalRating is the raw difference of the absolute values",
+          d and d["globalRating"] == 140, d)
+    d_missing = snapshot._delta({"battles": 5, "globalRating": 100}, {"battles": 1})
+    check("snapshot: delta globalRating is None when either side is missing it",
+          d_missing is not None and d_missing["globalRating"] is None, d_missing)
+
+    snapshot._save("latest.json", cur)
+    snapshot._save("_session.json", base)
+    smy = snapshot.summary()
+    check("snapshot: summary() passes the account's current globalRating through as-is",
+          smy.get("overall", {}).get("globalRating") == 7940, smy.get("overall"))
+    check("snapshot: summary() session block carries the globalRating delta too",
+          smy.get("session", {}).get("globalRating") == 140, smy.get("session"))
 
     # ---- dashboard render -----------------------------------------------
     from statcollector import report_export
@@ -770,6 +818,28 @@ def main():
     check("moe_snapshot: snapshot carries the real damageRating/movingAvgDamage",
           snaps[0]["tank"] == "germany:G100_Tiger_I" and snaps[0]["damageRating"] == 82.5
           and snaps[0]["movingAvgDamage"] == 2450.0, snaps[0])
+
+    # real bug (2026-09, "отметка отображается не в процентах"): confirmed
+    # from a real moe_snapshots.json that only had 3 entries total across
+    # 124 real saved battles - capture_current(), called once immediately
+    # from onAccountShowGUI, almost always found g_currentVehicle.item still
+    # unpopulated (the dossier sync hadn't caught up yet) and silently gave
+    # up for good, so the dashboard's "было X% -> стало Y%" real-percentage
+    # display basically never had a fresh "after" snapshot to show. Fixed
+    # the same way battle_capture._capture_spawn() handles the identical
+    # "too early" problem: try immediately, then retry via BigWorld.callback
+    # a couple more times. BigWorld is unavailable outside a real client, so
+    # the scheduling itself just needs to not blow up - the immediate call
+    # is what's actually being verified here.
+    soon_calls = []
+    orig_capture_current = moe_snapshot.capture_current
+    moe_snapshot.capture_current = lambda: soon_calls.append(1)
+    try:
+        moe_snapshot.capture_current_soon()
+        check("moe_snapshot: capture_current_soon calls capture_current immediately",
+              soon_calls == [1], soon_calls)
+    finally:
+        moe_snapshot.capture_current = orig_capture_current
 
     # ---- replay_actions -----------------------------------------------
     # WG only auto-saves ONE "last battle" replay slot, overwritten by the

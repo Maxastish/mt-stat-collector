@@ -862,6 +862,12 @@ function wrColor(v){
 }
 function wn8Cell(v){return '<b style="color:'+wn8Color(v)+'"'+(v==null?' title="Нет данных WN8 для этого танка (обычно коллекционные/спец. машины вне таблицы)"':'')+'>'+(v==null?"—":num(v))+'</b>';}
 function wrCell(v){return '<b style="color:'+wrColor(v)+'">'+pct(v)+'</b>';}
+// WG's own "Личный рейтинг" (global_rating, from account/info) - unlike WN8
+// there's no published formula/thresholds for it (same "no real cited
+// source" reason issue #1/WNX got closed without a color scale), so this
+// stays a plain number, not colored like wn8Cell.
+function ratingCell(v){return v==null?'<span class="muted" title="Нет данных (нужен application_id в config.json)">—</span>':num(v);}
+function ratingDelta(v){if(v==null)return "—";return (v>0?"+":"")+num(v);}
 
 /* ---------- filter state ---------- */
 // Defaults to "Случайный бой" rather than blending every mode together -
@@ -1603,8 +1609,17 @@ function openBattle(id){
     h+='<div class="card"><h3>Награды за бой ('+p.achievements.length+')</h3><div class="medals">'+
        p.achievements.map(medalHtml).join("")+'</div></div>';
 
-  h+='<div class="grid2">'+teamTable("Моя команда",rec.teams[myTeam],p.accountId,killedIds,killerId)+
-     teamTable("Противник",rec.teams[enemyTeam],p.accountId,killedIds,killerId)+'</div>';
+  // real bug (2026-09, "у противников не помещается колонка со смертями"):
+  // squeezing two 10-column rosters side by side into a 2-col grid leaves
+  // each one ~580px of usable width but the columns need ~660px, so the
+  // last one or two (Смерть/Оценка) got scrolled out of view by default -
+  // measured on both team tables, not just one (they're only a few px
+  // apart), so this is a structural width problem, not something specific
+  // to the enemy roster. Stacked full-width instead of side-by-side: each
+  // table now gets the full card width (~1200px+ on a normal window),
+  // comfortably fitting every column with no horizontal scroll needed.
+  h+=teamTable("Моя команда",rec.teams[myTeam],p.accountId,killedIds,killerId)+
+     teamTable("Противник",rec.teams[enemyTeam],p.accountId,killedIds,killerId);
 
   var st=rec.stream||{};
   if((st.route&&st.route.length)||(st.kills&&st.kills.length)){
@@ -1830,6 +1845,28 @@ function drawBattleStream(box,rec,onMapSelect){
   if(!b){var w=document.createElement("div");w.className="muted";w.style.maxWidth="300px";
     w.textContent="Границы карты не считались - маршрут не наложить. Появятся со следующих боёв.";mapCol.appendChild(w);}
 
+  // real finding (2026-09, "в маршруте игроков не показываются маршруты
+  // анонимов"): checked against 124 real saved battles - every single
+  // enemy who used WG's "скрыть боевую статистику" had accountDBID===0 in
+  // the live arena.vehicles data for the *entire* battle (confirmed
+  // straight from python.log: "vehicle N has accountDBID=u'0' ... skipped,
+  // not a real account"), 186 out of 186 checked. That's the whole point
+  // of the feature - it hides identity from other players' clients in
+  // real time specifically so mods like this one can't track them, so
+  // there's no live position sample to ever attach to their name. (Allies
+  // with the same setting sometimes still resolve - 48 out of 151 checked -
+  // presumably whatever WG's own logic is for revealing teammates; nothing
+  // on our end to fix either way.) Rather than silently show an empty map,
+  // say why once a player with no captured route turns out to be one of
+  // these.
+  var anonNote=document.createElement("div");anonNote.className="muted";
+  anonNote.style.cssText="max-width:"+size+"px;margin-top:6px;display:none";
+  anonNote.textContent="🕵 Маршрут недоступен: этот игрок скрыл боевую статистику - WG не "+
+    "показывает его настоящий номер аккаунта другим клиентам во время боя, поэтому мод не "+
+    "может привязать к нему позицию на карте. Это не баг мода - защита от статчекеров работает "+
+    "именно так.";
+  mapCol.appendChild(anonNote);
+
   // HP timeline - only "me" has continuous HP samples (nobody else's health
   // is ever sampled), so the chart itself is built once and either shown or
   // swapped for a note depending on who's selected.
@@ -1842,6 +1879,8 @@ function drawBattleStream(box,rec,onMapSelect){
     redraw(id);
     var label=document.getElementById("stream-selected-label");
     if(label)label.textContent=id===myId?"Показан: ты":"Показан: "+(playerNameById(rec,id)||"?");
+    var pl=id===myId?null:playerInfoById(rec,id);
+    anonNote.style.display=(pl&&pl.realName&&!routeFor(id).pts.length)?"block":"none";
     tl.innerHTML=id===myId?hpHtml:'<div class="muted">HP по времени отслеживается только для тебя - у остальных игроков этих данных нет.</div>';
   }
 
@@ -2125,6 +2164,13 @@ function playerNameById(rec,id){
   });
   return found;
 }
+function playerInfoById(rec,id){
+  var found=null;
+  Object.keys(rec.teams||{}).forEach(function(tk){
+    (rec.teams[tk].players||[]).forEach(function(pl){if(String(pl.accountId)===id)found=pl;});
+  });
+  return found;
+}
 
 function buildHpHtml(rec,r,st,box,size){
   var W=Math.max(280, box.clientWidth-size-40), H=140;
@@ -2231,14 +2277,14 @@ function teamTable(title,team,meId,killedIds,killerId){
       '<td>'+kb+esc(displayName)+(pl.clan?' <span class="muted">['+esc(pl.clan)+']</span>':'')+(pl.realName?anonBadge(pl.name):'')+'</td>'+
       '<td>'+roman(pl.tier)+' '+esc(pl.vehicleName||pl.vehicle||"")+'</td>'+
       '<td>'+num(pl.damage)+'</td><td>'+num(pl.frags)+'</td>'+
-      '<td>'+wn8Cell(st.wn8)+'</td><td>'+wrCell(st.winRate)+'</td>'+
+      '<td>'+wn8Cell(st.wn8)+'</td><td>'+ratingCell(st.globalRating)+'</td><td>'+wrCell(st.winRate)+'</td>'+
       '<td>'+num(st.battles)+'</td><td>'+miniMedals(pl.achievements)+'</td>'+
       '<td>'+deathCell(pl)+'</td>'+
       (me?'<td></td>':'<td>'+reputationCell(pl.accountId)+'</td>')+'</tr>';
   }).join("");
   return '<div class="card scroll"><h3>'+esc(title)+'</h3><table><thead><tr>'+
-    '<th>Игрок</th><th>Танк</th><th>Урон</th><th>Фр</th><th>WN8</th><th>%&nbsp;побед</th><th>Боёв</th><th>Награды</th><th>Смерть</th><th class="nosort">Оценка</th>'+
-    '</tr></thead><tbody>'+(rows||'<tr><td colspan="10" class="empty">нет данных</td></tr>')+'</tbody></table></div>';
+    '<th>Игрок</th><th>Танк</th><th>Урон</th><th>Фр</th><th>WN8</th><th>Рейтинг</th><th>%&nbsp;побед</th><th>Боёв</th><th>Награды</th><th>Смерть</th><th class="nosort">Оценка</th>'+
+    '</tr></thead><tbody>'+(rows||'<tr><td colspan="11" class="empty">нет данных</td></tr>')+'</tbody></table></div>';
 }
 
 /* ---------- Сводка ---------- */
@@ -2256,6 +2302,9 @@ function renderSummary(root){
     kpi("WN8 - всего",acc(S.overall,"wn8")==null?"—":num(acc(S.overall,"wn8")),null,wn8Color(acc(S.overall,"wn8")))+
     kpi("WN8 - 30 дней",acc(S.month,"wn8")==null?"—":num(acc(S.month,"wn8")),null,wn8Color(acc(S.month,"wn8")))+
     kpi("WN8 - сессия",acc(S.session,"wn8")==null?"—":num(acc(S.session,"wn8")),null,wn8Color(acc(S.session,"wn8")))+
+    kpi("Рейтинг WG - всего",ratingCell(acc(S.overall,"globalRating")))+
+    kpi("Рейтинг WG - 30 дней",ratingDelta(acc(S.month,"globalRating")),"изменение с начала периода")+
+    kpi("Рейтинг WG - сессия",ratingDelta(acc(S.session,"globalRating")),"изменение с начала сессии")+
     '</div>'+(S.overall?'':'<div class="muted" style="margin-top:8px">Нет снимков аккаунта - включи API Lesta и сыграй бой, снимок берётся при входе в ангар.</div>')+'</div>';
   root.innerHTML=accountHtml+filtersBar()+'<div id="sum"></div>';
   document.getElementById("f-count").textContent="В выборке: "+list.length+" из "+IDX.length;
@@ -2521,8 +2570,8 @@ function renderPlayers(root){
     Object.keys(s.types||{}).forEach(function(t){allTypes[t]=true;});
     var fav=topEntry(s.tanks);
     var metResults=(s.wins||0)+(s.losses||0)+(s.draws||0);
-    return {id:aid,name:s.name||aid,met:s.met||0,ally:s.ally||0,enemy:s.enemy||0,
-      battles:c.battles,winRate:c.winRate,wn8:c.wn8,avgDamage:c.avgDamage,lastTs:s.lastTs,
+    return {id:aid,name:s.name||aid,clan:s.clan||"",met:s.met||0,ally:s.ally||0,enemy:s.enemy||0,
+      battles:c.battles,winRate:c.winRate,wn8:c.wn8,globalRating:c.globalRating,avgDamage:c.avgDamage,lastTs:s.lastTs,
       favTank:fav&&fav.name,favTankCount:fav?fav.count:0,
       nations:s.nations||{},classes:s.classes||{},types:s.types||{},
       myWr:metResults?(s.wins||0)/metResults*100:null,
@@ -2541,7 +2590,7 @@ function renderPlayers(root){
 
   var nationsList=Object.keys(allNations), classesList=Object.keys(allClasses), typesList=Object.keys(allTypes);
   var cols=[["name","Игрок"],["favTank","Любимый танк"],["met","Встреч"],["ally","В команде"],["enemy","Против"],
-    ["myWr","% побед со мной"],["battles","Боёв"],["winRate","% побед"],["wn8","WN8"],
+    ["myWr","% побед со мной"],["battles","Боёв"],["winRate","% побед"],["wn8","WN8"],["globalRating","Рейтинг"],
     ["avgDamage","Ср. урон"],["lastTs","Последний бой"]];
   var h='<div class="card">'+
     '<div class="rangepair">'+
@@ -2573,14 +2622,14 @@ function renderPlayers(root){
     '</div><div class="card scroll"><table><thead><tr>'+
     cols.map(function(c){return '<th data-k="'+c[0]+'">'+c[1]+(PSORT.k===c[0]?(PSORT.dir<0?" ▼":" ▲"):"")+'</th>';}).join("")+
     '<th class="nosort">Оценка</th><th class="nosort"></th></tr></thead><tbody>';
-  if(!rows.length)h+='<tr><td colspan="13" class="empty">нет данных</td></tr>';
+  if(!rows.length)h+='<tr><td colspan="14" class="empty">нет данных</td></tr>';
   rows.slice(0,1000).forEach(function(r){
     h+='<tr class="clickable" data-pid="'+esc(r.id)+'">'+
-      '<td>'+esc(r.name)+'</td>'+
+      '<td>'+esc(r.name)+(r.clan?' <span class="muted">['+esc(r.clan)+']</span>':'')+'</td>'+
       '<td>'+(r.favTank?esc(r.favTank)+' <span class="muted">('+r.favTankCount+')</span>':'—')+'</td>'+
       '<td>'+r.met+'</td><td>'+r.ally+'</td><td>'+r.enemy+'</td>'+
       '<td>'+(r.myWr!=null?wrCell(r.myWr):'—')+'</td>'+
-      '<td>'+num(r.battles)+'</td><td>'+wrCell(r.winRate)+'</td><td>'+wn8Cell(r.wn8)+'</td>'+
+      '<td>'+num(r.battles)+'</td><td>'+wrCell(r.winRate)+'</td><td>'+wn8Cell(r.wn8)+'</td><td>'+ratingCell(r.globalRating)+'</td>'+
       '<td>'+num(r.avgDamage)+'</td><td>'+fmtDate(r.lastTs)+'</td>'+
       '<td>'+reputationCell(r.id)+'</td>'+
       '<td><button class="btn ghost hide-btn" data-hide-id="'+esc(r.id)+'" data-hide-cur="'+(r.hidden?1:0)+'">'+
@@ -2627,7 +2676,7 @@ function openPlayer(aid){
   var tanks=topList(s.tanks,10), maps=topList(s.maps,10), servers=topList(s.servers,10);
   var metResults=(s.wins||0)+(s.losses||0)+(s.draws||0);
   var h='<button class="back">← назад к игрокам</button>';
-  h+='<div class="card"><h2>'+esc(s.name||aid)+' '+reputationCell(aid)+'</h2>'+
+  h+='<div class="card"><h2>'+esc(s.name||aid)+(s.clan?' <span class="muted">['+esc(s.clan)+']</span>':'')+' '+reputationCell(aid)+'</h2>'+
      '<div class="muted">Встреч: '+(s.met||0)+' · в команде: '+(s.ally||0)+' · против: '+(s.enemy||0)+
      ' · последний бой: '+fmtDate(s.lastTs)+'</div></div>';
   if(metResults){
