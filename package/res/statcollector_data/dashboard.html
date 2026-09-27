@@ -92,6 +92,15 @@
   .filters input,.filters select{background:var(--panel2);color:var(--fg);border:1px solid var(--line);
     padding:5px 7px;font-size:13px;min-width:110px}
   .filters select[multiple]{min-height:74px;min-width:150px}
+  /* feedback (2026-09): the up/down spinner arrows on number inputs
+     read as clutter next to a dropdown-suggestion popup that already offers
+     quick picks - dropped everywhere, not just the one field that was
+     screenshotted, since Урон's inputs (the referenced "gold standard")
+     are the exact same <input type=number> and would look inconsistent
+     otherwise. */
+  input[type=number]{-moz-appearance:textfield}
+  input[type=number]::-webkit-outer-spin-button,
+  input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
   .btn{background:var(--accent);color:var(--accent-ink);border:1px solid var(--accent);padding:7px 14px;
     font-weight:600;cursor:pointer;font-family:var(--font-head);text-transform:uppercase;
     letter-spacing:.05em;font-size:12px}
@@ -238,6 +247,21 @@
     color:var(--fg);cursor:pointer;text-align:center;font-family:var(--font-head);font-variant-numeric:tabular-nums;
     transition:border-color .12s,color .12s}
   .dmg-chip:hover{border-color:var(--accent);color:var(--accent)}
+  /* feedback (2026-09): a plain <select> with a dozen+ sessions was
+     "можно запутаться" (easy to lose track) - same popup family as
+     dmg-suggest/calendar-pop, but with a search box and a capped-height
+     scrollable list instead of relying on the browser's own dropdown. */
+  .session-pop{width:300px}
+  .session-pop input[type=text]{width:100%;margin-bottom:8px}
+  .session-list{max-height:220px;overflow-y:auto;display:flex;flex-direction:column;gap:2px}
+  .session-item{padding:7px 8px;font-size:12px;cursor:pointer;color:var(--fg);
+    border:1px solid transparent;font-variant-numeric:tabular-nums}
+  .session-item:hover{border-color:var(--accent);color:var(--accent)}
+  .session-item.session-sel{background:var(--accent);color:var(--accent-ink)}
+  .session-item.session-all{font-weight:600;border-bottom:1px solid var(--line);
+    margin-bottom:4px;padding-bottom:9px}
+  .session-more{width:100%;margin-top:8px}
+  .session-empty{font-size:12px;color:var(--muted);padding:8px 4px;text-align:center}
   .cal-dot{position:absolute;bottom:2px;width:3px;height:3px;background:var(--accent-b);border-radius:50%}
   .cal-cell.cal-sel .cal-dot{background:var(--accent-ink)}
   .hour-strip{display:flex;gap:2px}
@@ -1045,12 +1069,10 @@ function filtersBar(){
         '<input type="time" id="f-timefrom" value="'+esc(F.timeFrom)+'">'+
         '<span class="dash">–</span>'+
         '<input type="time" id="f-timeto" value="'+esc(F.timeTo)+'"></div></div>'+
-      '<div class="rangefield">Сессия<div class="rangefield-inputs">'+
-        '<select id="f-session"><option value="">Все бои</option>'+
-          sessionData().sessions.map(function(sess,i){
-            return '<option value="'+i+'"'+(F.session===String(i)?" selected":"")+'>'+esc(sessionLabel(sess,i))+'</option>';
-          }).join("")+
-        '</select></div></div>'+
+      '<div class="rangefield" style="position:relative">Сессия<div class="rangefield-inputs">'+
+        '<input type="text" id="f-session-display" readonly autocomplete="off" style="cursor:pointer" '+
+          'data-value="'+esc(F.session)+'" value="'+esc(sessionDisplayText(F.session))+'">'+
+        '</div><div class="dmg-suggest session-pop" id="session-pop" style="display:none"></div></div>'+
       '<div class="rangefield" style="position:relative">Урон<div class="rangefield-inputs">'+
         '<input type="number" id="f-dmgmin" min="0" max="20000" value="'+esc(F.dmgMin)+'" autocomplete="off">'+
         '<span class="dash">–</span>'+
@@ -1107,6 +1129,16 @@ function bindFilters(rerender){
     if(pop&&pop.style.display!=="none"&&!pop.contains(e.target)&&e.target.id!=="f-dmgmin"&&e.target.id!=="f-dmgmax")
       pop.style.display="none";
   });
+  var sessionDisplay=document.getElementById("f-session-display");
+  if(sessionDisplay){
+    sessionDisplay.addEventListener("click",function(e){e.stopPropagation();showSessionPop();});
+    sessionDisplay.addEventListener("focus",showSessionPop);
+  }
+  document.addEventListener("click",function(e){
+    var spop=document.getElementById("session-pop");
+    if(spop&&spop.style.display!=="none"&&!spop.contains(e.target)&&e.target!==sessionDisplay)
+      spop.style.display="none";
+  });
   var ts=document.getElementById("f-tank-search");
   if(ts)ts.addEventListener("input",function(){
     TANKQ=this.value;
@@ -1136,7 +1168,7 @@ function bindFilters(rerender){
   var a=document.getElementById("f-apply");if(a)a.onclick=function(){
     F.from=val("f-from");F.to=val("f-to");
     F.timeFrom=val("f-timefrom");F.timeTo=val("f-timeto");
-    F.session=val("f-session");
+    F.session=sessionDisplay?(sessionDisplay.dataset.value||""):"";
     F.dmgMin=clampDmg(val("f-dmgmin"));F.dmgMax=clampDmg(val("f-dmgmax"));
     F.maps=mapTilesVal();F.tanks=chipVal("tank");F.tiers=chipVal("tier");
     F.types=chipVal("type");F.results=chipVal("result");
@@ -1496,6 +1528,80 @@ function sessionLabel(sess,idx){
   return (idx+1)+": "+fmtDate(sess.start)+" · "+
     sess.battles.length+" "+ruBattlesWord(sess.battles.length)+" · "+fmtSessionDur(sess.end-sess.start);
 }
+function sessionDisplayText(value){
+  if(value==="")return "Все бои";
+  var sess=sessionData().sessions[+value];
+  return sess?sessionLabel(sess,+value):"Все бои";
+}
+// feedback (2026-09): a plain <select> with a dozen+ sessions was
+// "можно запутаться" - replaced with a searchable popup (same family as
+// dmg-suggest/calendar-pop) that only shows a handful of sessions at a
+// time, newest first, with "show more"/"show all" to reveal the rest
+// instead of dumping the whole list at once.
+var SESSION_INITIAL_COUNT=6;
+var SESSION_BATCH=10;
+var SESSION_VISIBLE=SESSION_INITIAL_COUNT;
+var SESSION_SEARCH_Q="";
+function sessionPopupHtml(){
+  var indexed=sessionData().sessions.map(function(s,i){return {idx:i,sess:s};});
+  indexed.reverse(); // newest first - what you're looking for right after a play session
+  var q=SESSION_SEARCH_Q.trim().toLowerCase();
+  var filtered=q?indexed.filter(function(e){
+    return sessionLabel(e.sess,e.idx).toLowerCase().indexOf(q)>=0;
+  }):indexed;
+  var shown=filtered.slice(0,SESSION_VISIBLE);
+  var remaining=filtered.length-shown.length;
+  var h='<div class="dmg-suggest-label">Сессия</div>'+
+    '<input type="text" id="session-search" placeholder="Поиск: дата, число боёв..." value="'+esc(SESSION_SEARCH_Q)+'" autocomplete="off">'+
+    '<div class="session-list">'+
+    (q?"":'<div class="session-item session-all" data-session="">Все бои</div>')+
+    (shown.length?shown.map(function(e){
+      return '<div class="session-item" data-session="'+e.idx+'">'+esc(sessionLabel(e.sess,e.idx))+'</div>';
+    }).join(""):'<div class="session-empty">Ничего не найдено</div>')+
+    '</div>'+
+    (remaining>0?
+      '<div style="display:flex;gap:6px;margin-top:8px">'+
+        '<button type="button" class="btn ghost session-more" data-more="'+Math.min(remaining,SESSION_BATCH)+'">Показать ещё '+Math.min(remaining,SESSION_BATCH)+'</button>'+
+        '<button type="button" class="btn ghost session-more" data-more="all">Показать все ('+remaining+')</button>'+
+      '</div>':'');
+  return h;
+}
+function renderSessionPop(){
+  var pop=document.getElementById("session-pop");
+  if(!pop)return;
+  pop.innerHTML=sessionPopupHtml();
+  var search=document.getElementById("session-search");
+  search.onclick=function(e){e.stopPropagation();};
+  search.oninput=function(){
+    SESSION_SEARCH_Q=this.value;
+    SESSION_VISIBLE=SESSION_INITIAL_COUNT;
+    renderSessionPop();
+    document.getElementById("session-search").focus();
+  };
+  pop.querySelectorAll(".session-item").forEach(function(it){
+    it.onclick=function(){selectSession(it.dataset.session);};
+  });
+  pop.querySelectorAll(".session-more").forEach(function(b){
+    b.onclick=function(e){
+      e.stopPropagation();
+      SESSION_VISIBLE=(b.dataset.more==="all")?Infinity:(SESSION_VISIBLE+parseInt(b.dataset.more,10));
+      renderSessionPop();
+    };
+  });
+}
+function selectSession(value){
+  var display=document.getElementById("f-session-display");
+  display.dataset.value=value;
+  display.value=sessionDisplayText(value);
+  document.getElementById("session-pop").style.display="none";
+}
+function showSessionPop(){
+  var pop=document.getElementById("session-pop");
+  SESSION_VISIBLE=SESSION_INITIAL_COUNT;
+  SESSION_SEARCH_Q="";
+  renderSessionPop();
+  pop.style.display="block";
+}
 function fmtSessionDur(sec){
   sec=Math.max(0,Math.round(sec));
   var h=Math.floor(sec/3600),m=Math.floor((sec%3600)/60);
@@ -1530,32 +1636,59 @@ function sessionDividerBetween(sd,aId,bId){
   }
   return {big:false,modes:Object.keys(modes)};
 }
+// feedback (2026-09): the earlier select+number-input+apply-button
+// trio was confusing ("что это такое?") - folded into the same
+// type-it-yourself-or-pick-a-preset pattern Урон already uses (one input,
+// a dropdown of quick picks on focus/click, reusing the exact same
+// .dmg-suggest/.dmg-chip visuals so it looks like the same control family
+// rather than a one-off).
+var BATTLES_LIMIT_PRESETS=[50,100,200,300];
 function battlesLimitBar(totalCount,shownCount){
-  var presets=[50,100,200,300];
   return '<div class="card"><div class="rangepair">'+
-    '<label>Показывать боёв<select id="bt-limit-select">'+
-      presets.map(function(n){return '<option value="'+n+'"'+(BATTLES_LIMIT===n?' selected':'')+'>'+n+'</option>';}).join("")+
-      '<option value="all"'+(BATTLES_LIMIT===null?' selected':'')+'>Все</option>'+
-    '</select></label>'+
-    '<label>своё число<input type="number" id="bt-limit-custom" min="1" '+
-      'value="'+(BATTLES_LIMIT!=null?BATTLES_LIMIT:'')+'" placeholder="например 150"></label>'+
-    '<button class="btn" id="bt-limit-apply">Применить</button>'+
+    '<div class="rangefield" style="position:relative">Показывать боёв<div class="rangefield-inputs">'+
+      '<input type="number" id="bt-limit-input" min="1" autocomplete="off" placeholder="Все" '+
+        'value="'+(BATTLES_LIMIT!=null?BATTLES_LIMIT:"")+'">'+
+    '</div><div class="dmg-suggest" id="bt-limit-pop" style="display:none"></div></div>'+
     '<span class="muted">показано '+shownCount+' из '+totalCount+'</span>'+
   '</div></div>';
 }
+function battlesLimitSuggestHtml(){
+  return '<div class="dmg-suggest-label">Быстрый выбор</div><div class="dmg-suggest-grid">'+
+    BATTLES_LIMIT_PRESETS.map(function(n){return '<button type="button" class="dmg-chip" data-limit="'+n+'">'+n+'</button>';}).join("")+
+    '<button type="button" class="dmg-chip" data-limit="all">Все</button>'+
+  '</div>';
+}
 function bindBattlesLimitBar(){
-  document.getElementById("bt-limit-select").onchange=function(){
-    var v=this.value;
-    BATTLES_LIMIT=(v==="all")?null:parseInt(v,10);
-    saveBattlesLimit(BATTLES_LIMIT);
+  var input=document.getElementById("bt-limit-input");
+  var pop=document.getElementById("bt-limit-pop");
+  function applyLimit(v){
+    BATTLES_LIMIT=v;
+    saveBattlesLimit(v);
     render();
-  };
-  function applyCustom(){
-    var v=parseInt(document.getElementById("bt-limit-custom").value,10);
-    if(v>0){BATTLES_LIMIT=v;saveBattlesLimit(v);render();}
   }
-  document.getElementById("bt-limit-apply").onclick=applyCustom;
-  document.getElementById("bt-limit-custom").onkeydown=function(e){if(e.key==="Enter")applyCustom();};
+  function showPop(){
+    pop.innerHTML=battlesLimitSuggestHtml();
+    pop.style.display="block";
+    pop.querySelectorAll(".dmg-chip").forEach(function(b){
+      b.onclick=function(){
+        pop.style.display="none";
+        applyLimit(b.dataset.limit==="all"?null:parseInt(b.dataset.limit,10));
+      };
+    });
+  }
+  input.addEventListener("focus",showPop);
+  input.addEventListener("click",function(e){e.stopPropagation();showPop();});
+  input.addEventListener("keydown",function(e){
+    if(e.key!=="Enter")return;
+    pop.style.display="none";
+    var raw=input.value.trim();
+    if(raw===""){applyLimit(null);return;}
+    var v=parseInt(raw,10);
+    if(v>0)applyLimit(v);
+  });
+  document.addEventListener("click",function(e){
+    if(pop.style.display!=="none"&&!pop.contains(e.target)&&e.target!==input)pop.style.display="none";
+  });
 }
 function renderBattles(root){
   var list=applyFilters(IDX.slice());
@@ -1715,10 +1848,26 @@ function openBattle(id){
   if(stream)selectPlayer(String(p.accountId));
 }
 
+// plain 5-point star path, caller sets fillStyle/strokeStyle and calls
+// fill()/stroke() - used for the "fired from" marker on the battle route
+// (feedback 2026-09: a small star reads clearer than a plain ring).
+function starPath(ctx,cx,cy,rOuter,rInner){
+  var spikes=5,rot=Math.PI/2*3,step=Math.PI/spikes,x,y;
+  ctx.beginPath();
+  ctx.moveTo(cx,cy-rOuter);
+  for(var i=0;i<spikes;i++){
+    x=cx+Math.cos(rot)*rOuter;y=cy+Math.sin(rot)*rOuter;ctx.lineTo(x,y);rot+=step;
+    x=cx+Math.cos(rot)*rInner;y=cy+Math.sin(rot)*rInner;ctx.lineTo(x,y);rot+=step;
+  }
+  ctx.lineTo(cx,cy-rOuter);
+  ctx.closePath();
+}
+
 function drawBattleStream(box,rec,onMapSelect){
   onMapSelect=onMapSelect||function(){};
   var st=rec.stream||{}, size=380;
   var me=rec.personal||{}, myId=String(me.accountId);
+  var myTeamNum=rec.myTeam;
   var geo=rec.map&&rec.map.geometry;
 
   // zoomable viewport: fixed-size window with overflow hidden, wrap (map
@@ -1813,18 +1962,27 @@ function drawBattleStream(box,rec,onMapSelect){
 
   function drawBases(){
     if(!b)return;
+    // feedback (2026-09): match the in-game minimap convention -
+    // translucent circles, not solid squares; green for a base that's
+    // mine, red for the enemy's (compared against *my* actual team for
+    // this battle, not a hardcoded "team 1"), gray for a neutral/shared
+    // point nobody owns yet (Encounter's single central base, mainly).
+    // Штурм (Assault) only ever has one base entry at all - the
+    // defenders' - so this same mine/enemy rule already gives the right
+    // answer there with no special-casing: green while defending, red
+    // while attacking it.
     (st.bases||[]).forEach(function(base){
       var q=xy(base.pos[0],base.pos[1]);if(!q)return;
-      ctx.fillStyle=base.team===1?"rgba(90,169,230,.55)":"rgba(226,166,79,.55)";
-      ctx.strokeStyle="rgba(255,255,255,.6)";ctx.lineWidth=1;
-      ctx.beginPath();ctx.rect(q[0]-5,q[1]-5,10,10);ctx.fill();ctx.stroke();
+      var mine=base.team===myTeamNum;
+      ctx.fillStyle=mine?"rgba(76,175,125,.4)":"rgba(226,96,79,.4)";
+      ctx.strokeStyle=mine?"rgba(76,175,125,.9)":"rgba(226,96,79,.9)";
+      ctx.lineWidth=1.5;
+      ctx.beginPath();ctx.arc(q[0],q[1],7,0,7);ctx.fill();ctx.stroke();
     });
     (st.neutralPoints||[]).forEach(function(pos){
       var q=xy(pos[0],pos[1]);if(!q)return;
-      ctx.fillStyle="rgba(226,226,120,.55)";ctx.strokeStyle="rgba(255,255,255,.6)";ctx.lineWidth=1;
-      ctx.beginPath();
-      ctx.moveTo(q[0],q[1]-6);ctx.lineTo(q[0]+6,q[1]);ctx.lineTo(q[0],q[1]+6);ctx.lineTo(q[0]-6,q[1]);
-      ctx.closePath();ctx.fill();ctx.stroke();
+      ctx.fillStyle="rgba(170,170,170,.4)";ctx.strokeStyle="rgba(170,170,170,.9)";ctx.lineWidth=1.5;
+      ctx.beginPath();ctx.arc(q[0],q[1],7,0,7);ctx.fill();ctx.stroke();
     });
   }
 
@@ -1875,15 +2033,16 @@ function drawBattleStream(box,rec,onMapSelect){
       if(!b)return;
       if(isMineFor(k,id)){
         // mark both ends: where the selected player fired the finishing shot
-        // from (ring) and where the enemy died (filled dot), joined by a
-        // thin line
+        // from (small blue star) and where the enemy died (orange dot - the
+        // same color WoT's own kill-notification/platoon-mate highlight
+        // uses, per feedback 2026-09), joined by a thin line.
         var ap=k.attackerPos, vp=k.victimPos;
         var qa=ap&&xy(ap[0],ap[1]), qv=vp&&xy(vp[0],vp[1]);
-        if(qa&&qv){ctx.strokeStyle="rgba(126,224,192,.7)";ctx.lineWidth=1;
+        if(qa&&qv){ctx.strokeStyle="rgba(255,140,0,.7)";ctx.lineWidth=1;
           ctx.beginPath();ctx.moveTo(qa[0],qa[1]);ctx.lineTo(qv[0],qv[1]);ctx.stroke();}
-        if(qa){ctx.fillStyle="#0c0f14";ctx.strokeStyle="#7ee0c0";ctx.lineWidth=2;
-          ctx.beginPath();ctx.arc(qa[0],qa[1],5,0,7);ctx.fill();ctx.stroke();}
-        if(qv){ctx.fillStyle="#7ee0c0";ctx.beginPath();ctx.arc(qv[0],qv[1],5,0,7);ctx.fill();}
+        if(qa){ctx.fillStyle="#5aa9e6";ctx.strokeStyle="#0c0f14";ctx.lineWidth=1;
+          starPath(ctx,qa[0],qa[1],6,2.5);ctx.fill();ctx.stroke();}
+        if(qv){ctx.fillStyle="#ff8c00";ctx.beginPath();ctx.arc(qv[0],qv[1],5,0,7);ctx.fill();}
         return;
       }
       if(isDiedFor(k,id)){
@@ -1905,9 +2064,10 @@ function drawBattleStream(box,rec,onMapSelect){
     '<span style="color:#e2a64f">┄</span> только пока засвечен (противник) · '+
     '<span style="color:#7ee0c0">●</span> респаун/начало трека · '+
     '<span style="color:#e2604f">●</span> смерть выбранного · '+
-    '<span style="color:#7ee0c0">◌</span> выстрел выбранного → <span style="color:#7ee0c0">●</span> его фраг · '+
+    '<span style="color:#5aa9e6">★</span> выстрел выбранного → <span style="color:#ff8c00">●</span> его фраг · '+
     '<span style="color:rgba(170,170,170,.9)">●</span> прочие фраги в бою'+
-    (((st.bases||[]).length||(st.neutralPoints||[]).length)?' · <span style="color:#5aa9e6">▪</span>/<span style="color:#e2a64f">▪</span> базы команд · <span style="color:#e2e278">◆</span> нейтральная точка':'');
+    (((st.bases||[]).length||(st.neutralPoints||[]).length)?' · <span style="color:#4caf7d">●</span>/<span style="color:#e2604f">●</span> базы (своя/чужая)'+
+      ((st.neutralPoints||[]).length?' · <span style="color:rgba(170,170,170,.9)">●</span> нейтральная точка':''):'');
   mapCol.appendChild(legend);
   if(!b){var w=document.createElement("div");w.className="muted";w.style.maxWidth="300px";
     w.textContent="Границы карты не считались - маршрут не наложить. Появятся со следующих боёв.";mapCol.appendChild(w);}
