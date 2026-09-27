@@ -914,6 +914,55 @@ def main():
     finally:
         moe_snapshot.capture_current = orig_capture_current
 
+    # real bug under investigation (2026-09, "мы процент отметки так и не
+    # сделали ... там отображаются кол-во звезд"): confirmed from real data
+    # that every battle on a special/event-queue vehicle (Ваффентрагер.
+    # Резонанс/Алаид Б) has zero moe_snapshots ever recorded, despite the
+    # capture mechanism now working reliably for normal tech-tree tanks.
+    # _capture()'s "no movingAvgDamage" bail was completely silent, so there
+    # was no way to tell from a real python.log whether that's because these
+    # vehicles' dossiers genuinely carry no such record, or because
+    # something about that mode's vehicle-selection screen means
+    # g_currentVehicle never resolves to them. Added a one-log-per-tank
+    # diagnostic note so the next real battle in one of these modes will
+    # actually say which.
+    class _FakeAchievementsModule(object):
+        class ACHIEVEMENT_BLOCK(object):
+            TOTAL = "achievements"
+
+    class _FakeDossierNoAvg(object):
+        def getRecordValue(self, block, key):
+            return None
+
+    class _FakeItem(object):
+        name = "germany:G999_Special_Event_Tank"
+
+    class _FakeVehicleNoAvg(object):
+        item = _FakeItem()
+        def getDossier(self):
+            return _FakeDossierNoAvg()
+
+    sys.modules["dossiers2"] = type(sys)("dossiers2")
+    sys.modules["dossiers2.ui"] = type(sys)("dossiers2.ui")
+    sys.modules["dossiers2.ui.achievements"] = _FakeAchievementsModule
+    from statcollector import logs as logs_mod
+    logged = []
+    orig_note = logs_mod.note
+    logs_mod.note = lambda *a, **kw: logged.append(a[0] if a else "")
+    try:
+        moe_snapshot._capture(_FakeVehicleNoAvg())
+        check("moe_snapshot: a vehicle with no movingAvgDamage now logs a diagnostic note "
+              "instead of silently doing nothing",
+              any("no marks-of-excellence data" in str(l) for l in logged), logged)
+        logged[:] = []
+        moe_snapshot._capture(_FakeVehicleNoAvg())
+        check("moe_snapshot: the same tank doesn't get logged again on a second attempt",
+              logged == [], logged)
+    finally:
+        logs_mod.note = orig_note
+        for m in ("dossiers2", "dossiers2.ui", "dossiers2.ui.achievements"):
+            sys.modules.pop(m, None)
+
     # ---- replay_actions -----------------------------------------------
     # WG only auto-saves ONE "last battle" replay slot, overwritten by the
     # next battle - save_battle_replay() must copy it out to a permanent,
