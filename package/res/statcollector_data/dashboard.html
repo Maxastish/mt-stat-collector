@@ -1245,6 +1245,25 @@ function showDmgSuggest(forId){
 
 /* ---------- tabs ---------- */
 var TAB="battles", SORT={battles:{k:"ts",dir:-1}};
+
+// feedback (2026-09, "прокрутка боев мешает"): rendering every matching
+// battle in one giant table made the Бои tab scroll forever at a few hundred
+// battles. BATTLES_LIMIT caps how many rows actually render (null = no cap,
+// "Все"); persisted so it survives an F5 like every other view preference.
+var BATTLES_LIMIT_KEY="statcollector_battles_limit_v1";
+function loadBattlesLimit(){
+  try{
+    var v=localStorage.getItem(BATTLES_LIMIT_KEY);
+    if(v===null)return 50;
+    if(v==="all")return null;
+    var n=parseInt(v,10);
+    return (n>0)?n:50;
+  }catch(e){return 50;}
+}
+function saveBattlesLimit(v){
+  try{localStorage.setItem(BATTLES_LIMIT_KEY, v==null?"all":String(v));}catch(e){}
+}
+var BATTLES_LIMIT=loadBattlesLimit();
 document.getElementById("nav").addEventListener("click",function(e){
   var b=e.target.closest("button");if(!b)return;
   Array.prototype.forEach.call(this.children,function(x){x.classList.toggle("active",x===b);});
@@ -1511,23 +1530,56 @@ function sessionDividerBetween(sd,aId,bId){
   }
   return {big:false,modes:Object.keys(modes)};
 }
+function battlesLimitBar(totalCount,shownCount){
+  var presets=[50,100,200,300];
+  return '<div class="card"><div class="rangepair">'+
+    '<label>Показывать боёв<select id="bt-limit-select">'+
+      presets.map(function(n){return '<option value="'+n+'"'+(BATTLES_LIMIT===n?' selected':'')+'>'+n+'</option>';}).join("")+
+      '<option value="all"'+(BATTLES_LIMIT===null?' selected':'')+'>Все</option>'+
+    '</select></label>'+
+    '<label>своё число<input type="number" id="bt-limit-custom" min="1" '+
+      'value="'+(BATTLES_LIMIT!=null?BATTLES_LIMIT:'')+'" placeholder="например 150"></label>'+
+    '<button class="btn" id="bt-limit-apply">Применить</button>'+
+    '<span class="muted">показано '+shownCount+' из '+totalCount+'</span>'+
+  '</div></div>';
+}
+function bindBattlesLimitBar(){
+  document.getElementById("bt-limit-select").onchange=function(){
+    var v=this.value;
+    BATTLES_LIMIT=(v==="all")?null:parseInt(v,10);
+    saveBattlesLimit(BATTLES_LIMIT);
+    render();
+  };
+  function applyCustom(){
+    var v=parseInt(document.getElementById("bt-limit-custom").value,10);
+    if(v>0){BATTLES_LIMIT=v;saveBattlesLimit(v);render();}
+  }
+  document.getElementById("bt-limit-apply").onclick=applyCustom;
+  document.getElementById("bt-limit-custom").onkeydown=function(e){if(e.key==="Enter")applyCustom();};
+}
 function renderBattles(root){
   var list=applyFilters(IDX.slice());
   var s=SORT.battles;
   list.sort(function(a,b){var x=a[s.k],y=b[s.k];if(x==null)x=-Infinity;if(y==null)y=-Infinity;return x>y?s.dir:x<y?-s.dir:0;});
-  root.innerHTML=filtersBar()+battlesSummaryKpis(list)+'<div class="card scroll" id="bt"></div>';
+  // cap actual row rendering at BATTLES_LIMIT (a viewing preference, not a
+  // filter) - KPIs/count above still reflect every filtered battle, only
+  // the table itself is capped, since that's what was making the page
+  // scroll forever at a few hundred battles.
+  var shown=BATTLES_LIMIT?list.slice(0,BATTLES_LIMIT):list;
+  root.innerHTML=filtersBar()+battlesSummaryKpis(list)+battlesLimitBar(list.length,shown.length)+'<div class="card scroll" id="bt"></div>';
   document.getElementById("f-count").textContent="В выборке: "+list.length+" из "+IDX.length;
   bindFilters(render);
+  bindBattlesLimitBar();
   var cols=[["seq","№"],["ts","Дата"],["mapName","Карта"],["spawnSide","Респ"],["battleType","Тип"],["result","Итог"],
     ["tier","Ур"],["nation","Нация"],["class","Класс"],["tankName","Танк"],["dmg","Урон"],["frags","Фраги"],
     ["assist","Ассист"],["blocked","Заблок."],["xp","Опыт"],["wn8","WN8"],["credits","Серебро"],["mastery","Знак"]];
   var html='<table><thead><tr>'+cols.map(function(c){
     return '<th data-k="'+c[0]+'">'+c[1]+(s.k===c[0]?(s.dir<0?" ▼":" ▲"):"")+'</th>';}).join("")+'</tr></thead><tbody>';
-  if(!list.length)html+='<tr><td colspan="18" class="empty">Нет боёв под фильтр</td></tr>';
+  if(!shown.length)html+='<tr><td colspan="18" class="empty">Нет боёв под фильтр</td></tr>';
   var sd=s.k==="ts"?sessionData():null;
-  list.forEach(function(e,i){
+  shown.forEach(function(e,i){
     if(sd&&i>0){
-      var div=sessionDividerBetween(sd,list[i-1].id,e.id);
+      var div=sessionDividerBetween(sd,shown[i-1].id,e.id);
       if(div){
         if(div.big){
           html+='<tr class="session-break"><td colspan="18"><div class="session-break-line">'+
