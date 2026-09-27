@@ -13,14 +13,22 @@ sample (``players_online.mtmod``):
 
 Run with Python 3 (it shells out to Python 2.7 to compile):
 
-    python build.py [--py2 "C:\\Python27\\python.exe"] [--wotmod] [--keep-source]
+    python build.py [--py2 "C:\\Python27\\python.exe"] [--wotmod] [--keep-source] [--protect]
 
 ``--wotmod``      also emit a classic ``dist/stat_collector.wotmod`` with a
                   ``meta.xml`` and ``.py`` sources (for older WoT clients).
 ``--keep-source`` include ``.py`` next to ``.pyc`` in the .mtmod.
+``--protect``     obfuscate our own ``statcollector/*.py`` (not ``vendor/``,
+                  not ``gui/mods/mod_statcollector.py``) before compiling -
+                  see protect_helper.py's own docstring for exactly what
+                  this does and doesn't buy. Off by default: it's an extra
+                  moving part with zero behavioral upside if something
+                  about it turns out to be wrong, so the plain build stays
+                  the default until this has been proven out.
 """
 
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -56,6 +64,39 @@ def find_py2(explicit=None):
     return None
 
 
+_PLACEHOLDER_APP_ID = "PASTE_YOUR_LESTA_APPLICATION_ID"
+_APP_ID_RE = re.compile(r'application_id["\']?\s*[:=]\s*["\']([^"\']+)["\']')
+
+
+def check_no_real_secrets(src_scripts):
+    """Refuse to build if a real-looking application_id ended up hardcoded
+    in source. The intended design is that the placeholder is the only
+    value that ever lives in the repo/build - each user pastes their own
+    real Lesta API key into their own local
+    ``mods/configs/statcollector/config.json`` at runtime, which never ships
+    in any build artifact (see config.py's docstring / the "each friend
+    gets their own free key" note in ROADMAP.md). Nothing hardcodes a real
+    one today; this is a defense-in-depth guard against a future editing
+    mistake shipping the author's personal key to everyone who installs a
+    shared build."""
+    for dirpath, _dirnames, filenames in os.walk(src_scripts):
+        for name in filenames:
+            if not name.endswith(".py"):
+                continue
+            full = os.path.join(dirpath, name)
+            with open(full, "r", encoding="utf-8") as fh:
+                text = fh.read()
+            for m in _APP_ID_RE.finditer(text):
+                val = m.group(1)
+                if val != _PLACEHOLDER_APP_ID:
+                    raise SystemExit(
+                        "refusing to build: {0} hardcodes application_id={1!r} "
+                        "(expected the placeholder {2!r}) - this would ship a "
+                        "real Lesta API key to everyone who installs this "
+                        "build. Fix the source before building.".format(
+                            full, val, _PLACEHOLDER_APP_ID))
+
+
 def _pyliteral(s):
     return "u'''" + s.replace("\\", "\\\\").replace("'''", "\\'\\'\\'") + "'''"
 
@@ -76,10 +117,16 @@ def generate_assets(dst_statcollector):
         fh.write(("\n".join(parts)).encode("utf-8"))
 
 
-def compile_tree_py2(py2, src_scripts, dst_scripts):
-    """Copy .py tree to dst, embed assets, then compile with Python 2.7."""
+def compile_tree_py2(py2, src_scripts, dst_scripts, protect=False):
+    """Copy .py tree to dst, embed assets, optionally obfuscate, then compile
+    with Python 2.7."""
     shutil.copytree(src_scripts, dst_scripts)
     generate_assets(os.path.join(dst_scripts, "statcollector"))
+    if protect:
+        helper = os.path.join(HERE, "protect_helper.py")
+        rc = subprocess.call([py2, helper, os.path.join(dst_scripts, "statcollector")])
+        if rc != 0:
+            raise SystemExit("protect_helper.py failed (rc={0})".format(rc))
     rc = subprocess.call([py2, "-m", "compileall", "-q", "-f", dst_scripts])
     if rc != 0:
         raise SystemExit("Python 2.7 compileall failed (rc={0})".format(rc))
@@ -117,12 +164,13 @@ def zip_dir(zip_path, root, keep_ext=None, drop_ext=None, add_dir_entries=True,
     return n
 
 
-def build_mtmod(py2, keep_source):
+def build_mtmod(py2, keep_source, protect=False):
     tmp = tempfile.mkdtemp(prefix="statcollector_build_")
     try:
         stage_scripts = os.path.join(tmp, "res", "scripts", "client")
         os.makedirs(stage_scripts)
-        compile_tree_py2(py2, os.path.join(SRC, "res", "scripts", "client"), os.path.join(stage_scripts, "_x"))
+        compile_tree_py2(py2, os.path.join(SRC, "res", "scripts", "client"),
+                         os.path.join(stage_scripts, "_x"), protect=protect)
         # move contents of _x up to client/
         moved = os.path.join(stage_scripts, "_x")
         for item in os.listdir(moved):
@@ -169,9 +217,12 @@ def main():
         explicit_py2 = args[args.index("--py2") + 1]
     keep_source = "--keep-source" in args
     also_wotmod = "--wotmod" in args
+    protect = "--protect" in args
 
     if not os.path.isdir(OUT_DIR):
         os.makedirs(OUT_DIR)
+
+    check_no_real_secrets(os.path.join(SRC, "res", "scripts", "client"))
 
     py2 = find_py2(explicit_py2)
     if not py2:
@@ -179,7 +230,9 @@ def main():
             "Python 2.7 not found. Install it (winget install Python.Python.2) "
             "or pass --py2 <path to python2.7>.")
     print("using Python 2.7: {0}".format(py2))
-    build_mtmod(py2, keep_source)
+    if protect:
+        print("--protect: obfuscating statcollector/*.py before compiling")
+    build_mtmod(py2, keep_source, protect=protect)
     if also_wotmod:
         build_wotmod()
 
