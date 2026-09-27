@@ -53,7 +53,23 @@ _cfg = dict(DEFAULTS)
 
 
 def load():
-    """(Re)load config from disk, writing defaults if the file is missing."""
+    """(Re)load config from disk, writing defaults if the file is missing.
+
+    ``application_id`` gets special handling in both directions: reading a
+    literal placeholder from disk means "not overridden", not "use the
+    placeholder" (so an install saved before DEFAULTS carried a real key
+    still resolves to that real key, not a frozen-in-time copy of the old
+    placeholder); and a real embedded default is never *written* back to
+    disk in plain text (see _sanitize_for_disk() below) - real bug this
+    fixes (2026-09, "таким образом ключ не смогу получить из мода или
+    конфига?"): config.json is meant to be human-readable/editable, so
+    anyone who received the mod and opened that file would otherwise see
+    the real key with zero effort, which --protect's source obfuscation
+    does nothing to prevent (it only raises the bar on reading the packaged
+    .mtmod, not on reading a file the mod itself writes out in the clear).
+    A user's own explicitly-typed key is unaffected either way - it's
+    already something they know and chose to type in cleartext themselves.
+    """
     global _cfg
     path = paths.config_file()
     data = {}
@@ -67,23 +83,26 @@ def load():
             logs.exception("config parse failed, using defaults: {0}", path)
             data = {}
     merged = dict(DEFAULTS)
-    merged.update({k: v for k, v in data.items() if k in DEFAULTS})
-    # an install from before DEFAULTS started shipping a real application_id
-    # already has the old literal placeholder frozen into its own
-    # config.json (config.json values always win over DEFAULTS above) - the
-    # per-key update loop just re-wrote the same placeholder back on every
-    # load. Upgrade it once so existing installs pick up the new working
-    # default too, not just fresh ones.
-    migrated = (merged.get("application_id") == _PLACEHOLDER_APPLICATION_ID
-                and DEFAULTS["application_id"] != _PLACEHOLDER_APPLICATION_ID)
-    if migrated:
-        merged["application_id"] = DEFAULTS["application_id"]
+    for k, v in data.items():
+        if k not in DEFAULTS:
+            continue
+        if k == "application_id" and v == _PLACEHOLDER_APPLICATION_ID:
+            continue  # "not overridden" - keep whatever DEFAULTS holds
+        merged[k] = v
     _cfg = merged
-    if not os.path.isfile(path) or set(data.keys()) != set(DEFAULTS.keys()) or migrated:
-        _write(merged)
+    to_write = _sanitize_for_disk(merged)
+    if not os.path.isfile(path) or set(data.keys()) != set(DEFAULTS.keys()) or to_write != data:
+        _write(to_write)
     logs.note("config loaded (api lookups: {0}, hotkey: {1})",
               merged["enable_api_lookups"], merged["hotkey"])
     return merged
+
+
+def _sanitize_for_disk(merged):
+    out = dict(merged)
+    if out.get("application_id") == DEFAULTS["application_id"]:
+        out["application_id"] = _PLACEHOLDER_APPLICATION_ID
+    return out
 
 
 def _write(data):

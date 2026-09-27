@@ -70,18 +70,49 @@ def main():
     # текущему дефолту" would wrongly mean "not configured" for literally
     # everyone using that real default. Must compare against the sentinel
     # constant instead, regardless of what DEFAULTS currently holds.
+    # real bug #2, same feature (2026-09, "таким образом ключ не смогу
+    # получить из мода или конфига?"): config.json is meant to be human-
+    # readable/editable, so a real embedded default written there in plain
+    # text would be trivially visible to any friend who opens that file -
+    # --protect's obfuscation of the .mtmod does nothing to stop that, it
+    # only raises the bar on reading the *packaged* mod before it's ever
+    # run. _sanitize_for_disk() must scrub a real embedded default back to
+    # the placeholder before every write, while still using the real value
+    # in memory (_cfg) for actual API calls.
     orig_default_app_id = config.DEFAULTS["application_id"]
     try:
         config.DEFAULTS["application_id"] = "REAL1234"
         cfg2 = config.load()
-        check("config: a real embedded DEFAULTS application_id is treated as configured",
-              config.api_enabled() is True, cfg2.get("application_id"))
-        check("config: an existing install's stale placeholder gets migrated to the new default",
-              cfg2.get("application_id") == "REAL1234", cfg2.get("application_id"))
+        check("config: a real embedded DEFAULTS application_id is treated as configured in-memory",
+              config.api_enabled() is True and cfg2.get("application_id") == "REAL1234",
+              cfg2.get("application_id"))
         with io.open(cfg_path, "r", encoding="utf-8") as fh:
             persisted = json.loads(fh.read())
-        check("config: the migrated value is actually persisted to disk, not just in-memory",
-              persisted.get("application_id") == "REAL1234", persisted.get("application_id"))
+        check("config: the real embedded default is NEVER written to config.json in plain text",
+              persisted.get("application_id") == config._PLACEHOLDER_APPLICATION_ID,
+              persisted.get("application_id"))
+        # loading again (fresh process, e.g. next game session) must still
+        # resolve to the real default from the placeholder-only file on disk
+        # - not get stuck on a literal placeholder forever.
+        cfg3 = config.load()
+        check("config: reloading from the scrubbed-on-disk placeholder still "
+              "resolves to the real embedded default",
+              cfg3.get("application_id") == "REAL1234", cfg3.get("application_id"))
+        # a user's own explicitly-typed key is a different matter - they
+        # already know it (they typed it), so it's fine to persist as-is,
+        # and it must win over the embedded default.
+        own_cfg = dict(config.DEFAULTS)
+        own_cfg["application_id"] = "MY_OWN_KEY"
+        with open(cfg_path, "wb") as fh:
+            fh.write(json.dumps(own_cfg, indent=4, sort_keys=True,
+                                ensure_ascii=False).encode("utf-8"))
+        cfg4 = config.load()
+        check("config: a user's own explicit key wins over the embedded default",
+              cfg4.get("application_id") == "MY_OWN_KEY", cfg4.get("application_id"))
+        with io.open(cfg_path, "r", encoding="utf-8") as fh:
+            persisted2 = json.loads(fh.read())
+        check("config: a user's own explicit key is persisted as-is, not scrubbed",
+              persisted2.get("application_id") == "MY_OWN_KEY", persisted2.get("application_id"))
     finally:
         config.DEFAULTS["application_id"] = orig_default_app_id
         # put config.json back the way the rest of this file expects it -
