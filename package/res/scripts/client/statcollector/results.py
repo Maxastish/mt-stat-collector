@@ -36,6 +36,8 @@ _BONUS_TYPE_RU = {
     52: u"Ваффентрагер. Резонанс",  # confirmed in game (2026-09); a special/event
                                      # queue - real data had 52 battles falling
                                      # back to the raw "Бой #52" label
+    53: u"Алаид Б",  # confirmed in game (2026-09); real data had 1 battle falling
+                      # back to the raw "Бой #53" label
 }
 
 # Correction for the route/heat-map coordinate stream: world Z runs opposite

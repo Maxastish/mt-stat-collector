@@ -289,6 +289,8 @@ def main():
           results_mod._BONUS_TYPE_RU.get(21) == u"Наступление (клан)")
     check("results: bonusType 52 mapped to Ваффентрагер. Резонанс",
           results_mod._BONUS_TYPE_RU.get(52) == u"Ваффентрагер. Резонанс")
+    check("results: bonusType 53 mapped to Алаид Б",
+          results_mod._BONUS_TYPE_RU.get(53) == u"Алаид Б")
 
     # a per-map override fully replaces the default rather than adding to it.
     results_mod._MAP_ORIENTATION["_selftest_rotated"] = {"swapXZ": True, "flipZ": True}
