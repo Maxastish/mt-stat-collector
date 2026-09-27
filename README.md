@@ -116,12 +116,13 @@ HTML-дашборде, который открывается по горячей
 ## Разработка
 
 ```
-python selftest.py        # оффлайн-проверка логики (Python 2.7 и 3.x)
-python tests/make_demo.py  # demo/index.html с синтетическими боями для просмотра
-python build.py            # dist/stat_collector.wotmod
-python build.py --protect  # то же самое, но statcollector/*.py обфусцирован
-                            # (см. docstring protect_helper.py - это не
-                            # настоящая защита, только барьер от unzip+decompile)
+python selftest.py           # оффлайн-проверка логики (Python 2.7 и 3.x)
+python tests/make_demo.py     # demo/index.html с синтетическими боями для просмотра
+python build.py               # dist/stat_collector.mtmod, statcollector/*.py
+                               # обфусцирован по умолчанию (см. docstring
+                               # protect_helper.py - это не настоящая защита,
+                               # только барьер от unzip+decompile)
+python build.py --no-protect  # то же самое, но обычным читаемым кодом
 ```
 
 Структура:
