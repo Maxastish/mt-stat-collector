@@ -103,14 +103,27 @@
   input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
   .btn{background:var(--accent);color:var(--accent-ink);border:1px solid var(--accent);padding:7px 14px;
     font-weight:600;cursor:pointer;font-family:var(--font-head);text-transform:uppercase;
-    letter-spacing:.05em;font-size:12px}
+    letter-spacing:.05em;font-size:12px;transition:filter .12s,border-color .12s,color .12s}
   .btn.ghost{background:transparent;color:var(--muted);border:1px solid var(--line)}
+  /* feedback (2026-09, "про дизайнерскую часть"): chips/table rows
+     already had hover feedback, but the *primary* controls - buttons, tab
+     nav, map tiles - had none at all, so clicking them gave no visual
+     confirmation the cursor was even over something interactive. Uses the
+     same accent-border language hover states elsewhere already established
+     (.chip:hover, .dmg-chip:hover, ...) rather than inventing a new one. */
+  .btn:hover{filter:brightness(1.15)}
+  .btn.ghost:hover{border-color:var(--accent);color:var(--fg)}
+  nav button{transition:border-color .12s,color .12s,filter .12s}
+  nav button:hover{border-color:var(--accent);color:var(--fg)}
+  nav button.active:hover{filter:brightness(1.1)}
   .mappicker{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
   .maptile{width:92px;cursor:pointer;border:1px solid var(--line);padding:3px;
-    text-align:center;background:var(--panel2)}
-  .maptile img{width:100%;height:57px;object-fit:cover;display:block;opacity:.75}
+    text-align:center;background:var(--panel2);transition:border-color .12s}
+  .maptile img{width:100%;height:57px;object-fit:cover;display:block;opacity:.75;transition:opacity .12s}
   .maptile span{display:block;font-size:10px;color:var(--muted);margin-top:3px;white-space:nowrap;
     overflow:hidden;text-overflow:ellipsis}
+  .maptile:hover{border-color:var(--accent)}
+  .maptile:hover img{opacity:.9}
   .maptile.sel{border-color:var(--accent)}
   .maptile.sel img{opacity:1}
   .maptile.sel span{color:var(--fg)}
@@ -126,6 +139,15 @@
   .rangepair input{background:var(--panel2);color:var(--fg);border:1px solid var(--line);
     padding:5px 7px;font-size:13px;width:88px}
   .chipgrid{display:grid;grid-template-columns:repeat(5,1fr);gap:8px 12px;margin-bottom:6px}
+  /* feedback (2026-09, "про дизайнерскую часть"): the filter card was
+     one long undifferentiated stack (когда/урон, техника/бой/результат,
+     танк, карта are four genuinely different kinds of filter) - a plain
+     rule rather than a boxed sub-panel per group, so it reads as "this is
+     one form with a rhythm" rather than fragmenting the card into nested
+     cards. Its own dedicated class, not applied to .chipgrid/.rangepair
+     directly, since those are reused by other filter bars (Игроки) that
+     don't have this same section structure. */
+  .filter-divider{height:1px;background:var(--line);margin:14px 0;opacity:.6}
   .chipgroup label{display:block;font-size:10px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;
     color:var(--muted);margin-bottom:4px;font-family:var(--font-head)}
   .chiprow{display:flex;flex-wrap:wrap;gap:3px}
@@ -1090,6 +1112,7 @@ function filtersBar(){
         '<input type="number" id="f-dmgmax" min="0" max="20000" value="'+esc(F.dmgMax)+'" autocomplete="off">'+
         '</div><div class="dmg-suggest" id="dmg-pop" style="display:none"></div></div>'+
     '</div>'+
+    '<div class="filter-divider"></div>'+
     '<div class="chipgrid">'+
       '<div class="chipgroup"><label>Уровень</label><div class="chiprow" data-group="tier">'+chipRow("tier",tiers,roman,F.tiers)+'</div></div>'+
       '<div class="chipgroup"><label>Тип техники</label><div class="chiprow" data-group="class">'+chipRow("class",classes,classRu,F.classes)+'</div></div>'+
@@ -1101,11 +1124,13 @@ function filtersBar(){
         chip("result","draw","Ничья","res-draw",F.results.indexOf("draw")>=0)+
       '</div></div>'+
     '</div>'+
+    '<div class="filter-divider"></div>'+
     '<div class="chipgroup" style="margin-bottom:10px">'+
       '<label>Танк</label>'+
       '<input class="chipsearch" type="text" id="f-tank-search" placeholder="Поиск танка…" value="'+esc(TANKQ)+'">'+
       '<div class="chipscroll"><div class="chiprow" id="f-tank-chips" data-group="tank">'+tankChipsHtml(TANK_POOL,F.tanks,TANKQ)+'</div></div>'+
     '</div>'+
+    '<div class="filter-divider"></div>'+
     '<label class="muted maplabel">Карта <button type="button" class="chip" id="f-map-art-toggle" '+
       'style="font-size:10px;padding:1px 6px;margin-left:6px" title="Переключить миникарта/загрузочный экран">'+
       (MAP_ART_MODE?"🖼 арт":"🗺 миникарта")+'</button></label>'+
