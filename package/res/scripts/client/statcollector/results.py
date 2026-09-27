@@ -31,6 +31,11 @@ _BONUS_TYPE_RU = {
     # one name in the byType/heat-map breakdowns - not observed yet.
     43: u"Натиск",
     50: u"Полигон",  # ctf gameplay on ordinary maps (Himmelsdorf/Lakeville) - confirmed in game (2026-09)
+    21: u"Наступление (клан)",  # confirmed in game (2026-09); real data had 5 battles
+                                 # falling back to the raw "Бой #21" label
+    52: u"Ваффентрагер. Резонанс",  # confirmed in game (2026-09); a special/event
+                                     # queue - real data had 52 battles falling
+                                     # back to the raw "Бой #52" label
 }
 
 # Correction for the route/heat-map coordinate stream: world Z runs opposite

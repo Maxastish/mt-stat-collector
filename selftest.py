@@ -282,6 +282,14 @@ def main():
     check("results: Comp7 gameplay mapped", results_mod._GAMEPLAY_RU.get("comp7") == u"Натиск")
     check("results: bonusType 50 mapped to Полигон", results_mod._BONUS_TYPE_RU.get(50) == u"Полигон")
 
+    # bonusType 21/52 showed up in real data (2026-09, 5 and 52 battles
+    # respectively) falling back to the raw "Бой #21"/"Бой #52" labels -
+    # confirmed in game real names.
+    check("results: bonusType 21 mapped to Наступление (клан)",
+          results_mod._BONUS_TYPE_RU.get(21) == u"Наступление (клан)")
+    check("results: bonusType 52 mapped to Ваффентрагер. Резонанс",
+          results_mod._BONUS_TYPE_RU.get(52) == u"Ваффентрагер. Резонанс")
+
     # a per-map override fully replaces the default rather than adding to it.
     results_mod._MAP_ORIENTATION["_selftest_rotated"] = {"swapXZ": True, "flipZ": True}
     try:
