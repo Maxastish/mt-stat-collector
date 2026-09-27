@@ -62,6 +62,38 @@ def main():
     check("config: file written", os.path.isfile(cfg_path))
     check("config: api disabled without app id", config.api_enabled() is False)
 
+    # real bug caught while implementing this (2026-09, "ключ тяжело
+    # получить, а репозиторий закрытый"): _valid_app_id() used to compare
+    # the configured id against DEFAULTS["application_id"] directly - fine
+    # back when that was always the literal placeholder, but once DEFAULTS
+    # can hold a real embedded key (user's call, repo stays private), "равно
+    # текущему дефолту" would wrongly mean "not configured" for literally
+    # everyone using that real default. Must compare against the sentinel
+    # constant instead, regardless of what DEFAULTS currently holds.
+    orig_default_app_id = config.DEFAULTS["application_id"]
+    try:
+        config.DEFAULTS["application_id"] = "REAL1234"
+        cfg2 = config.load()
+        check("config: a real embedded DEFAULTS application_id is treated as configured",
+              config.api_enabled() is True, cfg2.get("application_id"))
+        check("config: an existing install's stale placeholder gets migrated to the new default",
+              cfg2.get("application_id") == "REAL1234", cfg2.get("application_id"))
+        with io.open(cfg_path, "r", encoding="utf-8") as fh:
+            persisted = json.loads(fh.read())
+        check("config: the migrated value is actually persisted to disk, not just in-memory",
+              persisted.get("application_id") == "REAL1234", persisted.get("application_id"))
+    finally:
+        config.DEFAULTS["application_id"] = orig_default_app_id
+        # put config.json back the way the rest of this file expects it -
+        # api_enabled() must go back to False for the many checks below that
+        # assume the API is off.
+        with open(cfg_path, "wb") as fh:
+            fh.write(json.dumps(dict(config.DEFAULTS), indent=4, sort_keys=True,
+                                ensure_ascii=False).encode("utf-8"))
+        config.load()
+        check("config: api disabled again after restoring the placeholder default",
+              config.api_enabled() is False)
+
     # ---- WN8 ------------------------------------------------------------
     from statcollector import wn8 as wn8mod
     ev = wn8mod.ExpectedValues.from_bytes(json.dumps({

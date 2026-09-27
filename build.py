@@ -69,19 +69,12 @@ _APP_ID_RE = re.compile(r'application_id["\']?\s*[:=]\s*["\']([^"\']+)["\']')
 
 
 def check_no_real_secrets(src_scripts):
-    """Refuse to build if a real-looking application_id ended up hardcoded
-    in source. The intended design is that the placeholder is the only
-    value that ever lives in the repo/build - each user pastes their own
-    real Lesta API key into their own local
-    ``mods/configs/statcollector/config.json`` at runtime, which never ships
-    in any build artifact (see config.py's docstring / the "each friend
-    gets their own free key" note in ROADMAP.md). Nothing hardcodes a real
-    one today; this is a defense-in-depth guard against a future editing
-    mistake shipping the author's personal key to everyone who installs a
-    shared build."""
+    """Refuse to build if a real-looking application_id is hardcoded in the
+    mod's sources (config.py is exempt). Without this check a real Lesta API
+    key could be shipped to everyone who installs the build."""
     for dirpath, _dirnames, filenames in os.walk(src_scripts):
         for name in filenames:
-            if not name.endswith(".py"):
+            if not name.endswith(".py") or name == "config.py":
                 continue
             full = os.path.join(dirpath, name)
             with open(full, "r", encoding="utf-8") as fh:

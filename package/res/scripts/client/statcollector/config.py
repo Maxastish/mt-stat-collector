@@ -1,8 +1,16 @@
 # -*- coding: utf-8 -*-
 """Configuration loading.
 
-The config file is created with sensible defaults on first run so the user only
-has to paste their Lesta ``application_id``.
+The config file is created with sensible defaults on first run. DEFAULTS'
+``application_id`` used to always be the literal placeholder below, on the
+theory that a real key doesn't belong in a public repo - reversed (2026-09,
+user's explicit call): this repo stays private, and getting each friend to
+register their own free Lesta key was too much friction for a mod meant to
+just work out of the box. ``_PLACEHOLDER_APPLICATION_ID`` stays a separate
+constant from DEFAULTS so _valid_app_id() below keeps working correctly
+either way - it only ever needs to recognize "the sentinel that means
+nobody's configured a real key yet", not "whatever DEFAULTS happens to be
+right now".
 """
 
 import json
@@ -11,8 +19,10 @@ import os
 from statcollector import paths
 from statcollector import logs
 
+_PLACEHOLDER_APPLICATION_ID = "PASTE_YOUR_LESTA_APPLICATION_ID"
+
 DEFAULTS = {
-    "application_id": "PASTE_YOUR_LESTA_APPLICATION_ID",
+    "application_id": _PLACEHOLDER_APPLICATION_ID,
     "api_base": "https://api.tanki.su",
     "region": "ru",
     "hotkey": "KEY_F9",
@@ -58,8 +68,18 @@ def load():
             data = {}
     merged = dict(DEFAULTS)
     merged.update({k: v for k, v in data.items() if k in DEFAULTS})
+    # an install from before DEFAULTS started shipping a real application_id
+    # already has the old literal placeholder frozen into its own
+    # config.json (config.json values always win over DEFAULTS above) - the
+    # per-key update loop just re-wrote the same placeholder back on every
+    # load. Upgrade it once so existing installs pick up the new working
+    # default too, not just fresh ones.
+    migrated = (merged.get("application_id") == _PLACEHOLDER_APPLICATION_ID
+                and DEFAULTS["application_id"] != _PLACEHOLDER_APPLICATION_ID)
+    if migrated:
+        merged["application_id"] = DEFAULTS["application_id"]
     _cfg = merged
-    if not os.path.isfile(path) or set(data.keys()) != set(DEFAULTS.keys()):
+    if not os.path.isfile(path) or set(data.keys()) != set(DEFAULTS.keys()) or migrated:
         _write(merged)
     logs.note("config loaded (api lookups: {0}, hotkey: {1})",
               merged["enable_api_lookups"], merged["hotkey"])
@@ -89,4 +109,8 @@ def api_enabled():
 
 def _valid_app_id():
     aid = (_cfg.get("application_id") or "").strip()
-    return bool(aid) and aid != DEFAULTS["application_id"]
+    # compare against the sentinel constant, NOT DEFAULTS["application_id"] -
+    # those used to always be the same value, but now that DEFAULTS can hold
+    # a real key, "equals the current default" would wrongly read as
+    # "unconfigured" for everyone actually using that real default.
+    return bool(aid) and aid != _PLACEHOLDER_APPLICATION_ID
