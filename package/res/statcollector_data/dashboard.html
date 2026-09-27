@@ -159,7 +159,18 @@
   tr.session-note td{padding:4px 9px;border-bottom:none;text-align:left}
   tr.session-note:hover{background:transparent}
   .session-note-tag{background:var(--panel2);color:var(--muted);font-weight:400}
-  .scroll{overflow-x:auto}
+  .scroll{overflow-x:auto;transition:box-shadow .15s}
+  /* feedback (2026-09, "хорошо выглядит на любом устройстве"): a wide
+     table just got silently clipped on a narrow screen with zero hint that
+     there was more to see off to the right - confirmed by screenshot (Бои/
+     team rosters/Игроки all cut off after 3-4 columns on a phone width).
+     An inset shadow on whichever edge still has hidden content, kept in
+     sync with actual scroll position by updateScrollShadows() below, works
+     over any card background (including the translucent theme ones) since
+     it's a shadow, not a color-matched gradient patch. */
+  .scroll.can-scroll-left{box-shadow:inset 10px 0 8px -8px rgba(0,0,0,.5)}
+  .scroll.can-scroll-right{box-shadow:inset -10px 0 8px -8px rgba(0,0,0,.5)}
+  .scroll.can-scroll-left.can-scroll-right{box-shadow:inset 10px 0 8px -8px rgba(0,0,0,.5),inset -10px 0 8px -8px rgba(0,0,0,.5)}
   .tag{display:inline-block;padding:2px 8px;font-size:11px;font-weight:600}
   .cls-badge{display:inline-block;vertical-align:middle}
   .cls-icon{height:16px;width:16px;object-fit:contain;vertical-align:middle;filter:drop-shadow(0 0 1px rgba(0,0,0,.6))}
@@ -2930,6 +2941,30 @@ function openPlayer(aid){
 
 bindThemeDrawer();
 render();
+
+// see the .scroll.can-scroll-* CSS above - watches every scrollable table
+// wrapper (Бои, team rosters, Игроки, ...) regardless of which render
+// function last rebuilt it, via a MutationObserver on #main rather than
+// threading a manual call through every one of them individually.
+function updateOneScrollShadow(el){
+  el.classList.toggle("can-scroll-left",el.scrollLeft>2);
+  el.classList.toggle("can-scroll-right",el.scrollLeft<(el.scrollWidth-el.clientWidth-2));
+}
+function updateScrollShadows(root){
+  (root||document).querySelectorAll(".card.scroll").forEach(function(el){
+    if(!el._scrollShadowBound){
+      el._scrollShadowBound=true;
+      el.addEventListener("scroll",function(){updateOneScrollShadow(el);},{passive:true});
+    }
+    updateOneScrollShadow(el);
+  });
+}
+var mainEl=document.getElementById("main");
+if(mainEl&&window.MutationObserver){
+  new MutationObserver(function(){updateScrollShadows(mainEl);}).observe(mainEl,{childList:true,subtree:true});
+}
+window.addEventListener("resize",function(){updateScrollShadows(mainEl);});
+updateScrollShadows(mainEl);
 </script>
 </body>
 </html>
