@@ -134,21 +134,13 @@ def _capture(current_vehicle):
         rating = dossier.getRecordValue(ACHIEVEMENT_BLOCK.TOTAL, "damageRating")
         avg_damage = dossier.getRecordValue(ACHIEVEMENT_BLOCK.TOTAL, "movingAvgDamage")
         if not avg_damage:
-            # real bug under investigation (2026-09, "мы процент отметки так
-            # и не сделали ... там отображаются кол-во звезд"): confirmed
-            # from real data that this fires (silently, until now) for every
-            # battle on special/event-queue vehicles (Ваффентрагер. Резонанс/
-            # Алаид Б) - zero moe_snapshots ever recorded for any of them
-            # despite the capture mechanism now reliably working for normal
-            # tech-tree tanks (v0.3.38's capture_current_soon() fix). Two
-            # real possibilities this can't distinguish without a live log:
-            # these vehicles' dossiers genuinely carry no movingAvgDamage
-            # (marks-of-excellence may just not be a tracked stat for
-            # event-only vehicles), or something about that mode's own
-            # vehicle-selection screen means g_currentVehicle never actually
-            # resolves to them at all - logging once per tank name either
-            # way so the next real python.log from one of these battles
-            # settles which.
+            # confirmed (2026-09, user): WG only computes marks-of-excellence
+            # for random battles - event/special queue vehicles (Ваффентрагер.
+            # Резонанс, Алаид Б, ...) never get a movingAvgDamage record at
+            # all, so this isn't a bug to chase further, just a real WG
+            # limitation. Kept the one-log-per-tank note (rather than
+            # removing it) since it's cheap and still useful if a genuinely
+            # unexpected tank ever hits this path.
             _log_no_data_once(name, "movingAvgDamage missing/zero (rating={0!r})".format(rating))
             return
         rating = (rating or 0) / 100.0

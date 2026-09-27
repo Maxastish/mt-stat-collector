@@ -1652,6 +1652,13 @@ function openBattle(id){
     var moeDelta=moe.after.damageRating-moe.before.damageRating;
     gmSub="было "+moe.before.damageRating.toFixed(1)+"% → "+moe.after.damageRating.toFixed(1)+"% ("+
       (moeDelta>=0?"+":"")+moeDelta.toFixed(1)+"%) · "+gmSub;
+  }else if(rec.battleTypeId!==1){
+    // confirmed in game (2026-09): WG only computes the real marks-of-excellence
+    // % in random battles - event/special queues (Ваффентрагер. Резонанс,
+    // Алаид Б, ...) never get one, no matter how many snapshots accumulate.
+    // Say so plainly instead of leaving "первый бой на этом танке" looking
+    // like data that's just still on its way.
+    gmSub="% не считается вне случайных боёв · "+gmSub;
   }
   h+='<div class="grid3">'+
      kpi("Мой урон",num(p.damage))+kpi("Фраги",num(p.frags))+
