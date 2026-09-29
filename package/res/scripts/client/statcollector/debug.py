@@ -77,6 +77,18 @@ def dump_first_result(payload):
     _write(path, payload)
 
 
+def dump_dict_once(tag, data):
+    """Dump an entire dict once per tag, with every key's full value - for
+    a payload shape dump_raw() doesn't know how to inspect selectively
+    (dump_raw only expands common/personal/vehicles/players/avatars,
+    which don't exist under this shape's own key names)."""
+    if tag in _raw_done:
+        return
+    _raw_done.add(tag)
+    _write(os.path.join(paths.debug_dir(), "event_{0}.json".format(tag)),
+           {"tag": tag, "time": time.ctime(), "data": _safe(data, 3)})
+
+
 def dump_raw(args, tag):
     """Dump the raw event args once per tag, going deep into the results dict so
     we can see the exact ``personal`` / ``vehicles`` field names."""

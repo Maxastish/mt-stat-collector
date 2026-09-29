@@ -269,8 +269,16 @@
   .cal-cell[data-date]:hover{border-color:var(--accent)}
   .cal-cell.cal-has{color:var(--fg);font-weight:600}
   .cal-cell.cal-sel{background:var(--accent);color:var(--accent-ink)}
+  /* real bug (2026-09, "везде разные цвета, из-за прозрачности ничего не
+     понятно"): this used to be a near-invisible translucent tint
+     (rgba(255,255,255,.045)) relying entirely on backdrop-filter to borrow
+     whatever was behind it - inconsistent with .calendar-pop's solid
+     var(--panel) a few lines above, and unreadable once the stacking-
+     context bug below made "whatever's behind it" include the next card's
+     own content. Matched to .calendar-pop's plain opaque panel instead -
+     one popup style, not two. */
   .dmg-suggest{position:absolute;top:100%;left:0;z-index:20;margin-top:4px;padding:10px;width:224px;
-    background:rgba(255,255,255,.045);backdrop-filter:blur(16px) saturate(1.3);-webkit-backdrop-filter:blur(16px) saturate(1.3);
+    background:var(--panel);
     border:1px solid var(--line);border-image:linear-gradient(135deg,rgba(113,116,152,.5),rgba(113,152,127,.5)) 1;
     box-shadow:0 12px 28px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.08)}
   .dmg-suggest-label{font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);
@@ -704,6 +712,41 @@ if(window.matchMedia){
 applyTheme(); // as early as possible - before any tab content renders, to avoid a flash of the default theme
 
 /* ---------- helpers ---------- */
+// real bug (2026-09, "уходит под нижнюю таблицу"): every .card uses
+// backdrop-filter for its frosted-glass look, and backdrop-filter creates
+// a *new CSS stacking context*. A popup's z-index, however high, is only
+// ever compared against elements *inside the same stacking context* - a
+// popup nested inside one card's stacking context is invisible to z-index
+// comparisons against a *different* card's contents. Since the next card
+// is a later DOM sibling with its own separate stacking context, it just
+// painted over the popup regardless of the popup's z-index value - a
+// bigger z-index number could never have fixed this, it's a different
+// mechanism. Moving the popup to a direct child of <body> with
+// position:fixed sidesteps every ancestor's stacking context entirely.
+function openFloatingPopup(id,anchorEl){
+  var pop=document.getElementById(id);
+  if(!pop||!anchorEl)return null;
+  // drop any stale copy of this popup left in <body> by an earlier
+  // render() that rebuilt the card this one used to live in - innerHTML
+  // replaces the in-card copy but never reaches one already moved out
+  document.querySelectorAll('body > [data-floating-popup="'+id+'"]').forEach(function(old){
+    if(old!==pop)old.remove();
+  });
+  pop.setAttribute("data-floating-popup",id);
+  document.body.appendChild(pop);
+  var r=anchorEl.getBoundingClientRect();
+  pop.style.position="fixed";
+  pop.style.left=Math.round(r.left)+"px";
+  pop.style.top=Math.round(r.bottom+4)+"px";
+  pop.style.margin="0";
+  pop.style.display="block";
+  // (a "close on scroll" listener was tried here and pulled again during
+  // testing - it raced against the browser's own auto-scroll-into-view on
+  // focus for an input not fully in view, closing the popup the same tick
+  // it opened. Not worth the fragility for something nobody asked for;
+  // outside-click already closes it correctly.)
+  return pop;
+}
 function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
 function num(n,d){if(n==null||isNaN(n))return "—";return Number(n).toLocaleString("ru-RU",{maximumFractionDigits:d==null?0:d});}
 function pct(n){return n==null||isNaN(n)?"—":Number(n).toFixed(1)+"%";}
@@ -1167,8 +1210,8 @@ function bindFilters(rerender){
   });
   var sessionDisplay=document.getElementById("f-session-display");
   if(sessionDisplay){
-    sessionDisplay.addEventListener("click",function(e){e.stopPropagation();showSessionPop();});
-    sessionDisplay.addEventListener("focus",showSessionPop);
+    sessionDisplay.addEventListener("click",function(e){e.stopPropagation();showSessionPop(sessionDisplay);});
+    sessionDisplay.addEventListener("focus",function(){showSessionPop(sessionDisplay);});
   }
   document.addEventListener("click",function(e){
     var spop=document.getElementById("session-pop");
@@ -1188,12 +1231,13 @@ function bindFilters(rerender){
     btn.onclick=function(e){
       e.stopPropagation();
       var forId=btn.dataset.calFor;
-      var pop=document.getElementById("cal-pop");
-      if(pop.style.display!=="none"&&pop.dataset.for===forId){pop.style.display="none";return;}
-      pop.dataset.for=forId;
+      var already=document.getElementById("cal-pop");
+      if(already.style.display!=="none"&&already.dataset.for===forId){already.style.display="none";return;}
       CAL_MONTH=monthOfInput(forId);
+      var pop=openFloatingPopup("cal-pop",btn);
+      if(!pop)return;
+      pop.dataset.for=forId;
       pop.innerHTML=calendarHtml(forId);
-      pop.style.display="block";
       bindCalendar(pop,forId);
     };
   });
@@ -1300,9 +1344,10 @@ function dmgSuggestHtml(){
     '</div>';
 }
 function showDmgSuggest(forId){
-  var pop=document.getElementById("dmg-pop");
+  var anchor=document.getElementById(forId);
+  var pop=openFloatingPopup("dmg-pop",anchor);
+  if(!pop)return;
   pop.innerHTML=dmgSuggestHtml();
-  pop.style.display="block";
   pop.querySelectorAll(".dmg-chip").forEach(function(b){
     b.onclick=function(){
       document.getElementById(forId).value=b.dataset.dmg;
@@ -1631,12 +1676,11 @@ function selectSession(value){
   display.value=sessionDisplayText(value);
   document.getElementById("session-pop").style.display="none";
 }
-function showSessionPop(){
-  var pop=document.getElementById("session-pop");
+function showSessionPop(anchorEl){
   SESSION_VISIBLE=SESSION_INITIAL_COUNT;
   SESSION_SEARCH_Q="";
+  if(!openFloatingPopup("session-pop",anchorEl))return;
   renderSessionPop();
-  pop.style.display="block";
 }
 function fmtSessionDur(sec){
   sec=Math.max(0,Math.round(sec));
@@ -1696,15 +1740,15 @@ function battlesLimitSuggestHtml(){
 }
 function bindBattlesLimitBar(){
   var input=document.getElementById("bt-limit-input");
-  var pop=document.getElementById("bt-limit-pop");
   function applyLimit(v){
     BATTLES_LIMIT=v;
     saveBattlesLimit(v);
     render();
   }
   function showPop(){
+    var pop=openFloatingPopup("bt-limit-pop",input);
+    if(!pop)return;
     pop.innerHTML=battlesLimitSuggestHtml();
-    pop.style.display="block";
     pop.querySelectorAll(".dmg-chip").forEach(function(b){
       b.onclick=function(){
         pop.style.display="none";
@@ -1716,14 +1760,16 @@ function bindBattlesLimitBar(){
   input.addEventListener("click",function(e){e.stopPropagation();showPop();});
   input.addEventListener("keydown",function(e){
     if(e.key!=="Enter")return;
-    pop.style.display="none";
+    var pop=document.getElementById("bt-limit-pop");
+    if(pop)pop.style.display="none";
     var raw=input.value.trim();
     if(raw===""){applyLimit(null);return;}
     var v=parseInt(raw,10);
     if(v>0)applyLimit(v);
   });
   document.addEventListener("click",function(e){
-    if(pop.style.display!=="none"&&!pop.contains(e.target)&&e.target!==input)pop.style.display="none";
+    var pop=document.getElementById("bt-limit-pop");
+    if(pop&&pop.style.display!=="none"&&!pop.contains(e.target)&&e.target!==input)pop.style.display="none";
   });
 }
 function renderBattles(root){

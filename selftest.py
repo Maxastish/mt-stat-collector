@@ -692,6 +692,44 @@ def main():
     check("main: _is_replay_playback is False again once the replay module is gone",
           main_mod._is_replay_playback() is False)
 
+    # real finding (2026-09-30, real python.log from a session with 18
+    # battles / 6 left early): the service-channel battleResults message
+    # fired for 18/18 battles, including every one of the 6 early-exits
+    # whose battleResultsCache.get() pull never resolved (stuck at
+    # errorCode=-5 across 8+ retries until the client closed) - a real,
+    # reliable alternative source worth building a proper parser for.
+    # dump_dict_once() (not the key-filtered dump_raw()) captures the full
+    # payload, once, so that parser can be built from real field values
+    # instead of guessing from key *names* alone.
+    class _FakeSysMessageType(object):
+        class battleResults(object):
+            @staticmethod
+            def index():
+                return 42
+    sys.modules["chat_shared"] = type(sys)("chat_shared")
+    sys.modules["chat_shared"].SYS_MESSAGE_TYPE = _FakeSysMessageType
+    try:
+        class _FakeMessage(object):
+            type = 42
+            data = {"arenaUniqueID": 999555, "isWinner": True, "isPrematureLeave": True,
+                     "playerVehicles": {"1": {"vehTypeCompDescr": 123}}}
+        main_mod._on_service_channel_message(1, _FakeMessage())
+        from statcollector import paths as paths_for_dump
+        dump_path = os.path.join(paths_for_dump.debug_dir(), "event_serviceChannelBattleResults.json")
+        check("main: service-channel message triggers a one-time full dict dump",
+              os.path.isfile(dump_path), dump_path)
+        with io.open(dump_path, "r", encoding="utf-8") as fh:
+            dumped = json.loads(fh.read())
+        check("debug: dump_dict_once captures every key's real value, not just names",
+              dumped.get("data", {}).get("isPrematureLeave") is True
+              and dumped.get("data", {}).get("arenaUniqueID") == 999555, dumped)
+        # second delivery must not re-dump (dump_dict_once shares dump_raw's
+        # once-per-tag dedup) - just confirm no exception, content already
+        # checked above
+        main_mod._on_service_channel_message(1, _FakeMessage())
+    finally:
+        del sys.modules["chat_shared"]
+
     # ---- storage ------------------------------------------------------
     path = storage.save_battle(rec)
     check("storage: battle file written", path and os.path.isfile(path))

@@ -139,13 +139,23 @@ def _on_service_channel_message(messageId, message):
     # party mod's decompiled source (BattlesHistory) - battle results also
     # flow through the in-game chat "service channel" as a
     # SYS_MESSAGE_TYPE.battleResults message, a completely different
-    # delivery path from IBattleResultsService/g_playerEvents above. This
-    # might be what actually delivers deferred results after an early exit
-    # (real python.log evidence this session showed our existing
-    # subscriptions never got one within one extra battle + ~17 minutes) -
-    # logging only for now to confirm it fires at all before mapping its
-    # different payload shape (playerVehicles/popUpRecords/isWinner, not
-    # vehicles/personal/players) into the save pipeline.
+    # delivery path from IBattleResultsService/g_playerEvents above.
+    #
+    # CONFIRMED (2026-09-30, real python.log from a session with 18 battles,
+    # 6 left early): this message fired for all 18/18 battles - 100%
+    # coverage, including every single one of the 6 early-exits whose
+    # battleResultsCache.get() pull (_try_pull_battle_results) never
+    # resolved (stuck returning errorCode=-5 for 10+ minutes across 8+
+    # retries, until the client was closed and the in-memory retry state
+    # was lost with it - the deferred-delivery mechanism genuinely does
+    # not survive past the session that abandoned the battle). One of
+    # those 6 even carried "isPrematureLeave" in its own key list. This is
+    # a real, reliable alternative source for exactly the battles the
+    # other path keeps failing on - logging + a one-time full dict dump
+    # (not just key names) so the exact field shapes
+    # (playerVehicles/popUpRecords/isWinner/team/... vs. the normal
+    # vehicles/personal/players/common) can be mapped into the save
+    # pipeline next, without guessing at what an unlisted key means.
     try:
         from chat_shared import SYS_MESSAGE_TYPE
         if message.type != SYS_MESSAGE_TYPE.battleResults.index():
@@ -153,6 +163,7 @@ def _on_service_channel_message(messageId, message):
         data = message.data or {}
         logs.note("main: service-channel battleResults message: arenaUniqueID={0}, keys={1}",
                   data.get("arenaUniqueID"), list(data.keys()))
+        debug.dump_dict_once("serviceChannelBattleResults", data)
     except Exception:
         logs.exception("main: _on_service_channel_message")
 
