@@ -33,10 +33,20 @@
   #bg-layer{position:fixed;inset:0;z-index:-1;background-size:cover;background-position:center;
     background-repeat:no-repeat;transition:filter .15s}
   *{box-sizing:border-box}
-  /* scroll still works everywhere, the visual bar just doesn't show - the
-     default OS/browser scrollbar clashed with the rest of the design */
+  /* scroll still works everywhere, the visual bar just doesn't show by
+     default - the default OS/browser scrollbar clashed with the rest of
+     the design. Real feedback (2026-10-01): on a page this long, having
+     *zero* indicator of scroll position/length on the right edge is its
+     own problem - the page-level scrollbar gets its own thin, theme-
+     colored bar below (same treatment .chipscroll already used), every
+     other incidental overflow stays fully hidden. */
   html{scrollbar-width:none;-ms-overflow-style:none}
   ::-webkit-scrollbar{width:0;height:0;display:none}
+  html{scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+  html::-webkit-scrollbar{width:8px;height:8px;display:block}
+  html::-webkit-scrollbar-track{background:transparent}
+  html::-webkit-scrollbar-thumb{background:var(--line);border-radius:4px}
+  html::-webkit-scrollbar-thumb:hover{background:var(--accent)}
   /* the default gradient (indigo-leaning, heavily darkened) now lives on
      #bg-layer as the default THEME.bg option (see applyTheme()) instead of
      directly on body, so a custom background image can take its place the
@@ -138,6 +148,17 @@
   .rangefield-inputs .dash{color:var(--muted)}
   .rangepair input{background:var(--panel2);color:var(--fg);border:1px solid var(--line);
     padding:5px 7px;font-size:13px;width:88px}
+  /* feedback (2026-10-01): the Даты pair read as two disconnected
+     date-pickers glued together with a dash (each its own bordered input +
+     calendar button) rather than one "date range" control - wrap them in a
+     single shared box instead, same merge-into-one-control move already
+     used for Урон/the battles-limit combo/Сессия this session. */
+  .date-range-box{background:var(--panel2);border:1px solid var(--line);border-radius:6px;
+    padding:2px 3px 2px 7px}
+  .date-range-box input[type=date]{background:transparent;border:none;padding:5px 2px;width:96px}
+  .date-range-box .cal-btn{border:none;background:transparent;padding:5px 6px}
+  .date-range-box .cal-btn:hover{color:var(--accent)}
+  .date-range-box .dash{padding:0 1px}
   .chipgrid{display:grid;grid-template-columns:repeat(5,1fr);gap:8px 12px;margin-bottom:6px}
   /* feedback (2026-09, "про дизайнерскую часть"): the filter card was
      one long undifferentiated stack (когда/урон, техника/бой/результат,
@@ -181,7 +202,26 @@
   tr.session-note td{padding:4px 9px;border-bottom:none;text-align:left}
   tr.session-note:hover{background:transparent}
   .session-note-tag{background:var(--panel2);color:var(--muted);font-weight:400}
-  .scroll{overflow-x:auto;transition:box-shadow .15s}
+  /* real bug (2026-10-01, "навожу на команду/список боёв и страница не
+     листается"): overflow-x:auto with overflow-y left at its default
+     forces the UA to *compute* overflow-y as auto too (CSS spec: if one
+     axis is non-'visible' the other can't stay 'visible' either - and
+     this substitution fires on the *computed* value, so writing
+     overflow-y:visible explicitly here does NOT opt back out - confirmed
+     live, getComputedStyle still reported "auto" after trying that) - so
+     every wide table wrapped in .scroll silently became its own tiny
+     vertical scroll container. Harmless when content fit exactly, but the
+     moment a table's real height was even 1-5px taller than its box
+     (border-collapse/line-height sub-pixel rounding - confirmed live,
+     scrollHeight was exactly 1px over clientHeight), that sliver of
+     "scrollable" area swallowed the mouse wheel instead of letting it
+     bubble to the page - exactly the "moves 1-5px, nothing to actually
+     scroll" symptom reported. overflow-y:hidden sidesteps the coupling
+     rule entirely (it only fires for the 'visible' keyword) while still
+     never creating a wheel-capturing scroll region - safe now that every
+     popup that used to rely on overflowing a card's bounds has already
+     been moved to a fixed position on <body> (see openFloatingPopup). */
+  .scroll{overflow-x:auto;overflow-y:hidden;transition:box-shadow .15s}
   /* feedback (2026-09, "хорошо выглядит на любом устройстве"): a wide
      table just got silently clipped on a narrow screen with zero hint that
      there was more to see off to the right - confirmed by screenshot (Бои/
@@ -268,6 +308,10 @@
   .cal-cell[data-date]{cursor:pointer;border:1px solid transparent}
   .cal-cell[data-date]:hover{border-color:var(--accent)}
   .cal-cell.cal-has{color:var(--fg);font-weight:600}
+  /* feedback (2026-10-01): "сегодняшняя дата должна как-то
+     подсвечиваться" - an outline rather than a background so it still
+     reads clearly even on a day that's also cal-sel (solid accent fill). */
+  .cal-cell.cal-today{box-shadow:inset 0 0 0 1px var(--accent)}
   .cal-cell.cal-sel{background:var(--accent);color:var(--accent-ink)}
   /* real bug (2026-09, "везде разные цвета, из-за прозрачности ничего не
      понятно"): this used to be a near-invisible translucent tint
@@ -1134,7 +1178,7 @@ function filtersBar(){
 
   var html='<div class="card">'+
     '<div class="rangepair">'+
-      '<div class="rangefield" style="position:relative">Даты<div class="rangefield-inputs">'+
+      '<div class="rangefield" style="position:relative">Даты<div class="rangefield-inputs date-range-box">'+
         '<input type="date" id="f-from" value="'+esc(F.from)+'">'+
         '<button type="button" class="btn ghost cal-btn" data-cal-for="f-from" title="Календарь">📅</button>'+
         '<span class="dash">–</span>'+
@@ -1293,6 +1337,8 @@ function calendarHtml(forId){
   var startDow=(new Date(y,m,1).getDay()+6)%7; // Monday-first
   var daysInMonth=new Date(y,m+1,0).getDate();
   var curVal=document.getElementById(forId).value;
+  var now=new Date();
+  var todayStr=now.getFullYear()+"-"+(now.getMonth()+1<10?"0":"")+(now.getMonth()+1)+"-"+(now.getDate()<10?"0":"")+now.getDate();
   var cells='<div class="cal-cell cal-dow">Пн</div><div class="cal-cell cal-dow">Вт</div>'+
     '<div class="cal-cell cal-dow">Ср</div><div class="cal-cell cal-dow">Чт</div>'+
     '<div class="cal-cell cal-dow">Пт</div><div class="cal-cell cal-dow">Сб</div><div class="cal-cell cal-dow">Вс</div>';
@@ -1301,8 +1347,8 @@ function calendarHtml(forId){
     var key=y+"-"+(m+1)+"-"+day;
     var c=counts[key]||0;
     var dateStr=y+"-"+(m+1<10?"0":"")+(m+1)+"-"+(day<10?"0":"")+day;
-    cells+='<div class="cal-cell'+(c?" cal-has":"")+(dateStr===curVal?" cal-sel":"")+
-      '" data-date="'+dateStr+'" title="'+dateStr+(c?": "+c+" бо"+(c===1?"й":c<5?"я":"ёв"):": нет боёв")+'">'+
+    cells+='<div class="cal-cell'+(c?" cal-has":"")+(dateStr===curVal?" cal-sel":"")+(dateStr===todayStr?" cal-today":"")+
+      '" data-date="'+dateStr+'" title="'+dateStr+(dateStr===todayStr?" (сегодня)":"")+(c?": "+c+" бо"+(c===1?"й":c<5?"я":"ёв"):": нет боёв")+'">'+
       '<span class="cal-day">'+day+'</span>'+(c?'<span class="cal-dot"></span>':'')+'</div>';
   }
   return '<div class="cal-header">'+
