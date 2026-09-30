@@ -1265,6 +1265,65 @@ def main():
     after = set(os.listdir(backup._backups_dir()))
     check("backup: maybe_backup is a no-op the same calendar day", before == after, (before, after))
 
+    # ---- gameface_widget ----------------------------------------------
+    # real crash (2026-09-30, confirmed from a real python.log): pressing
+    # F10 while the client is already loading into a battle fired this
+    # widget's lobby-scoped view-load event against a UI container the
+    # engine was mid-teardown on - "container 6 is still not exist!"
+    # followed immediately by an unhandled TypeError reading its width/
+    # height, with the log ending right there (a real crash, no clean
+    # "Stat Collector stopped"). Fixed by tracking the current GUI space
+    # (ServicesLocator.appLoader.onGUISpaceEntered, the same event
+    # wotstat-analytics's moeLogger.py uses for the same "only in the
+    # garage" gating) and refusing to open outside GuiGlobalSpaceID.LOBBY.
+    from statcollector import gameface_widget
+
+    class _FakeGuiGlobalSpaceID(object):
+        LOBBY = 1
+        BATTLE = 2
+
+    sys.modules["skeletons"] = type(sys)("skeletons")
+    sys.modules["skeletons.gui"] = type(sys)("skeletons.gui")
+    sys.modules["skeletons.gui.app_loader"] = type(sys)("skeletons.gui.app_loader")
+    sys.modules["skeletons.gui.app_loader"].GuiGlobalSpaceID = _FakeGuiGlobalSpaceID
+    try:
+        gameface_widget._in_lobby = True
+        gameface_widget._on_gui_space_entered(_FakeGuiGlobalSpaceID.BATTLE)
+        check("gameface_widget: onGUISpaceEntered(BATTLE) clears _in_lobby",
+              gameface_widget._in_lobby is False)
+        gameface_widget._on_gui_space_entered(_FakeGuiGlobalSpaceID.LOBBY)
+        check("gameface_widget: onGUISpaceEntered(LOBBY) sets _in_lobby back",
+              gameface_widget._in_lobby is True)
+    finally:
+        for m in ("skeletons.gui.app_loader", "skeletons.gui", "skeletons"):
+            sys.modules.pop(m, None)
+
+    gameface_widget._accessor = lambda: 12345  # valid layoutID - would proceed if allowed
+    gameface_widget._is_open = False
+    gameface_widget._in_lobby = False
+    logged = []
+    orig_note = logs_mod.note
+    logs_mod.note = lambda *a, **kw: logged.append(a[0] if a else "")
+    try:
+        gameface_widget.open_widget()
+        check("gameface_widget: open_widget refuses to open outside the garage "
+              "(the actual crash fix - not just a wasted no-op)",
+              gameface_widget._is_open is False
+              and any("not in the garage" in str(l) for l in logged), logged)
+
+        logged[:] = []
+        gameface_widget._in_lobby = True
+        gameface_widget.open_widget()
+        check("gameface_widget: open_widget does NOT block on the lobby gate "
+              "once actually in the garage (may still no-op further down "
+              "outside a real client, but not for this reason)",
+              not any("not in the garage" in str(l) for l in logged), logged)
+    finally:
+        logs_mod.note = orig_note
+        gameface_widget._accessor = None
+        gameface_widget._is_open = False
+        gameface_widget._in_lobby = True
+
     print("")
     if FAIL:
         print("FAILED ({0}): {1}".format(len(FAIL), ", ".join(FAIL)))

@@ -20,6 +20,8 @@ _ih_bound = False
 _bind_attempts = 0
 _accessor = None
 _is_open = False
+_space_bound = False
+_in_lobby = True
 
 try:
     from frameworks.wulf import ViewModel, ViewSettings, ViewFlags
@@ -43,6 +45,7 @@ def install():
     try:
         _prepare_accessor()
         _try_bind_inputhandler()
+        _try_bind_space_listener()
         _installed = True
         logs.note("gameface_widget: installed (hotkey {0})", config.get("gameface_widget_hotkey"))
     except Exception:
@@ -50,7 +53,7 @@ def install():
 
 
 def remove():
-    global _installed, _ih_bound
+    global _installed, _ih_bound, _space_bound
     if not _installed:
         return
     try:
@@ -62,7 +65,13 @@ def remove():
         InputHandler.g_instance.onKeyDown -= _on_key_down
     except Exception:
         pass
+    try:
+        from gui.shared.personality import ServicesLocator
+        ServicesLocator.appLoader.onGUISpaceEntered -= _on_gui_space_entered
+    except Exception:
+        pass
     _ih_bound = False
+    _space_bound = False
     _installed = False
 
 
@@ -95,6 +104,41 @@ def _try_bind_inputhandler():
                 pass
         else:
             logs.warn("gameface_widget: gave up binding InputHandler")
+
+
+def _try_bind_space_listener():
+    """Real crash (2026-09-30, confirmed from a real python.log): pressing
+    F10 while the client is already mid-transition into a battle (queue
+    just popped, GUI space changing Lobby -> Waiting -> BattleLoading) fires
+    this widget's LOBBY-scoped view-load event against a UI container that
+    the engine is actively tearing down/hasn't rebuilt yet - the client's
+    own log shows "container 6 is still not exist!" immediately followed by
+    an unhandled TypeError reading that container's width/height, and the
+    log ends right there (no "Stat Collector stopped" - a real crash, not a
+    clean exit). Tracking the current GUI space and refusing to open
+    outside GuiGlobalSpaceID.LOBBY closes this regardless of exact timing,
+    rather than trying to catch the specific race. Same event
+    (ServicesLocator.appLoader.onGUISpaceEntered) used by github.com/wotstat/
+    wotstat-analytics's moeLogger.py for the same kind of "only in the
+    garage" gating."""
+    global _space_bound
+    if _space_bound:
+        return
+    try:
+        from gui.shared.personality import ServicesLocator
+        ServicesLocator.appLoader.onGUISpaceEntered += _on_gui_space_entered
+        _space_bound = True
+    except Exception:
+        logs.exception("gameface_widget: could not bind onGUISpaceEntered")
+
+
+def _on_gui_space_entered(space_id):
+    global _in_lobby
+    try:
+        from skeletons.gui.app_loader import GuiGlobalSpaceID
+        _in_lobby = (space_id == GuiGlobalSpaceID.LOBBY)
+    except Exception:
+        logs.exception("gameface_widget: _on_gui_space_entered")
 
 
 def _target_key():
@@ -131,6 +175,12 @@ def toggle_widget():
 
 def open_widget():
     if _is_open or _accessor is None:
+        return
+    if not _in_lobby:
+        # see _try_bind_space_listener()'s docstring - opening outside the
+        # garage is what crashes the client, not just a wasted no-op.
+        logs.note("gameface_widget: ignoring open request - not in the garage "
+                  "(likely F10 pressed while loading into a battle)")
         return
     try:
         from statcollector.vendor.openwg_gameface import on_ready
