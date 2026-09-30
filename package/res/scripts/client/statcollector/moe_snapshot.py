@@ -23,16 +23,40 @@ not just a third-party mod's usage of it:
   just not the documented/recommended one).
 
 This is a real WG-computed percentage (already divided by 100 below), not a
-derived/approximated one - but it's only ever available in the garage for
-whatever tank is currently selected, never from the battle-results payload
-(confirmed absent from two independent real payload dumps this session,
-including one embedded in a completed .mtreplay). So capture is entirely
-garage-side and only loosely time-correlated with individual battles: we log
-a timestamped snapshot per tank whenever it's selected (initial garage entry
-or a tech-tree click), and the dashboard brackets a battle's timestamp
-between the nearest snapshots before/after it to show a real "было X% ->
-стало Y%" delta - not an exact per-battle contribution, but real WG numbers,
-not an invented formula.
+derived/approximated one - but it's only ever available in the garage,
+never from the battle-results payload (confirmed absent from two
+independent real payload dumps this session, including one embedded in a
+completed .mtreplay). So capture is entirely garage-side and only loosely
+time-correlated with individual battles: we log a timestamped snapshot per
+tank, and the dashboard brackets a battle's timestamp between the nearest
+snapshots before/after it to show a real "было X% -> стало Y%" delta - not
+an exact per-battle contribution, but real WG numbers, not an invented
+formula.
+
+Two independent capture paths feed the same log:
+
+1. capture_current() / capture_current_soon() - follows whatever tank is
+   *currently selected* in the garage (g_currentVehicle), triggered by
+   tech-tree clicks and by onAccountShowGUI. Cheap, and captures organic
+   browsing of tanks that weren't just played.
+2. capture_tank_soon(tcd) - targets one *specific* tank by its
+   typeCompDescr, independent of garage selection. Added 2026-09-30 after
+   confirming the real remaining gap in path 1 alone: g_currentVehicle
+   only reflects whatever the user last clicked, so a battle played in
+   tank A while tank B happens to still be selected when the garage
+   reopens (the common case - no tech-tree click happened) never gets a
+   fresh capture for A at all, even though A's dossier *did* just update.
+   This is the root cause behind "moe_snapshot rarely captures" surviving
+   the v0.3.48 retry-timing fix (that fix only made path 1 retry sooner,
+   not target the right tank). Found while reviewing
+   github.com/wotstat/wotstat-analytics's moeLogger.py: itemsCache.items.
+   getVehicleDossier(tcd) - the exact same call CurrentVehicle.getDossier()
+   makes internally, per the CurrentVehicle.py source cited above - takes
+   an arbitrary compact descriptor, not just the selected one, so the tank
+   that was actually just played can be read directly. main.py remembers
+   the played tank's typeCompDescr from the battle record and fires this
+   on the next garage visit (see main._pending_moe_tcd), mirroring the
+   existing _pending_replay_arena_id pattern.
 """
 
 import os
@@ -125,35 +149,73 @@ def capture_current_soon():
 
 def _capture(current_vehicle):
     try:
-        from dossiers2.ui.achievements import ACHIEVEMENT_BLOCK
         name = current_vehicle.item.name
         dossier = current_vehicle.getDossier()
         if dossier is None:
             _log_no_data_once(name, "getDossier() returned None")
             return
-        rating = dossier.getRecordValue(ACHIEVEMENT_BLOCK.TOTAL, "damageRating")
-        avg_damage = dossier.getRecordValue(ACHIEVEMENT_BLOCK.TOTAL, "movingAvgDamage")
-        if not avg_damage:
-            # confirmed (2026-09, user): WG only computes marks-of-excellence
-            # for random battles - event/special queue vehicles (Ваффентрагер.
-            # Резонанс, Алаид Б, ...) never get a movingAvgDamage record at
-            # all, so this isn't a bug to chase further, just a real WG
-            # limitation. Kept the one-log-per-tank note (rather than
-            # removing it) since it's cheap and still useful if a genuinely
-            # unexpected tank ever hits this path.
-            _log_no_data_once(name, "movingAvgDamage missing/zero (rating={0!r})".format(rating))
-            return
-        rating = (rating or 0) / 100.0
-        # skip re-logging the exact same reading (idle tech-tree browsing
-        # re-selects the same tank without anything actually changing) -
-        # only real changes (post-battle recompute) get a new entry.
-        last = _last_values.get(name)
-        if last == (rating, avg_damage):
-            return
-        _last_values[name] = (rating, avg_damage)
-        _append(name, rating, avg_damage)
+        _capture_from_dossier(name, dossier)
     except Exception:
         logs.exception("moe_snapshot: _capture failed")
+
+
+def capture_tank_soon(tcd):
+    """Snapshot one specific tank's dossier by its typeCompDescr, regardless
+    of what's currently selected in the garage - see the module docstring
+    for why this exists alongside capture_current_soon(). Same immediate-
+    plus-retry timing as capture_current_soon(), for the same reason (the
+    dossier's post-battle recompute isn't necessarily synced to the client
+    the instant the garage reopens)."""
+    if not tcd:
+        return
+    _capture_tank(tcd)
+    try:
+        import BigWorld
+        BigWorld.callback(2.0, lambda: _capture_tank(tcd))
+        BigWorld.callback(5.0, lambda: _capture_tank(tcd))
+    except Exception:
+        logs.exception("moe_snapshot: capture_tank_soon could not schedule a retry")
+
+
+def _capture_tank(tcd):
+    try:
+        from helpers import dependency
+        from skeletons.gui.shared import IItemsCache
+        from statcollector import roster
+        items_cache = dependency.instance(IItemsCache)
+        dossier = items_cache.items.getVehicleDossier(tcd)
+        name = roster.resolve(tcd).get("name") or str(tcd)
+        if dossier is None:
+            _log_no_data_once(name, "getVehicleDossier() returned None")
+            return
+        _capture_from_dossier(name, dossier)
+    except Exception:
+        logs.exception("moe_snapshot: _capture_tank failed")
+
+
+def _capture_from_dossier(name, dossier):
+    from dossiers2.ui.achievements import ACHIEVEMENT_BLOCK
+    rating = dossier.getRecordValue(ACHIEVEMENT_BLOCK.TOTAL, "damageRating")
+    avg_damage = dossier.getRecordValue(ACHIEVEMENT_BLOCK.TOTAL, "movingAvgDamage")
+    if not avg_damage:
+        # confirmed (2026-09, user): WG only computes marks-of-excellence
+        # for random battles - event/special queue vehicles (Ваффентрагер.
+        # Резонанс, Алаид Б, ...) never get a movingAvgDamage record at
+        # all, so this isn't a bug to chase further, just a real WG
+        # limitation. Kept the one-log-per-tank note (rather than
+        # removing it) since it's cheap and still useful if a genuinely
+        # unexpected tank ever hits this path.
+        _log_no_data_once(name, "movingAvgDamage missing/zero (rating={0!r})".format(rating))
+        return
+    rating = (rating or 0) / 100.0
+    # skip re-logging the exact same reading (idle tech-tree browsing
+    # re-selects the same tank without anything actually changing) - only
+    # real changes (post-battle recompute) get a new entry.
+    last = _last_values.get(name)
+    if last == (rating, avg_damage):
+        return
+    _last_values[name] = (rating, avg_damage)
+    _append(name, rating, avg_damage)
 
 
 def _append(tank, damage_rating, moving_avg_damage):

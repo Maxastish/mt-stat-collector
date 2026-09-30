@@ -511,6 +511,11 @@ def _personal_block(me_veh, me_id, my_vehicle_id, vehicles, players, id_to_accou
             "tier": rv.get("tier"),
             "class": rv.get("class"),
             "nation": rv.get("nation"),
+            # raw compact descriptor, kept alongside the resolved fields above
+            # so callers that need to look the tank back up against a live
+            # client API (e.g. main._pending_moe_tcd -> moe_snapshot.
+            # capture_tank_soon()) don't have to re-derive it from scratch.
+            "typeCompDescr": tcd,
         },
         "damage": dmg,
         "frags": frags,

@@ -187,6 +187,9 @@ def main():
           results_mod._credits_net({"credits": 10000, "autoRepairCost": 3000,
                                      "autoLoadCost": [1000, 500], "autoEquipCost": [200]}) == 5300)
     check("results: my tier via hint", rec["personal"]["vehicle"]["tier"] == 5)
+    check("results: personal vehicle carries its raw typeCompDescr (for "
+          "moe_snapshot.capture_tank_soon)",
+          rec["personal"]["vehicle"]["typeCompDescr"] == 81, rec["personal"]["vehicle"])
     check("results: battle WN8 computed", rec["personal"]["wn8"] is not None, rec["personal"]["wn8"])
     check("results: mark of mastery", rec["personal"]["markOfMastery"] == 4)
     # "marks on gun" (отметки на орудии) is a *different* rolling percentile
@@ -1001,6 +1004,78 @@ def main():
         for m in ("dossiers2", "dossiers2.ui", "dossiers2.ui.achievements"):
             sys.modules.pop(m, None)
 
+    # capture_tank_soon(tcd) / _capture_tank(tcd) (2026-09-30): the real fix
+    # for "moe_snapshot rarely captures" surviving the v0.3.48 retry-timing
+    # change - capture_current_soon() alone only ever looks at whatever tank
+    # is *currently selected*, so a battle played in tank A while tank B
+    # stays selected (the common case) never got a fresh capture for A.
+    # itemsCache.items.getVehicleDossier(tcd) is the exact call
+    # CurrentVehicle.getDossier() makes internally (see module docstring),
+    # just parameterized by an arbitrary tcd instead of the selected
+    # vehicle - found while reviewing github.com/wotstat/wotstat-analytics's
+    # moeLogger.py. Mock helpers.dependency + skeletons.gui.shared.
+    # IItemsCache the same way IBattleResultsService is looked up in main.py.
+    class _FakeDossierWithAvg(object):
+        def getRecordValue(self, block, key):
+            return {"damageRating": 7250, "movingAvgDamage": 1840}.get(key)
+
+    class _FakeItemsCacheItems(object):
+        def getVehicleDossier(self, tcd):
+            return _FakeDossierWithAvg() if tcd == 81 else None
+
+    class _FakeItemsCache(object):
+        items = _FakeItemsCacheItems()
+
+    class _FakeIItemsCache(object):
+        pass
+
+    class _FakeDependencyModule(object):
+        @staticmethod
+        def instance(iface):
+            return _FakeItemsCache()
+
+    sys.modules["dossiers2"] = type(sys)("dossiers2")
+    sys.modules["dossiers2.ui"] = type(sys)("dossiers2.ui")
+    sys.modules["dossiers2.ui.achievements"] = _FakeAchievementsModule
+    sys.modules["helpers"] = type(sys)("helpers")
+    sys.modules["helpers"].dependency = _FakeDependencyModule
+    sys.modules["skeletons"] = type(sys)("skeletons")
+    sys.modules["skeletons.gui"] = type(sys)("skeletons.gui")
+    sys.modules["skeletons.gui.shared"] = type(sys)("skeletons.gui.shared")
+    sys.modules["skeletons.gui.shared"].IItemsCache = _FakeIItemsCache
+    try:
+        moe_snapshot._last_values.clear()
+        moe_snapshot._capture_tank(81)
+        snaps_after = moe_snapshot.read_snapshots()
+        check("moe_snapshot: _capture_tank reads a specific tank's dossier by "
+              "typeCompDescr, independent of garage selection",
+              snaps_after[-1]["damageRating"] == 72.5
+              and snaps_after[-1]["movingAvgDamage"] == 1840, snaps_after[-1])
+        count_after_first = len(snaps_after)
+        moe_snapshot._capture_tank(81)
+        check("moe_snapshot: _capture_tank dedupes an unchanged reading, same as _capture",
+              len(moe_snapshot.read_snapshots()) == count_after_first)
+        check("moe_snapshot: _capture_tank with an unknown tcd finds no dossier and "
+              "doesn't blow up", moe_snapshot._capture_tank(999999) is None)
+
+        soon_calls = []
+        orig_capture_tank = moe_snapshot._capture_tank
+        moe_snapshot._capture_tank = lambda tcd: soon_calls.append(tcd)
+        try:
+            moe_snapshot.capture_tank_soon(81)
+            check("moe_snapshot: capture_tank_soon calls _capture_tank immediately",
+                  soon_calls == [81], soon_calls)
+            soon_calls[:] = []
+            moe_snapshot.capture_tank_soon(None)
+            check("moe_snapshot: capture_tank_soon is a no-op for a falsy tcd",
+                  soon_calls == [], soon_calls)
+        finally:
+            moe_snapshot._capture_tank = orig_capture_tank
+    finally:
+        for m in ("dossiers2", "dossiers2.ui", "dossiers2.ui.achievements",
+                  "helpers", "skeletons.gui.shared", "skeletons.gui", "skeletons"):
+            sys.modules.pop(m, None)
+
     # ---- replay_actions -----------------------------------------------
     # WG only auto-saves ONE "last battle" replay slot, overwritten by the
     # next battle - save_battle_replay() must copy it out to a permanent,
@@ -1066,6 +1141,38 @@ def main():
           replay_actions.has_saved_replay(111) is True)
     check("main: the newly-finished battle becomes the new pending entry",
           main_mod._pending_replay_arena_id == 112)
+
+    # real fix (2026-09-30): capture_current_soon() alone only ever looks at
+    # whatever tank is *currently selected* in the garage, so a battle
+    # played in tank A while tank B stays selected (the common case - no
+    # tech-tree click happened) never got a fresh marks-of-excellence
+    # capture for A at all. Fixed by remembering the just-played tank's
+    # typeCompDescr in _handle() and targeting it directly via
+    # moe_snapshot.capture_tank_soon() on the next garage visit - same
+    # pending-until-next-garage-visit shape as the replay fix just above.
+    main_mod._pending_moe_tcd = None
+    main_mod._remember_moe_tank({"personal": {"vehicle": {"typeCompDescr": 81}}})
+    check("main: _remember_moe_tank records the just-played tank's typeCompDescr",
+          main_mod._pending_moe_tcd == 81, main_mod._pending_moe_tcd)
+    main_mod._remember_moe_tank({"personal": {"vehicle": {}}})
+    check("main: _remember_moe_tank leaves the pending tcd alone when the record has none",
+          main_mod._pending_moe_tcd == 81, main_mod._pending_moe_tcd)
+
+    moe_calls = []
+    orig_capture_tank_soon = moe_snapshot.capture_tank_soon
+    moe_snapshot.capture_tank_soon = lambda tcd: moe_calls.append(tcd)
+    try:
+        main_mod._on_account_show_gui()
+        check("main: _on_account_show_gui fires capture_tank_soon for the pending tank",
+              moe_calls == [81], moe_calls)
+        check("main: _on_account_show_gui clears the pending tank after consuming it",
+              main_mod._pending_moe_tcd is None)
+        main_mod._on_account_show_gui()
+        check("main: a garage visit with nothing pending does not call capture_tank_soon again",
+              moe_calls == [81], moe_calls)
+    finally:
+        moe_snapshot.capture_tank_soon = orig_capture_tank_soon
+        main_mod._pending_moe_tcd = None
 
     # battleType must not get blended in the Сводка tab's stats - a bad Onslaught
     # battle shouldn't drag down (or inflate) the random-battles win rate, etc.

@@ -29,6 +29,7 @@ _warned_arenas = set()
 _greeted_account_id = None
 _pending_replay_arena_id = None
 _pending_replay_mtime = None
+_pending_moe_tcd = None
 
 
 def start():
@@ -195,12 +196,15 @@ def _subscribe_lobby():
 
 
 def _on_account_show_gui(*args):
-    global _my_account_id, _greeted_account_id
+    global _my_account_id, _greeted_account_id, _pending_moe_tcd
     try:
         _my_account_id = _resolve_account_id()
         hotkey._try_bind_inputhandler()
         gameface_widget._try_bind_inputhandler()
         moe_snapshot.capture_current_soon()
+        if _pending_moe_tcd:
+            moe_snapshot.capture_tank_soon(_pending_moe_tcd)
+            _pending_moe_tcd = None
         _check_abandoned_battle()
         # extra safety net alongside the flush already attempted from
         # _handle() at the next battle's results - covers a slot refresh
@@ -403,6 +407,7 @@ def _handle(payload):
             return
         storage.save_battle(record)
         _save_replay(record.get("id"))
+        _remember_moe_tank(record)
         # regenerate index.html now (not just on F9) so a dashboard tab left
         # open in a browser shows this battle on a plain page reload -
         # write_report() is a local, side-effect-free file write, cheap
@@ -452,6 +457,22 @@ def _save_replay(arena_id):
         _pending_replay_mtime = replay_actions.source_mtime()
     except Exception:
         logs.exception("main: _save_replay")
+
+
+def _remember_moe_tank(record):
+    """Remember this battle's tank so the next garage visit can pull a fresh
+    marks-of-excellence dossier snapshot for the exact tank that was just
+    played, instead of only whatever happens to be selected by then - see
+    moe_snapshot.py's module docstring for why capture_current_soon() alone
+    misses this. Mirrors _save_replay()'s pending-until-next-garage-visit
+    pattern; consumed from _on_account_show_gui()."""
+    global _pending_moe_tcd
+    try:
+        tcd = (record.get("personal") or {}).get("vehicle", {}).get("typeCompDescr")
+        if tcd:
+            _pending_moe_tcd = tcd
+    except Exception:
+        logs.exception("main: _remember_moe_tank")
 
 
 def _flush_pending_replay():
