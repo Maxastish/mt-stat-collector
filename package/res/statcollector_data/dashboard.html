@@ -279,6 +279,12 @@
   .kpi .v{font-family:var(--font-head);font-size:22px;font-weight:700;font-variant-numeric:tabular-nums}
   .kpi .l{color:var(--muted);font-size:12px;margin-top:2px}
   .kpi .sub{color:var(--muted);font-size:11px;margin-top:4px}
+  /* battle-detail KPI icons (task #42) - muted regardless of the value's own
+     color (tankValColor/wn8Color etc. set inline on .v) so a red "Серебро"
+     figure doesn't also tint its coin icon red; stays legible on light theme
+     too since --muted is swapped there, not hardcoded. */
+  .kpi .v .icon{display:inline-block;width:16px;height:16px;margin-right:6px;vertical-align:-3px;color:var(--muted)}
+  .kpi .v .icon svg{display:block;width:100%;height:100%}
   /* min-width:0 lets a wide table inside a grid column shrink to its 1fr
      track and scroll internally (.scroll) instead of forcing the track
      itself wider and overlapping the neighboring column - a real bug: team
@@ -2174,12 +2180,12 @@ function openBattle(id,fromHistory){
     gmSub="% не считается вне случайных боёв · "+gmSub;
   }
   h+='<div class="grid3">'+
-     kpi("Мой урон",num(p.damage),null,tankValColor(p.wn8))+kpi("Фраги",num(p.frags))+
-     kpi("Ассист",num((p.assistRadio||0)+(p.assistTrack||0)+(p.assistStun||0)))+
-     kpi("Заблокировано",num(p.blocked))+kpi("Засвет",num(p.spotted))+
-     kpi("Серебро",num(p.credits),creditsSub,p.credits<0?"#e2604f":null)+
-     kpi("Опыт",num(p.xp),"чистый: "+num(p.originalXP),tankValColor(p.wn8))+
-     kpi("Боны",num(p.bonds))+
+     kpi("Мой урон",num(p.damage),null,tankValColor(p.wn8),"damage")+kpi("Фраги",num(p.frags),null,null,"frags")+
+     kpi("Ассист",num((p.assistRadio||0)+(p.assistTrack||0)+(p.assistStun||0)),null,null,"assist")+
+     kpi("Заблокировано",num(p.blocked),null,null,"blocked")+kpi("Засвет",num(p.spotted),null,null,"spot")+
+     kpi("Серебро",num(p.credits),creditsSub,p.credits<0?"#e2604f":null,"credits")+
+     kpi("Опыт",num(p.xp),"чистый: "+num(p.originalXP),tankValColor(p.wn8),"xp")+
+     kpi("Боны",num(p.bonds),null,null,"bonds")+
      kpi("WN8 за бой",p.wn8==null?"—":num(p.wn8),p.wn8==null?"нет в таблице WN8 (спец./коллекционный танк)":null,wn8Color(p.wn8))+
      // Натиск (comp7) rating points - bug report (2026-10-01, "в Натиске
      // не показываются очки"), only present on that mode's battles.
@@ -2864,8 +2870,35 @@ function buildTimeWarp(hp,kills,maxT){
   };
 }
 
-function kpi(l,v,sub,color){
-  return '<div class="kpi"><div class="v"'+(color?' style="color:'+color+'"':'')+'>'+v+'</div><div class="l">'+esc(l)+'</div>'+
+// hand-authored flat glyphs for the battle-detail KPI grid (task #42) - no
+// icon font/CDN available offline, so each is a tiny self-contained SVG
+// using currentColor (styled muted via .kpi .icon in CSS) so it tracks the
+// dark/light theme automatically instead of a baked-in hex. Picked distinct
+// silhouettes per stat rather than a uniform style (bolt/shield/star/hex
+// filled, crosshair/circles/eye/coin stroked) so they stay tellable apart
+// at 16-18px: damage=bolt, frags=crosshair, assist=two linked rings,
+// blocked=shield, spot=eye, credits=coin, xp=star, bonds=hexagon (echoes
+// the actual in-game bond token's shape).
+var KPI_ICONS={
+  damage:'<svg viewBox="0 0 16 16"><polygon points="9,0 3,9 7,9 5,16 13,7 8,7" fill="currentColor"/></svg>',
+  frags:'<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="4.5" fill="none" stroke="currentColor" stroke-width="1.3"/>'+
+    '<g stroke="currentColor" stroke-width="1.3" stroke-linecap="round">'+
+    '<line x1="8" y1="0.5" x2="8" y2="2.7"/><line x1="8" y1="13.3" x2="8" y2="15.5"/>'+
+    '<line x1="0.5" y1="8" x2="2.7" y2="8"/><line x1="13.3" y1="8" x2="15.5" y2="8"/></g></svg>',
+  assist:'<svg viewBox="0 0 16 16"><circle cx="6" cy="8" r="4.3" fill="none" stroke="currentColor" stroke-width="1.3"/>'+
+    '<circle cx="10" cy="8" r="4.3" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>',
+  blocked:'<svg viewBox="0 0 16 16"><polygon points="8,1 14,3.5 13,9 8,15 3,9 2,3.5" fill="currentColor"/></svg>',
+  spot:'<svg viewBox="0 0 16 16"><path d="M1 8c2.5-4 5-6 7-6s4.5 2 7 6c-2.5 4-5 6-7 6s-4.5-2-7-6z" fill="none" '+
+    'stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><circle cx="8" cy="8" r="2" fill="currentColor"/></svg>',
+  credits:'<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.3"/>'+
+    '<circle cx="8" cy="8" r="2.6" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>',
+  xp:'<svg viewBox="0 0 16 16"><polygon points="8,0 9.8,5.6 15.8,5.6 11,9.1 12.7,14.9 8,11.3 3.3,14.9 5,9.1 0.2,5.6 6.2,5.6" fill="currentColor"/></svg>',
+  bonds:'<svg viewBox="0 0 16 16"><polygon points="8,1 14,4.5 14,11.5 8,15 2,11.5 2,4.5" fill="currentColor"/></svg>'
+};
+
+function kpi(l,v,sub,color,icon){
+  var ic=icon&&KPI_ICONS[icon]?'<span class="icon">'+KPI_ICONS[icon]+'</span>':'';
+  return '<div class="kpi"><div class="v"'+(color?' style="color:'+color+'"':'')+'>'+ic+v+'</div><div class="l">'+esc(l)+'</div>'+
     (sub?'<div class="sub">'+esc(sub)+'</div>':'')+'</div>';
 }
 
