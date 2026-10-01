@@ -280,7 +280,7 @@ def parse(payload, expected_values, capture=None, my_account_id=None):
 
     teams = {"1": _team_block(), "2": _team_block()}
     all_resolved = {"1": [], "2": []}
-    death_time_by_acc = _death_time_by_acc(capture)
+    death_time_by_acc = _death_time_by_acc(capture, id_to_account)
 
     for acc_dbid, plr in players.items():
         acc_s = str(acc_dbid)
@@ -377,16 +377,33 @@ def _team_block():
     return {"tierHistogram": {}, "classHistogram": {}, "players": []}
 
 
-def _death_time_by_acc(capture):
+def _death_time_by_acc(capture, id_to_account=None):
     # capture["kills"] (battle_capture.py) already carries "t" (seconds since
     # battle start) and "victimAcc" for every kill the local client saw - the
     # same feed the route map's kill markers use. Not every death necessarily
     # has a matching entry (a kill can happen outside what the client's arena
     # events cover), so a missing account here just means "unknown", not
     # "survived" - _survived(vd) is the actual source of truth for that.
+    #
+    # Real gap (task "death time missing for anonymized players", 2026-10):
+    # a victim with WG's "скрыть боевую статистику" enabled has accountDBID
+    # reported as 0 in the *live* arena.vehicles for the whole battle (see
+    # battle_capture._refresh_roster), so victimAcc above comes back None for
+    # them specifically - the per-battle route heat-map has the same hard
+    # limitation and is correctly left unfixable (no live position was ever
+    # observable to begin with), but a kill's *timestamp* doesn't have that
+    # problem: battle_capture._on_vehicle_killed now also keeps the raw
+    # victimVid, and id_to_account (built above from the post-battle
+    # "vehicles" payload, which is never anonymized) can resolve the real
+    # account from it after the fact.
+    id_to_account = id_to_account or {}
     out = {}
     for k in capture.get("kills") or []:
         acc = k.get("victimAcc")
+        if acc is None:
+            vvid = k.get("victimVid")
+            if vvid is not None:
+                acc = id_to_account.get(str(vvid))
         if acc is not None:
             out[str(acc)] = k.get("t")
     return out

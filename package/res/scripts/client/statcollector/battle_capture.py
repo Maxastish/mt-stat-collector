@@ -330,6 +330,20 @@ def _on_vehicle_killed(victim_id, attacker_id, *rest):
             "t": t,
             "victimAcc": i2a.get(str(victim_id)),
             "attackerAcc": i2a.get(str(attacker_id)),
+            # raw vehicle ids, kept alongside the (possibly-unresolved) account
+            # ids above specifically for players with WG's "скрыть боевую
+            # статистику" enabled: _refresh_roster never adds them to i2a at
+            # all, since arena.vehicles genuinely reports accountDBID==0 for
+            # them for the whole live battle (confirmed real data) - so
+            # victimAcc/attackerAcc above come back None and
+            # there is no way to recover them from anything available here.
+            # The post-battle results payload has no such restriction
+            # (results.parse()'s vid_to_acc, built from the final "vehicles"
+            # block) - keeping the raw id lets results._death_time_by_acc()
+            # re-resolve the account after the battle instead of losing the
+            # death timestamp for good.
+            "victimVid": str(victim_id),
+            "attackerVid": str(attacker_id),
             "victimPos": _entity_xz(cap, victim_id),
             "attackerPos": _entity_xz(cap, attacker_id),
             "mine": (str(attacker_id) == str(my_vid)),

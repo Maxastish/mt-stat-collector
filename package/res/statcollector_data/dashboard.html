@@ -1128,11 +1128,6 @@ function tankValCell(v,wn8v){
   var c=tankValColor(wn8v);
   return c?('<span style="color:'+c+'">'+num(v)+'</span>'):num(v);
 }
-// WG's own "Личный рейтинг" (global_rating, from account/info) - unlike WN8
-// there's no published formula/thresholds for it (same "no real cited
-// source" reason issue #1/WNX got closed without a color scale), so this
-// stays a plain number, not colored like wn8Cell.
-function ratingCell(v){return v==null?'<span class="muted" title="Нет данных (нужен application_id в config.json)">—</span>':num(v);}
 
 /* ---------- filter state ---------- */
 // Defaults to "Случайный бой" rather than blending every mode together -
@@ -2975,16 +2970,25 @@ function teamTable(title,team,meId,killedIds,killerId){
       '<td>'+kb+esc(displayName)+(pl.clan?' <span class="muted">['+esc(pl.clan)+']</span>':'')+(pl.realName?anonBadge(pl.name):'')+'</td>'+
       '<td>'+roman(pl.tier)+' '+esc(pl.vehicleName||pl.vehicle||"")+'</td>'+
       '<td>'+tankValCell(pl.damage,pl.wn8)+'</td><td>'+num(pl.frags)+'</td>'+
-      '<td>'+wn8Cell(st.wn8)+'</td><td>'+ratingCell(st.globalRating)+'</td><td>'+wrCell(st.winRate)+'</td>'+
-      '<td>'+num(st.battles)+'</td><td>'+miniMedals(pl.achievements)+'</td>'+
+      // Рейтинг (globalRating) and Боёв (battles) columns removed (2026-10-01):
+      // same dead-field cleanup as the Сводка "Аккаунт целиком" tile below -
+      // kttc_api.py (the free fallback used whenever the Lesta API isn't
+      // configured) deliberately never returns either field for roster/
+      // opponent accounts (see its _extract() docstring), and nothing else
+      // populates cache.overall() for arbitrary accounts since lesta_api.py
+      // was archived in v0.3.60 - so both were unconditionally "-" for every
+      // player, every battle, with no path to ever show a real value. WN8
+      // and % побед stay - kttc does supply those.
+      '<td>'+wn8Cell(st.wn8)+'</td><td>'+wrCell(st.winRate)+'</td>'+
+      '<td>'+miniMedals(pl.achievements)+'</td>'+
       '<td>'+deathCell(pl)+'</td>'+
       (me?'<td></td>':'<td>'+reputationCell(pl.accountId)+'</td>')+
       '<td style="position:relative"><button type="button" class="btn ghost roster-actions-btn" '+
         'data-aid="'+esc(pl.accountId)+'" data-name="'+esc(displayName)+'" title="Действия">⋮</button></td></tr>';
   }).join("");
   return '<div class="card scroll"><h3>'+esc(title)+'</h3><table><thead><tr>'+
-    '<th>Игрок</th><th>Танк</th><th>Урон</th><th>Фр</th><th>WN8</th><th>Рейтинг</th><th>%&nbsp;побед</th><th>Боёв</th><th>Награды</th><th>Смерть</th><th class="nosort">Оценка</th><th class="nosort"></th>'+
-    '</tr></thead><tbody>'+(rows||'<tr><td colspan="12" class="empty">нет данных</td></tr>')+'</tbody></table></div>';
+    '<th>Игрок</th><th>Танк</th><th>Урон</th><th>Фр</th><th>WN8</th><th>%&nbsp;побед</th><th>Награды</th><th>Смерть</th><th class="nosort">Оценка</th><th class="nosort"></th>'+
+    '</tr></thead><tbody>'+(rows||'<tr><td colspan="10" class="empty">нет данных</td></tr>')+'</tbody></table></div>';
 }
 
 /* ---------- Сводка ---------- */
@@ -3291,7 +3295,11 @@ function renderPlayers(root){
     var fav=topEntry(s.tanks);
     var metResults=(s.wins||0)+(s.losses||0)+(s.draws||0);
     return {id:aid,name:s.name||aid,clan:s.clan||"",met:s.met||0,ally:s.ally||0,enemy:s.enemy||0,
-      battles:c.battles,winRate:c.winRate,wn8:c.wn8,globalRating:c.globalRating,avgDamage:c.avgDamage,lastTs:s.lastTs,
+      // battles/globalRating deliberately not carried through here (2026-10-01):
+      // same dead-field cleanup as teamTable() below - kttc_api.py (the free
+      // per-opponent stats fallback) never returns either for roster accounts,
+      // and nothing else populates them since lesta_api.py was archived.
+      winRate:c.winRate,wn8:c.wn8,avgDamage:c.avgDamage,lastTs:s.lastTs,
       favTank:fav&&fav.name,favTankCount:fav?fav.count:0,
       nations:s.nations||{},classes:s.classes||{},types:s.types||{},
       myWr:metResults?(s.wins||0)/metResults*100:null,
@@ -3310,7 +3318,7 @@ function renderPlayers(root){
 
   var nationsList=Object.keys(allNations), classesList=Object.keys(allClasses), typesList=Object.keys(allTypes);
   var cols=[["name","Игрок"],["favTank","Любимый танк"],["met","Встреч"],["ally","В команде"],["enemy","Против"],
-    ["myWr","% побед со мной"],["battles","Боёв"],["winRate","% побед"],["wn8","WN8"],["globalRating","Рейтинг"],
+    ["myWr","% побед со мной"],["winRate","% побед"],["wn8","WN8"],
     ["avgDamage","Ср. урон"],["lastTs","Последний бой"]];
   var h='<div class="card">'+
     '<div class="rangepair">'+
@@ -3342,14 +3350,14 @@ function renderPlayers(root){
     '</div><div class="card scroll"><table><thead><tr>'+
     cols.map(function(c){return '<th data-k="'+c[0]+'">'+c[1]+(PSORT.k===c[0]?(PSORT.dir<0?" ▼":" ▲"):"")+'</th>';}).join("")+
     '<th class="nosort">Оценка</th><th class="nosort"></th></tr></thead><tbody>';
-  if(!rows.length)h+='<tr><td colspan="14" class="empty">нет данных</td></tr>';
+  if(!rows.length)h+='<tr><td colspan="12" class="empty">нет данных</td></tr>';
   rows.slice(0,1000).forEach(function(r){
     h+='<tr class="clickable" data-pid="'+esc(r.id)+'">'+
       '<td>'+esc(r.name)+(r.clan?' <span class="muted">['+esc(r.clan)+']</span>':'')+'</td>'+
       '<td>'+(r.favTank?esc(r.favTank)+' <span class="muted">('+r.favTankCount+')</span>':'—')+'</td>'+
       '<td>'+r.met+'</td><td>'+r.ally+'</td><td>'+r.enemy+'</td>'+
       '<td>'+(r.myWr!=null?wrCell(r.myWr):'—')+'</td>'+
-      '<td>'+num(r.battles)+'</td><td>'+wrCell(r.winRate)+'</td><td>'+wn8Cell(r.wn8)+'</td><td>'+ratingCell(r.globalRating)+'</td>'+
+      '<td>'+wrCell(r.winRate)+'</td><td>'+wn8Cell(r.wn8)+'</td>'+
       '<td>'+num(r.avgDamage)+'</td><td>'+fmtDate(r.lastTs)+'</td>'+
       '<td>'+reputationCell(r.id)+'</td>'+
       '<td style="position:relative"><button class="btn ghost player-actions-btn" '+
