@@ -1566,6 +1566,41 @@ function saveBattlesLimit(v){
   try{localStorage.setItem(BATTLES_LIMIT_KEY, v==null?"all":String(v));}catch(e){}
 }
 var BATTLES_LIMIT=loadBattlesLimit();
+// "бои/сессии" toggle (request, 2026-10): same control, but switches
+// what the number means - cap by raw battle count (as before) or cap by
+// how many most-recent sessions to include (all their battles, however
+// many that is). Separate limit values per mode since the scales differ
+// wildly (hundreds of battles vs. a handful of sessions).
+var BATTLES_LIMIT_MODE_KEY="statcollector_battles_limit_mode_v1";
+var BATTLES_LIMIT_SESSIONS_KEY="statcollector_battles_limit_sessions_v1";
+var BATTLES_LIMIT_SESSION_PRESETS=[3,5,10,20];
+function loadBattlesLimitMode(){
+  try{return localStorage.getItem(BATTLES_LIMIT_MODE_KEY)==="sessions"?"sessions":"battles";}catch(e){return "battles";}
+}
+function saveBattlesLimitMode(v){
+  try{localStorage.setItem(BATTLES_LIMIT_MODE_KEY, v);}catch(e){}
+}
+function loadBattlesLimitSessions(){
+  try{
+    var v=localStorage.getItem(BATTLES_LIMIT_SESSIONS_KEY);
+    if(v===null)return 5;
+    if(v==="all")return null;
+    var n=parseInt(v,10);
+    return (n>0)?n:5;
+  }catch(e){return 5;}
+}
+function saveBattlesLimitSessions(v){
+  try{localStorage.setItem(BATTLES_LIMIT_SESSIONS_KEY, v==null?"all":String(v));}catch(e){}
+}
+var BATTLES_LIMIT_MODE=loadBattlesLimitMode();
+var BATTLES_LIMIT_SESSIONS=loadBattlesLimitSessions();
+function idsInLastNSessions(n){
+  var sessions=sessionData().sessions;
+  var recent=sessions.slice(Math.max(0,sessions.length-n));
+  var set={};
+  recent.forEach(function(s){s.battles.forEach(function(b){set[b.id]=true;});});
+  return set;
+}
 
 // request (2026-10-01, default ON): filters used to only take effect
 // after pressing "Применить" - instant re-filtering on every control change
@@ -1941,27 +1976,42 @@ function sessionDividerBetween(sd,aId,bId){
 // rather than a one-off).
 var BATTLES_LIMIT_PRESETS=[50,100,200,300];
 function battlesLimitBar(totalCount,shownCount){
+  var isSess=BATTLES_LIMIT_MODE==="sessions";
+  var curVal=isSess?BATTLES_LIMIT_SESSIONS:BATTLES_LIMIT;
   return '<div class="card"><div class="rangepair">'+
-    '<div class="rangefield" style="position:relative">Показывать боёв<div class="rangefield-inputs">'+
+    '<div class="bt-limit-mode-row" style="display:flex;gap:6px">'+
+      '<button type="button" class="chip'+(isSess?"":" on")+'" data-limit-mode="battles">Бои</button>'+
+      '<button type="button" class="chip'+(isSess?" on":"")+'" data-limit-mode="sessions">Сессии</button>'+
+    '</div>'+
+    '<div class="rangefield" style="position:relative">'+(isSess?"Показывать сессий":"Показывать боёв")+'<div class="rangefield-inputs">'+
       '<input type="number" id="bt-limit-input" min="1" autocomplete="off" placeholder="Все" '+
-        'value="'+(BATTLES_LIMIT!=null?BATTLES_LIMIT:"")+'">'+
+        'value="'+(curVal!=null?curVal:"")+'">'+
     '</div><div class="dmg-suggest" id="bt-limit-pop" style="display:none"></div></div>'+
     '<span class="muted">показано '+shownCount+' из '+totalCount+'</span>'+
   '</div></div>';
 }
 function battlesLimitSuggestHtml(){
+  var presets=BATTLES_LIMIT_MODE==="sessions"?BATTLES_LIMIT_SESSION_PRESETS:BATTLES_LIMIT_PRESETS;
   return '<div class="dmg-suggest-label">Быстрый выбор</div><div class="dmg-suggest-grid">'+
-    BATTLES_LIMIT_PRESETS.map(function(n){return '<button type="button" class="dmg-chip" data-limit="'+n+'">'+n+'</button>';}).join("")+
+    presets.map(function(n){return '<button type="button" class="dmg-chip" data-limit="'+n+'">'+n+'</button>';}).join("")+
     '<button type="button" class="dmg-chip" data-limit="all">Все</button>'+
   '</div>';
 }
 function bindBattlesLimitBar(){
   var input=document.getElementById("bt-limit-input");
   function applyLimit(v){
-    BATTLES_LIMIT=v;
-    saveBattlesLimit(v);
+    if(BATTLES_LIMIT_MODE==="sessions"){BATTLES_LIMIT_SESSIONS=v;saveBattlesLimitSessions(v);}
+    else{BATTLES_LIMIT=v;saveBattlesLimit(v);}
     render();
   }
+  document.querySelectorAll('[data-limit-mode]').forEach(function(b){
+    b.onclick=function(){
+      if(b.dataset.limitMode===BATTLES_LIMIT_MODE)return;
+      BATTLES_LIMIT_MODE=b.dataset.limitMode;
+      saveBattlesLimitMode(BATTLES_LIMIT_MODE);
+      render();
+    };
+  });
   function showPop(){
     var pop=openFloatingPopup("bt-limit-pop",input);
     if(!pop)return;
@@ -1993,11 +2043,21 @@ function renderBattles(root){
   var list=applyFilters(IDX.slice());
   var s=SORT.battles;
   list.sort(function(a,b){var x=a[s.k],y=b[s.k];if(x==null)x=-Infinity;if(y==null)y=-Infinity;return x>y?s.dir:x<y?-s.dir:0;});
-  // cap actual row rendering at BATTLES_LIMIT (a viewing preference, not a
-  // filter) - KPIs/count above still reflect every filtered battle, only
-  // the table itself is capped, since that's what was making the page
-  // scroll forever at a few hundred battles.
-  var shown=BATTLES_LIMIT?list.slice(0,BATTLES_LIMIT):list;
+  // cap actual row rendering (a viewing preference, not a filter) - KPIs/
+  // count above still reflect every filtered battle, only the table itself
+  // is capped, since that's what was making the page scroll forever at a
+  // few hundred battles. Two modes: cap by raw battle count, or by how
+  // many most-recent sessions to include (all their battles, filtered/
+  // sorted as usual - session membership ignores the current sort).
+  var shown;
+  if(BATTLES_LIMIT_MODE==="sessions"){
+    if(BATTLES_LIMIT_SESSIONS){
+      var sessIds=idsInLastNSessions(BATTLES_LIMIT_SESSIONS);
+      shown=list.filter(function(e){return sessIds[e.id];});
+    }else shown=list;
+  }else{
+    shown=BATTLES_LIMIT?list.slice(0,BATTLES_LIMIT):list;
+  }
   root.innerHTML=filtersBar()+battlesSummaryKpis(list)+battlesLimitBar(list.length,shown.length)+'<div class="card scroll" id="bt"></div>';
   document.getElementById("f-count").textContent="В выборке: "+list.length+" из "+IDX.length;
   bindFilters(render);
