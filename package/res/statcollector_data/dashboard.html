@@ -64,6 +64,13 @@
   header{padding:14px 20px;border-bottom:1px solid var(--line);display:flex;gap:16px;align-items:baseline;flex-wrap:wrap}
   header .title{font-family:var(--font-head);font-size:18px;font-weight:700;text-transform:uppercase;letter-spacing:.04em}
   header .meta{color:var(--muted);font-size:12px;font-family:var(--font-head)}
+  /* placeholder destinations (2026-10-01) - user will swap these for real
+     profile/page links later; until then each just points at that
+     platform's own homepage rather than a guessed/fabricated account URL */
+  .donate-links{display:flex;gap:6px;align-items:center}
+  .donate-links a{color:var(--muted);text-decoration:none;font-size:14px;border:1px solid var(--line);
+    padding:4px 7px;line-height:1;transition:border-color .12s,color .12s}
+  .donate-links a:hover{border-color:var(--accent);color:var(--fg)}
   nav{display:flex;gap:8px;padding:10px 20px 0;flex-wrap:wrap}
   nav button{background:transparent;color:var(--muted);border:1px solid var(--line);
     padding:8px 16px;cursor:pointer;font-size:12px;font-family:var(--font-head);
@@ -419,6 +426,13 @@
 <header>
   <span class="title">Stat Collector</span>
   <span class="meta" id="meta"></span>
+  <div class="donate-links">
+    <span class="muted" style="font-size:11px">Поддержать:</span>
+    <a href="https://boosty.to" target="_blank" rel="noopener" title="Boosty">💙</a>
+    <a href="https://www.patreon.com" target="_blank" rel="noopener" title="Patreon">🧡</a>
+    <a href="https://ko-fi.com" target="_blank" rel="noopener" title="Ko-fi">☕</a>
+    <a href="https://www.donationalerts.com" target="_blank" rel="noopener" title="DonationAlerts">🎁</a>
+  </div>
   <button type="button" class="gear-btn" id="theme-gear" title="Оформление">⚙</button>
 </header>
 <nav id="nav">
