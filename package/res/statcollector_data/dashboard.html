@@ -2206,7 +2206,7 @@ function openBattle(id,fromHistory){
      teamTable("Противник",rec.teams[enemyTeam],p.accountId,killedIds,killerId);
 
   var st=rec.stream||{};
-  if((st.route&&st.route.length)||(st.kills&&st.kills.length)){
+  if((st.route&&st.route.length)||(st.kills&&st.kills.length)||(st.shots&&st.shots.length)){
     h+='<div class="card"><h3>Маршрут и таймлайн</h3><div id="battle-stream" style="display:flex;gap:20px;flex-wrap:wrap"></div></div>';
   }
 
@@ -2413,6 +2413,19 @@ function drawBattleStream(box,rec,onMapSelect){
       if(s0){ctx.fillStyle="#7ee0c0";ctx.strokeStyle="#0c0f14";ctx.lineWidth=1.5;
         ctx.beginPath();ctx.arc(s0[0],s0[1],5,0,7);ctx.fill();ctx.stroke();}
     }
+    // every shot *you* fired (hit or miss, lethal or not) - only ever
+    // captured for the selected player when it's you (battle_capture.py only
+    // tracks the controlling client's own shots, see its _on_show_shooter_tracer
+    // comment for why). Small and dim on purpose: drawn under the kill
+    // star/line below so a shot that happened to be a frag still reads as
+    // the highlighted kill marker, not a doubled-up dot.
+    if(b&&id===myId&&(st.shots||[]).length){
+      ctx.fillStyle="rgba(90,169,230,.4)";
+      st.shots.forEach(function(s){
+        var q=xy(s[1],s[2]);if(!q)return;
+        ctx.beginPath();ctx.arc(q[0],q[1],2.5,0,7);ctx.fill();
+      });
+    }
     (st.kills||[]).forEach(function(k){
       if(!b)return;
       if(isMineFor(k,id)){
@@ -2450,6 +2463,7 @@ function drawBattleStream(box,rec,onMapSelect){
     '<span style="color:#e2604f">●</span> смерть выбранного · '+
     '<span style="color:#5aa9e6">★</span> выстрел выбранного → <span style="color:#ff8c00">●</span> его фраг · '+
     '<span style="color:rgba(170,170,170,.9)">●</span> прочие фраги в бою'+
+    (((st.shots||[]).length)?' · <span style="color:rgba(90,169,230,.6)">·</span> твои выстрелы (все, не только фраги)':'')+
     (((st.bases||[]).length||(st.neutralPoints||[]).length)?' · <span style="color:#4caf7d">●</span>/<span style="color:#e2604f">●</span> базы (своя/чужая)'+
       ((st.neutralPoints||[]).length?' · <span style="color:rgba(170,170,170,.9)">●</span> нейтральная точка':''):'');
   mapCol.appendChild(legend);

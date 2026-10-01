@@ -59,6 +59,7 @@ def install():
         g_playerEvents.onAvatarReady += _on_avatar_ready
         g_playerEvents.onAvatarBecomePlayer += _on_become_player
         g_playerEvents.onArenaPeriodChange += _on_period_change
+        g_playerEvents.onShowShooterTracer += _on_show_shooter_tracer
         logs.note("battle_capture: hooks installed")
     except Exception:
         logs.exception("battle_capture: could not install hooks")
@@ -72,6 +73,7 @@ def remove():
         g_playerEvents.onAvatarReady -= _on_avatar_ready
         g_playerEvents.onAvatarBecomePlayer -= _on_become_player
         g_playerEvents.onArenaPeriodChange -= _on_period_change
+        g_playerEvents.onShowShooterTracer -= _on_show_shooter_tracer
     except Exception:
         pass
 
@@ -96,6 +98,9 @@ def _new_capture():
         "allyRoutes": {},           # accountId(str) -> [[t, x, z], ...] - allies are always visible
         "enemySpots": {},          # accountId(str) -> [[t, x, z], ...] - only while actually spotted
         "kills": [],                # [{t, victimAcc, attackerAcc, victimPos, attackerPos, mine}]
+        "shots": [],                 # [[t, x, z], ...] - every shot *I* fired (hit or miss,
+                                      # lethal or not); see _on_show_shooter_tracer below for
+                                      # why this is scoped to my own vehicle only, not everyone's.
         "deathAt": None,
         "myMaxHealth": None,
         "lastPos": {},              # vehicleID(str) -> [x, z], refreshed each tick
@@ -344,6 +349,46 @@ def _on_vehicle_killed(victim_id, attacker_id, *rest):
                   my_vid, rec["mine"], rec["iDied"])
     except Exception:
         logs.exception("battle_capture: _on_vehicle_killed")
+
+
+def _on_show_shooter_tracer(shooter, gunIndex):
+    # PlayerEvents.g_playerEvents.onShowShooterTracer(shooter, gunIndex) fires
+    # from Avatar.showTracer() every time a shell tracer starts - confirmed
+    # from a current decompiled client source (wotstat/wot-src, mt-ru branch,
+    # sources/res/scripts/client/Avatar.py) that this is a real, documented
+    # client method (entity_defs/Avatar.def marks it <ReplayExposureLevel>
+    # ALL_CLIENTS</ReplayExposureLevel>, i.e. not something only the shooter's
+    # own client ever receives - the method itself takes a shooterID/shooter
+    # entity argument distinct from "me", meaning the client-side event
+    # genuinely fires for shots from *other* vehicles too, not just mine).
+    #
+    # Scoped to my own vehicle only anyway (v1): confirming from a real battle
+    # whether an unspotted/off-screen enemy's shot reliably reaches this hook
+    # (vs. only ones within render/sound relevance) needs a live client check
+    # this environment can't do, and getting that wrong would silently make
+    # "other players' shots" an incomplete, misleading heat-map rather than a
+    # useful one. My own shots are unambiguous - shooter is always resolvable
+    # and always relevant to me - so that's the bounded, confident slice
+    # captured here. Widening to every vehicle later is a one-line change
+    # (drop the vid check below) plus storage-cap tuning, once confirmed live.
+    try:
+        cap = latest()
+        if cap is None:
+            return
+        vid = getattr(shooter, "id", None)
+        my_vid = cap.get("playerVehicleID")
+        if vid is None or my_vid is None or str(vid) != str(my_vid):
+            return
+        pos = getattr(shooter, "position", None)
+        if pos is None:
+            return
+        maxp = int(config.get("shots_max_points", 200) or 200)
+        if len(cap["shots"]) >= maxp:
+            return
+        t = round(time.time() - _battle_start_mono, 1)
+        cap["shots"].append([t, round(pos[0], 1), round(pos[2], 1)])
+    except Exception:
+        logs.exception("battle_capture: _on_show_shooter_tracer")
 
 
 def _own_pos(player, vid=None):
