@@ -250,7 +250,7 @@ def main():
           rec["killedMeBy"].get("realName") == "RealVrag2", rec["killedMeBy"])
     t1 = rec["teams"]["1"]["tierHistogram"]
     check("results: team1 tier histogram", t1.get("5") == 1 and t1.get("7") == 1, t1)
-    check("results: enemy team has 2", len(rec["teams"]["2"]["players"]) == 2)
+    check("results: enemy team has 3", len(rec["teams"]["2"]["players"]) == 3)
     vrag2_row = [x for x in rec["teams"]["2"]["players"] if x["accountId"] == 201][0]
     check("results: roster entry also exposes the real name behind an anonymizer fake",
           vrag2_row.get("realName") == "RealVrag2", vrag2_row)
@@ -286,6 +286,22 @@ def main():
     check("results: death time is None without a matching kill-feed entry",
           vrag2_row.get("deathAt") is None and vrag2_row.get("survived") is False, vrag2_row)
     check("results: no death time recorded for a survivor", ally.get("deathAt") is None, ally)
+
+    # real gap (task "death time missing for anonymized players", 2026-10):
+    # account 202 has WG's "скрыть боевую статистику" enabled, so
+    # sample_arena.json's vehicleIdToAccount never got an entry for its
+    # vehicle (vid 702) during the live battle - the exact same accountDBID=0
+    # situation battle_capture._refresh_roster hits for real,
+    # which is why the kill-feed entry for that death only has victimVid, not
+    # a resolved victimAcc. results._death_time_by_acc() must fall back to
+    # id_to_account (built from the post-battle "vehicles" payload, which is
+    # never anonymized) to still recover t=30.0 for this account instead of
+    # losing it the way the live-only resolution would.
+    vrag3_row = [x for x in rec["teams"]["2"]["players"] if x["accountId"] == 202][0]
+    check("results: death time recovered for an anonymized victim via post-battle vehicle id",
+          vrag3_row.get("deathAt") == 30.0, vrag3_row)
+    check("results: anonymized victim's real name still resolves normally",
+          vrag3_row.get("realName") == "RealVrag3", vrag3_row)
 
     # my_team must not fall back to capture["team"] (BigWorld's live player.team,
     # which can use a different base/convention than the "1"/"2" strings used
