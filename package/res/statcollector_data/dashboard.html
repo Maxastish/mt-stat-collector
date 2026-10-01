@@ -1939,6 +1939,23 @@ function fmtSessionDur(sec){
   var h=Math.floor(sec/3600),m=Math.floor((sec%3600)/60);
   return h?(h+"ч "+m+"м"):(m+"м");
 }
+// request (2026-10): winrate/avg-damage/avg-WN8 shown right next to
+// the session duration in the break divider - "как прошла сессия" at a
+// glance, without opening the session picker or filtering down to it.
+function sessionStatsText(sess){
+  var b=sess.battles,n=b.length;
+  if(!n)return "";
+  var wins=0,dmgSum=0,wn8Sum=0,wn8N=0;
+  b.forEach(function(e){
+    if(e.result==="win")wins++;
+    dmgSum+=e.dmg||0;
+    if(e.wn8!=null){wn8Sum+=e.wn8;wn8N++;}
+  });
+  var wr=Math.round(100*wins/n);
+  var parts=[wr+"% побед","ср. урон "+num(Math.round(dmgSum/n))];
+  if(wn8N)parts.push("ср. WN8 "+num(Math.round(wn8Sum/wn8N)));
+  return parts.join(" · ");
+}
 function ruBattlesWord(n){
   var n10=n%10,n100=n%100;
   if(n100>=11&&n100<=14)return "боёв";
@@ -2076,7 +2093,8 @@ function renderBattles(root){
         if(div.big){
           html+='<tr class="session-break"><td colspan="18"><div class="session-break-line">'+
             '<span>Сессия · '+fmtSessionDur(div.session.end-div.session.start)+' · '+
-            div.session.battles.length+' '+ruBattlesWord(div.session.battles.length)+'</span></div></td></tr>';
+            div.session.battles.length+' '+ruBattlesWord(div.session.battles.length)+
+            ' · '+sessionStatsText(div.session)+'</span></div></td></tr>';
         }else{
           html+='<tr class="session-note"><td colspan="18"><span class="tag session-note-tag">'+
             '⋯ была сессия в другом режиме: '+esc(div.modes.join(", "))+'</span></td></tr>';
