@@ -348,6 +348,26 @@ def main():
     check("results: Comp7 gameplay mapped", results_mod._GAMEPLAY_RU.get("comp7") == u"Натиск")
     check("results: bonusType 50 mapped to Полигон", results_mod._BONUS_TYPE_RU.get(50) == u"Полигон")
 
+    # bug report (2026-10-01, "в Натиске не показываются очки"): Натиск
+    # rating points were never captured at all - only the ordinary damage/
+    # frags/xp fields every mode shares. Field names taken from a real,
+    # working open-source mod (github.com/wotstat/wotstat-analytics) since
+    # this project's own real payload dumps happen to all be from ordinary
+    # random battles, not a real Натиск one yet - see _comp7_block()'s
+    # docstring for the diagnostic dump that verifies this on the next
+    # real occurrence.
+    check("results: an ordinary battle (no comp7 fields in avatar) has no comp7 block",
+          rec["personal"]["comp7"] is None, rec["personal"]["comp7"])
+    comp7_block = results_mod._comp7_block({"comp7RatingDelta": 34, "comp7Rating": 5200,
+                                            "comp7QualBattleIndex": 2, "comp7QualActive": True})
+    check("results: _comp7_block computes rating as pre-battle rating + delta",
+          comp7_block == {"ratingDelta": 34, "rating": 5234, "qualBattleIndex": 2, "qualActive": True},
+          comp7_block)
+    check("results: _comp7_block is None when comp7RatingDelta is absent (not a Натиск battle)",
+          results_mod._comp7_block({"someOtherField": 1}) is None)
+    check("results: _comp7_block is None for an empty/missing avatar",
+          results_mod._comp7_block({}) is None and results_mod._comp7_block(None) is None)
+
     # bonusType 21/52 showed up in real data (2026-09, 5 and 52 battles
     # respectively) falling back to the raw "Бой #21"/"Бой #52" labels -
     # confirmed in game real names.

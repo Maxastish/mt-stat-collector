@@ -236,6 +236,12 @@
   .tag{display:inline-block;padding:2px 8px;font-size:11px;font-weight:600}
   .cls-badge{display:inline-block;vertical-align:middle}
   .cls-icon{height:16px;width:16px;object-fit:contain;vertical-align:middle;filter:drop-shadow(0 0 1px rgba(0,0,0,.6))}
+  /* the real flag asset (see nationFlag() below) is a wide emblem+ribbon
+     banner, not a square icon - clip it to a square box sized to the
+     banner's own height so only the emblem at its left edge shows and the
+     stretched decorative tail gets cropped away instead of shrunk in */
+  .nation-flag{display:inline-block;vertical-align:middle;width:20px;height:20px;overflow:hidden;background:var(--panel2);border:1px solid var(--line)}
+  .nation-flag img{height:100%;width:auto;display:block}
   .mastery-icon-lg{height:48px;width:48px;object-fit:contain;vertical-align:middle;filter:drop-shadow(0 0 1px rgba(0,0,0,.6))}
   /* bumped from 21px per real feedback (2026-09) - too small to read the
      class number at a glance in the Бои table's ЗНАК column */
@@ -479,6 +485,14 @@
         <input type="range" id="theme-brightness" min="40" max="160" step="5" value="100">
       </div>
     </div>
+    <div class="theme-section">
+      <span class="theme-section-label">Фильтры</span>
+      <div class="theme-mode-row"><button type="button" class="chip" id="settings-instant-filters"></button></div>
+    </div>
+    <div class="theme-section">
+      <span class="theme-section-label">Таблицы</span>
+      <div class="theme-mode-row"><button type="button" class="chip" id="settings-color-by-tank">Красить урон/опыт по танку</button></div>
+    </div>
   </div>
 </div>
 
@@ -648,6 +662,14 @@ function syncThemeUI(){
     var w = vbar.clientWidth || 300;
     vdot.style.left = (hsv.v*w)+"px";
   }
+
+  var instantBtn = document.getElementById("settings-instant-filters");
+  if(instantBtn){
+    instantBtn.textContent = INSTANT_FILTERS ? "Применять фильтры сразу" : "Применять после кнопки «Применить»";
+    instantBtn.classList.toggle("on", INSTANT_FILTERS);
+  }
+  var colorByTankBtn = document.getElementById("settings-color-by-tank");
+  if(colorByTankBtn)colorByTankBtn.classList.toggle("on", COLOR_BY_TANK);
 }
 
 function setAccentFromHsv(h,s,v){
@@ -728,6 +750,21 @@ function bindThemeDrawer(){
     var hsv=rgbToHsv(rgb.r,rgb.g,rgb.b);
     setAccentFromHsv(hsv.h, hsv.s, v);
   });
+
+  var instantBtn=document.getElementById("settings-instant-filters");
+  if(instantBtn)instantBtn.onclick=function(){
+    INSTANT_FILTERS=!INSTANT_FILTERS;
+    saveInstantFilters(INSTANT_FILTERS);
+    syncThemeUI();
+    render();
+  };
+  var colorByTankBtn=document.getElementById("settings-color-by-tank");
+  if(colorByTankBtn)colorByTankBtn.onclick=function(){
+    COLOR_BY_TANK=!COLOR_BY_TANK;
+    saveColorByTank(COLOR_BY_TANK);
+    colorByTankBtn.classList.toggle("on",COLOR_BY_TANK);
+    render();
+  };
 }
 function bindDrag(el, onMove){
   function point(e){
@@ -817,22 +854,25 @@ var NATION_CODE={ussr:"SU",germany:"DE",usa:"US",uk:"GB",france:"FR",china:"CN",
 var NATION_COLOR={ussr:"#c9776b",germany:"#8a93a6",usa:"#7fae6e",uk:"#5b9c8f",france:"#5a8fc9",
   china:"#c9a227",japan:"#b85c8a",poland:"#9a6fc9",italy:"#5fb0b0",czech:"#8fa15c",sweden:"#c2b356",
   intunion:"#a89968"};
-// tried a real flag image here (glossary-static-cdn.lesta.ru/icons/wot/
-// current/nations/<nation>_131x31.png, confirmed live) but real feedback
-// (2026-09, screenshot) was that it reads as a dark, illegibly long smear
-// at table-row size - turns out that CDN asset is a muted, diagonal
-// decorative banner (an emblem faded into a dark gradient ribbon), not a
-// crisp flag icon, so shrinking it to ~14px just loses the emblem
-// entirely. The compact, square, clearly-a-flag icon set that WOULD work
-// here (gui/maps/icons/filters/nations/<nation>.png) isn't mirrored on the
-// public CDN (confirmed 404) - and per project convention we don't bundle
-// extracted client assets, only reference the real public CDN. Reverted
-// to the plain colored code pill, which is small, sharp and unambiguous
-// at any size.
-function nationBadge(n){
+// real flag image, same CDN as classBadge()'s icons (glossary-static-cdn.
+// lesta.ru/icons/wot/current/nations/<nation>_131x31.png, confirmed live).
+// Previously reverted (2026-09) because that asset is a wide emblem+ribbon
+// banner, not a square icon - shrunk whole to row height it read as a dark
+// smear. Cropped to a square instead (see .nation-flag above), which keeps
+// only the emblem at the banner's left edge and clips the stretched tail
+// away rather than shrinking it in. intunion (fictional multi-national
+// faction) has no real-world flag, so it keeps the old colored-code pill.
+var NATION_FLAG_CDN="https://glossary-static-cdn.lesta.ru/icons/wot/current/nations/";
+function nationFlag(n){
   if(!n)return "";
   var col=NATION_COLOR[n]||"#5a6472";
-  return '<span class="tag" style="background:'+col+'22;color:'+col+'" title="'+esc(nationRu(n))+'">'+esc(NATION_CODE[n]||n)+'</span>';
+  if(n==="intunion")
+    return '<span class="tag" style="background:'+col+'22;color:'+col+'" title="'+esc(nationRu(n))+'">'+esc(NATION_CODE[n]||n)+'</span>';
+  return '<span class="nation-flag" title="'+esc(nationRu(n))+'">'+
+    '<img src="'+NATION_FLAG_CDN+encodeURIComponent(n)+'_131x31.png" alt="'+esc(nationRu(n))+'" '+
+      'onerror="this.style.display=\'none\';this.nextElementSibling.style.display=\'inline-block\'">'+
+    '<span class="tag" style="display:none;background:'+col+'22;color:'+col+'">'+esc(NATION_CODE[n]||n)+'</span>'+
+  '</span>';
 }
 var MASTERY_NAME=["","3 класс","2 класс","1 класс","Мастер"];
 var MASTERY_COLOR=["","#8a93a6","#6fae8f","#5a8fc9","#d4af37"];
@@ -1014,6 +1054,26 @@ function wrColor(v){
 }
 function wn8Cell(v){return '<b style="color:'+wn8Color(v)+'"'+(v==null?' title="Нет данных WN8 для этого танка (обычно коллекционные/спец. машины вне таблицы)"':'')+'>'+(v==null?"—":num(v))+'</b>';}
 function wrCell(v){return '<b style="color:'+wrColor(v)+'">'+pct(v)+'</b>';}
+// "Красить урон/опыт по танку" setting: colors a battle's own damage/xp the
+// same way wn8Cell colors WN8, instead of a flat/universal scale - "was this
+// good for THIS tank". There isn't a separate per-tank
+// expected damage/xp available here to build a second scale from: wn8exp.json
+// (the real expected-value table) is consumed entirely server-side (see
+// wn8.py) and keyed by a numeric tank id that only Python's roster resolution
+// knows - neither the table nor that id ever reaches window.__DATA__. A
+// battle's own wn8 is already computed from that same tank-specific expected
+// value, so it's reused directly as the "how good was this for this tank"
+// signal rather than inventing a redundant lookup. Naturally falls back to
+// the plain style wherever no wn8 exists for that battle (spec/collectible
+// tank - same case wn8Cell already shows "—" for; or another player's
+// battle, which never has a per-battle wn8 to begin with - see teamTable()).
+function tankValColor(wn8v){
+  return (COLOR_BY_TANK && wn8v!=null && !isNaN(wn8v)) ? wn8Color(wn8v) : null;
+}
+function tankValCell(v,wn8v){
+  var c=tankValColor(wn8v);
+  return c?('<span style="color:'+c+'">'+num(v)+'</span>'):num(v);
+}
 // WG's own "Личный рейтинг" (global_rating, from account/info) - unlike WN8
 // there's no published formula/thresholds for it (same "no real cited
 // source" reason issue #1/WNX got closed without a color scale), so this
@@ -1032,7 +1092,22 @@ function defaultTypes(){
 function emptyFilters(){
   return {from:"",to:"",timeFrom:"",timeTo:"",session:"",maps:[],tanks:[],tiers:[],types:defaultTypes(),results:[],classes:[],nations:[],dmgMin:"",dmgMax:""};
 }
-var F = emptyFilters();
+// bug report (2026-10-01, "не сохраняются фильтры при обновлении
+// страницы"): F only ever lived in memory - a plain F5 silently threw away
+// every applied filter. Persisted the same way BATTLES_LIMIT already is.
+var FILTERS_KEY="statcollector_filters_v1";
+function saveFilters(){
+  try{localStorage.setItem(FILTERS_KEY, JSON.stringify(F));}catch(e){}
+}
+function loadFilters(){
+  try{
+    var raw=localStorage.getItem(FILTERS_KEY);
+    if(!raw)return emptyFilters();
+    var saved=JSON.parse(raw);
+    return Object.assign(emptyFilters(), saved);
+  }catch(e){return emptyFilters();}
+}
+var F = loadFilters();
 var TANKQ="";
 var TANK_POOL={};
 var NATION_RU={ussr:"СССР",germany:"Германия",usa:"США",uk:"Великобритания",france:"Франция",
@@ -1156,6 +1231,36 @@ function tankChipsHtml(namesMap,selected,query){
   if(!shown.length)return '<span class="muted" style="font-size:11px">ничего не найдено</span>';
   return shown.map(function(k){return chip("tank",k,namesMap[k]||k,null,selected.indexOf(k)>=0);}).join("");
 }
+// reads the filter form's current DOM state into F - shared by the
+// "Применить" button and, when INSTANT_FILTERS is on, by every filter
+// control's own change handler (see onFilterControlChanged() below).
+function syncFiltersFromForm(){
+  function val(id){var el=document.getElementById(id);return el?el.value:"";}
+  function chipVal(group){
+    var els=document.querySelectorAll('.chiprow[data-group="'+group+'"] .chip.on');
+    return Array.prototype.map.call(els,function(c){return c.dataset.value;});
+  }
+  var sessionDisplay=document.getElementById("f-session-display");
+  F.from=val("f-from");F.to=val("f-to");
+  F.timeFrom=val("f-timefrom");F.timeTo=val("f-timeto");
+  F.session=sessionDisplay?(sessionDisplay.dataset.value||""):"";
+  F.dmgMin=clampDmg(val("f-dmgmin"));F.dmgMax=clampDmg(val("f-dmgmax"));
+  F.maps=mapTilesVal();F.tanks=chipVal("tank");F.tiers=chipVal("tier");
+  F.types=chipVal("type");F.results=chipVal("result");
+  F.classes=chipVal("class");F.nations=chipVal("nation");
+}
+// request (2026-10-01, default ON): re-applies the filter immediately
+// instead of waiting for "Применить" - called from bindFilters() below for
+// every control on the filter form itself, and from the handful of spots
+// outside it (calendar day pick, damage preset, session pick) that set a
+// filter input's value programmatically and so never fire a native change
+// event of their own.
+function onFilterControlChanged(){
+  if(!INSTANT_FILTERS)return;
+  syncFiltersFromForm();
+  saveFilters();
+  render();
+}
 function filtersBar(){
   var maps=uniq(IDX.map(function(e){return e.map;}));
   var mapNames={};IDX.forEach(function(e){if(e.map)mapNames[e.map]=e.mapName||e.map;});
@@ -1222,7 +1327,10 @@ function filtersBar(){
       'style="font-size:10px;padding:1px 6px;margin-left:6px" title="Переключить миникарта/загрузочный экран">'+
       (MAP_ART_MODE?"🖼 арт":"🗺 миникарта")+'</button></label>'+
     mapTiles(maps,mapNames,F.maps,mapCountsNow)+
-    '<div style="margin-top:10px"><button class="btn" id="f-apply">Применить</button>'+
+    // redundant once INSTANT_FILTERS is on (every control already re-applies
+    // itself) - hidden rather than removed, so switching the setting back
+    // off in Оформление is a plain re-render, no extra wiring needed
+    '<div style="margin-top:10px"><button class="btn" id="f-apply"'+(INSTANT_FILTERS?' style="display:none"':'')+'>Применить</button>'+
     '<button class="btn ghost" id="f-reset">Сбросить</button>'+
     '</div><div class="muted" id="f-count" style="margin-top:8px"></div></div>';
   return html;
@@ -1232,6 +1340,7 @@ function bindFilters(rerender){
     row.onclick=function(e){
       var b=e.target.closest(".chip");if(!b)return;
       b.classList.toggle("on");
+      onFilterControlChanged();
     };
   });
   var mapArtBtn=document.getElementById("f-map-art-toggle");
@@ -1240,12 +1349,17 @@ function bindFilters(rerender){
   if(mp)mp.addEventListener("click",function(e){
     var t=e.target.closest(".maptile");if(!t)return;
     t.classList.toggle("sel");
+    onFilterControlChanged();
   });
   ["f-dmgmin","f-dmgmax"].forEach(function(id){
     var el=document.getElementById(id);
     if(!el)return;
     el.addEventListener("focus",function(){showDmgSuggest(id);});
     el.addEventListener("click",function(e){e.stopPropagation();showDmgSuggest(id);});
+  });
+  ["f-from","f-to","f-timefrom","f-timeto","f-dmgmin","f-dmgmax"].forEach(function(id){
+    var el=document.getElementById(id);
+    if(el)el.addEventListener("change",onFilterControlChanged);
   });
   document.addEventListener("click",function(e){
     var pop=document.getElementById("dmg-pop");
@@ -1267,10 +1381,6 @@ function bindFilters(rerender){
     TANKQ=this.value;
     document.getElementById("f-tank-chips").innerHTML=tankChipsHtml(TANK_POOL,F.tanks,TANKQ);
   });
-  function chipVal(group){
-    var els=document.querySelectorAll('.chiprow[data-group="'+group+'"] .chip.on');
-    return Array.prototype.map.call(els,function(c){return c.dataset.value;});
-  }
   document.querySelectorAll(".cal-btn").forEach(function(btn){
     btn.onclick=function(e){
       e.stopPropagation();
@@ -1290,21 +1400,16 @@ function bindFilters(rerender){
     if(pop&&pop.style.display!=="none"&&!pop.contains(e.target)&&!e.target.closest(".cal-btn"))pop.style.display="none";
   });
   var a=document.getElementById("f-apply");if(a)a.onclick=function(){
-    F.from=val("f-from");F.to=val("f-to");
-    F.timeFrom=val("f-timefrom");F.timeTo=val("f-timeto");
-    F.session=sessionDisplay?(sessionDisplay.dataset.value||""):"";
-    F.dmgMin=clampDmg(val("f-dmgmin"));F.dmgMax=clampDmg(val("f-dmgmax"));
-    F.maps=mapTilesVal();F.tanks=chipVal("tank");F.tiers=chipVal("tier");
-    F.types=chipVal("type");F.results=chipVal("result");
-    F.classes=chipVal("class");F.nations=chipVal("nation");
+    syncFiltersFromForm();
+    saveFilters();
     rerender();
   };
   var r=document.getElementById("f-reset");if(r)r.onclick=function(){
     F=emptyFilters();
     TANKQ="";
+    saveFilters();
     rerender();
   };
-  function val(id){var el=document.getElementById(id);return el?el.value:"";}
 }
 
 // calendar popover for the Даты inputs: a real month grid with a dot on
@@ -1362,6 +1467,7 @@ function bindCalendar(pop,forId){
     cell.onclick=function(){
       document.getElementById(forId).value=cell.dataset.date;
       pop.style.display="none";
+      onFilterControlChanged();
     };
   });
   var prev=document.getElementById("cal-prev");
@@ -1398,12 +1504,36 @@ function showDmgSuggest(forId){
     b.onclick=function(){
       document.getElementById(forId).value=b.dataset.dmg;
       pop.style.display="none";
+      onFilterControlChanged();
     };
   });
 }
 
 /* ---------- tabs ---------- */
 var TAB="battles", SORT={battles:{k:"ts",dir:-1}};
+// bug report (2026-10-01, "кнопка back через спец. кнопку на мыши не
+// работает"): the page never touched history at all - every navigation
+// (tab switch, opening a battle/player, "<- назад") just overwrote #main
+// in place, so the mouse side-button (browser back) had nothing of ours in
+// the history stack to go back to. OPEN_BATTLE_ID/OPEN_PLAYER_ID track
+// which detail view (if any) is currently open so a history entry can
+// capture the full navigation state, not just the tab.
+var OPEN_BATTLE_ID=null, OPEN_PLAYER_ID=null;
+function navState(){return {tab:TAB,battleId:OPEN_BATTLE_ID,playerId:OPEN_PLAYER_ID};}
+function pushNavState(){
+  try{history.pushState(navState(),"");}catch(e){}
+}
+function applyNavState(st){
+  st=st||{tab:"battles",battleId:null,playerId:null};
+  TAB=st.tab||"battles";
+  Array.prototype.forEach.call(document.getElementById("nav").children,function(x){
+    x.classList.toggle("active",x.dataset.tab===TAB);
+  });
+  if(st.battleId)openBattle(st.battleId,true);
+  else if(st.playerId)openPlayer(st.playerId,true);
+  else{OPEN_BATTLE_ID=null;OPEN_PLAYER_ID=null;render();}
+}
+window.addEventListener("popstate",function(e){applyNavState(e.state);});
 
 // feedback (2026-09, "прокрутка боев мешает"): rendering every matching
 // battle in one giant table made the Бои tab scroll forever at a few hundred
@@ -1423,10 +1553,37 @@ function saveBattlesLimit(v){
   try{localStorage.setItem(BATTLES_LIMIT_KEY, v==null?"all":String(v));}catch(e){}
 }
 var BATTLES_LIMIT=loadBattlesLimit();
+
+// request (2026-10-01, default ON): filters used to only take effect
+// after pressing "Применить" - instant re-filtering on every control change
+// is now the default; the old click-to-apply flow stays available from
+// Оформление for anyone who prefers it. See onFilterControlChanged() above.
+var INSTANT_FILTERS_KEY="statcollector_instant_filters_v1";
+function loadInstantFilters(){
+  try{
+    var v=localStorage.getItem(INSTANT_FILTERS_KEY);
+    return v===null?true:v==="1";
+  }catch(e){return true;}
+}
+function saveInstantFilters(v){
+  try{localStorage.setItem(INSTANT_FILTERS_KEY, v?"1":"0");}catch(e){}
+}
+var INSTANT_FILTERS=loadInstantFilters();
+
+// request (2026-10-01, default OFF): colors a battle's own damage/xp
+// cells the same way wn8Cell colors WN8 - see tankValColor() above.
+var COLOR_BY_TANK_KEY="statcollector_color_by_tank_v1";
+function loadColorByTank(){
+  try{return localStorage.getItem(COLOR_BY_TANK_KEY)==="1";}catch(e){return false;}
+}
+function saveColorByTank(v){
+  try{localStorage.setItem(COLOR_BY_TANK_KEY, v?"1":"0");}catch(e){}
+}
+var COLOR_BY_TANK=loadColorByTank();
 document.getElementById("nav").addEventListener("click",function(e){
   var b=e.target.closest("button");if(!b)return;
   Array.prototype.forEach.call(this.children,function(x){x.classList.toggle("active",x===b);});
-  TAB=b.dataset.tab;render();
+  TAB=b.dataset.tab;OPEN_BATTLE_ID=null;OPEN_PLAYER_ID=null;render();pushNavState();
 });
 
 function render(){
@@ -1721,6 +1878,7 @@ function selectSession(value){
   display.dataset.value=value;
   display.value=sessionDisplayText(value);
   document.getElementById("session-pop").style.display="none";
+  onFilterControlChanged();
 }
 function showSessionPop(anchorEl){
   SESSION_VISIBLE=SESSION_INITIAL_COUNT;
@@ -1860,11 +2018,11 @@ function renderBattles(root){
       '<td>'+esc(e.battleType||"")+battleTypeSuffix(e)+'</td>'+
       '<td>'+resultCell(e.result)+'</td>'+
       '<td>'+roman(e.tier)+'</td>'+
-      '<td>'+nationBadge(e.nation)+'</td>'+
+      '<td>'+nationFlag(e.nation)+'</td>'+
       '<td>'+classBadge(e["class"])+'</td>'+
-      '<td>'+esc(e.tankName||e.tank||"?")+'</td>'+
-      '<td>'+num(e.dmg)+'</td><td>'+num(e.frags)+'</td><td>'+num(e.assist)+'</td><td>'+num(e.blocked)+'</td>'+
-      '<td>'+num(e.xp)+'</td><td>'+wn8Cell(e.wn8)+'</td><td>'+num(e.credits)+'</td>'+
+      '<td'+(e.nation?' style="background:'+(NATION_COLOR[e.nation]||"#5a6472")+'22"':'')+'>'+esc(e.tankName||e.tank||"?")+'</td>'+
+      '<td>'+tankValCell(e.dmg,e.wn8)+'</td><td>'+num(e.frags)+'</td><td>'+num(e.assist)+'</td><td>'+num(e.blocked)+'</td>'+
+      '<td>'+tankValCell(e.xp,e.wn8)+'</td><td>'+wn8Cell(e.wn8)+'</td><td>'+num(e.credits)+'</td>'+
       '<td>'+masteryBadge(e.mastery,true)+'</td></tr>';
   });
   html+='</tbody></table>';
@@ -1875,12 +2033,14 @@ function renderBattles(root){
 }
 
 /* ---------- Детали боя ---------- */
-function openBattle(id){
+function openBattle(id,fromHistory){
   var rec=(D.battles||{})[String(id)];
   var root=document.getElementById("main");
+  OPEN_BATTLE_ID=id;OPEN_PLAYER_ID=null;
+  if(!fromHistory)pushNavState();
   if(!rec){root.innerHTML='<button class="back">← назад</button><div class="empty">Полная запись этого боя не сохранена (хранятся только последние '+
     (Object.keys(D.battles||{}).length)+'). Сводные данные есть во вкладках «Бои» и «Сводка».</div>';
-    root.querySelector(".back").onclick=render;return;}
+    root.querySelector(".back").onclick=function(){history.back();};return;}
   var p=rec.personal||{}, v=p.vehicle||{};
   var myTeam=String(rec.myTeam||"1"), enemyTeam=myTeam==="1"?"2":"1";
   var killedIds={};(rec.iKilled||[]).forEach(function(k){if(k&&k.accountId)killedIds[k.accountId]=1;});
@@ -1922,13 +2082,17 @@ function openBattle(id){
     gmSub="% не считается вне случайных боёв · "+gmSub;
   }
   h+='<div class="grid3">'+
-     kpi("Мой урон",num(p.damage))+kpi("Фраги",num(p.frags))+
+     kpi("Мой урон",num(p.damage),null,tankValColor(p.wn8))+kpi("Фраги",num(p.frags))+
      kpi("Ассист",num((p.assistRadio||0)+(p.assistTrack||0)+(p.assistStun||0)))+
      kpi("Заблокировано",num(p.blocked))+kpi("Засвет",num(p.spotted))+
      kpi("Серебро",num(p.credits),creditsSub,p.credits<0?"#e2604f":null)+
-     kpi("Опыт",num(p.xp),"чистый: "+num(p.originalXP))+
+     kpi("Опыт",num(p.xp),"чистый: "+num(p.originalXP),tankValColor(p.wn8))+
      kpi("Боны",num(p.bonds))+
      kpi("WN8 за бой",p.wn8==null?"—":num(p.wn8),p.wn8==null?"нет в таблице WN8 (спец./коллекционный танк)":null,wn8Color(p.wn8))+
+     // Натиск (comp7) rating points - bug report (2026-10-01, "в Натиске
+     // не показываются очки"), only present on that mode's battles.
+     (p.comp7?kpi("Натиск: очки",(p.comp7.ratingDelta>=0?"+":"")+num(p.comp7.ratingDelta),
+       "рейтинг: "+num(p.comp7.rating),p.comp7.ratingDelta>=0?"#4caf7d":"#e2604f"):"")+
      kpi("Знак классности",masteryBadge(p.markOfMastery,false,true))+
      kpi("Отметка на орудии",gmValue,gmSub)+
      '</div>';
@@ -1955,7 +2119,7 @@ function openBattle(id){
   }
 
   root.innerHTML=h;
-  root.querySelector(".back").onclick=render;
+  root.querySelector(".back").onclick=function(){history.back();};
   bindRepButtons(root);
 
   var stream=null;
@@ -2631,7 +2795,7 @@ function teamTable(title,team,meId,killedIds,killerId){
     return '<tr class="clickable'+(me?" me":"")+'" data-pid="'+esc(pl.accountId)+'" title="Показать на карте и таймлайне">'+
       '<td>'+kb+esc(displayName)+(pl.clan?' <span class="muted">['+esc(pl.clan)+']</span>':'')+(pl.realName?anonBadge(pl.name):'')+'</td>'+
       '<td>'+roman(pl.tier)+' '+esc(pl.vehicleName||pl.vehicle||"")+'</td>'+
-      '<td>'+num(pl.damage)+'</td><td>'+num(pl.frags)+'</td>'+
+      '<td>'+tankValCell(pl.damage,pl.wn8)+'</td><td>'+num(pl.frags)+'</td>'+
       '<td>'+wn8Cell(st.wn8)+'</td><td>'+ratingCell(st.globalRating)+'</td><td>'+wrCell(st.winRate)+'</td>'+
       '<td>'+num(st.battles)+'</td><td>'+miniMedals(pl.achievements)+'</td>'+
       '<td>'+deathCell(pl)+'</td>'+
@@ -3025,8 +3189,10 @@ function renderPlayers(root){
   root.querySelectorAll("tr[data-pid]").forEach(function(tr){tr.onclick=function(){openPlayer(tr.dataset.pid);};});
 }
 
-function openPlayer(aid){
+function openPlayer(aid,fromHistory){
   var s=(D.playersSeen||{})[aid];if(!s)return;
+  OPEN_PLAYER_ID=aid;OPEN_BATTLE_ID=null;
+  if(!fromHistory)pushNavState();
   var root=document.getElementById("main");
   var tanks=topList(s.tanks,10), maps=topList(s.maps,10), servers=topList(s.servers,10);
   var metResults=(s.wins||0)+(s.losses||0)+(s.draws||0);
@@ -3052,12 +3218,13 @@ function openPlayer(aid){
     '</div></div>';
   }
   root.innerHTML=h;
-  root.querySelector(".back").onclick=render;
+  root.querySelector(".back").onclick=function(){history.back();};
   bindRepButtons(root);
 }
 
 bindThemeDrawer();
 render();
+try{history.replaceState(navState(),"");}catch(e){}
 
 // see the .scroll.can-scroll-* CSS above - watches every scrollable table
 // wrapper (Бои, team rosters, Игроки, ...) regardless of which render

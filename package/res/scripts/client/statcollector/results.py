@@ -324,7 +324,7 @@ def parse(payload, expected_values, capture=None, my_account_id=None):
     personal_block, i_killed, killed_me_by = _personal_block(
         me_veh, me_id, my_vehicle_id, vehicles, players, id_to_account,
         result, expected_values, _capture_hint(capture, str(me_id)),
-        me_key, capture)
+        me_key, capture, personal.get("avatar", {}))
 
     record = {
         "id": _int(arena_unique_id),
@@ -465,9 +465,11 @@ def _note_uncovered_tank(tcd, rv):
 
 
 def _personal_block(me_veh, me_id, my_vehicle_id, vehicles, players, id_to_account,
-                    result, expected_values, hint=None, me_key=None, capture=None):
+                    result, expected_values, hint=None, me_key=None, capture=None,
+                    avatar=None):
     me_veh = me_veh or {}
     capture = capture or {}
+    avatar = avatar or {}
     # the personal dict is keyed by the vehicle's type-compact-descr, which for
     # vehicles equals the WG/Lesta tank_id used by the WN8 expected-values table
     tcd = me_veh.get("typeCompDescr") or _int(me_key)
@@ -564,8 +566,43 @@ def _personal_block(me_veh, me_id, my_vehicle_id, vehicles, players, id_to_accou
         # previous battle in our own history, not read directly.
         "marksOnGun": me_veh.get("marksOnGun", 0) or 0,
         "achievements": _achievements(me_veh),
+        "comp7": _comp7_block(avatar),
     }
     return block, i_killed, killed_me_by
+
+
+def _comp7_block(avatar):
+    # bug report (2026-10-01, "в Натиске не показываются очки"): Натиск is
+    # WG/Lesta's "comp7" gameplay (see bonusType 41/43 -> "Натиск" above) and
+    # its rating-points delta was never captured at all - we only ever
+    # parsed the ordinary damage/frags/xp fields every mode shares.
+    # Field names (comp7RatingDelta/comp7Rating under personal.avatar, and
+    # that "rating" = pre-battle comp7Rating + comp7RatingDelta) are taken
+    # from github.com/wotstat/wotstat-analytics's onBattleResultLogger.py
+    # (confirmed working real code, not a guess) - NOT yet independently
+    # confirmed against this project's own real payload dump, since the one
+    # real dump on hand (data/debug/first_result_dump.json) happens to be
+    # from an ordinary random battle, not a Натиск one. debug.
+    # dump_dict_once() below captures one real Натиск payload the next time
+    # this fires, the same cautious pattern used for the service-channel
+    # investigation, so this can be verified rather than trusted blind.
+    if not avatar:
+        return None
+    delta = avatar.get("comp7RatingDelta")
+    if delta is None:
+        return None
+    pre_rating = avatar.get("comp7Rating", 0) or 0
+    try:
+        from statcollector import debug
+        debug.dump_dict_once("comp7Avatar", avatar)
+    except Exception:
+        pass
+    return {
+        "ratingDelta": delta,
+        "rating": pre_rating + delta,
+        "qualBattleIndex": avatar.get("comp7QualBattleIndex", 0) or 0,
+        "qualActive": bool(avatar.get("comp7QualActive", False)),
+    }
 
 
 def _credits_gross(me_veh):
