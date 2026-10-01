@@ -1030,6 +1030,55 @@ def main():
     check("kttc_api: enrich_accounts queues a batch once the Lesta API is NOT configured",
           kttc_api._q.qsize() == 1)
     kttc_api._q.get_nowait()  # drain, don't actually start the worker in selftest
+    kttc_api._pending.discard(12345)  # worker never ran, so release manually
+
+    # 2026-10-01: enrich_accounts() is called twice per battle (battle start
+    # and battle end, see main.py) for almost the same roster. Found while
+    # investigating persistently-missing WN8/winrate for "far from everyone"
+    # in the roster tab: cache.stale_accounts() (the only de-dup
+    # _process_batch had) only knows about ids already written to disk, so
+    # the second call used to re-queue every id the first call hadn't
+    # fetched yet, doubling the sequential 10s-paced fetch slots needed to
+    # ever clear one battle's roster. enrich_accounts() now also tracks
+    # in-flight ids itself (_pending) so a repeat call for the same
+    # not-yet-fetched id is a no-op instead of a duplicate queue entry.
+    assert kttc_api._q.qsize() == 0 and not kttc_api._pending
+    kttc_api.enrich_accounts([111, 222])
+    kttc_api.enrich_accounts([222, 333])  # 222 overlaps with the first call
+    check("kttc_api: enrich_accounts skips ids already pending from an "
+          "earlier call (battle-start/battle-end double-queue bug)",
+          kttc_api._q.qsize() == 2
+          and sorted(kttc_api._q.get_nowait()) == [111, 222]
+          and sorted(kttc_api._q.get_nowait()) == [333],
+          kttc_api._pending)
+    check("kttc_api: enrich_accounts tracks both batches' ids as pending",
+          kttc_api._pending == set([111, 222, 333]), kttc_api._pending)
+
+    kttc_api._pending.clear()  # both batches drained above without running _process_batch
+
+    # _process_batch itself must release ids from _pending as it resolves
+    # them (fresh-cached ids immediately, fetched ids after each request),
+    # and must release any left unprocessed (e.g. a mid-batch exception) so
+    # a later enrich_accounts() call for the same id isn't a silent no-op
+    # forever.
+    orig_http_json = kttc_api._http_json
+    orig_sleep = time.sleep
+    fetched = []
+    try:
+        kttc_api._http_json = lambda url: fetched.append(url) or None  # no live HTTP in selftest
+        time.sleep = lambda s: None  # don't actually wait 10s per id in a test
+        cache_mod.write(444, {"account_id": 444, "kttcFetchedAt": int(time.time())})  # already fresh
+        kttc_api._pending.update([444, 555])
+        kttc_api._process_batch([444, 555])
+        check("kttc_api: _process_batch releases an already-fresh id from "
+              "_pending without fetching it", len(fetched) == 1 and "/555/" in fetched[0],
+              (fetched, kttc_api._pending))
+        check("kttc_api: _process_batch releases a fetched id from _pending too",
+              not kttc_api._pending, kttc_api._pending)
+    finally:
+        kttc_api._http_json = orig_http_json
+        time.sleep = orig_sleep
+        kttc_api._pending.clear()
 
     cache_mod.write(555555, {"account_id": 555555, "kttcOverall":
                              {"wn8": 1500, "winRate": 50.0, "avgDamage": 1800,

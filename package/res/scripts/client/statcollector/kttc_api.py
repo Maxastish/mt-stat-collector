@@ -55,10 +55,26 @@ _q = _queue.Queue()
 _worker = None
 _stop = False
 
+# Accounts currently queued or being fetched. enrich_accounts() is called
+# twice per battle - once at battle start (main.py's
+# _on_avatar_ready_for_kttc) and again at battle end as a catch-up for
+# short battles - almost always for the *same* roster. cache.stale_accounts()
+# (the only de-dup _process_batch had) only knows about ids that already
+# finished and got written to disk, so without this set the end-of-battle
+# call would re-queue every id the start-of-battle call hasn't gotten to
+# yet, doubling the sequential fetch slots needed to ever clear one
+# battle's roster at the 10s/request pace - found 2026-10-01 while
+# investigating persistently-missing WN8/winrate for "far from everyone"
+# in the roster tab.
+_pending = set()
+_pending_lock = threading.Lock()
+
 
 def start():
     global _worker, _stop
     _stop = False
+    with _pending_lock:
+        _pending.clear()
     if _worker is None or not _worker.is_alive():
         _worker = threading.Thread(target=_run, name="StatCollectorKTTC")
         _worker.setDaemon(True)
@@ -79,12 +95,29 @@ def enrich_accounts(account_ids):
     aware). No-op whenever the Lesta API is already configured - that's the
     authoritative, more complete (lifetime, not windowed) source, and
     there's no reason to also hit a third party's server for the same
-    accounts."""
+    accounts.
+
+    Also skips any id already queued/in-flight from an earlier call (see
+    _pending above) - without this, the battle-start and battle-end calls
+    for the same roster would each queue their own copy of every
+    not-yet-cached id, needing twice as many sequential fetch slots to
+    cover one battle's roster as actually necessary."""
     if config.api_enabled() or not config.get("kttc_enabled", True):
         return
-    ids = sorted(set(int(a) for a in account_ids if a))
-    if ids:
-        _q.put(ids)
+    ids = set(int(a) for a in account_ids if a)
+    if not ids:
+        return
+    with _pending_lock:
+        new_ids = sorted(ids - _pending)
+        _pending.update(new_ids)
+    if new_ids:
+        _q.put(new_ids)
+
+
+def _release_pending(ids):
+    with _pending_lock:
+        for aid in ids:
+            _pending.discard(aid)
 
 
 def _run():
@@ -116,17 +149,30 @@ def _process_batch(account_ids):
     region = config.get("region", "ru")
 
     need = cache.stale_accounts(account_ids, ttl, "kttcFetchedAt")
-    for aid in need:
-        if _stop:
-            break
-        doc = _http_json(_url(region, aid))
-        ov = _extract(doc)
-        entry = cache.read(aid) or {"account_id": aid}
-        if ov is not None:
-            entry["kttcOverall"] = ov
-        entry["kttcFetchedAt"] = int(time.time())
-        cache.write(aid, entry)
-        time.sleep(gap)
+    # ids already fresh in cache were never going to be re-fetched - release
+    # them from _pending right away so a future enrich_accounts() call for
+    # them (e.g. the same player showing up in a later battle) isn't
+    # silently swallowed by the de-dup check.
+    _release_pending(aid for aid in account_ids if aid not in need)
+    try:
+        for aid in need:
+            if _stop:
+                break
+            doc = _http_json(_url(region, aid))
+            ov = _extract(doc)
+            entry = cache.read(aid) or {"account_id": aid}
+            if ov is not None:
+                entry["kttcOverall"] = ov
+            entry["kttcFetchedAt"] = int(time.time())
+            cache.write(aid, entry)
+            _release_pending([aid])
+            time.sleep(gap)
+    finally:
+        # covers ids left un-processed by an early `_stop` break or an
+        # exception part-way through - _run() drops the whole batch on
+        # exception (logs and moves on), so these must not stay stuck in
+        # _pending forever or they'd never be retryable.
+        _release_pending(need)
 
 
 def _extract(doc):
