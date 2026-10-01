@@ -12,6 +12,7 @@ from statcollector import debug
 from statcollector import expected
 from statcollector import gameface_widget
 from statcollector import hotkey
+from statcollector import kttc_api
 from statcollector import lesta_api
 from statcollector import logs
 from statcollector import moe_snapshot
@@ -47,6 +48,7 @@ def start():
     expected.maybe_refresh_async()
 
     lesta_api.start()
+    kttc_api.start()
     battle_capture.install()
     _subscribe_results()
     _subscribe_lobby()
@@ -92,6 +94,7 @@ def stop():
         gameface_widget.remove()
         moe_snapshot.remove()
         lesta_api.stop()
+        kttc_api.stop()
         try:
             from gui.modsListApi import g_modsListApi
             g_modsListApi.removeModification(MOD_ID)
@@ -424,6 +427,7 @@ def _handle(payload):
 
         account_ids = _collect_account_ids(record)
         lesta_api.enrich_accounts(account_ids)
+        kttc_api.enrich_accounts(account_ids)
 
         if uid:
             battle_capture.forget(uid)

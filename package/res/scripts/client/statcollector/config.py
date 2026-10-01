@@ -30,6 +30,13 @@ DEFAULTS = {
     "cache_ttl_account_hours": 6,
     "cache_ttl_tanks_hours": 24,
     "api_max_rps": 5,
+    # kttc.ru get-by-battles endpoint (see kttc_api.py) - free, no key
+    # needed, used automatically only while the Lesta API isn't configured
+    # (see api_enabled()). A third party's server with no published rate-
+    # limit contract, so paced conservatively (1 req/s) by default.
+    "kttc_enabled": True,
+    "kttc_cache_ttl_hours": 6,
+    "kttc_max_rps": 1,
     "expected_values_url": "https://static.modxvm.com/wn8-data-exp/json/wn8exp.json",
     "expected_values_refresh_days": 7,
     "auto_open_dashboard_on_hotkey": True,

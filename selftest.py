@@ -908,21 +908,27 @@ def main():
     # ---- dashboard render -----------------------------------------------
     from statcollector import report_export
     from statcollector import cache as cache_mod
+    from statcollector import config as config_mod
     # confirmed root cause of a real multi-second F9 delay at 68 battles:
     # cache.overall() (a per-account disk read) used to be called once per
     # (battle, player) pair *and* again per unique account across two more
     # passes - thousands of redundant reads that could only ever return None
     # for users without application_id set (the common case here). Now
-    # skipped entirely when the API isn't configured.
+    # skipped entirely when *neither* stats source is configured - kttc_api
+    # (2026-10-01) made kttc_enabled default True specifically so this path
+    # runs for exactly the "no application_id" case, so that invariant is
+    # now tested with both sources explicitly off.
     cache_calls = []
     orig_overall = cache_mod.overall
     cache_mod.overall = lambda aid: cache_calls.append(aid) or orig_overall(aid)
     try:
+        config_mod._cfg["kttc_enabled"] = False
         report_export.build_data()
-        check("report_export: cache.overall never called when API is disabled",
+        check("report_export: cache.overall never called when neither stats source is configured",
               cache_calls == [], cache_calls)
     finally:
         cache_mod.overall = orig_overall
+        config_mod._cfg["kttc_enabled"] = True
 
     out = report_export.write_report()
     check("report: index.html written", out and os.path.isfile(out))
@@ -940,6 +946,79 @@ def main():
     check("report: aggregate present", blob["aggregate"]["battles"] == 2)
     check("report: moeSnapshots present as a list (empty outside a real client)",
           isinstance(blob.get("moeSnapshots"), list), blob.get("moeSnapshots"))
+
+    # ---- kttc_api -----------------------------------------------------------
+    # free, no-application_id fallback for roster/Игроки stats (2026-10-01) -
+    # see kttc_api.py's own docstring for the live-confirmed endpoint this
+    # wraps. Only _extract() (pure) and the gating logic are unit-testable
+    # here; the real HTTP call is exercised live by the user, same as
+    # lesta_api's own network layer.
+    from statcollector import kttc_api
+
+    real_bucket_1000 = {  # shape confirmed live 2026-09-30 against a real account
+        "ID": "49950506", "BW": 614, "BL": 408, "BD": 15, "WN8": 3200.44,
+        "WN8TOTAL": 1609, "XVM": 96.78, "WG": 7409, "BT": 1037, "PW": 59.21,
+        "DMG": 2170.77, "KDES": 2.08,
+    }
+    doc = {"success": True, "data": {"1000": real_bucket_1000}}
+    extracted = kttc_api._extract(doc)
+    check("kttc_api: _extract reads WN8/winRate/avgDamage from the 1000-battle window",
+          extracted == {"wn8": 3200.44, "winRate": 59.21, "avgDamage": 2170.77,
+                        "battles": None, "globalRating": None, "source": "kttc"},
+          extracted)
+    check("kttc_api: _extract deliberately does not surface battle count "
+          "(not meaningful at a fixed window size - user's own call, 2026-10-01)",
+          extracted["battles"] is None)
+    check("kttc_api: _extract deliberately does not surface globalRating from "
+          "the 'WG' field - looks like it matches WG Personal Rating by name, "
+          "but that's unconfirmed against a real known-correct value",
+          extracted["globalRating"] is None)
+
+    check("kttc_api: _extract returns None for BT=0 (TheRecentStatOfYou's own "
+          "validity guard, carried over - BT=0 means no real recent data)",
+          kttc_api._extract({"success": True, "data": {"1000": {"BT": 0, "WN8": 1}}}) is None)
+    check("kttc_api: _extract returns None when the 1000 bucket is missing entirely",
+          kttc_api._extract({"success": True, "data": {}}) is None)
+    check("kttc_api: _extract returns None on success:false",
+          kttc_api._extract({"success": False}) is None)
+    check("kttc_api: _extract returns None for a falsy/absent doc (network failure)",
+          kttc_api._extract(None) is None)
+
+    config_mod._cfg["application_id"] = "123"  # a non-placeholder app id
+    config_mod._cfg["enable_api_lookups"] = True
+    try:
+        check("kttc_api: enrich_accounts is a no-op once the Lesta API is "
+              "configured (it's the more complete, authoritative source - "
+              "no reason to also hit a third party's server)",
+              kttc_api._q.qsize() == 0)
+        kttc_api.enrich_accounts([12345])
+        check("kttc_api: confirmed - nothing was queued", kttc_api._q.qsize() == 0)
+    finally:
+        config_mod._cfg["application_id"] = config_mod.DEFAULTS["application_id"]
+        config_mod._cfg["enable_api_lookups"] = True
+
+    kttc_api.enrich_accounts([12345])
+    check("kttc_api: enrich_accounts queues a batch once the Lesta API is NOT configured",
+          kttc_api._q.qsize() == 1)
+    kttc_api._q.get_nowait()  # drain, don't actually start the worker in selftest
+
+    cache_mod.write(555555, {"account_id": 555555, "kttcOverall":
+                             {"wn8": 1500, "winRate": 50.0, "avgDamage": 1800,
+                              "battles": None, "globalRating": None, "source": "kttc"}})
+    overall = report_export._account_overall(555555)
+    check("report_export: _account_overall falls back to kttcOverall when "
+          "Lesta's own cache.overall() has nothing for that account",
+          overall and overall.get("source") == "kttc" and overall.get("wn8") == 1500, overall)
+
+    cache_mod.write(555555, {"account_id": 555555,
+                             "overall": {"wn8": 2000, "winRate": 55.0, "battles": 9000,
+                                        "globalRating": 7000},
+                             "kttcOverall": {"wn8": 1500, "winRate": 50.0, "source": "kttc"}})
+    overall2 = report_export._account_overall(555555)
+    check("report_export: _account_overall prefers Lesta's real lifetime total "
+          "over the KTTC windowed fallback when both are present",
+          overall2 and overall2.get("source") == "lesta-api" and overall2.get("wn8") == 2000,
+          overall2)
 
     # ---- moe_snapshot ------------------------------------------------------
     from statcollector import moe_snapshot

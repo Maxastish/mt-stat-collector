@@ -41,17 +41,22 @@ def build_data():
     # again per unique account across two more passes, which meant thousands
     # of redundant synchronous disk reads on every F9 press as battle count
     # grew (confirmed: multi-second delay opening the dashboard at 68
-    # battles). Skipped entirely when the API isn't configured, since every
-    # read is then guaranteed to come back empty anyway.
+    # battles). Skipped entirely when neither stats source is configured,
+    # since every read is then guaranteed to come back empty anyway. KTTC
+    # (see kttc_api.py) is the free fallback when Lesta's own API isn't set
+    # up - _account_overall() below prefers Lesta's cache.overall() (a real
+    # lifetime total) and only falls back to the KTTC-sourced entry
+    # (windowed, see kttc_api.py's own docstring for why) when Lesta has
+    # nothing for that account.
     player_cache = {}
-    if config.api_enabled():
+    if config.api_enabled() or config.get("kttc_enabled", True):
         for aid in list(account_ids)[:2000]:
-            ov = cache.overall(aid)
+            ov = _account_overall(aid)
             if ov:
                 player_cache[str(aid)] = ov
         for aid in seen.keys():
             if aid not in player_cache:
-                ov = cache.overall(aid)
+                ov = _account_overall(aid)
                 if ov:
                     player_cache[aid] = ov
 
@@ -89,6 +94,16 @@ def build_data():
     }
 
 
+def _account_overall(account_id):
+    ov = cache.overall(account_id)
+    if ov:
+        ov = dict(ov)
+        ov.setdefault("source", "lesta-api")
+        return ov
+    entry = cache.read(account_id)
+    return (entry or {}).get("kttcOverall")
+
+
 def _gather_account_ids(rec, account_ids):
     for team in (rec.get("teams") or {}).values():
         for pl in team.get("players", []) or []:
@@ -111,7 +126,7 @@ def _apply_player_cache(rec, player_cache):
                     "avgDamage": ov.get("avgDamage"),
                     "wn8": ov.get("wn8"),
                     "globalRating": ov.get("globalRating"),
-                    "source": "lesta-api",
+                    "source": ov.get("source", "lesta-api"),
                 }
 
 

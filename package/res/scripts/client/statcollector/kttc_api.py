@@ -1,0 +1,223 @@
+# -*- coding: utf-8 -*-
+"""Free, no-API-key fallback for per-player WN8/winrate/damage: kttc.ru's
+``get-by-battles`` endpoint, used only while the Lesta API isn't configured
+(see ``config.api_enabled()``) so nobody has to register their own
+application_id just to see roster/Игроки stats.
+
+Endpoint, response shape, and the fact that it needs no auth were confirmed
+live 2026-10-01 against the real site - not guessed, and not just read from
+a README: github.com/SerVB/TheRecentStatOfYou (a real, published, Apache-
+licensed WoT mod) calls this exact URL from real working code
+(``mod_recent_stat_provider_kttc.py``), and a direct request with a real
+account_id returned real data during this investigation. See the
+``reference-third-party-stats-sources`` memory for the full writeup,
+including the XVM/WotStat/noobmeter alternatives that were ruled out.
+
+Deliberate scope (decided 2026-10-01):
+- only the "last 1000 battles" rolling window is used, not any of the
+  other window sizes KTTC also returns, and not a lifetime total - simpler,
+  one shape everywhere;
+- battle count isn't surfaced at all, since a fixed ~1000-battle window
+  isn't a meaningful "how experienced is this player" number the way a
+  real lifetime total would be - it's read only as an internal
+  BT != 0 validity guard (same guard TheRecentStatOfYou's own code uses).
+
+The "WG" field in the response reads like it might be WG/Lesta's own
+Personal Rating (same name as the stat this project already shows
+alongside WN8 - see results.py), but that hasn't been cross-checked
+against a known-correct value from the real Lesta API for the same
+account - not surfaced until that's actually confirmed, rather than
+guessed and silently shown as if it were reliable.
+
+This is someone else's server with no published rate-limit contract (not
+our own infrastructure, not an official API) - paced conservatively and
+cached the same way lesta_api.py already treats the official API, and
+identifies itself honestly in its User-Agent rather than spoofing a
+browser, matching the project's own existing precedent
+(lesta_api.py's "StatCollector/0.1").
+"""
+
+import json
+import threading
+import time
+
+try:
+    import Queue as _queue
+except ImportError:  # py3 self-test
+    import queue as _queue
+
+from statcollector import VERSION
+from statcollector import cache
+from statcollector import config
+from statcollector import logs
+
+_q = _queue.Queue()
+_worker = None
+_stop = False
+
+
+def start():
+    global _worker, _stop
+    _stop = False
+    if _worker is None or not _worker.is_alive():
+        _worker = threading.Thread(target=_run, name="StatCollectorKTTC")
+        _worker.setDaemon(True)
+        _worker.start()
+
+
+def stop():
+    global _stop
+    _stop = True
+    try:
+        _q.put_nowait(None)
+    except Exception:
+        pass
+
+
+def enrich_accounts(account_ids):
+    """Queue a batch of account ids for KTTC enrichment (deduped, cache-
+    aware). No-op whenever the Lesta API is already configured - that's the
+    authoritative, more complete (lifetime, not windowed) source, and
+    there's no reason to also hit a third party's server for the same
+    accounts."""
+    if config.api_enabled() or not config.get("kttc_enabled", True):
+        return
+    ids = sorted(set(int(a) for a in account_ids if a))
+    if ids:
+        _q.put(ids)
+
+
+def _run():
+    logs.note("kttc_api: worker started")
+    while not _stop:
+        try:
+            item = _q.get()
+        except Exception:
+            break
+        if item is None:
+            break
+        try:
+            _process_batch(item)
+        except Exception:
+            logs.exception("kttc_api: batch failed")
+    logs.note("kttc_api: worker stopped")
+
+
+def _process_batch(account_ids):
+    ttl = config.get("kttc_cache_ttl_hours", 6)
+    rps = max(1, int(config.get("kttc_max_rps", 1) or 1))
+    gap = 1.0 / rps
+    region = config.get("region", "ru")
+
+    need = cache.stale_accounts(account_ids, ttl, "kttcFetchedAt")
+    for aid in need:
+        if _stop:
+            break
+        doc = _http_json(_url(region, aid))
+        ov = _extract(doc)
+        entry = cache.read(aid) or {"account_id": aid}
+        if ov is not None:
+            entry["kttcOverall"] = ov
+        entry["kttcFetchedAt"] = int(time.time())
+        cache.write(aid, entry)
+        time.sleep(gap)
+
+
+def _extract(doc):
+    try:
+        if not doc or not doc.get("success"):
+            return None
+        bucket = (doc.get("data") or {}).get("1000")
+        if not bucket or not bucket.get("BT"):
+            return None
+        return {
+            "wn8": bucket.get("WN8"),
+            "winRate": bucket.get("PW"),
+            "avgDamage": bucket.get("DMG"),
+            "battles": None,  # deliberately not shown - see module docstring
+            "globalRating": None,  # "WG" field not yet confirmed - see module docstring
+            "source": "kttc",
+        }
+    except Exception:
+        logs.exception("kttc_api: _extract")
+        return None
+
+
+def _url(region, account_id):
+    # the {nickname} path segment is cosmetic - confirmed live that lookup
+    # is purely by account_id, so a placeholder is used rather than
+    # threading a real nickname through just to satisfy the URL shape.
+    return "https://kttc.ru/wot/{0}/user/x/get-by-battles/{1}/".format(region, account_id)
+
+
+def _http_json(url):
+    raw = _http_get(url)
+    if not raw:
+        return None
+    try:
+        if isinstance(raw, bytes):
+            raw = raw.decode("utf-8")
+        return json.loads(raw)
+    except Exception:
+        logs.exception("kttc_api: bad JSON from {0}", url)
+        return None
+
+
+def _user_agent():
+    return "StatCollector-WotMod/{0} (+https://github.com/Maxastish/wot-stat-collector)".format(VERSION)
+
+
+def _http_get(url, timeout=10):
+    headers = {"User-Agent": _user_agent()}
+    try:
+        import urllib2
+        import ssl
+        ctx = None
+        try:
+            ctx = ssl._create_unverified_context()
+        except Exception:
+            ctx = None
+        req = urllib2.Request(url, headers=headers)
+        try:
+            resp = urllib2.urlopen(req, timeout=timeout, context=ctx)
+        except TypeError:
+            resp = urllib2.urlopen(req, timeout=timeout)
+        return resp.read()
+    except ImportError:
+        pass
+    except Exception:
+        logs.exception("kttc_api: urllib2 GET failed {0}", url)
+        return None
+    # fallback: python3 urllib (self-test) then BigWorld.fetchURL
+    try:
+        from urllib.request import Request, urlopen
+        import ssl
+        ctx = ssl._create_unverified_context()
+        return urlopen(Request(url, headers=headers), timeout=timeout, context=ctx).read()
+    except Exception:
+        pass
+    return _fetchurl_blocking(url, timeout)
+
+
+def _fetchurl_blocking(url, timeout):
+    try:
+        import BigWorld
+    except ImportError:
+        return None
+    result = {}
+    ev = threading.Event()
+
+    def _cb(response):
+        try:
+            result["body"] = getattr(response, "body", None)
+        except Exception:
+            result["body"] = None
+        ev.set()
+
+    try:
+        BigWorld.fetchURL(url, _cb)
+    except Exception:
+        logs.exception("kttc_api: fetchURL failed")
+        return None
+    ev.wait(timeout)
+    return result.get("body")
