@@ -52,6 +52,7 @@ def start():
     battle_capture.install()
     _subscribe_results()
     _subscribe_lobby()
+    _subscribe_battle_start()
     hotkey.install()
     gameface_widget.install()
     moe_snapshot.install()
@@ -89,6 +90,7 @@ def stop():
         # and might catch a slot refresh that already happened.
         _flush_pending_replay()
         _unsubscribe_results()
+        _unsubscribe_battle_start()
         battle_capture.remove()
         hotkey.remove()
         gameface_widget.remove()
@@ -196,6 +198,41 @@ def _subscribe_lobby():
         g_playerEvents.onAccountShowGUI += _on_account_show_gui
     except Exception:
         logs.exception("main: could not subscribe to onAccountShowGUI")
+
+
+def _subscribe_battle_start():
+    # user's explicit call (2026-10-01): start KTTC roster lookups as soon
+    # as the roster is known, not after the battle ends - a real battle
+    # runs several minutes, so trickling ~30 requests across that window
+    # (see kttc_api.kttc_min_gap_seconds) means there's no burst of traffic
+    # right after every single battle, even before wide adoption is a
+    # factor. battle_capture.install() is called before this in start(), so
+    # its own onAvatarReady handler (which populates vehicleIdToAccount)
+    # has already run by the time this one fires for the same event.
+    try:
+        from PlayerEvents import g_playerEvents
+        g_playerEvents.onAvatarReady += _on_avatar_ready_for_kttc
+    except Exception:
+        logs.exception("main: could not subscribe to onAvatarReady for kttc_api")
+
+
+def _unsubscribe_battle_start():
+    try:
+        from PlayerEvents import g_playerEvents
+        g_playerEvents.onAvatarReady -= _on_avatar_ready_for_kttc
+    except Exception:
+        pass
+
+
+def _on_avatar_ready_for_kttc():
+    try:
+        cap = battle_capture.latest()
+        if not cap:
+            return
+        account_ids = set(int(a) for a in (cap.get("vehicleIdToAccount") or {}).values() if a)
+        kttc_api.enrich_accounts(account_ids)
+    except Exception:
+        logs.exception("main: _on_avatar_ready_for_kttc")
 
 
 def _on_account_show_gui(*args):

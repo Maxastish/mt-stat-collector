@@ -3018,6 +3018,23 @@ function setPlayerHidden(aid,hidden){
   if(hidden)h[aid]=true;else delete h[aid];
   try{localStorage.setItem("sc_hidden_players",JSON.stringify(h));}catch(e){}
 }
+// request (2026-10-01): "удалить" alongside the existing "скрыть" -
+// deliberately a SEPARATE, one-way flag rather than reusing the hide set.
+// There's no live connection from this static file:// page back into the
+// mod's own data files (same reason reputation/hide are local-only - see
+// their own comments above), so this can never be a *real* delete of
+// captured history - but giving it its own key means it behaves honestly
+// like the word implies: unlike hide, a deleted player does NOT come back
+// under "Показать скрытых", no in-UI undo. Still just localStorage, so
+// clearing site data (or a different browser/profile) does "undo" it.
+function deletedPlayersSet(){
+  try{return JSON.parse(localStorage.getItem("sc_deleted_players")||"{}");}catch(e){return {};}
+}
+function setPlayerDeleted(aid){
+  var d=deletedPlayersSet();
+  d[aid]=true;
+  try{localStorage.setItem("sc_deleted_players",JSON.stringify(d));}catch(e){}
+}
 // "похвалить/осудить" is the same kind of personal, local-only annotation
 // as the hide list above - there's no live connection back into the mod
 // from a static file:// page to write into players_seen.json, so this
@@ -3094,9 +3111,9 @@ function topList(dict,n){
 }
 function renderPlayers(root){
   var seen=D.playersSeen||{}, cache=D.playerCache||{};
-  var hidden=hiddenPlayersSet();
+  var hidden=hiddenPlayersSet(), deleted=deletedPlayersSet();
   var allNations={}, allClasses={}, allTypes={};
-  var rows=Object.keys(seen).map(function(aid){
+  var rows=Object.keys(seen).filter(function(aid){return !deleted[aid];}).map(function(aid){
     var s=seen[aid], c=cache[aid]||{};
     Object.keys(s.nations||{}).forEach(function(n){allNations[n]=true;});
     Object.keys(s.classes||{}).forEach(function(cl){allClasses[cl]=true;});
@@ -3165,10 +3182,11 @@ function renderPlayers(root){
       '<td>'+num(r.battles)+'</td><td>'+wrCell(r.winRate)+'</td><td>'+wn8Cell(r.wn8)+'</td><td>'+ratingCell(r.globalRating)+'</td>'+
       '<td>'+num(r.avgDamage)+'</td><td>'+fmtDate(r.lastTs)+'</td>'+
       '<td>'+reputationCell(r.id)+'</td>'+
-      '<td><button class="btn ghost hide-btn" data-hide-id="'+esc(r.id)+'" data-hide-cur="'+(r.hidden?1:0)+'">'+
-        (r.hidden?"Вернуть":"Скрыть")+'</button></td></tr>';
+      '<td style="position:relative"><button class="btn ghost player-actions-btn" '+
+        'data-aid="'+esc(r.id)+'" data-name="'+esc(r.name)+'" data-hidden="'+(r.hidden?1:0)+'" title="Действия">⋮</button></td></tr>';
   });
-  h+='</tbody></table></div>';
+  h+='</tbody></table></div>'+
+    '<div class="dmg-suggest" id="player-actions-pop" style="display:none"></div>';
   root.innerHTML=h;
   document.getElementById("pgo").onclick=function(){PQ=document.getElementById("pq").value;render();};
   document.getElementById("pq").onkeydown=function(e){if(e.key==="Enter"){PQ=this.value;render();}};
@@ -3194,11 +3212,45 @@ function renderPlayers(root){
   };
   root.querySelectorAll("th[data-k]").forEach(function(th){th.onclick=function(){
     var k=th.dataset.k;if(PSORT.k===k)PSORT.dir=-PSORT.dir;else{PSORT.k=k;PSORT.dir=-1;}render();};});
-  root.querySelectorAll(".hide-btn").forEach(function(b){b.onclick=function(e){
+  root.querySelectorAll(".player-actions-btn").forEach(function(b){b.onclick=function(e){
     e.stopPropagation();
-    setPlayerHidden(this.dataset.hideId,this.dataset.hideCur!=="1");
-    render();
+    var aid=this.dataset.aid, name=this.dataset.name, isHidden=this.dataset.hidden==="1";
+    var pop=openFloatingPopup("player-actions-pop",this);
+    if(!pop)return;
+    pop.innerHTML=
+      '<div class="dmg-suggest-label">Действия</div>'+
+      '<div class="session-list">'+
+        '<div class="session-item" data-act="hide">'+(isHidden?"Вернуть из скрытых":"Скрыть")+'</div>'+
+        '<div class="session-item" data-act="profile">Открыть профиль на KTTC</div>'+
+        '<div class="session-item" data-act="delete">Удалить</div>'+
+      '</div>';
+    pop.querySelector('[data-act="hide"]').onclick=function(){
+      setPlayerHidden(aid,!isHidden);
+      pop.style.display="none";
+      render();
+    };
+    pop.querySelector('[data-act="profile"]').onclick=function(){
+      // KTTC lookup is by nickname (see kttc_api.py's own docstring on why
+      // the roster/Игроки enrichment path uses account_id instead) - opens
+      // in a new tab, this page never has write access back into the mod
+      // regardless, so there's nothing more "live" to look up with here.
+      window.open("https://kttc.ru/wot/ru/user/"+encodeURIComponent(name)+"/","_blank","noopener");
+      pop.style.display="none";
+    };
+    pop.querySelector('[data-act="delete"]').onclick=function(){
+      // deliberately one-way - see setPlayerDeleted()'s own comment for why
+      // this isn't just "hide under a different label".
+      if(!window.confirm("Удалить "+name+" из списка игроков? Это нельзя отменить из интерфейса."))return;
+      setPlayerDeleted(aid);
+      pop.style.display="none";
+      render();
+    };
   };});
+  document.addEventListener("click",function(e){
+    var pop=document.getElementById("player-actions-pop");
+    if(pop&&pop.style.display!=="none"&&!pop.contains(e.target)&&!e.target.closest(".player-actions-btn"))
+      pop.style.display="none";
+  });
   bindRepButtons(root);
   root.querySelectorAll("tr[data-pid]").forEach(function(tr){tr.onclick=function(){openPlayer(tr.dataset.pid);};});
 }

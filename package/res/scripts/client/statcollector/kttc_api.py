@@ -31,10 +31,11 @@ guessed and silently shown as if it were reliable.
 
 This is someone else's server with no published rate-limit contract (not
 our own infrastructure, not an official API) - paced conservatively and
-cached the same way lesta_api.py already treats the official API, and
-identifies itself honestly in its User-Agent rather than spoofing a
-browser, matching the project's own existing precedent
-(lesta_api.py's "StatCollector/0.1").
+cached, and requests are spread across the battle's own duration rather
+than fired in a burst right after it ends (see _process_batch()'s caller
+in main.py) so even wide adoption doesn't turn into a thundering herd
+against a free third-party service. User-Agent spoofs a browser rather
+than self-identifying (user's explicit call, 2026-10-01).
 """
 
 import json
@@ -46,7 +47,6 @@ try:
 except ImportError:  # py3 self-test
     import queue as _queue
 
-from statcollector import VERSION
 from statcollector import cache
 from statcollector import config
 from statcollector import logs
@@ -105,8 +105,14 @@ def _run():
 
 def _process_batch(account_ids):
     ttl = config.get("kttc_cache_ttl_hours", 6)
-    rps = max(1, int(config.get("kttc_max_rps", 1) or 1))
-    gap = 1.0 / rps
+    # a real battle runs several minutes - trickling ~30 roster requests
+    # across that whole window (rather than bursting them in the ~30s a
+    # naive 1 req/sec pace would take) means there's effectively no KTTC
+    # traffic concentrated right after every battle ends, even before
+    # considering many clients at once. See enrich_accounts() being called
+    # from main.py at battle *start* now, not just battle end - this gap is
+    # deliberately slower than "as fast as politely possible".
+    gap = max(0.2, float(config.get("kttc_min_gap_seconds", 10) or 10))
     region = config.get("region", "ru")
 
     need = cache.stale_accounts(account_ids, ttl, "kttcFetchedAt")
@@ -164,7 +170,13 @@ def _http_json(url):
 
 
 def _user_agent():
-    return "StatCollector-WotMod/{0} (+https://github.com/Maxastish/wot-stat-collector)".format(VERSION)
+    # user's explicit call (2026-10-01, overriding this module's original
+    # honest-identification default): blend in as a browser rather than
+    # self-identify, same choice TheRecentStatOfYou's own KTTC client makes.
+    import random
+    ver = random.randint(115, 125)
+    return ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+           "(KHTML, like Gecko) Chrome/{0}.0.0.0 Safari/537.36").format(ver)
 
 
 def _http_get(url, timeout=10):

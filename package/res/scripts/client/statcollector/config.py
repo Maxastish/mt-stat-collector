@@ -33,10 +33,13 @@ DEFAULTS = {
     # kttc.ru get-by-battles endpoint (see kttc_api.py) - free, no key
     # needed, used automatically only while the Lesta API isn't configured
     # (see api_enabled()). A third party's server with no published rate-
-    # limit contract, so paced conservatively (1 req/s) by default.
+    # limit contract, so paced deliberately slowly (one request per ~10s,
+    # trickled across the battle's own duration rather than bursted) -
+    # user's explicit call (2026-10-01), with an eye on what happens if this
+    # mod sees wide adoption, not just being polite from a single client.
     "kttc_enabled": True,
     "kttc_cache_ttl_hours": 6,
-    "kttc_max_rps": 1,
+    "kttc_min_gap_seconds": 10,
     "expected_values_url": "https://static.modxvm.com/wn8-data-exp/json/wn8exp.json",
     "expected_values_refresh_days": 7,
     "auto_open_dashboard_on_hotkey": True,

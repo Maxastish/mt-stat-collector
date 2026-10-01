@@ -1020,6 +1020,26 @@ def main():
           overall2 and overall2.get("source") == "lesta-api" and overall2.get("wn8") == 2000,
           overall2)
 
+    # user's explicit call (2026-10-01): start KTTC roster lookups at battle
+    # *start* (roster known from battle_capture, trickled across the whole
+    # battle) rather than only at battle end - short battles still get a
+    # head start, and the existing post-battle enrich_accounts call (in
+    # _handle()) naturally mops up anything that didn't finish in time.
+    while kttc_api._q.qsize():
+        kttc_api._q.get_nowait()
+    bc._current_uid = "selftest-kttc-roster"
+    bc._captures[bc._current_uid] = {"vehicleIdToAccount": {"1": "111", "2": "222", "3": "111"}}
+    try:
+        main_mod._on_avatar_ready_for_kttc()
+        check("main: _on_avatar_ready_for_kttc queues the roster's distinct account ids for KTTC",
+              kttc_api._q.qsize() == 1 and sorted(kttc_api._q.get_nowait()) == [111, 222],
+              "ok")
+    finally:
+        bc._captures.pop(bc._current_uid, None)
+        bc._current_uid = None
+    check("main: _on_avatar_ready_for_kttc is a no-op when there's no active capture",
+          main_mod._on_avatar_ready_for_kttc() is None and kttc_api._q.qsize() == 0)
+
     # ---- moe_snapshot ------------------------------------------------------
     from statcollector import moe_snapshot
     check("moe_snapshot: read_snapshots is empty before anything is captured",
