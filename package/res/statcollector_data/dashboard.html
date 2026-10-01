@@ -843,6 +843,25 @@ function openFloatingPopup(id,anchorEl){
   // outside-click already closes it correctly.)
   return pop;
 }
+// KTTC lookup is by nickname (see kttc_api.py's own docstring on why the
+// roster/Игроки enrichment path uses account_id instead) - both of these
+// just open a new tab, this page never has write access back into the mod
+// regardless, so there's nothing more "live" to look up with here.
+function kttcProfileUrl(name){return "https://kttc.ru/wot/ru/user/"+encodeURIComponent(name)+"/";}
+// Lesta's RU portal profile - needs both account_id and nickname in the
+// path (account_id alone 404s), unlike KTTC above which only needs the name.
+function tankiSuProfileUrl(aid,name){return "https://tanki.su/ru/community/accounts/"+encodeURIComponent(aid)+"-"+encodeURIComponent(name)+"/";}
+// shared "⋮" actions popup body for a single player - used both by the
+// Игроки tab (full list-management actions) and battle-roster rows (profile
+// links only, see openBattle()/teamTable() - hide/delete don't make sense
+// for a single row inside one battle's roster).
+function profileActionsHtml(withListActions,isHidden){
+  var items=(withListActions?'<div class="session-item" data-act="hide">'+(isHidden?"Вернуть из скрытых":"Скрыть")+'</div>':'')+
+    '<div class="session-item" data-act="kttc">Открыть профиль на KTTC</div>'+
+    '<div class="session-item" data-act="tankisu">Открыть профиль на tanki.su</div>'+
+    (withListActions?'<div class="session-item" data-act="delete">Удалить</div>':'');
+  return '<div class="dmg-suggest-label">Действия</div><div class="session-list">'+items+'</div>';
+}
 function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
 function num(n,d){if(n==null||isNaN(n))return "—";return Number(n).toLocaleString("ru-RU",{maximumFractionDigits:d==null?0:d});}
 function pct(n){return n==null||isNaN(n)?"—":Number(n).toFixed(1)+"%";}
@@ -2203,7 +2222,8 @@ function openBattle(id,fromHistory){
   // table now gets the full card width (~1200px+ on a normal window),
   // comfortably fitting every column with no horizontal scroll needed.
   h+=teamTable("Моя команда",rec.teams[myTeam],p.accountId,killedIds,killerId)+
-     teamTable("Противник",rec.teams[enemyTeam],p.accountId,killedIds,killerId);
+     teamTable("Противник",rec.teams[enemyTeam],p.accountId,killedIds,killerId)+
+     '<div class="dmg-suggest" id="roster-actions-pop" style="display:none"></div>';
 
   var st=rec.stream||{};
   if((st.route&&st.route.length)||(st.kills&&st.kills.length)){
@@ -2213,6 +2233,26 @@ function openBattle(id,fromHistory){
   root.innerHTML=h;
   root.querySelector(".back").onclick=function(){history.back();};
   bindRepButtons(root);
+  root.querySelectorAll(".roster-actions-btn").forEach(function(b){b.onclick=function(e){
+    e.stopPropagation();
+    var aid=this.dataset.aid, name=this.dataset.name;
+    var pop=openFloatingPopup("roster-actions-pop",this);
+    if(!pop)return;
+    pop.innerHTML=profileActionsHtml(false);
+    pop.querySelector('[data-act="kttc"]').onclick=function(){
+      window.open(kttcProfileUrl(name),"_blank","noopener");
+      pop.style.display="none";
+    };
+    pop.querySelector('[data-act="tankisu"]').onclick=function(){
+      window.open(tankiSuProfileUrl(aid,name),"_blank","noopener");
+      pop.style.display="none";
+    };
+  };});
+  document.addEventListener("click",function(e){
+    var pop=document.getElementById("roster-actions-pop");
+    if(pop&&pop.style.display!=="none"&&!pop.contains(e.target)&&!e.target.closest(".roster-actions-btn"))
+      pop.style.display="none";
+  });
 
   var stream=null;
 
@@ -2891,11 +2931,13 @@ function teamTable(title,team,meId,killedIds,killerId){
       '<td>'+wn8Cell(st.wn8)+'</td><td>'+ratingCell(st.globalRating)+'</td><td>'+wrCell(st.winRate)+'</td>'+
       '<td>'+num(st.battles)+'</td><td>'+miniMedals(pl.achievements)+'</td>'+
       '<td>'+deathCell(pl)+'</td>'+
-      (me?'<td></td>':'<td>'+reputationCell(pl.accountId)+'</td>')+'</tr>';
+      (me?'<td></td>':'<td>'+reputationCell(pl.accountId)+'</td>')+
+      '<td style="position:relative"><button type="button" class="btn ghost roster-actions-btn" '+
+        'data-aid="'+esc(pl.accountId)+'" data-name="'+esc(displayName)+'" title="Действия">⋮</button></td></tr>';
   }).join("");
   return '<div class="card scroll"><h3>'+esc(title)+'</h3><table><thead><tr>'+
-    '<th>Игрок</th><th>Танк</th><th>Урон</th><th>Фр</th><th>WN8</th><th>Рейтинг</th><th>%&nbsp;побед</th><th>Боёв</th><th>Награды</th><th>Смерть</th><th class="nosort">Оценка</th>'+
-    '</tr></thead><tbody>'+(rows||'<tr><td colspan="11" class="empty">нет данных</td></tr>')+'</tbody></table></div>';
+    '<th>Игрок</th><th>Танк</th><th>Урон</th><th>Фр</th><th>WN8</th><th>Рейтинг</th><th>%&nbsp;побед</th><th>Боёв</th><th>Награды</th><th>Смерть</th><th class="nosort">Оценка</th><th class="nosort"></th>'+
+    '</tr></thead><tbody>'+(rows||'<tr><td colspan="12" class="empty">нет данных</td></tr>')+'</tbody></table></div>';
 }
 
 /* ---------- Сводка ---------- */
@@ -3298,24 +3340,18 @@ function renderPlayers(root){
     var aid=this.dataset.aid, name=this.dataset.name, isHidden=this.dataset.hidden==="1";
     var pop=openFloatingPopup("player-actions-pop",this);
     if(!pop)return;
-    pop.innerHTML=
-      '<div class="dmg-suggest-label">Действия</div>'+
-      '<div class="session-list">'+
-        '<div class="session-item" data-act="hide">'+(isHidden?"Вернуть из скрытых":"Скрыть")+'</div>'+
-        '<div class="session-item" data-act="profile">Открыть профиль на KTTC</div>'+
-        '<div class="session-item" data-act="delete">Удалить</div>'+
-      '</div>';
+    pop.innerHTML=profileActionsHtml(true,isHidden);
     pop.querySelector('[data-act="hide"]').onclick=function(){
       setPlayerHidden(aid,!isHidden);
       pop.style.display="none";
       render();
     };
-    pop.querySelector('[data-act="profile"]').onclick=function(){
-      // KTTC lookup is by nickname (see kttc_api.py's own docstring on why
-      // the roster/Игроки enrichment path uses account_id instead) - opens
-      // in a new tab, this page never has write access back into the mod
-      // regardless, so there's nothing more "live" to look up with here.
-      window.open("https://kttc.ru/wot/ru/user/"+encodeURIComponent(name)+"/","_blank","noopener");
+    pop.querySelector('[data-act="kttc"]').onclick=function(){
+      window.open(kttcProfileUrl(name),"_blank","noopener");
+      pop.style.display="none";
+    };
+    pop.querySelector('[data-act="tankisu"]').onclick=function(){
+      window.open(tankiSuProfileUrl(aid,name),"_blank","noopener");
       pop.style.display="none";
     };
     pop.querySelector('[data-act="delete"]').onclick=function(){
