@@ -150,20 +150,18 @@ def main():
     seed = expected.load()
     check("expected: seed bundle readable", seed.count >= 5, seed.count)
 
-    # a background refresh landing a fuller table must reach lesta_api/snapshot
-    # too - they cache the ExpectedValues instance set_expected() gave them at
-    # startup rather than re-reading expected.get() live, so without _repush()
-    # they'd score other players' overall WN8 and our own session/30-day WN8
-    # off the tiny seed table for the whole client session.
-    from statcollector import lesta_api
-    from statcollector import snapshot as snapshot_mod
-    lesta_api.set_expected(seed)
-    snapshot_mod.set_expected(seed)
+    # results.py reads expected.get() fresh on every battle (not a cached
+    # copy handed out once at startup), so a background refresh landing a
+    # fuller table just works without any repush mechanism - confirmed
+    # directly: load() updates module-level _cached, get() always reads it.
+    # (lesta_api.py/snapshot.py's old set_expected()/_repush() dance, which
+    # this used to test, was specific to lesta_api's own per-tank WN8 calc -
+    # removed along with it, see archive/lesta_api.py.)
     fuller = wn8mod.ExpectedValues({1: {"damage": 100.0, "def": 1.0, "frag": 1.0, "spot": 1.0, "win": 50.0},
                                      2: {"damage": 200.0, "def": 1.0, "frag": 1.0, "spot": 1.0, "win": 50.0}})
-    expected._repush(fuller)
-    check("expected: refresh repush reaches lesta_api", lesta_api._expected is fuller)
-    check("expected: refresh repush reaches snapshot", snapshot_mod._expected is fuller)
+    expected._cached = fuller
+    check("expected: get() reflects a freshly-loaded table immediately",
+          expected.get() is fuller)
 
     payload = load_json("tests/sample_result.json")
     capture = load_json("tests/sample_arena.json")
@@ -877,33 +875,64 @@ def main():
     agg = storage.read_aggregate()
     check("storage: two battles aggregated", agg["battles"] == 2 and agg["wins"] == 1)
 
-    # ---- snapshot deltas --------------------------------------------------
+    # ---- snapshot: baseline + own-data-since, no ongoing API needed -------
+    # redesigned 2026-10-01 (user's own idea): one real external pull, ever
+    # (kttc_api.fetch_baseline, simulated here since selftest can't hit the
+    # real network), then everything since that point is summed from our
+    # own captured battles (storage.read_index()) - no daily API snapshot,
+    # no per-tank WN8 recompute, no globalRating tracking (see snapshot.py's
+    # own docstring on why that one specifically can't be done this way).
     from statcollector import snapshot
-    snapshot.set_expected(seed)
-    base = {"battles": 1000, "wins": 520, "damage_dealt": 1500000, "globalRating": 7800, "tanks": [
-        {"tank_id": 81, "battles": 400, "wins": 210, "damage": 640000, "frags": 300, "spotted": 500, "def_points": 100}]}
-    cur = {"battles": 1100, "wins": 585, "damage_dealt": 1700000, "globalRating": 7940, "tanks": [
-        {"tank_id": 81, "battles": 470, "wins": 250, "damage": 760000, "frags": 360, "spotted": 590, "def_points": 120}]}
-    d = snapshot._delta(cur, base)
-    check("snapshot: delta battles", d and d["battles"] == 100, d)
-    check("snapshot: delta winrate", d and abs(d["winRate"] - 65.0) < 0.01, d and d["winRate"])
-    # WG's own "Личный рейтинг" (global_rating) has no published formula to
-    # recompute from a delta of raw stats (same reason WNX/issue #1 stayed
-    # closed) - month/session can only report how much the absolute number
-    # itself moved, not a from-scratch "session rating".
-    check("snapshot: delta globalRating is the raw difference of the absolute values",
-          d and d["globalRating"] == 140, d)
-    d_missing = snapshot._delta({"battles": 5, "globalRating": 100}, {"battles": 1})
-    check("snapshot: delta globalRating is None when either side is missing it",
-          d_missing is not None and d_missing["globalRating"] is None, d_missing)
+    from statcollector import kttc_api
+    own_dmg_total = rec["personal"]["damage"] + rec2["personal"]["damage"]
 
-    snapshot._save("latest.json", cur)
-    snapshot._save("_session.json", base)
+    totals = snapshot._own_totals_since(0)
+    check("snapshot: _own_totals_since sums both captured battles from the start of time",
+          totals["battles"] == 2 and totals["wins"] == 1, totals)
+    check("snapshot: _own_totals_since damage is a plain sum across both battles",
+          totals["damage_dealt"] == own_dmg_total, totals)
+
+    totals_after_first = snapshot._own_totals_since(rec2["startedAt"])
+    check("snapshot: _own_totals_since only counts battles at/after the given ts",
+          totals_after_first["battles"] == 1 and totals_after_first["wins"] == 0, totals_after_first)
+
+    totals_none = snapshot._own_totals_since(rec2["startedAt"] + 1)
+    check("snapshot: _own_totals_since is zeroed out, not crashed, when nothing qualifies in the window",
+          totals_none == {"battles": 0, "wins": 0, "damage_dealt": 0, "wn8": None}, totals_none)
+
+    check("snapshot: summary() is empty until the one-time baseline exists",
+          snapshot.summary() == {})
+
+    baseline_calls = []
+    orig_fetch_baseline = kttc_api.fetch_baseline
+    kttc_api.fetch_baseline = lambda aid: baseline_calls.append(aid) or {
+        "battles": 1000, "wins": 520, "damageDealt": 1500000, "wn8": 1500}
+    try:
+        snapshot.ensure_baseline(100)
+        check("snapshot: ensure_baseline fetches and saves on first call",
+              baseline_calls == [100], baseline_calls)
+        snapshot.ensure_baseline(100)
+        check("snapshot: ensure_baseline is a no-op once a baseline already exists on disk",
+              baseline_calls == [100], baseline_calls)
+    finally:
+        kttc_api.fetch_baseline = orig_fetch_baseline
+    # ensure_baseline() stamps real "now" as the baseline's ts - force it
+    # back before both sample battles so they count as "since baseline"
+    # (the sample battles carry fixed historical timestamps, real "now" in
+    # this test run is long after them).
+    saved_baseline = snapshot._load(snapshot._BASELINE_FILE)
+    saved_baseline["ts"] = rec["startedAt"] - 100
+    snapshot._save(snapshot._BASELINE_FILE, saved_baseline)
+
     smy = snapshot.summary()
-    check("snapshot: summary() passes the account's current globalRating through as-is",
-          smy.get("overall", {}).get("globalRating") == 7940, smy.get("overall"))
-    check("snapshot: summary() session block carries the globalRating delta too",
-          smy.get("session", {}).get("globalRating") == 140, smy.get("session"))
+    check("snapshot: summary() overall = baseline + everything captured since baseline.ts",
+          smy["overall"]["battles"] == 1002 and smy["overall"]["winRate"] is not None, smy.get("overall"))
+    check("snapshot: summary() overall WN8 still comes from the baseline - fewer than 10 "
+          "own battles captured so far to average instead",
+          smy["overall"]["wn8"] == 1500, smy["overall"])
+    check("snapshot: summary() has no globalRating at all (see snapshot.py's own "
+          "docstring on why that one can't be tracked this way)",
+          "globalRating" not in smy["overall"], smy["overall"])
 
     # ---- dashboard render -----------------------------------------------
     from statcollector import report_export

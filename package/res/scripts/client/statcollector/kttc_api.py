@@ -149,6 +149,57 @@ def _extract(doc):
         return None
 
 
+def fetch_baseline(account_id):
+    """One-time synchronous fetch of real battle/win/damage totals for a
+    single account - see snapshot.ensure_baseline() for how this is used
+    (user's own idea, 2026-10-01): pull real stats exactly once, ever, and
+    track every battle since then from our own captures instead of ever
+    asking an external source again.
+
+    Unlike _extract() (the bulk roster path), this DOES surface battle
+    counts - this is the one legitimate case where "how many battles" is
+    exactly the number needed (a real anchor to add our own counts onto),
+    not a per-opponent headline nobody asked to see.
+
+    Uses the "10000" window as "close enough to lifetime" rather than the
+    true lifetime figure the heavier full-profile-page scrape would give
+    (see reference-third-party-stats-sources memory) - exact for any
+    account under ~10k career games (the common case), undercounts true
+    lifetime battles for veteran accounts past that. Deliberately not
+    worth the heavier path for a number that's only ever read once, per
+    the user's own "не будем идти тяжёлым путём" call.
+
+    globalRating is NOT included - the "WG" field in KTTC's response looks
+    like WG/Lesta's own Personal Rating by name, but that's still
+    unconfirmed against a known-correct value (see _extract()'s own
+    comment on the same point), and unlike the stats above this would be
+    frozen forever with no way to even flag it as stale - not worth
+    surfacing a guess that never gets a chance to be corrected.
+    """
+    region = config.get("region", "ru")
+    doc = _http_json(_url(region, account_id))
+    try:
+        if not doc or not doc.get("success"):
+            return None
+        bucket = (doc.get("data") or {}).get("10000")
+        if not bucket or not bucket.get("BT"):
+            return None
+        bw, bl, bd = bucket.get("BW") or 0, bucket.get("BL") or 0, bucket.get("BD") or 0
+        battles = bw + bl + bd
+        if not battles:
+            return None
+        avg_dmg = bucket.get("DMG") or 0
+        return {
+            "battles": battles,
+            "wins": bw,
+            "damageDealt": int(round(avg_dmg * battles)),  # DMG is an average, not a total
+            "wn8": bucket.get("WN8TOTAL", bucket.get("WN8")),
+        }
+    except Exception:
+        logs.exception("kttc_api: fetch_baseline extract")
+        return None
+
+
 def _url(region, account_id):
     # the {nickname} path segment is cosmetic - confirmed live that lookup
     # is purely by account_id, so a placeholder is used rather than

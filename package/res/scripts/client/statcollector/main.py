@@ -13,7 +13,6 @@ from statcollector import expected
 from statcollector import gameface_widget
 from statcollector import hotkey
 from statcollector import kttc_api
-from statcollector import lesta_api
 from statcollector import logs
 from statcollector import moe_snapshot
 from statcollector import replay_actions
@@ -42,12 +41,9 @@ def start():
 
     config.load()
     storage.maybe_rebuild()
-    ev = expected.load()
-    lesta_api.set_expected(ev)
-    snapshot.set_expected(ev)
+    expected.load()
     expected.maybe_refresh_async()
 
-    lesta_api.start()
     kttc_api.start()
     battle_capture.install()
     _subscribe_results()
@@ -95,7 +91,6 @@ def stop():
         hotkey.remove()
         gameface_widget.remove()
         moe_snapshot.remove()
-        lesta_api.stop()
         kttc_api.stop()
         try:
             from gui.modsListApi import g_modsListApi
@@ -259,9 +254,9 @@ def _on_account_show_gui(*args):
         if _my_account_id and _my_account_id != _greeted_account_id:
             _greeted_account_id = _my_account_id
             _greet()
-        if config.get("snapshot_daily", True) and config.api_enabled() and _my_account_id:
-            snapshot.mark_session_start(_my_account_id)
-            snapshot.refresh_async(_my_account_id)
+        if config.get("snapshot_daily", True) and _my_account_id:
+            snapshot.mark_session_start()
+            snapshot.ensure_baseline(_my_account_id)
         backup.maybe_backup()
     except Exception:
         logs.exception("main: _on_account_show_gui")
@@ -463,7 +458,6 @@ def _handle(payload):
             int(p["wn8"]) if p.get("wn8") is not None else u"—"))
 
         account_ids = _collect_account_ids(record)
-        lesta_api.enrich_accounts(account_ids)
         kttc_api.enrich_accounts(account_ids)
 
         if uid:

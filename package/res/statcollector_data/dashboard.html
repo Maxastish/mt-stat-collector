@@ -1093,7 +1093,6 @@ function tankValCell(v,wn8v){
 // source" reason issue #1/WNX got closed without a color scale), so this
 // stays a plain number, not colored like wn8Cell.
 function ratingCell(v){return v==null?'<span class="muted" title="Нет данных (нужен application_id в config.json)">—</span>':num(v);}
-function ratingDelta(v){if(v==null)return "—";return (v>0?"+":"")+num(v);}
 
 /* ---------- filter state ---------- */
 // Defaults to "Случайный бой" rather than blending every mode together -
@@ -2835,10 +2834,13 @@ function renderSummary(root){
     kpi("WN8 - всего",acc(S.overall,"wn8")==null?"—":num(acc(S.overall,"wn8")),null,wn8Color(acc(S.overall,"wn8")))+
     kpi("WN8 - 30 дней",acc(S.month,"wn8")==null?"—":num(acc(S.month,"wn8")),null,wn8Color(acc(S.month,"wn8")))+
     kpi("WN8 - сессия",acc(S.session,"wn8")==null?"—":num(acc(S.session,"wn8")),null,wn8Color(acc(S.session,"wn8")))+
-    kpi("Рейтинг WG - всего",ratingCell(acc(S.overall,"globalRating")))+
-    kpi("Рейтинг WG - 30 дней",ratingDelta(acc(S.month,"globalRating")),"изменение с начала периода")+
-    kpi("Рейтинг WG - сессия",ratingDelta(acc(S.session,"globalRating")),"изменение с начала сессии")+
-    '</div>'+(S.overall?'':'<div class="muted" style="margin-top:8px">Нет снимков аккаунта - включи API Lesta и сыграй бой, снимок берётся при входе в ангар.</div>')+'</div>';
+    // Рейтинг WG (globalRating) removed from this tile (2026-10-01): it
+    // came from lesta_api.py's own account/info fetch, which no longer
+    // runs - snapshot.py's baseline+own-data redesign deliberately doesn't
+    // track it (WG's formula for it was never published, so there was
+    // never a way to recompute it locally the way battles/wins/damage/WN8
+    // now are - see snapshot.py's own docstring).
+    '</div>'+(S.overall?'':'<div class="muted" style="margin-top:8px">Пока нет базовой точки отсчёта - она берётся один раз при первом входе в ангар и больше не запрашивается.</div>')+'</div>';
   root.innerHTML=accountHtml+filtersBar()+'<div id="sum"></div>';
   document.getElementById("f-count").textContent="В выборке: "+list.length+" из "+IDX.length;
   bindFilters(render);

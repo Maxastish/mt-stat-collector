@@ -63,7 +63,11 @@ def _maybe_refresh():
         max_age = float(config.get("expected_values_refresh_days", 7) or 7) * 86400.0
         if os.path.isfile(lp) and (time.time() - os.path.getmtime(lp)) < max_age:
             return
-        from statcollector.lesta_api import _http_get
+        # lesta_api.py (the original owner of this helper) was archived
+        # 2026-10-01 - kttc_api.py has the same-shaped private _http_get,
+        # reused here the same way this line always reached into another
+        # module's private helper rather than duplicating it.
+        from statcollector.kttc_api import _http_get
         raw = _http_get(url, timeout=20)
         if not raw:
             return
@@ -73,27 +77,6 @@ def _maybe_refresh():
         with open(lp, "wb") as fh:
             fh.write(raw if isinstance(raw, bytes) else raw.encode("utf-8"))
         load()
-        _repush(_cached)
         logs.note("expected: refreshed from {0}", url)
     except Exception:
         logs.exception("expected: refresh failed")
-
-
-def _repush(ev):
-    # main.py hands the startup (seed-table) ExpectedValues to lesta_api and
-    # snapshot once via set_expected(); they hold onto that reference rather
-    # than calling expected.get() live, so without this they'd keep scoring
-    # other players' overall WN8 and our own 30-day/session WN8 off the tiny
-    # bundled seed table for the whole client session even after this refresh
-    # downloads the full one. Per-battle WN8 doesn't need this - main.py
-    # calls expected.get() fresh at battle-end - only these two do.
-    try:
-        from statcollector import lesta_api
-        lesta_api.set_expected(ev)
-    except Exception:
-        logs.exception("expected: repush to lesta_api failed")
-    try:
-        from statcollector import snapshot
-        snapshot.set_expected(ev)
-    except Exception:
-        logs.exception("expected: repush to snapshot failed")
