@@ -134,23 +134,30 @@
   nav button:hover{border-color:var(--accent);color:var(--fg)}
   nav button.active:hover{filter:brightness(1.1)}
   .mappicker{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
-  .maptile{width:92px;cursor:pointer;border:1px solid var(--line);padding:3px;
-    text-align:center;background:var(--panel2);transition:border-color .12s}
-  .maptile img{width:100%;height:57px;object-fit:cover;display:block;opacity:.75;transition:opacity .12s}
-  .maptile span{display:block;font-size:10px;color:var(--muted);margin-top:3px;white-space:nowrap;
-    overflow:hidden;text-overflow:ellipsis}
+  /* map tile (feedback 2026-10): nothing is drawn over the minimap any
+     more except the yellow spawn dot - the name and the numbers sit in their
+     own rows below the picture, every number with a text label, so it reads
+     without a legend. Minimap is shown whole (square) so the dot is exact. */
+  .maptile{width:104px;cursor:pointer;border:1px solid var(--line);padding:3px;
+    text-align:left;background:var(--panel2);transition:border-color .12s}
+  .mt-img{position:relative;width:100%;aspect-ratio:1/1;background:var(--panel);overflow:hidden}
+  .maptile img{width:100%;height:100%;object-fit:cover;display:block;opacity:.8;transition:opacity .12s}
+  .maptile .mt-name{display:block;font-size:11px;font-weight:700;color:var(--muted);margin:4px 0 3px;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .mt-row{display:flex;justify-content:space-between;align-items:baseline;gap:4px;
+    font-size:11px;line-height:15px;color:var(--muted);white-space:nowrap}
+  .mt-row b{font-size:12px;color:var(--fg);font-variant-numeric:tabular-nums}
   .maptile:hover{border-color:var(--accent)}
-  .maptile:hover img{opacity:.9}
+  .maptile:hover img{opacity:.92}
   .maptile.sel{border-color:var(--accent)}
   .maptile.sel img{opacity:1}
-  .maptile.sel span{color:var(--fg)}
+  .maptile.sel .mt-name{color:var(--fg)}
   .maptile.dim{opacity:.35}
-  .maptile-count{position:absolute;top:5px;right:5px;background:rgba(0,0,0,.6);color:var(--fg);
-    font-size:10px;line-height:1;padding:2px 5px;font-weight:700}
-  .maptile-wr{top:21px}
-  .maptile-wn{top:37px}
   .sp-dot{position:absolute;width:11px;height:11px;margin:-5px 0 0 -5px;border-radius:50%;background:#ffd23f;
     box-shadow:0 0 0 2px rgba(0,0,0,.75),0 0 9px 2px #ffd23f;pointer-events:none}
+  .mappicker.art .sp-dot{display:none}
+  .map-legend{font-weight:400;font-size:12px;color:var(--fg);margin-top:8px;line-height:1.6;opacity:.85}
+  .map-legend .sp-dot{position:static;display:inline-block;vertical-align:middle;margin:0 5px 0 2px}
   .gm-icon{height:34px;vertical-align:middle;margin-right:4px}
   .maplabel{display:block;font-size:10px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;
     color:var(--muted);margin:2px 0 6px;font-family:var(--font-head)}
@@ -1581,32 +1588,32 @@ function mapTiles(maps,mapNames,selected,counts){
   counts=counts||{};
   var urlFn=MAP_ART_MODE?loadingArtURL:minimapURL;
   var stats=mapStats();
-  return '<div class="mappicker" id="f-maps-picker">'+maps.map(function(m){
+  return '<div class="mappicker'+(MAP_ART_MODE?' art':'')+'" id="f-maps-picker">'+maps.map(function(m){
     var sel=selected.indexOf(m)>=0;
     var c=counts[m]||0, ms=stats[m];
-    var tip=esc(mapNames[m]||m)+(c?" - "+c+" боёв под фильтр":" - нет боёв под текущий фильтр");
-    var statHtml="", arrow="";
+    var nm=mapNames[m]||m;
+    var tip=esc(nm)+(c?" - "+c+" боёв под фильтр":" - нет боёв под текущий фильтр");
+    var rows="", dot="";
     if(c&&ms){
-      tip+="\nпобед: "+ms.wr.toFixed(1)+"%, ср. урон: "+num(ms.avgDmg)+", ср. WN8: "+(ms.avgWn8==null?"—":num(ms.avgWn8))+
-        (ms.spN?"\nжёлтая точка - где ты чаще всего респишься"+(ms.spawnDot?" ("+ms.spawnShare+"% боёв из "+ms.spN+")":": явного места нет, респы делятся примерно поровну"):"");
-      // same little dark badge as the battle count (top right), stacked below it
-      statHtml='<b class="maptile-count maptile-wr" style="color:'+wrColor(ms.wr)+'">'+Math.round(ms.wr)+'%</b>'+
-        '<b class="maptile-count maptile-wn" style="color:'+wn8Color(ms.avgWn8)+'">'+(ms.avgWn8==null?"—":(ms.avgWn8/1000).toFixed(1))+'</b>';
+      tip+="\nБоёв: "+c+"\nВинрейт (доля побед): "+ms.wr.toFixed(1)+"%\nСредний WN8 на этой карте: "+(ms.avgWn8==null?"нет данных":num(ms.avgWn8))+
+        (ms.spN?"\nЖёлтая точка на карте - где ты чаще всего появляешься в начале боя"+(ms.spawnDot?" ("+ms.spawnShare+"% боёв из "+ms.spN+")":": явного места нет, респы делятся примерно поровну, точки нет"):"");
+      rows='<div class="mt-row">боёв<b>'+fmtCount(c)+'</b></div>'+
+        '<div class="mt-row">побед<b style="color:'+wrColor(ms.wr)+'">'+Math.round(ms.wr)+'%</b></div>'+
+        '<div class="mt-row">WN8<b style="color:'+wn8Color(ms.avgWn8)+'">'+(ms.avgWn8==null?"—":num(ms.avgWn8))+'</b></div>';
       if(ms.spawnDot){
-        // dot at the average spawn position on the (cover-cropped, square)
-        // minimap thumbnail: 86px wide, middle 57px of the 86px height visible
-        var dx=3+ms.spawnDot[0]*86, dy=3+ms.spawnDot[1]*86-14.5;
-        dy=Math.max(5,Math.min(55,dy));dx=Math.max(5,Math.min(81,dx));
-        arrow='<i class="sp-dot" style="left:'+dx.toFixed(1)+'px;top:'+dy.toFixed(1)+'px"></i>';
+        // dot at the average spawn position on the whole square minimap
+        var dx=Math.max(4,Math.min(96,ms.spawnDot[0]*100)), dy=Math.max(4,Math.min(96,ms.spawnDot[1]*100));
+        dot='<i class="sp-dot" style="left:'+dx.toFixed(1)+'%;top:'+dy.toFixed(1)+'%"></i>';
       }
+    }else if(c){
+      rows='<div class="mt-row">боёв<b>'+fmtCount(c)+'</b></div>';
     }
     return '<div class="maptile'+(sel?" sel":"")+(c?"":" dim")+'" data-map="'+esc(m)+'" title="'+tip+'">'+
-      '<img src="'+urlFn(m)+'" alt="" onerror="this.style.display=\'none\'">'+
-      arrow+
-      (c?'<b class="maptile-count">'+fmtCount(c)+'</b>':'')+statHtml+
-      '<span>'+esc(mapNames[m]||m)+'</span></div>';
+      '<div class="mt-img"><img src="'+urlFn(m)+'" alt="" onerror="this.style.display=\'none\'">'+dot+'</div>'+
+      '<span class="mt-name">'+esc(nm)+'</span>'+rows+'</div>';
   }).join("")+'</div>'+
-  '<div class="muted" style="font-size:10px;margin-top:4px">справа на плитке: число боёв, винрейт, средний WN8 в тысячах (1.8 = 1800); жёлтая точка - где ты чаще всего респишься (если явного места нет, точки нет)</div>';
+  '<div class="map-legend">Под каждой картой: <b>боёв</b> - сколько сыграно, <b>побед</b> - винрейт, <b>WN8</b> - средний WN8 на этой карте. '+
+    '<i class="sp-dot"></i>Жёлтая точка на карте - где ты чаще всего появляешься в начале боя (нет точки - явного места нет).</div>';
 }
 // toggle the map picker between the minimap thumbnail and the loading-
 // screen splash art - just swaps each tile's <img src>, no full re-render.
@@ -1617,6 +1624,8 @@ function toggleMapArt(){
     var img=t.querySelector("img");
     if(img){img.style.display="";img.src=urlFn(t.dataset.map);}
   });
+  var pk=document.getElementById("f-maps-picker");
+  if(pk)pk.classList.toggle("art",MAP_ART_MODE);
   var btn=document.getElementById("f-map-art-toggle");
   if(btn)btn.textContent=MAP_ART_MODE?"🖼 арт":"🗺 миникарта";
 }
@@ -1642,9 +1651,9 @@ function metMapTiles(counts,selected){
     var geo=geoForMapName(name), sel=selected===name;
     return '<div class="maptile'+(sel?" sel":"")+'" data-map="'+esc(name)+'" title="'+
       esc(name)+" - "+counts[name]+' боёв'+(sel?" (клик - снять выбор)":" (клик - показать только эту карту в списке ниже)")+'">'+
-      '<img src="'+urlFn(geo)+'" alt="" onerror="this.style.display=\'none\'">'+
-      '<b class="maptile-count">'+fmtCount(counts[name])+'</b>'+
-      '<span>'+esc(name)+'</span></div>';
+      '<div class="mt-img"><img src="'+urlFn(geo)+'" alt="" onerror="this.style.display=\'none\'"></div>'+
+      '<span class="mt-name">'+esc(name)+'</span>'+
+      '<div class="mt-row">боёв<b>'+fmtCount(counts[name])+'</b></div></div>';
   }).join("")+'</div>';
 }
 // compact toggle-pill filters (replaced the native <select multiple> boxes
