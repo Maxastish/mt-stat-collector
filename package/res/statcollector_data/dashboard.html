@@ -478,6 +478,42 @@
   .theme-color-fields input{background:var(--panel2);color:var(--fg);border:1px solid var(--line);
     padding:5px 6px;font-size:12px;width:0;flex:1;min-width:0}
   .theme-color-fields .swatch-preview{width:26px;height:26px;border:1px solid var(--line);flex:none}
+
+  /* ---------- card styles (Оформление -> Стиль карточек, part of templates) ----------
+     data-style on <html> is set by applyTheme(). "square" is the original look
+     (no rules needed); the others only touch radius/translucency/glow so
+     layout never shifts between templates. --accent-rgb is "r,g,b". */
+  html:not([data-style="square"]) .card, html:not([data-style="square"]) .kpi,
+  html:not([data-style="square"]) .medal, html:not([data-style="square"]) .chip,
+  html:not([data-style="square"]) .btn, html:not([data-style="square"]) nav button,
+  html:not([data-style="square"]) input, html:not([data-style="square"]) select,
+  html:not([data-style="square"]) textarea, html:not([data-style="square"]) .dmg-suggest,
+  html:not([data-style="square"]) .donate-links a, html:not([data-style="square"]) .theme-swatch,
+  html:not([data-style="square"]) .theme-tpl{border-radius:var(--r,8px)}
+  html[data-style="rounded"]{--r:8px}
+  html[data-style="glass"]{--r:14px;--card-bg:rgba(255,255,255,.07)}
+  html[data-style="glass"][data-theme="light"]{--card-bg:rgba(255,255,255,.6)}
+  html[data-style="glass"] .card, html[data-style="glass"] .kpi, html[data-style="glass"] .dmg-suggest{
+    -webkit-backdrop-filter:blur(14px) saturate(1.25);backdrop-filter:blur(14px) saturate(1.25);
+    border-color:rgba(255,255,255,.14);box-shadow:0 8px 28px rgba(0,0,0,.22)}
+  html[data-style="glass"][data-theme="light"] .card, html[data-style="glass"][data-theme="light"] .kpi{
+    border-color:rgba(20,22,30,.12);box-shadow:0 8px 28px rgba(20,22,30,.10)}
+  html[data-style="neon"]{--r:10px;--card-bg:rgba(var(--accent-rgb),.05)}
+  html[data-style="neon"] .card, html[data-style="neon"] .kpi{
+    border-color:rgba(var(--accent-rgb),.45);box-shadow:0 0 14px rgba(var(--accent-rgb),.16)}
+  html[data-style="neon"] nav button.on, html[data-style="neon"] .chip.on{
+    box-shadow:0 0 10px rgba(var(--accent-rgb),.5)}
+  /* template picker */
+  .theme-tpl-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .theme-tpl{position:relative;border:1px solid var(--line);padding:0;cursor:pointer;text-align:left;
+    background:var(--panel);color:var(--fg);overflow:hidden;font:inherit}
+  .theme-tpl .tpl-prev{height:44px;display:flex;align-items:flex-end;gap:5px;padding:6px 8px}
+  .theme-tpl .tpl-prev i{display:block;height:14px;flex:1;border:1px solid rgba(255,255,255,.2)}
+  .theme-tpl .tpl-prev i.a{flex:0 0 14px;border-radius:50%;border:none}
+  .theme-tpl .tpl-name{display:block;font-size:11px;padding:5px 8px;border-top:1px solid var(--line)}
+  .theme-tpl.sel{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+  .theme-tpl .tpl-del{position:absolute;top:2px;right:4px;background:rgba(0,0,0,.45);color:#fff;border:none;
+    font-size:13px;line-height:1;cursor:pointer;padding:1px 5px}
 </style>
 </head>
 <body>
@@ -510,6 +546,11 @@
   </div>
   <div class="theme-drawer-body">
     <div class="theme-section">
+      <span class="theme-section-label">Шаблоны</span>
+      <div class="theme-tpl-grid" id="theme-tpl-grid"></div>
+      <button type="button" class="btn ghost theme-upload-btn" id="theme-tpl-save" style="margin-top:10px">Сохранить текущее как шаблон…</button>
+    </div>
+    <div class="theme-section">
       <span class="theme-section-label">Режим</span>
       <div class="theme-mode-row" id="theme-mode-row">
         <button type="button" class="chip" data-mode="dark">Тёмный</button>
@@ -536,6 +577,15 @@
       </div>
     </div>
     <div class="theme-section">
+      <span class="theme-section-label">Стиль карточек</span>
+      <div class="theme-font-row" id="theme-style-row">
+        <button type="button" class="chip" data-style="square">Прямые</button>
+        <button type="button" class="chip" data-style="rounded">Скруглённые</button>
+        <button type="button" class="chip" data-style="glass">Стекло</button>
+        <button type="button" class="chip" data-style="neon">Неон</button>
+      </div>
+    </div>
+    <div class="theme-section">
       <span class="theme-section-label">Фон</span>
       <div class="theme-swatch-row" id="theme-bg-row">
         <button type="button" class="theme-swatch" data-bg="default"
@@ -544,6 +594,12 @@
           style="background:linear-gradient(160deg,#232323,#101010)" title="Уголь"></button>
         <button type="button" class="theme-swatch" data-bg="moss"
           style="background:linear-gradient(160deg,#1c2a1f,#111111)" title="Мох"></button>
+        <button type="button" class="theme-swatch" data-bg="aurora"
+          style="background:radial-gradient(circle at 20% 20%,#6366f1,transparent 60%),radial-gradient(circle at 80% 30%,#14b8a6,transparent 55%),linear-gradient(#0d0f1a,#0d0f1a)" title="Аврора"></button>
+        <button type="button" class="theme-swatch" data-bg="midnight"
+          style="background:linear-gradient(160deg,#0b1026,#1a1040 60%,#0a0a18)" title="Полночь"></button>
+        <button type="button" class="theme-swatch" data-bg="sunset"
+          style="background:radial-gradient(circle at 80% 0%,rgba(226,166,79,.5),transparent 60%),linear-gradient(160deg,#241218,#14100f)" title="Закат"></button>
         <button type="button" class="theme-swatch theme-swatch-none" data-bg="none" title="Без градиента">—</button>
       </div>
       <input type="file" id="theme-bg-file" accept="image/*" style="display:none">
@@ -595,7 +651,7 @@ var ACH = D.achievementsRu||{};
 // save preferences to.
 var THEME_KEY = "statcollector_theme_v1";
 var THEME_DEFAULTS = {
-  mode: "dark", accent: "#8b8eac", font: "system",
+  mode: "dark", accent: "#8b8eac", font: "system", style: "square",
   bg: "default", bgCustom: null, bgBlur: 0, bgBrightness: 100
 };
 var THEME = loadTheme();
@@ -652,8 +708,62 @@ var BG_GRADIENTS = {
              light:"linear-gradient(180deg,#ffffff 0%,#e4e7ec 55%)"},
   "charcoal":"linear-gradient(160deg,#232323 0%,#101010 70%)",
   "moss":"linear-gradient(160deg,#1c2a1f 0%,#111111 70%)",
+  "aurora":"radial-gradient(900px 500px at 15% 8%,rgba(99,102,241,.5),transparent 60%),radial-gradient(800px 500px at 88% 18%,rgba(20,184,166,.38),transparent 60%),radial-gradient(900px 600px at 50% 105%,rgba(168,85,247,.34),transparent 60%),linear-gradient(#0d0f1a,#0d0f1a)",
+  "midnight":"linear-gradient(160deg,#0b1026 0%,#1a1040 60%,#0a0a18 100%)",
+  "sunset":"radial-gradient(900px 520px at 85% 0%,rgba(226,166,79,.28),transparent 60%),linear-gradient(160deg,#241218 0%,#14100f 70%)",
   "none":"var(--bg)"
 };
+
+
+// ---------- site templates ----------
+// A template is just a saved bundle of the THEME fields (mode/accent/font/
+// style/bg/blur/brightness) - picking one assigns them all, so every
+// individual drawer control keeps working afterwards. Built-ins are fixed;
+// user-saved ones live in localStorage under THEME_TPLS_KEY. A template shows
+// as selected whenever the current THEME equals it, so there is no separate
+// "current template" state to drift out of sync (any manual tweak simply
+// deselects it). Uploaded background images are never part of a template.
+var THEME_FIELDS = ["mode","accent","font","style","bg","bgBlur","bgBrightness"];
+var THEME_TEMPLATES = [
+  {id:"classic", name:"Классика", mode:"dark", accent:"#8b8eac", font:"system", style:"square", bg:"default", bgBlur:0, bgBrightness:100},
+  {id:"glass",   name:"Стекло",   mode:"dark", accent:"#7c8cff", font:"system", style:"glass",  bg:"aurora",  bgBlur:0, bgBrightness:100},
+  {id:"neon",    name:"Неон",     mode:"dark", accent:"#19e6c1", font:"mono",   style:"neon",   bg:"midnight",bgBlur:0, bgBrightness:100},
+  {id:"tank",    name:"Танковый", mode:"dark", accent:"#9db25a", font:"mono",   style:"square", bg:"moss",    bgBlur:0, bgBrightness:100},
+  {id:"sunset",  name:"Закат",    mode:"dark", accent:"#e2a64f", font:"system", style:"rounded",bg:"sunset",  bgBlur:0, bgBrightness:100},
+  {id:"paper",   name:"Светлая",  mode:"light",accent:"#4f6bd8", font:"system", style:"rounded",bg:"default", bgBlur:0, bgBrightness:100}
+];
+var THEME_TPLS_KEY = "statcollector_theme_tpls_v1";
+function loadUserTemplates(){
+  try{var a=JSON.parse(localStorage.getItem(THEME_TPLS_KEY)||"[]");return Array.isArray(a)?a:[];}catch(e){return [];}
+}
+function saveUserTemplates(a){try{localStorage.setItem(THEME_TPLS_KEY,JSON.stringify(a));}catch(e){}}
+function allTemplates(){return THEME_TEMPLATES.concat(loadUserTemplates().map(function(t){t.user=true;return t;}));}
+function templateMatches(t){
+  return THEME_FIELDS.every(function(k){return t[k]===THEME[k];});
+}
+function applyTemplate(t){
+  THEME_FIELDS.forEach(function(k){if(t[k]!==undefined)THEME[k]=t[k];});
+  saveTheme(); applyTheme();
+}
+function templatePreviewHtml(t){
+  var dark=t.mode!=="light";
+  var bgCss=(t.bg==="default"||!BG_GRADIENTS[t.bg])?BG_GRADIENTS.default[dark?"dark":"light"]:BG_GRADIENTS[t.bg];
+  var card=dark?"rgba(255,255,255,.12)":"rgba(20,22,30,.12)";
+  var rad=(t.style==="square")?"0":(t.style==="glass"?"7px":"4px");
+  var glow=(t.style==="neon")?";box-shadow:0 0 6px "+t.accent:"";
+  return '<span class="tpl-prev" style="background:'+bgCss+'">'+
+    '<i class="a" style="background:'+t.accent+'"></i>'+
+    '<i style="background:'+card+';border-radius:'+rad+glow+'"></i>'+
+    '<i style="background:'+card+';border-radius:'+rad+glow+'"></i></span>';
+}
+function renderTemplateGrid(){
+  var grid=document.getElementById("theme-tpl-grid"); if(!grid)return;
+  grid.innerHTML=allTemplates().map(function(t,i){
+    return '<button type="button" class="theme-tpl'+(templateMatches(t)?" sel":"")+'" data-tpl="'+i+'">'+
+      templatePreviewHtml(t)+'<span class="tpl-name">'+esc(t.name)+'</span>'+
+      (t.user?'<span class="tpl-del" data-tpl-del="'+i+'" title="Удалить шаблон">\u00d7</span>':'')+'</button>';
+  }).join("");
+}
 
 function applyTheme(){
   var mode = THEME.mode;
@@ -672,6 +782,8 @@ function applyTheme(){
   rs.setProperty("--accent-ink", ink);
   rs.setProperty("--accent-a", THEME.accent);
   rs.setProperty("--accent-b", rgbToHex(b2.r,b2.g,b2.b));
+  rs.setProperty("--accent-rgb", rgb.r+","+rgb.g+","+rgb.b);
+  document.documentElement.setAttribute("data-style", THEME.style||"square");
 
   var fontMap = {
     system:'"Segoe UI",Roboto,system-ui,sans-serif',
@@ -703,6 +815,11 @@ function syncThemeUI(){
   if(fontRow)fontRow.querySelectorAll(".chip").forEach(function(b){
     b.classList.toggle("on", b.dataset.font===THEME.font);
   });
+  var styleRow = document.getElementById("theme-style-row");
+  if(styleRow)styleRow.querySelectorAll(".chip").forEach(function(b){
+    b.classList.toggle("on", b.dataset.style===(THEME.style||"square"));
+  });
+  renderTemplateGrid();
   var bgRow = document.getElementById("theme-bg-row");
   if(bgRow)bgRow.querySelectorAll(".theme-swatch").forEach(function(b){
     b.classList.toggle("sel", b.dataset.bg===THEME.bg && THEME.bg!=="custom");
@@ -769,6 +886,33 @@ function bindThemeDrawer(){
   if(fontRow)fontRow.onclick=function(e){
     var b=e.target.closest(".chip"); if(!b)return;
     THEME.font=b.dataset.font; saveTheme(); applyTheme();
+  };
+  var styleRow=document.getElementById("theme-style-row");
+  if(styleRow)styleRow.onclick=function(e){
+    var b=e.target.closest(".chip"); if(!b)return;
+    THEME.style=b.dataset.style; saveTheme(); applyTheme();
+  };
+  var tplGrid=document.getElementById("theme-tpl-grid");
+  if(tplGrid)tplGrid.onclick=function(e){
+    var del=e.target.closest("[data-tpl-del]");
+    if(del){
+      var t=allTemplates()[+del.dataset.tplDel];
+      if(t&&t.user&&confirm("Удалить шаблон «"+t.name+"»?")){
+        saveUserTemplates(loadUserTemplates().filter(function(u){return u.name!==t.name;}));
+        renderTemplateGrid();
+      }
+      return;
+    }
+    var b=e.target.closest(".theme-tpl"); if(!b)return;
+    var tpl=allTemplates()[+b.dataset.tpl]; if(tpl)applyTemplate(tpl);
+  };
+  var tplSave=document.getElementById("theme-tpl-save");
+  if(tplSave)tplSave.onclick=function(){
+    var name=(prompt("Название шаблона:")||"").trim(); if(!name)return;
+    var t={name:name}; THEME_FIELDS.forEach(function(k){t[k]=THEME[k];});
+    if(t.bg==="custom")t.bg="default"; // uploaded images are not stored inside templates
+    var list=loadUserTemplates().filter(function(u){return u.name!==name;});
+    list.push(t); saveUserTemplates(list); renderTemplateGrid();
   };
   var bgRow=document.getElementById("theme-bg-row");
   if(bgRow)bgRow.onclick=function(e){
@@ -1055,14 +1199,21 @@ function replayInfoHtml(id){
     '<code style="font-size:11px;user-select:all">'+esc(full.replace(/\//g,"\\"))+'</code></div>';
 }
 // Awards hidden from *display* only (storage/aggregate.json still keeps every
-// award, per the "never discard capture data" policy). Keyed by WG-internal
-// record/icon name - the one identifier that is always present and stable.
-// As of 2026-10-02: the whole "Памятные знаки" category (section=memorial
-// in the tanki.su encyclopedia API, tokens listed below), the common
-// "Боец"/"Огонь на поражение" (special section), and three "Этапные награды"
-// (section=class) medals: Кей, Самохин, Экинс. Other class medals stay visible.
+// award, per the "never discard capture data" policy), and only while viewing
+// random battles (NOISE_ON, see setNoiseFor()) - in other modes they are rare
+// and wanted. Keyed by WG-internal record/icon name. As of 2026-10-02: the
+// whole "Памятные знаки" (section=memorial) and "Этапные награды" (section=class,
+// except markOfMastery which is the class badge itself) categories of the
+// tanki.su encyclopedia API, plus the common "Боец"/"Огонь на поражение".
 var NOISY_ACHIEVEMENT_ICONS={
-  fighter:1,shootToKill:1,medalKay:1,medalSamokhin:1,medalEkins:1,
+  fighter:1,shootToKill:1,
+  guardsman:1,makerOfHistory:1,medalAbrams:1,medalEkins:1,medalGudz:1,medalKay:1,
+  medalLavrinenko:1,medalLeClerc:1,medalPoppel:1,medalRotmistrov:1,medalSamokhin:1,
+  rankedDivisionFighter:1,rankedStayingPower:1,readyForBattleATSPG:1,
+  readyForBattleAllianceFrance:1,readyForBattleAllianceGermany:1,
+  readyForBattleAllianceUSA:1,readyForBattleAllianceUSSR:1,readyForBattleHT:1,
+  readyForBattleLT:1,readyForBattleMT:1,readyForBattleSPG:1,soldierOfFortune:1,
+  // memorial
   ParagonsFirstElevenVehicle:1,arsonist:1,bonecrusher:1,charmed:1,comp7Season1:1,
   comp7_2023_1:1,comp7_3_1:1,comp7_3_2:1,comp7_3_3:1,comp7_3_4:1,comp7_4_1:1,comp7_4_2:1,
   comp7_4_3:1,comp7_4_4:1,comp7_5_1:1,comp7_5_2:1,comp7_5_3:1,comp7_5_4:1,comp7_6_1:1,
@@ -1072,8 +1223,12 @@ var NOISY_ACHIEVEMENT_ICONS={
   mapboxSeason2:1,mapboxSeason3:1,mapboxUniversal:1,medalMonolith:1,mt_comp_3_1:1,
   newMeritPM2:1,onboardingMedal:1,personalMissionsThird:1,sturdy:1,tankwomen:1
 };
+var NOISE_ON=true;
+// the noise list only applies to random battles; battleType is the display
+// name ("Случайный бой"), same string the "Тип боя" filter uses.
+function setNoiseFor(battleType){NOISE_ON=(battleType==="Случайный бой");}
 function isNoisyAchievement(a){
-  if(!a)return false;
+  if(!a||!NOISE_ON)return false;
   var tok=a.icon!=null?a.icon:a.id;
   return tok!=null&&!!NOISY_ACHIEVEMENT_ICONS[String(tok)];
 }
@@ -2481,6 +2636,7 @@ function openBattle(id,fromHistory,highlightAid){
   if(!rec){root.innerHTML='<button class="back">← назад</button><div class="empty">Полная запись этого боя не сохранена (хранятся только последние '+
     (Object.keys(D.battles||{}).length)+'). Сводные данные есть во вкладках «Бои» и «Сводка».</div>';
     root.querySelector(".back").onclick=function(){history.back();};return;}
+  setNoiseFor(rec.battleType);
   var p=rec.personal||{}, v=p.vehicle||{};
   var myTeam=String(rec.myTeam||"1"), enemyTeam=myTeam==="1"?"2":"1";
   var killedIds={};(rec.iKilled||[]).forEach(function(k){if(k&&k.accountId)killedIds[k.accountId]=1;});
@@ -3492,6 +3648,8 @@ function renderSummary(root){
   // type is selected, use that type's own bucket so a bad Onslaught session
   // doesn't get mixed into random-battle nemesis/medal history and vice versa.
   var TAGG=(F.types.length===1&&AGG.byType&&AGG.byType[F.types[0]])?AGG.byType[F.types[0]]:AGG;
+  // blended "all modes" view: show every award, noise list is random-battle only
+  setNoiseFor(F.types.length===1?F.types[0]:"");
 
   var h='<div class="card"><h3>Итоги по выборке</h3><div class="kpis">'+
     kpi("Боёв",num(n))+
