@@ -53,6 +53,18 @@ def install():
         logs.exception("gameface_widget: install failed")
 
 
+def _openwg():
+    """The installed ``net.openwg.gameface`` mod's module when there is one (other
+    Gameface mods such as the Chrome DevTools one require it, and two copies of the
+    helper must not run side by side), our vendored verbatim copy otherwise."""
+    try:
+        import openwg_gameface as lib
+        return lib
+    except Exception:
+        from statcollector.vendor import openwg_gameface as lib
+        return lib
+
+
 def available():
     """True when the Gameface view can be opened (installed and registered)."""
     return _installed and _accessor is not None
@@ -101,7 +113,7 @@ def remove():
 
 def _prepare_accessor():
     global _accessor
-    from statcollector.vendor.openwg_gameface import ModDynAccessor
+    ModDynAccessor = _openwg().ModDynAccessor
     _accessor = ModDynAccessor(MOD_KEY)
 
 
@@ -221,7 +233,7 @@ def open_widget():
         return
     try:
         _prepare_dashboard()
-        from statcollector.vendor.openwg_gameface import on_ready
+        on_ready = _openwg().on_ready
         on_ready(_open_now)
     except Exception:
         logs.exception("gameface_widget: open_widget failed")
@@ -428,7 +440,7 @@ if _FRAMEWORK_AVAILABLE:
             self.close = self._addCommand("close")
             self.log = self._addCommand("log")
             try:
-                from statcollector.vendor.openwg_gameface import gf_mod_inject
+                gf_mod_inject = _openwg().gf_mod_inject
                 gf_mod_inject(
                     self, "StatCollectorView",
                     styles=["coui://gui/gameface/mods/StatCollector/StatCollector.css"],

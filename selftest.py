@@ -1778,6 +1778,17 @@ def main():
     check("gameface_widget: mini panel yields F10 to the full dashboard",
           gameface_widget._key_taken_by_dashboard() is True)
     check("gameface_widget: not available outside a client", gameface_widget.available() is False)
+    fake_owg = type(sys)("openwg_gameface")
+    had_owg = sys.modules.get("openwg_gameface")
+    sys.modules["openwg_gameface"] = fake_owg
+    try:
+        check("gameface_widget: uses the installed net.openwg.gameface module when there is one",
+              gameface_widget._openwg() is fake_owg)
+    finally:
+        if had_owg is None:
+            sys.modules.pop("openwg_gameface", None)
+        else:
+            sys.modules["openwg_gameface"] = had_owg
     u = ingame_dashboard._file_url(u"D:\\Games\\Мир танков\\mods\\configs\\report\\index.html")
     check("ingame_dashboard: file URL is percent-encoded with forward slashes",
           u.startswith("file:///D:/Games/") and "\\" not in u and " " not in u
