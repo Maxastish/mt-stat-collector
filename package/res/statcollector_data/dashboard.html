@@ -204,10 +204,10 @@
   .chip:hover{border-color:#3a4354;color:var(--fg)}
   .chip.on{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
   .chip.on:hover{color:var(--accent-ink)}
-  .chip-class{color:var(--cc);border-color:color-mix(in srgb,var(--cc) 45%,var(--line));display:inline-flex;align-items:center;gap:4px}
-  .chip-class:hover{color:var(--cc);border-color:var(--cc)}
-  .chip-class.on{background:var(--cc);border-color:var(--cc);color:#0e1116}
-  .chip-class.on:hover{color:#0e1116}
+  .chip-class{background:var(--cc);color:var(--fg);display:inline-flex;align-items:center;gap:4px}
+  .chip-class:hover{color:var(--fg);border-color:var(--accent)}
+  .chip-class.on{background:var(--cc);border-color:var(--accent);color:var(--fg);box-shadow:0 0 0 1px var(--accent) inset}
+  .chip-class.on:hover{color:var(--fg)}
   .chip-ico{width:14px;height:14px;object-fit:contain}
   /* nation chips: the flag fills the chip's background, anchored left and faded
      into the chip colour so text on the right stays readable at any chip width */
@@ -1091,7 +1091,10 @@ function pct(n){return n==null||isNaN(n)?"—":Number(n).toFixed(1)+"%";}
 function fmtDate(ts){if(!ts)return "—";var d=new Date(ts*1000);return d.toLocaleString("ru-RU",{day:"2-digit",month:"2-digit",year:"2-digit",hour:"2-digit",minute:"2-digit"});}
 function fmtDur(s){if(!s)return "—";var m=Math.floor(s/60),ss=s%60;return m+":"+(ss<10?"0":"")+ss;}
 function classRu(c){return {lightTank:"ЛТ",mediumTank:"СТ",heavyTank:"ТТ","AT-SPG":"ПТ",SPG:"САУ"}[c]||c||"?";}
-var CLASS_COLOR={lightTank:"#5aa9e6",mediumTank:"#4caf7d",heavyTank:"#e2604f","AT-SPG":"#c9a227",SPG:"#93a0b4"};
+// the in-game class colours (sampled by the user from the old team "ears"
+// UI, 2026-10-02): ТТ/СТ/ЛТ grey-brown, САУ grey-blue, ПТ-САУ brown. They are
+// dark backgrounds, not text colours - always used as a fill with normal text.
+var CLASS_COLOR={lightTank:"#524638",mediumTank:"#524638",heavyTank:"#524638","AT-SPG":"#524638",SPG:"#40404a"};
 // real in-game class icons (same shapes as the minimap markers), same CDN
 // already used for map thumbnails - confirmed these paths exist and match
 // our internal class keys 1:1. Falls back to the old colored text pill if
@@ -1103,7 +1106,7 @@ function classBadge(c){
   return '<span class="cls-badge" title="'+esc(classRu(c))+'">'+
     '<img class="cls-icon" src="'+CLASS_ICON_CDN+encodeURIComponent(c)+'.png" alt="'+esc(classRu(c))+'" '+
       'onerror="this.style.display=\'none\';this.nextElementSibling.style.display=\'inline-block\'">'+
-    '<span class="tag" style="display:none;background:'+col+'22;color:'+col+'">'+esc(classRu(c))+'</span>'+
+    '<span class="tag" style="display:none;background:'+col+';color:var(--fg)">'+esc(classRu(c))+'</span>'+
   '</span>';
 }
 var NATION_CODE={ussr:"SU",germany:"DE",usa:"US",uk:"GB",france:"FR",china:"CN",japan:"JP",
@@ -2745,7 +2748,7 @@ function renderBattles(root){
       '<td>'+roman(e.tier)+'</td>'+
       '<td>'+nationFlag(e.nation)+'</td>'+
       '<td>'+classBadge(e["class"])+'</td>'+
-      '<td'+(CLASS_COLOR[e["class"]]?' style="background:'+CLASS_COLOR[e["class"]]+'22;color:'+CLASS_COLOR[e["class"]]+'"':'')+'>'+esc(e.tankName||e.tank||"?")+'</td>'+
+      '<td'+(CLASS_COLOR[e["class"]]?' style="background:'+CLASS_COLOR[e["class"]]+'"':'')+'>'+esc(e.tankName||e.tank||"?")+'</td>'+
       '<td>'+tankValCell(e.dmg,e.wn8)+'</td><td>'+num(e.frags)+'</td><td>'+num(e.assist)+'</td><td>'+num(e.blocked)+'</td>'+
       '<td>'+tankValCell(e.xp,e.wn8)+'</td><td>'+wn8Cell(e.wn8)+'</td><td>'+num(e.credits)+'</td>'+
       '<td>'+masteryBadge(e.mastery,true)+'</td></tr>';
