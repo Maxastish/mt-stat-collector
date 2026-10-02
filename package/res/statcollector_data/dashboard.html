@@ -339,8 +339,11 @@
   .medal{background:var(--panel2);border:1px solid var(--line);padding:8px 10px;display:flex;align-items:center;gap:10px}
   .medal-icon{width:56px;height:56px;object-fit:contain;flex:none}
   .medal-name{font-size:12px;line-height:1.3}
-  .mini-medals{display:flex;gap:3px;flex-wrap:wrap;max-width:120px}
-  .mini-medal-icon{width:18px;height:18px;object-fit:contain;filter:drop-shadow(0 0 1px rgba(0,0,0,.6))}
+  /* 48px = .mastery-icon-lg, per explicit feedback (2026-10); max-width fits
+     three icons per row (3*48 + 2*3 gap) so the roster's "Награды" column
+     wraps into rows instead of stretching the table. */
+  .mini-medals{display:flex;gap:3px;flex-wrap:wrap;max-width:150px}
+  .mini-medal-icon{width:48px;height:48px;object-fit:contain;filter:drop-shadow(0 0 1px rgba(0,0,0,.6))}
   .muted{color:var(--muted)}
   .empty{color:var(--muted);padding:30px;text-align:center}
   .back{background:none;border:1px solid var(--line);color:var(--muted);padding:5px 12px;cursor:pointer;
@@ -1051,6 +1054,21 @@ function replayInfoHtml(id){
     'проводнике (двойной клик запустит его в клиенте):<br>'+
     '<code style="font-size:11px;user-select:all">'+esc(full.replace(/\//g,"\\"))+'</code></div>';
 }
+// Awards too common to be interesting ("Боец", "Костолом", "Огонь на
+// поражение" - real feedback 2026-10; achievements_ru.json has no category
+// field to group them by, so this is an explicit list). Hidden from *display*
+// only, by WG-internal record/icon name (the one identifier that's always
+// present and stable) - storage/aggregate.json still keeps every award, per
+// the "never discard capture data" policy. Deliberately limited to the three
+// the user named; extend only on explicit confirmation.
+var NOISY_ACHIEVEMENT_ICONS={
+  fighter:1,bonecrusher:1,shootToKill:1
+};
+function isNoisyAchievement(a){
+  if(!a)return false;
+  var tok=a.icon!=null?a.icon:a.id;
+  return tok!=null&&!!NOISY_ACHIEVEMENT_ICONS[String(tok)];
+}
 // one battle award badge - icon when we resolved the WG-internal record name
 // (see results._achievement_dict), plain text pill otherwise.
 function medalHtml(a){
@@ -1082,7 +1100,8 @@ function countTile(label,count){
 // compact per-row award icons for the roster table (teamTable) - the same
 // per-player badges the game's own post-battle screen shows next to a name.
 function miniMedals(list){
-  if(!list||!list.length)return "";
+  list=(list||[]).filter(function(a){return !isNoisyAchievement(a);});
+  if(!list.length)return "";
   return '<div class="mini-medals">'+list.map(function(a){
     var name=a.name||achName(a.id);
     if(a.icon)return '<img class="mini-medal-icon" src="'+achIconUrl(a.icon,true)+'" alt="" title="'+esc(name)+'" onerror="this.style.display=\'none\'">';
@@ -1109,6 +1128,33 @@ function anonBadge(inBattleName){
 }
 function achName(tok){return ACH[tok]||AGG_ACH_FALLBACK(tok);}
 function AGG_ACH_FALLBACK(t){return typeof t==="string"?t:("#"+t);}
+// aggregate.json's medalIcons/medalNames only remembers an id's icon/name
+// once a battle *since that tracking existed* recorded it (see storage.py's
+// _apply_to_totals) - an achievement last earned in a battle saved before
+// that (or since pruned past keep_full_battles) can have a non-zero count
+// in Сводка's "Награды за всё время" with no icon to show, even though the
+// exact same achievement renders fine in its own battle-detail card
+// (medalHtml(), which always has the icon/name baked into that battle's own
+// record). Scanning every still-loaded full battle - the same records
+// openBattle() reads from - self-heals that gap for any id that recurs
+// anywhere in the kept window, instead of trusting the lossy per-id cache
+// alone.
+var ACH_META_CACHE=null;
+function achMeta(id){
+  if(!ACH_META_CACHE){
+    ACH_META_CACHE={};
+    Object.keys(D.battles||{}).forEach(function(bid){
+      var p=D.battles[bid]&&D.battles[bid].personal;
+      (p&&p.achievements||[]).forEach(function(a){
+        var k=String(a.id);
+        var e=ACH_META_CACHE[k]||(ACH_META_CACHE[k]={});
+        if(a.icon&&!e.icon)e.icon=a.icon;
+        if(a.name&&!e.name)e.name=a.name;
+      });
+    });
+  }
+  return ACH_META_CACHE[String(id)]||{};
+}
 function resultCell(r){var m={win:["pill-win","Победа"],lose:["pill-lose","Поражение"],draw:["pill-draw","Ничья"]}[r]||["","—"];return '<span class="tag '+m[0]+'">'+m[1]+'</span>';}
 // "Режим" as its own column was mostly just "Стандартный бой" repeated for
 // every random battle - only worth calling out when a random battle is one
@@ -2483,9 +2529,10 @@ function openBattle(id,fromHistory,highlightAid){
      kpi("Отметка на орудии",gmValue,gmSub)+
      '</div>';
 
-  if((p.achievements||[]).length)
-    h+='<div class="card"><h3>Награды за бой ('+p.achievements.length+')</h3><div class="medals">'+
-       p.achievements.map(medalHtml).join("")+'</div></div>';
+  var pAchievements=(p.achievements||[]).filter(function(a){return !isNoisyAchievement(a);});
+  if(pAchievements.length)
+    h+='<div class="card"><h3>Награды за бой ('+pAchievements.length+')</h3><div class="medals">'+
+       pAchievements.map(medalHtml).join("")+'</div></div>';
 
   // real bug (2026-09, "у противников не помещается колонка со смертями"):
   // squeezing two 10-column rosters side by side into a 2-col grid leaves
@@ -3475,9 +3522,14 @@ function renderSummary(root){
      topTable("Кто меня убивал чаще всего",TAGG.killedMeBy||{})+'</div>';
 
   var medalsAll=TAGG.medals||{}, medalIconsAll=TAGG.medalIcons||{};
-  var mk=Object.keys(medalsAll).sort(function(a,b){return medalsAll[b]-medalsAll[a];});
+  var mk=Object.keys(medalsAll).filter(function(k){
+    return !isNoisyAchievement({id:k,icon:medalIconsAll[k]||achMeta(k).icon});
+  }).sort(function(a,b){return medalsAll[b]-medalsAll[a];});
   h+='<div class="card"><h3>Награды за всё время'+(TAGG!==AGG?" ("+esc(F.types[0])+")":"")+' ('+mk.length+' видов)</h3><div class="medals">'+
-     (mk.length?mk.map(function(k){return medalCountTile(achName(k),medalsAll[k],medalIconsAll[k]);}).join(""):'<span class="muted">пока нет</span>')+
+     (mk.length?mk.map(function(k){
+       var meta=achMeta(k);
+       return medalCountTile(meta.name||achName(k),medalsAll[k],meta.icon||medalIconsAll[k]);
+     }).join(""):'<span class="muted">пока нет</span>')+
      '</div></div>';
 
   document.getElementById("sum").innerHTML=h;
