@@ -78,6 +78,12 @@ DEFAULTS = {
     # the same page as F9; falls back to the PC browser when Gameface is off).
     "ingame_dashboard": True,
     "ingame_dashboard_hotkey": "KEY_F10",
+    # "app_window": the same page in a frameless Edge/Chrome app window on top of the game
+    # (needs the game in windowed / borderless mode); "gameface": the experimental view
+    # (see gameface_full_dashboard); anything else: the default browser like F9
+    "ingame_dashboard_mode": "app_window",
+    # full path to msedge.exe / chrome.exe if neither is found automatically
+    "ingame_dashboard_browser": "",
     "gameface_widget_hotkey": "KEY_F10",
 }
 

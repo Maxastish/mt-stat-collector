@@ -1778,25 +1778,54 @@ def main():
     check("gameface_widget: mini panel yields F10 to the full dashboard",
           gameface_widget._key_taken_by_dashboard() is True)
     check("gameface_widget: not available outside a client", gameface_widget.available() is False)
+    u = ingame_dashboard._file_url(u"D:\\Games\\Мир танков\\mods\\configs\\report\\index.html")
+    check("ingame_dashboard: file URL is percent-encoded with forward slashes",
+          u.startswith("file:///D:/Games/") and "\\" not in u and " " not in u
+          and "%D0%9C" in u and u.endswith("/index.html"), u)
+    check("ingame_dashboard: file URL keeps a plain path readable",
+          ingame_dashboard._file_url("C:\\a b\\index.html") == "file:///C:/a%20b/index.html")
+    geo = ingame_dashboard._window_geometry()
+    check("ingame_dashboard: window geometry is a centred window inside the screen",
+          geo[0] > 800 and geo[1] > 500 and geo[2] >= 0 and geo[3] >= 0, geo)
+    cmd = ingame_dashboard._app_command("C:\\x\\msedge.exe", "file:///C:/r/index.html", (1600, 900, 160, 90))
+    check("ingame_dashboard: frameless app-window command line",
+          cmd == ["C:\\x\\msedge.exe", "--app=file:///C:/r/index.html", "--window-size=1600,900",
+                  "--window-position=160,90"], cmd)
+    config.get  # (config module already imported above)
+    orig_cfg = config._cfg.get("ingame_dashboard_browser")
+    config._cfg["ingame_dashboard_browser"] = sys.executable
+    check("ingame_dashboard: a configured browser path wins", ingame_dashboard._browser_exe() == sys.executable)
+    config._cfg["ingame_dashboard_browser"] = orig_cfg
+    check("ingame_dashboard: F10 mode defaults to a frameless app window",
+          config.get("ingame_dashboard_mode") == "app_window")
     calls = []
     orig_avail, orig_toggle = gameface_widget.available, gameface_widget.toggle_widget
-    orig_pc = ingame_dashboard._open_in_pc_browser
+    orig_pc, orig_app = ingame_dashboard._open_in_pc_browser, ingame_dashboard._open_app_window_async
     gameface_widget.toggle_widget = lambda: calls.append("gameface")
     ingame_dashboard._open_in_pc_browser = lambda: calls.append("pc")
+    ingame_dashboard._open_app_window_async = lambda: calls.append("app")
+    orig_mode = config._cfg.get("ingame_dashboard_mode")
     try:
-        gameface_widget.available = lambda: True
         ingame_dashboard._last_trigger = 0.0
         ingame_dashboard.trigger()
         ingame_dashboard.trigger()  # the second key hook for the same press: debounced
-        check("ingame_dashboard: F10 toggles the Gameface view (once per press)", calls == ["gameface"], calls)
+        check("ingame_dashboard: F10 opens the app window (once per press)", calls == ["app"], calls)
+        calls[:] = []
+        config._cfg["ingame_dashboard_mode"] = "gameface"
+        gameface_widget.available = lambda: True
+        ingame_dashboard._last_trigger = 0.0
+        ingame_dashboard.trigger()
+        check("ingame_dashboard: mode gameface toggles the Gameface view", calls == ["gameface"], calls)
         calls[:] = []
         gameface_widget.available = lambda: False
         ingame_dashboard._last_trigger = 0.0
         ingame_dashboard.trigger()
-        check("ingame_dashboard: without Gameface F10 opens the PC browser like F9", calls == ["pc"], calls)
+        check("ingame_dashboard: gameface mode without Gameface falls back to the PC browser", calls == ["pc"], calls)
     finally:
+        config._cfg["ingame_dashboard_mode"] = orig_mode
         gameface_widget.available, gameface_widget.toggle_widget = orig_avail, orig_toggle
         ingame_dashboard._open_in_pc_browser = orig_pc
+        ingame_dashboard._open_app_window_async = orig_app
         ingame_dashboard._last_trigger = 0.0
     url_base = None
 
