@@ -1204,7 +1204,8 @@ function replayInfoHtml(id){
 // and wanted. Keyed by WG-internal record/icon name. As of 2026-10-02: the
 // whole "Памятные знаки" (section=memorial) and "Этапные награды" (section=class,
 // except markOfMastery which is the class badge itself) categories of the
-// tanki.su encyclopedia API, plus the common "Боец"/"Огонь на поражение".
+// tanki.su encyclopedia API, plus the whole "Особые" category (section=special,
+// incl. "Боец"/"Огонь на поражение").
 var NOISY_ACHIEVEMENT_ICONS={
   fighter:1,shootToKill:1,
   guardsman:1,makerOfHistory:1,medalAbrams:1,medalEkins:1,medalGudz:1,medalKay:1,
@@ -1213,6 +1214,18 @@ var NOISY_ACHIEVEMENT_ICONS={
   readyForBattleAllianceFrance:1,readyForBattleAllianceGermany:1,
   readyForBattleAllianceUSA:1,readyForBattleAllianceUSSR:1,readyForBattleHT:1,
   readyForBattleLT:1,readyForBattleMT:1,readyForBattleSPG:1,soldierOfFortune:1,
+  // special (all of it, as of 2026-10-02)
+  aimer:1,armorPiercer:1,beasthunter:1,bombardier:1,collectorVehicle:1,
+  collectorVehicle0:1,collectorVehicle1:1,collectorVehicle10:1,collectorVehicle2:1,
+  collectorVehicle3:1,collectorVehicle4:1,collectorVehicle5:1,collectorVehicle6:1,
+  collectorVehicle8:1,diehard:1,duelist:1,handOfDeath:1,impenetrable:1,invincible:1,
+  kamikaze:1,mechanicEngineer:1,mechanicEngineer0:1,mechanicEngineer1:1,
+  mechanicEngineer10:1,mechanicEngineer11:1,mechanicEngineer2:1,mechanicEngineer3:1,
+  mechanicEngineer4:1,mechanicEngineer5:1,mechanicEngineer6:1,mechanicEngineer7:1,
+  mechanicEngineer8:1,mechanicEngineer9:1,medalAntiSpgFire:1,medalCoolBlood:1,mousebane:1,
+  pattonValley:1,raider:1,sinai:1,tankExpert:1,tankExpert0:1,tankExpert1:1,tankExpert10:1,
+  tankExpert11:1,tankExpert2:1,tankExpert3:1,tankExpert4:1,tankExpert5:1,tankExpert6:1,
+  tankExpert7:1,tankExpert8:1,tankExpert9:1,titleSniper:1,
   // memorial
   ParagonsFirstElevenVehicle:1,arsonist:1,bonecrusher:1,charmed:1,comp7Season1:1,
   comp7_2023_1:1,comp7_3_1:1,comp7_3_2:1,comp7_3_3:1,comp7_3_4:1,comp7_4_1:1,comp7_4_2:1,
