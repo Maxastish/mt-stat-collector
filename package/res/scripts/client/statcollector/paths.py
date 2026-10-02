@@ -12,7 +12,9 @@ mod updates:
             aggregate.json
             cache/players/<account_id>.json
             snapshots/<YYYY-MM-DD>.json
-            report/index.html
+            report/index.html          (first-screen data, < 1 MB)
+            report/lazy/<day>.js, heat-<geo>.js, players.js, .manifest.json
+                                       (lazy parts of the dashboard, see report_export.py)
             debug/first_result_dump.json
 
 Bundled read-only resources (the dashboard template, the WN8 expected-values
@@ -77,9 +79,15 @@ def data_dir():
 
 
 def sub(*parts):
-    d = os.path.join(data_dir(), *parts)
-    _ensure(d)
-    return d
+    # hot path: sub() runs thousands of times in a row when many battle/player
+    # files are read (profiling a real 240-battle data set showed ~48k isdir
+    # calls, 1.8 s, from the ensure-every-parent version). A leaf that exists
+    # implies its parents do - one stat instead of one per path component;
+    # only a missing leaf falls back to creating the whole chain.
+    d = os.path.join(game_dir(), "mods", "configs", CONFIG_DIRNAME, "data", *parts)
+    if os.path.isdir(d):
+        return d
+    return _ensure(os.path.join(data_dir(), *parts))
 
 
 def battles_dir(month_key):

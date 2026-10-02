@@ -49,6 +49,99 @@ def load_json(rel):
         return json.load(fh)
 
 
+LAZY_ARGS = {}
+
+
+def read_lazy_js(path):
+    """Parse a lazy file: ``window.__lazy&&window.__lazy.<kind>(args...);``"""
+    txt = io.open(path, "r", encoding="utf-8").read()
+    check("lazy: {0} calls the window.__lazy callback".format(os.path.basename(path)),
+          txt.startswith("window.__lazy&&window.__lazy."), txt[:40])
+    inner = txt[txt.index("(") + 1:txt.rindex(")")]
+    return json.loads("[" + inner + "]")
+
+
+def lazy_incremental_checks(rec, ldir, lz, day1, geo):
+    """Mutates storage (new battles, deleted files) - runs last."""
+    from statcollector import report_export, storage, paths
+    from statcollector import cache as cache_mod
+    # settle (the first signature of the players file still contains the
+    # "directory modified just now" marker), then nothing may be rewritten
+    cdir = paths.players_cache_dir()
+    long_ago = time.time() - 3600
+    os.utime(cdir, (long_ago, long_ago))
+    built = []
+    orig_bd, orig_bh, orig_bp = report_export._build_day, report_export._build_heat, report_export._build_players
+    report_export._build_day = lambda key, *a: built.append(("day", key)) or orig_bd(key, *a)
+    report_export._build_heat = lambda key, *a: built.append(("heat", key)) or orig_bh(key, *a)
+    report_export._build_players = lambda *a: built.append(("players", None)) or orig_bp(*a)
+    try:
+        report_export._generate(report_export._make_plan(), False)
+        del built[:]
+        n = report_export._generate(report_export._make_plan(), False)
+        check("lazy: nothing changed -> no lazy file is rebuilt", n == 0 and built == [], built)
+
+        # one more battle on another day: only that day + what it touches
+        # (its map's heat map, players_seen) are rebuilt, old days stay as is
+        sig_before = report_export._make_plan()["days"][day1]["sig"]
+        rec_new = json.loads(json.dumps(rec))
+        rec_new["id"] = 999050
+        rec_new["startedAt"] = rec["startedAt"] + 5 * 86400
+        storage.save_battle(rec_new)
+        day_new = time.strftime("%Y-%m-%d", time.localtime(rec_new["startedAt"]))
+        plan1 = report_export._make_plan()
+        check("lazy: the new battle's day appears in the plan, old day signature unchanged",
+              day_new in plan1["days"] and plan1["days"][day1]["sig"] == sig_before,
+              sorted(plan1["days"]))
+        del built[:]
+        report_export._generate(plan1, False)
+        check("lazy: new battle -> only its own day file (+ its heat map and players) rebuilt",
+              ("day", day_new) in built and ("day", day1) not in built
+              and set(k for k, _ in built) <= set(["day", "heat", "players"])
+              and [b for b in built if b[0] == "heat"] == [("heat", geo)], built)
+        check("lazy: the newest day is built first",
+              built[0] == ("day", day_new), built)
+
+        # a changed battle file (newer mtime) invalidates just its day
+        bpath = storage.battle_file([e for e in storage.read_index() if str(e["id"]) == "999001"][0]["file"])
+        future = time.time() + 30
+        os.utime(bpath, (future, future))
+        del built[:]
+        report_export._generate(report_export._make_plan(), False)
+        check("lazy: a changed battle file rebuilds exactly its day", built == [("day", day1)], built)
+
+        # a deleted lazy file is noticed and rebuilt
+        os.remove(os.path.join(ldir, day1 + ".js"))
+        del built[:]
+        report_export._generate(report_export._make_plan(), False)
+        check("lazy: a missing lazy file is rebuilt", built == [("day", day1)]
+              and os.path.isfile(os.path.join(ldir, day1 + ".js")), built)
+
+        # player stats: a cache entry changes the players file only
+        cache_mod.write(555123, {"account_id": 555123, "fetched_at": int(time.time()),
+                                 "overall": {"battles": 5000, "winRate": 55.5, "avgDamage": 1800.0,
+                                             "wn8": 2000.0, "globalRating": 7000, "extra": "dropped"}})
+        os.utime(cdir, (long_ago + 5, long_ago + 5))
+        del built[:]
+        report_export._generate(report_export._make_plan(), False)
+        check("lazy: a new cached player rebuilds only players.js", built == [("players", None)], built)
+        pc = read_lazy_js(os.path.join(ldir, "players.js"))[2]["cache"]
+        check("lazy: players.js carries the compact stats of the cached player",
+              pc.get("555123") == {"battles": 5000, "winRate": 55.5, "avgDamage": 1800.0, "wn8": 2000.0,
+                                   "globalRating": 7000, "source": "lesta-api"}, pc.get("555123"))
+
+        # pruned/deleted battles: the day's file and manifest entry go away
+        os.remove(storage.battle_file([e for e in storage.read_index() if str(e["id"]) == "999050"][0]["file"]))
+        del built[:]
+        report_export._generate(report_export._make_plan(), False)
+        check("lazy: a day left without battle files is dropped (file + manifest)",
+              not os.path.exists(os.path.join(ldir, day_new + ".js"))
+              and day_new not in json.load(io.open(os.path.join(ldir, ".manifest.json"), "r", encoding="utf-8"))["days"],
+              sorted(os.listdir(ldir))[:6])
+    finally:
+        report_export._build_day, report_export._build_heat, report_export._build_players = orig_bd, orig_bh, orig_bp
+
+
 def main():
     work = tempfile.mkdtemp(prefix="statcollector_selftest_")
     os.chdir(work)
@@ -1042,34 +1135,87 @@ def main():
     # (2026-10-01) made kttc_enabled default True specifically so this path
     # runs for exactly the "no application_id" case, so that invariant is
     # now tested with both sources explicitly off.
-    cache_calls = []
-    orig_overall = cache_mod.overall
-    cache_mod.overall = lambda aid: cache_calls.append(aid) or orig_overall(aid)
+    # no stats source configured -> the player-cache directory is never read
+    # at all (every read would come back empty anyway)
+    pc_calls = []
+    orig_bpc = report_export._build_player_cache
+    report_export._build_player_cache = lambda throttle: pc_calls.append(1) or orig_bpc(throttle)
     try:
         config_mod._cfg["kttc_enabled"] = False
-        report_export.build_data()
-        check("report_export: cache.overall never called when neither stats source is configured",
-              cache_calls == [], cache_calls)
+        plan0 = report_export._make_plan()
+        check("report_export: plan knows the stats sources are off", plan0["players"]["stats_on"] is False)
+        report_export._build_players(plan0["players"], 0, False)
+        check("report_export: player cache never read when neither stats source is configured",
+              pc_calls == [], pc_calls)
     finally:
-        cache_mod.overall = orig_overall
+        report_export._build_player_cache = orig_bpc
         config_mod._cfg["kttc_enabled"] = True
 
-    out = report_export.write_report()
+    out = report_export.write_report(background=False)
     check("report: index.html written", out and os.path.isfile(out))
     html = io.open(out, "r", encoding="utf-8").read()
     check("report: data injected", "window.__DATA__=" in html)
     check("report: placeholder consumed", "/*__STATCOLLECTOR_DATA__*/" not in html)
-    check("report: battles embedded", '"999001"' in html)
     check("report: dashboard code intact", "renderSummary" in html and "renderBattles" in html)
-
     data_start = html.index("window.__DATA__=") + len("window.__DATA__=")
     data_end = html.index(";</script>", data_start)
+    check("report: heavy data is NOT embedded in index.html (lazy files instead)",
+          not any(m in html[data_start:data_end] for m in ('"mapBounds"', '"route"', '"teams"', '"stream"')))
     blob = json.loads(html[data_start:data_end])
     check("report: index length 2", len(blob["index"]) == 2)
-    check("report: full battle retained", "999001" in blob["battles"])
+    check("report: no battles/playersSeen/playerCache/heatmaps blocks in index.html",
+          not any(k in blob for k in ("battles", "playersSeen", "playerCache", "heatmaps")), sorted(blob))
     check("report: aggregate present", blob["aggregate"]["battles"] == 2)
     check("report: moeSnapshots present as a list (empty outside a real client)",
           isinstance(blob.get("moeSnapshots"), list), blob.get("moeSnapshots"))
+
+    # ---- lazy files: manifest, formats, incremental generation ---------------
+    ldir = report_export.lazy_dir()
+    lz = blob["lazy"]
+    check("lazy: every index entry carries the day key of its local start time",
+          all(e.get("day") == time.strftime("%Y-%m-%d", time.localtime(e["ts"])) for e in blob["index"]),
+          [e.get("day") for e in blob["index"]])
+    day1 = [e for e in blob["index"] if str(e["id"]) == "999001"][0]["day"]
+    check("lazy: manifest lists that day with a signature and the battle count",
+          day1 in lz["days"] and lz["days"][day1]["sig"] and lz["days"][day1]["n"] >= 1, lz["days"])
+    day_args = read_lazy_js(os.path.join(ldir, day1 + ".js"))
+    check("lazy: day file = (day key, signature, generated-at, {id: full record})",
+          day_args[0] == day1 and day_args[1] == lz["days"][day1]["sig"] and isinstance(day_args[2], int)
+          and "999001" in day_args[3], [type(a).__name__ for a in day_args])
+    check("lazy: day file holds the full record (roster + stream), roster stats not baked in",
+          day_args[3]["999001"]["teams"]["1"]["players"][0].get("stats") is None
+          and "stream" in day_args[3]["999001"])
+    man = json.load(io.open(os.path.join(ldir, ".manifest.json"), "r", encoding="utf-8"))
+    check("lazy: .manifest.json records the signature of every generated file",
+          man["days"][day1]["sig"] == lz["days"][day1]["sig"] and man["fmt"] == report_export.LAZY_FORMAT
+          and (not lz["heat"] or all(g in man["heat"] for g in lz["heat"])) and man["players"]["sig"] == lz["players"]["sig"],
+          sorted(man))
+    geo = "29_el_hallouf"
+    check("lazy: heat map of a map has its own file + manifest entry", geo in lz["heat"]
+          and os.path.isfile(os.path.join(ldir, lz["heat"][geo]["f"])), lz["heat"])
+    heat_args = read_lazy_js(os.path.join(ldir, lz["heat"][geo]["f"]))
+    check("lazy: heat file = (geometry, signature, generated-at, heat map)",
+          heat_args[0] == geo and heat_args[1] == lz["heat"][geo]["sig"] and heat_args[3].get("geometry") == geo
+          and len(heat_args[3]["route"]) == 64 * 64, heat_args[:2])
+    pl_args = read_lazy_js(os.path.join(ldir, "players.js"))
+    check("lazy: players file = (signature, generated-at, {seen, cache})",
+          pl_args[0] == lz["players"]["sig"] and set(pl_args[2]) == set(["seen", "cache"])
+          and len(pl_args[2]["seen"]) == len(storage.read_players_seen()) > 0, [type(a).__name__ for a in pl_args])
+
+    LAZY_ARGS.update(rec=rec, ldir=ldir, lz=lz, day1=day1, geo=geo)
+
+    # background mode: write_report() returns at once, the worker finishes later
+    t_bg = time.time()
+    out_bg = report_export.write_report()
+    check("report: background write_report returns the index path", out_bg == out and os.path.isfile(out_bg))
+    check("report: background generator becomes idle", report_export.wait_lazy(60))
+    check("report: index.html is small (the F9 path no longer carries the battles)",
+          os.path.getsize(out_bg) < 1000000, os.path.getsize(out_bg))
+
+    # the day key is computed once, in Python, in local time (storage uses
+    # local time for the month folder too) - the page only reads it
+    check("lazy: day keys are local-time YYYY-MM-DD",
+          all(len(k) == 10 and k[4] == "-" and k[7] == "-" for k in lz["days"]), sorted(lz["days"]))
 
     # ---- kttc_api -----------------------------------------------------------
     # free, no-application_id fallback for roster/Игроки stats (2026-10-01) -
@@ -1615,6 +1761,8 @@ def main():
         gameface_widget._accessor = None
         gameface_widget._is_open = False
         gameface_widget._in_lobby = True
+
+    lazy_incremental_checks(**LAZY_ARGS)
 
     print("")
     if FAIL:

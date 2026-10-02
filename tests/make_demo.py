@@ -131,7 +131,7 @@ open(os.path.join(snapdir, "2000-01-01.json"), "wb").write(json.dumps(old).encod
 sess = dict(snap); sess["battles"] = 21470; sess["wins"] = 11780; sess["damage_dealt"] = 40940000
 open(os.path.join(snapdir, "_session.json"), "wb").write(json.dumps(sess).encode("utf-8"))
 
-out = report_export.write_report()
+out = report_export.write_report(background=False)  # sync: the lazy files must exist before they are copied
 demo = os.path.join(ROOT, "demo", "index.html")
 try:
     os.makedirs(os.path.dirname(demo))
@@ -145,4 +145,10 @@ if os.path.isdir(icons_src):
     if os.path.isdir(icons_dst):
         shutil.rmtree(icons_dst)
     shutil.copytree(icons_src, icons_dst)
+# the battle records / heat maps / players are lazy files beside index.html
+lazy_src = os.path.join(os.path.dirname(out), report_export.LAZY_DIRNAME)
+lazy_dst = os.path.join(os.path.dirname(demo), report_export.LAZY_DIRNAME)
+if os.path.isdir(lazy_dst):
+    shutil.rmtree(lazy_dst)
+shutil.copytree(lazy_src, lazy_dst)
 print("demo written:", demo)

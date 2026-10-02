@@ -1,10 +1,36 @@
 # -*- coding: utf-8 -*-
-"""Assemble the dashboard data blob and write a self-contained ``index.html``."""
+"""Assemble the dashboard and write it to ``data/report/``.
+
+Layout (rebuilt in two stages so pressing F9 stays cheap, see write_report()):
+
+    report/index.html            first-screen data only (battle index, aggregate,
+                                 summary, ...) + the manifest of the lazy files;
+                                 written in milliseconds, < 1 MB
+    report/lazy/<YYYY-MM-DD>.js  full battle records of one calendar day (local
+                                 time of this PC, the same key is written into
+                                 every index entry as "day", so the page never
+                                 has to compute a day itself)
+    report/lazy/heat-<geo>.js    the all-time heat map of one map geometry
+    report/lazy/players.js       players_seen + the cached stats of every player
+    report/lazy/.manifest.json   what was generated (signature per file)
+
+``index.html`` is opened as ``file://`` so the page cannot ``fetch()`` the lazy
+files; it adds ``<script src="lazy/....js?v=<sig>">`` tags and every file calls
+``window.__lazy.<kind>(key, sig, generatedAt, payload)`` (see dashboard.html).
+The signature of a file is a hash of its *inputs* (battle files' mtime/size,
+heat-map files, players_seen.json + the player-cache directory), computed from a
+handful of ``os.stat`` calls - a file is regenerated only when it changed, and
+the signature in index.html tells the page which version it has to wait for.
+The slow part (generating the lazy files) runs on a background thread in small
+portions with sleeps in between, so the game thread is not starved of the GIL.
+"""
 
 import json
 import os
+import re
 import threading
 import time
+import zlib
 
 from statcollector import VERSION
 from statcollector import cache
@@ -19,65 +45,194 @@ from statcollector import storage
 _PLACEHOLDER = "/*__STATCOLLECTOR_DATA__*/"
 _write_lock = threading.Lock()
 
+# bumped whenever the format/contents of a lazy file changes - part of every
+# signature, so one bump regenerates everything once.
+LAZY_FORMAT = 1
+LAZY_DIRNAME = "lazy"
+_MANIFEST_NAME = ".manifest.json"
 
-def build_data():
+# Pacing of the background generator: after every ~_SLICE seconds of work it
+# sleeps _REST seconds. A json/gzip call holds the GIL for its whole duration
+# in Python 2, so the work is cut into small pieces (one battle record, a chunk
+# of player-cache files, ...) and the game thread gets the GIL in between.
+# Time-based on purpose: a fixed sleep per record would be rounded up to the
+# ~15 ms Windows timer tick and dominate the run time.
+_SLICE = 0.02
+_REST = 0.015
+_PLAYERS_CHUNK = 150
+
+_DAY_RE = re.compile(r"^\d{4}-\d{2}-\d{2}\.js$")
+_ACH_RE = re.compile(r'"achievements":(\[[^\]]*\])')
+_SAFE_RE = re.compile(r"[^A-Za-z0-9_.-]")
+
+
+# ---------------------------------------------------------------------------
+# small helpers
+# ---------------------------------------------------------------------------
+
+def _text(x):
+    if isinstance(x, bytes):
+        return x.decode("utf-8", "replace")
+    return u"{0}".format(x)
+
+
+def _dumps(obj):
+    """Compact JSON as *text* on both Python 2 and 3."""
+    out = json.dumps(obj, ensure_ascii=False, separators=(",", ":"))
+    if isinstance(out, bytes):
+        out = out.decode("utf-8")
+    return out
+
+
+def _js_safe(text):
+    # U+2028/2029 are valid inside a JSON string but were line terminators in
+    # JavaScript string literals before ES2019
+    return text.replace(u"\u2028", u"\\u2028").replace(u"\u2029", u"\\u2029")
+
+
+def _sig(parts):
+    blob = u"|".join([_text(p) for p in parts] + [_text(LAZY_FORMAT)]).encode("utf-8")
+    return "%08x" % (zlib.crc32(blob) & 0xffffffff)
+
+
+def _stat_sig(path):
+    """(mtime, size) of a file as a short text, or None."""
+    try:
+        st = os.stat(path)
+        return u"{0}:{1}".format(int(st.st_mtime), st.st_size)
+    except Exception:
+        return None
+
+
+def _day_key(ts):
+    return time.strftime("%Y-%m-%d", time.localtime(ts))
+
+
+def lazy_dir():
+    return paths.sub("report", LAZY_DIRNAME)
+
+
+def _write_atomic(path, data):
+    tmp = path + ".tmp"
+    with open(tmp, "wb") as fh:
+        fh.write(data)
+    if os.path.isfile(path):
+        os.remove(path)
+    os.rename(tmp, path)
+
+
+# ---------------------------------------------------------------------------
+# plan: what the report consists of (cheap - only os.stat calls)
+# ---------------------------------------------------------------------------
+
+def _make_plan():
+    """Everything index.html needs plus the signature of every lazy file.
+    Costs one index.json read and an ``os.stat`` per kept battle file."""
     idx = storage.read_index()
-    agg = storage.read_aggregate()
-    seen = storage.read_players_seen()
-
     keep = int(config.get("keep_full_battles", 500) or 500)
-    recent = [e for e in idx if not e.get("pruned")][-keep:]
-    battle_recs = []
-    account_ids = set()
-    for e in recent:
-        rec = storage.read_battle(e.get("file") or e.get("id"))
-        if not rec:
+    live = [e for e in idx if not e.get("pruned")][-keep:]
+    full_ids = set(id(e) for e in live)
+
+    days = {}
+    out_index = []
+    base = paths.sub("battles")
+    for e in idx:
+        e2 = e
+        if id(e) in full_ids and e.get("ts"):
+            path = storage.battle_file(e.get("file") or e.get("id"), base)
+            ss = _stat_sig(path) if path else None
+            try:
+                key = _day_key(e["ts"]) if ss else None
+            except Exception:  # a nonsensical ts: such an entry just has no full record
+                key = None
+            if key:
+                e2 = dict(e)
+                e2["day"] = key
+                d = days.setdefault(key, {"items": [], "stats": []})
+                d["items"].append((_text(e.get("id")), path))
+                d["stats"].append(u"{0}:{1}".format(e.get("id"), ss))
+        out_index.append(e2)
+    for key, d in days.items():
+        d["sig"] = _sig([key] + d["stats"])
+        d["n"] = len(d["items"])
+        del d["stats"]
+
+    heat = {}
+    hdir = paths.sub("heatmaps")
+    try:
+        names = os.listdir(hdir)
+    except Exception:
+        names = []
+    for fn in sorted(names):
+        if not fn.endswith(".json.gz"):
             continue
-        _gather_account_ids(rec, account_ids)
-        battle_recs.append(rec)
+        geo = fn[:-len(".json.gz")]
+        path = os.path.join(hdir, fn)
+        ss = _stat_sig(path)
+        if ss:
+            heat[geo] = {"f": "heat-" + _SAFE_RE.sub("_", geo) + ".js", "path": path,
+                         "sig": _sig(["heat", geo, ss])}
 
-    # every account is read from disk at most once here, then reused both
-    # for the roster stats below and the standalone playerCache blob - the
-    # old code called cache.overall() once per (battle, player) pair *and*
-    # again per unique account across two more passes, which meant thousands
-    # of redundant synchronous disk reads on every F9 press as battle count
-    # grew (confirmed: multi-second delay opening the dashboard at 68
-    # battles). Skipped entirely when neither stats source is configured,
-    # since every read is then guaranteed to come back empty anyway. KTTC
-    # (see kttc_api.py) is the free fallback when Lesta's own API isn't set
-    # up - _account_overall() below prefers Lesta's cache.overall() (a real
-    # lifetime total) and only falls back to the KTTC-sourced entry
-    # (windowed, see kttc_api.py's own docstring for why) when Lesta has
-    # nothing for that account.
-    player_cache = {}
-    if config.api_enabled() or config.get("kttc_enabled", True):
-        for aid in list(account_ids)[:2000]:
-            ov = _account_overall(aid)
-            if ov:
-                player_cache[str(aid)] = ov
-        for aid in seen.keys():
-            if aid not in player_cache:
-                ov = _account_overall(aid)
-                if ov:
-                    player_cache[aid] = ov
+    stats_on = bool(config.api_enabled() or config.get("kttc_enabled", True))
+    cdir = paths.players_cache_dir()
+    try:
+        cnames = os.listdir(cdir) if stats_on else []
+    except Exception:
+        cnames = []
+    # cache.write() replaces a file (remove + rename), which always bumps the
+    # directory's own mtime - together with the entry count that is a one-stat
+    # "did any cached player change" check instead of thousands of file stats.
+    dir_ss = _stat_sig(cdir) or u""
+    # the directory mtime has a coarse resolution on some file systems: a
+    # change in the last couple of seconds could still be followed by another
+    # one with the very same stamp, so such a signature is never reused
+    dir_fresh = 0
+    try:
+        if stats_on and time.time() - os.stat(cdir).st_mtime < 3.0:
+            dir_fresh = int(time.time() * 1000)
+    except Exception:
+        pass
+    seen_ss = _stat_sig(storage._players_seen_file()) or u""
+    players = {"f": "players.js", "stats_on": stats_on,
+               "sig": _sig(["players", seen_ss, dir_ss.split(":")[0], len(cnames), int(stats_on), dir_fresh])}
 
-    battles = {}
-    for rec in battle_recs:
-        _apply_player_cache(rec, player_cache)
-        battles[str(rec.get("id"))] = rec
+    return {"generatedAt": int(time.time()), "index": out_index, "days": days,
+            "heat": heat, "players": players}
 
+
+# ---------------------------------------------------------------------------
+# index.html
+# ---------------------------------------------------------------------------
+
+def build_data(plan=None):
+    """The data block embedded in index.html: only what the first screen
+    needs plus the manifest of the lazy files (never the battle records)."""
+    plan = plan or _make_plan()
+    agg = storage.read_aggregate()
+    man = _read_manifest()
+    ach_meta = {}
+    for key in plan["days"]:
+        for k, v in ((man.get("days") or {}).get(key, {}).get("ach") or {}).items():
+            e = ach_meta.setdefault(k, {})
+            for f in ("icon", "name"):
+                if v.get(f) and not e.get(f):
+                    e[f] = v[f]
+    lazy = {
+        "dir": LAZY_DIRNAME,
+        "days": dict((k, {"sig": d["sig"], "n": d["n"]}) for k, d in plan["days"].items()),
+        "heat": dict((g, {"f": h["f"], "sig": h["sig"]}) for g, h in plan["heat"].items()),
+        "players": {"f": plan["players"]["f"], "sig": plan["players"]["sig"]},
+    }
     return {
-        "generatedAt": int(time.time()),
+        "generatedAt": plan["generatedAt"],
         "version": VERSION,
         "apiEnabled": config.api_enabled(),
-        "index": idx,
+        "index": plan["index"],
         "aggregate": agg,
-        "battles": battles,
-        "playersSeen": seen,
-        "playerCache": player_cache,
         "summary": _safe(snapshot.summary),
         "achievementsRu": _achievements_map(),
-        "heatmaps": _safe(storage.read_heatmaps),
+        "lazy": lazy,
+        "achMeta": ach_meta,
         # real "отметка на орудии" (marks of excellence) percentage, captured
         # from the vehicle's own dossier in the garage - see moe_snapshot.py.
         # Garage-only data, only loosely time-correlated with any one battle
@@ -95,8 +250,7 @@ def build_data():
     }
 
 
-def _account_overall(account_id):
-    entry = cache.read(account_id)  # one disk read per account, not two
+def _overall_from_entry(entry):
     if not entry:
         return None
     ov = entry.get("overall")
@@ -107,30 +261,21 @@ def _account_overall(account_id):
     return entry.get("kttcOverall")
 
 
-def _gather_account_ids(rec, account_ids):
-    for team in (rec.get("teams") or {}).values():
-        for pl in team.get("players", []) or []:
-            aid = pl.get("accountId")
-            if aid:
-                account_ids.add(aid)
+def _account_overall(account_id):
+    """Lesta's cached lifetime total if there is one, else the KTTC-sourced
+    entry (windowed, see kttc_api.py's own docstring for why)."""
+    return _overall_from_entry(cache.read(account_id))  # one disk read per account
 
 
-def _apply_player_cache(rec, player_cache):
-    for team in (rec.get("teams") or {}).values():
-        for pl in team.get("players", []) or []:
-            aid = pl.get("accountId")
-            if not aid:
-                continue
-            ov = player_cache.get(str(aid))
-            if ov:
-                pl["stats"] = {
-                    "battles": ov.get("battles"),
-                    "winRate": ov.get("winRate"),
-                    "avgDamage": ov.get("avgDamage"),
-                    "wn8": ov.get("wn8"),
-                    "globalRating": ov.get("globalRating"),
-                    "source": ov.get("source", "lesta-api"),
-                }
+def _compact_overall(ov):
+    # exactly the fields the dashboard shows/uses (pl.stats of a roster row,
+    # the Игроки table); nulls are dropped, they read as undefined in JS
+    out = {}
+    for k in ("battles", "winRate", "avgDamage", "wn8", "globalRating"):
+        if ov.get(k) is not None:
+            out[k] = ov[k]
+    out["source"] = ov.get("source", "lesta-api")
+    return out
 
 
 def _bundled_text(name):
@@ -197,41 +342,358 @@ def _copy_game_icons():
     game_icons.ensure_icons(os.path.join(paths.report_dir(), "game_icons"), dirs)
 
 
-def write_report():
-    """Render ``data/report/index.html`` and return its path (or None)."""
+# ---------------------------------------------------------------------------
+# manifest + lazy files
+# ---------------------------------------------------------------------------
+
+def _manifest_path():
+    return os.path.join(lazy_dir(), _MANIFEST_NAME)
+
+
+def _read_manifest():
+    try:
+        p = _manifest_path()
+        if os.path.isfile(p):
+            with open(p, "rb") as fh:
+                m = json.loads(fh.read().decode("utf-8"))
+            if isinstance(m, dict) and m.get("fmt") == LAZY_FORMAT:
+                return m
+    except Exception:
+        logs.exception("report_export: manifest unreadable, regenerating lazy files")
+    return {"fmt": LAZY_FORMAT, "days": {}, "heat": {}, "players": {}}
+
+
+def _write_manifest(man):
+    try:
+        _write_atomic(_manifest_path(), _dumps(man).encode("utf-8"))
+    except Exception:
+        logs.exception("report_export: manifest write failed")
+
+
+def _read_raw_battle(path):
+    """The stored record as JSON *text* without decoding it into objects
+    (read + gunzip is ~15x cheaper than loads + dumps and holds the GIL far
+    shorter). None when unreadable. A truncated gzip fails its CRC here."""
+    try:
+        if path.endswith(".gz"):
+            import gzip
+            fh = gzip.open(path, "rb")
+            try:
+                raw = fh.read().decode("utf-8")
+            finally:
+                fh.close()
+        else:  # legacy plain-json twin: normalise through the parser
+            rec = storage._read_battle_file(path)
+            raw = _dumps(rec) if rec else None
+        if raw and raw.lstrip()[:1] == u"{":
+            return raw
+    except Exception:
+        logs.exception("report_export: unreadable battle file {0}", path)
+    return None
+
+
+def _collect_achievements(raw, ach):
+    """id -> {icon, name} out of the "achievements" arrays of one record's JSON
+    text (personal + every roster row), so the Сводка tab can still find the
+    icon of a medal that its aggregate lost track of - see dashboard achMeta()."""
+    for m in _ACH_RE.finditer(raw):
+        try:
+            arr = json.loads(m.group(1))
+        except Exception:
+            continue
+        for a in arr:
+            if not isinstance(a, dict) or a.get("id") is None:
+                continue
+            e = None
+            for f in ("icon", "name"):
+                if a.get(f):
+                    if e is None:
+                        e = ach.setdefault(_text(a["id"]), {})
+                    if not e.get(f):
+                        e[f] = a[f]
+
+
+_slice_start = [0.0]
+
+
+def _pace(throttle):
+    """Call between small steps of work; yields the GIL once a slice is used up."""
+    if not throttle:
+        return
+    now = time.time()
+    if now - _slice_start[0] > _SLICE:
+        time.sleep(_REST)
+        _slice_start[0] = time.time()
+
+
+def _build_day(key, sig, items, gen, throttle):
+    parts = []
+    ach = {}
+    for bid, path in items:
+        raw = _read_raw_battle(path)
+        if raw is None:
+            continue
+        parts.append(_dumps(bid) + u":" + raw)
+        _collect_achievements(raw, ach)
+        _pace(throttle)
+    text = u'window.__lazy&&window.__lazy.battles({0},{1},{2},{{{3}}});\n'.format(
+        _dumps(key), _dumps(sig), gen, u",".join(parts))
+    _write_atomic(os.path.join(lazy_dir(), key + ".js"), _js_safe(text).encode("utf-8"))
+    return {"sig": sig, "gen": gen, "n": len(parts), "ach": ach}
+
+
+def _build_heat(geo, h, gen, throttle):
+    import gzip
+    fh = gzip.open(h["path"], "rb")
+    try:
+        raw = fh.read().decode("utf-8")
+    finally:
+        fh.close()
+    if raw.lstrip()[:1] != u"{":
+        raise ValueError("heatmap {0} is not a JSON object".format(geo))
+    text = u'window.__lazy&&window.__lazy.heatmap({0},{1},{2},{3});\n'.format(
+        _dumps(geo), _dumps(h["sig"]), gen, raw)
+    _write_atomic(os.path.join(lazy_dir(), h["f"]), _js_safe(text).encode("utf-8"))
+    return {"sig": h["sig"], "gen": gen, "f": h["f"]}
+
+
+# fn -> (mtime, size, compact overall or None); survives between rebuilds so a
+# rebuild after one battle only re-reads the handful of changed cache files
+_PC_MEMO = {}
+
+
+def _build_player_cache(throttle):
+    out = {}
+    cdir = paths.players_cache_dir()
+    try:
+        names = os.listdir(cdir)
+    except Exception:
+        return out
+    seen_names = set()
+    n = 0
+    for fn in names:
+        if not fn.endswith(".json"):
+            continue
+        seen_names.add(fn)
+        path = os.path.join(cdir, fn)
+        try:
+            st = os.stat(path)
+        except Exception:
+            continue
+        stamp = (int(st.st_mtime), st.st_size)
+        memo = _PC_MEMO.get(fn)
+        if memo is not None and memo[0] == stamp:
+            compact = memo[1]
+        else:
+            compact = None
+            try:
+                with open(path, "rb") as fh:
+                    ov = _overall_from_entry(json.loads(fh.read().decode("utf-8")))
+                if ov:
+                    compact = _compact_overall(ov)
+            except Exception:
+                logs.exception("report_export: unreadable player cache {0}", fn)
+            _PC_MEMO[fn] = (stamp, compact)
+            n += 1
+            if n % _PLAYERS_CHUNK == 0:
+                _pace(throttle)
+        if compact:
+            out[fn[:-len(".json")]] = compact
+    for fn in list(_PC_MEMO.keys()):
+        if fn not in seen_names:
+            del _PC_MEMO[fn]
+    return out
+
+
+def _build_players(p, gen, throttle):
+    seen = storage.read_players_seen()
+    pcache = _build_player_cache(throttle) if p.get("stats_on") else {}
+    _pace(throttle)
+    text = u'window.__lazy&&window.__lazy.players({0},{1},{{"seen":{2},"cache":{3}}});\n'.format(
+        _dumps(p["sig"]), gen, _dumps(seen), _dumps(pcache))
+    _write_atomic(os.path.join(lazy_dir(), p["f"]), _js_safe(text).encode("utf-8"))
+    return {"sig": p["sig"], "gen": gen, "f": p["f"]}
+
+
+_gen_lock = threading.Lock()
+_state_lock = threading.Lock()
+_pending_plan = [None]
+_worker_alive = [False]
+
+
+def _stale(entry, sig, path):
+    return not entry or entry.get("sig") != sig or not os.path.isfile(path)
+
+
+def _generate(plan, throttle):
+    """Bring the lazy files in line with ``plan`` - newest battles first, only
+    what changed. Returns the number of files written."""
+    with _gen_lock:
+        t0 = time.time()
+        ldir = lazy_dir()
+        try:
+            _copy_game_icons()
+        except Exception:
+            logs.exception("report_export: copying game icons failed")
+        man = _read_manifest()
+        man_days = man.setdefault("days", {})
+        man_heat = man.setdefault("heat", {})
+
+        stale_days = [k for k in sorted(plan["days"], reverse=True)
+                      if _stale(man_days.get(k), plan["days"][k]["sig"], os.path.join(ldir, k + ".js"))]
+        stale_heat = [g for g in sorted(plan["heat"])
+                      if _stale(man_heat.get(g), plan["heat"][g]["sig"], os.path.join(ldir, plan["heat"][g]["f"]))]
+        p = plan["players"]
+        players_stale = _stale(man.get("players"), p["sig"], os.path.join(ldir, p["f"]))
+
+        # the newest days first, then what the Maps/Players tabs need, then the
+        # rest of the history
+        tasks = [("day", k) for k in stale_days[:2]]
+        tasks += [("heat", g) for g in stale_heat]
+        if players_stale:
+            tasks.append(("players", None))
+        tasks += [("day", k) for k in stale_days[2:]]
+
+        written = 0
+        last_manifest = time.time()
+        for kind, key in tasks:
+            with _state_lock:
+                if _pending_plan[0] is not None:
+                    break  # a newer plan is waiting - restart from it
+            gen = int(time.time())
+            try:
+                if kind == "day":
+                    d = plan["days"][key]
+                    man_days[key] = _build_day(key, d["sig"], d["items"], gen, throttle)
+                elif kind == "heat":
+                    man_heat[key] = _build_heat(key, plan["heat"][key], gen, throttle)
+                else:
+                    man["players"] = _build_players(p, gen, throttle)
+                written += 1
+            except Exception:
+                logs.exception("report_export: building lazy file {0}:{1} failed", kind, key)
+            # the manifest only lets the next run skip files already built, so
+            # a write every second is plenty (and once more at the end)
+            if time.time() - last_manifest > 1.0:
+                _write_manifest(man)
+                last_manifest = time.time()
+            _pace(throttle)
+        if written:
+            _write_manifest(man)
+
+        # forget what no longer exists (battles pruned, heat map removed) -
+        # but never on an empty index: index.json is rewritten with remove +
+        # rename, so a read in that instant can come back empty, and that
+        # must not wipe every lazy file that took a while to build
+        if not plan["index"]:
+            return written
+        try:
+            changed = False
+            for k in list(man_days.keys()):
+                if k not in plan["days"]:
+                    del man_days[k]
+                    changed = True
+            for g in list(man_heat.keys()):
+                if g not in plan["heat"]:
+                    del man_heat[g]
+                    changed = True
+            wanted = set([k + ".js" for k in plan["days"]] + [h["f"] for h in plan["heat"].values()] +
+                         [p["f"], _MANIFEST_NAME])
+            for fn in os.listdir(ldir):
+                if fn in wanted:
+                    continue
+                if _DAY_RE.match(fn) or fn.startswith("heat-") or fn.endswith(".tmp"):
+                    os.remove(os.path.join(ldir, fn))
+            if changed:
+                _write_manifest(man)
+        except Exception:
+            logs.exception("report_export: lazy cleanup failed")
+        if written:
+            logs.note("report_export: {0} lazy file(s) written in {1}s", written, "%.2f" % (time.time() - t0))
+        return written
+
+
+def _worker_main():
+    while True:
+        with _state_lock:
+            plan = _pending_plan[0]
+            _pending_plan[0] = None
+            if plan is None:
+                _worker_alive[0] = False
+                return
+        try:
+            _generate(plan, True)
+        except Exception:
+            logs.exception("report_export: lazy generation failed")
+
+
+def _schedule_lazy(plan, background):
+    if not background:
+        _generate(plan, False)
+        return
+    with _state_lock:
+        _pending_plan[0] = plan
+        if _worker_alive[0]:
+            return
+        _worker_alive[0] = True
+    t = threading.Thread(target=_worker_main, name="StatCollectorReportLazy")
+    t.setDaemon(True)
+    t.start()
+
+
+def wait_lazy(timeout=60.0):
+    """Block until the background generator is idle (tests / profiling)."""
+    end = time.time() + timeout
+    while time.time() < end:
+        with _state_lock:
+            idle = not _worker_alive[0] and _pending_plan[0] is None
+        if idle:
+            return True
+        time.sleep(0.02)
+    return False
+
+
+# ---------------------------------------------------------------------------
+# entry points
+# ---------------------------------------------------------------------------
+
+def write_report(background=True):
+    """Render ``data/report/index.html`` and return its path (or None).
+
+    Only the small first-screen file is written here (milliseconds), so the
+    caller can open the browser right away; the lazy files are generated
+    afterwards on a background thread (``background=False``: synchronously,
+    for tests and the demo builder)."""
     with _write_lock:
         tpl = _bundled_text("dashboard.html")
         if not tpl:
             logs.error("report_export: dashboard.html not available")
             return None
-        data = build_data()
-        blob = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
-        payload = "window.__DATA__=" + blob + ";"
+        plan = _make_plan()
+        data = build_data(plan)
+        blob = _dumps(data)
+        payload = u"window.__DATA__=" + _js_safe(blob) + u";"
         if _PLACEHOLDER in tpl:
             html = tpl.replace(_PLACEHOLDER, payload)
         else:
-            html = tpl.replace("</head>", "<script>{0}</script></head>".format(payload), 1)
-        try:
-            _copy_game_icons()
-        except Exception:
-            logs.exception("report_export: copying game icons failed")
+            html = tpl.replace("</head>", u"<script>{0}</script></head>".format(payload), 1)
         out = os.path.join(paths.report_dir(), "index.html")
-        tmp = out + ".tmp"
         try:
-            with open(tmp, "wb") as fh:
-                fh.write(html.encode("utf-8"))
-            if os.path.isfile(out):
-                os.remove(out)
-            os.rename(tmp, out)
-            logs.note("report_export: wrote {0} ({1} battles)", out, len(data.get("battles", {})))
-            return out
+            _write_atomic(out, html.encode("utf-8"))
+            logs.note("report_export: wrote {0} ({1} battles in {2} day files)",
+                      out, sum(d["n"] for d in plan["days"].values()), len(plan["days"]))
         except Exception:
             logs.exception("report_export: write failed")
             return None
+    try:
+        _schedule_lazy(plan, background)
+    except Exception:
+        logs.exception("report_export: scheduling lazy files failed")
+    return out
 
 
 def write_report_async():
-    """Regenerate index.html on a background thread, without opening a browser
+    """Regenerate the report on a background thread, without opening a browser
     or notifying - keeps an already-open dashboard tab current on a plain
     page reload (F5), without needing to press the hotkey first."""
     t = threading.Thread(target=write_report, name="StatCollectorAutoRefresh")

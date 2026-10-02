@@ -228,8 +228,28 @@ def mark_replay_saved(arena_id):
     return changed
 
 
-def read_battle(rel_or_id):
-    idx = read_index()
+def battle_file(rel, base=None):
+    """Absolute path of the stored file for index entry ``file`` value ``rel``
+    (the gzipped file or its plain ``.json`` twin), or ``None`` if neither is
+    on disk (pruned / deleted). ``base`` = ``paths.sub("battles")`` when the
+    caller looks up many files."""
+    if not rel:
+        return None
+    if base is None:
+        base = paths.sub("battles")
+    cands = [rel, rel[:-3] if rel.endswith(".gz") else rel + ".gz"]
+    for cand in cands:
+        fp = os.path.join(base, cand.replace("/", os.sep))
+        if os.path.isfile(fp):
+            return fp
+    return None
+
+
+def read_battle(rel_or_id, idx=None):
+    """``idx`` (an already-read index) saves re-reading index.json on every call
+    when many battles are read in a loop."""
+    if idx is None:
+        idx = read_index()
     rel = None
     for e in idx:
         if e.get("file") == rel_or_id or str(e.get("id")) == str(rel_or_id):
@@ -419,7 +439,7 @@ def rebuild_all(idx=None):
 
     n = 0
     for e in idx:
-        record = read_battle(e.get("file") or e.get("id"))
+        record = read_battle(e.get("file") or e.get("id"), idx)
         if not record:
             continue
         _update_aggregate(record)

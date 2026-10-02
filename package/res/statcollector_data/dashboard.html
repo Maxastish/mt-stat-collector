@@ -656,7 +656,7 @@
 
 <script>
 "use strict";
-var D = window.__DATA__ || {index:[],aggregate:{},battles:{},playersSeen:{},playerCache:{},summary:{},achievementsRu:{}};
+var D = window.__DATA__ || {index:[],aggregate:{},summary:{},achievementsRu:{},lazy:{days:{},heat:{},players:null}};
 // index.json is append-only (new battles are pushed on as they happen,
 // never reordered or removed - only ever marked "pruned"), so its file
 // order already *is* chronological play order. That means a stable battle
@@ -667,6 +667,152 @@ var IDX = (D.index||[]).filter(function(e){return e && e.ts;});
 IDX.forEach(function(e,i){e.seq=i+1;});
 var AGG = D.aggregate||{};
 var ACH = D.achievementsRu||{};
+
+/* ---------- lazy data (data/report/lazy/*.js, written by report_export.py) ---------- */
+// index.html only carries what the Бои/Сводка tabs need (IDX = the battle
+// index, the aggregate, ...). Everything heavy sits in separate script files
+// beside it and is loaded on demand - this page is opened as file://, where
+// fetch()/XHR to local files is blocked, so each file is added as a <script
+// src> and calls window.__lazy.<kind>(key, sig, generatedAt, payload):
+//   lazy/<YYYY-MM-DD>.js   full records of one day's battles  -> BATTLES[id]
+//   lazy/heat-<geo>.js     all-time heat map of one map        -> HEAT[geo]
+//   lazy/players.js        {seen:players_seen, cache:player stats} -> PLAYERS
+// An index entry's "day" key (set by Python, local time of the PC) says which
+// file holds its record - the page never computes a day itself. The manifest
+// D.lazy gives the signature of every file the way this index.html expects it
+// (also the ?v= of the URL, so the browser never serves a stale copy). The
+// mod generates the files in the background: right after the first F9 some of
+// them may be missing or still the previous version - the loader then shows
+// «готовится…» and retries every couple of seconds instead of failing.
+var LAZY = D.lazy||{dir:"lazy",days:{},heat:{},players:null};
+var IDX_BY_ID = {};IDX.forEach(function(e){IDX_BY_ID[String(e.id)]=e;});
+var FULL_COUNT = IDX.filter(function(e){return !!e.day;}).length; // battles with a full record
+var BATTLES = {};   // id -> full battle record (grows as day files arrive)
+var HEAT = {};      // geometry -> all-time heat map
+var PLAYERS = null; // {seen:{}, cache:{}} once players.js has arrived
+var LZ = {};        // lazy file id -> loader state
+var LZ_RETRY_MS = 2000, LZ_MAX_TRIES = 45;
+// bumped by every navigation/re-render of #main: a lazy load that finishes
+// after the user already moved on must not repaint over the new screen
+var NAV_EPOCH = 0;
+window.__lazy = {
+  battles:function(key,sig,gen,obj){lazyArrived("day:"+key,sig,gen,obj);},
+  heatmap:function(geo,sig,gen,obj){lazyArrived("heat:"+geo,sig,gen,obj);},
+  players:function(sig,gen,obj){lazyArrived("players",sig,gen,obj);}
+};
+function lazyApply(id,payload){
+  if(id.indexOf("day:")===0){
+    Object.keys(payload||{}).forEach(function(bid){BATTLES[bid]=payload[bid];});
+  }else if(id.indexOf("heat:")===0){
+    HEAT[id.slice(5)]=payload;
+  }else if(id==="players"){
+    PLAYERS={seen:(payload&&payload.seen)||{},cache:(payload&&payload.cache)||{}};
+  }
+}
+function lazyArrived(id,sig,gen,payload){
+  var e=LZ[id];if(!e||e.done)return;
+  // a file of another signature is either older than this page expects (the
+  // background generator has not got to it yet -> keep waiting) or newer
+  // (generated after this index.html was written -> fine to use)
+  if(sig!==e.sig&&!(gen>=(D.generatedAt||0)))return;
+  e.done=true;
+  lazyApply(id,payload);
+  e.resolve();
+}
+function lazyInject(id){
+  var e=LZ[id];if(!e||e.done)return;
+  var s=document.createElement("script");
+  s.charset="utf-8";
+  // ?v=<signature> keeps the browser from serving an older copy; from the 4th
+  // try on every other attempt goes without any query, in case some browser
+  // refuses a query string on a file:// URL
+  var q=(e.attempt>=3&&e.attempt%2===1)?"":"?v="+encodeURIComponent(e.sig)+(e.attempt?"&r="+e.attempt:"");
+  s.src=LAZY.dir+"/"+e.file+q;
+  function after(){
+    if(s.parentNode)s.parentNode.removeChild(s);
+    if(!e.done)lazyRetry(id);
+  }
+  s.onload=after;s.onerror=after;
+  document.head.appendChild(s);
+}
+function lazyRetry(id){
+  var e=LZ[id];if(!e||e.done)return;
+  e.attempt++;
+  if(e.attempt>LZ_MAX_TRIES){
+    e.done=true;delete LZ[id]; // a later request starts over from scratch
+    e.reject(new Error("lazy file not available: "+e.file));
+    return;
+  }
+  Array.prototype.forEach.call(document.querySelectorAll(".lz-status"),function(el){
+    el.textContent="Данные ещё готовятся (мод собирает их в фоне) - повторю через пару секунд…";
+  });
+  setTimeout(function(){lazyInject(id);},LZ_RETRY_MS);
+}
+// Promise for one lazy file; one load per file however often it is asked for
+function lazyLoad(id,file,sig){
+  var e=LZ[id];
+  if(e)return e.promise;
+  e=LZ[id]={file:file,sig:sig,attempt:0,done:false};
+  e.promise=new Promise(function(res,rej){e.resolve=res;e.reject=rej;});
+  lazyInject(id);
+  return e.promise;
+}
+function dayPromise(key){
+  var info=LAZY.days&&LAZY.days[key];
+  return info?lazyLoad("day:"+key,key+".js",info.sig):Promise.resolve();
+}
+function ensureDays(keys){return Promise.all(keys.map(dayPromise));}
+// the day files holding the records of these battle ids
+function ensureBattles(ids){
+  var days={};
+  ids.forEach(function(id){var e=IDX_BY_ID[String(id)];if(e&&e.day)days[e.day]=1;});
+  return ensureDays(Object.keys(days));
+}
+function playersPromise(){
+  return LAZY.players?lazyLoad("players",LAZY.players.f,LAZY.players.sig):Promise.resolve();
+}
+function heatPromise(geo){
+  var h=LAZY.heat&&LAZY.heat[geo];
+  if(!h)return Promise.resolve(null);
+  return lazyLoad("heat:"+geo,h.f,h.sig).then(function(){return HEAT[geo]||null;});
+}
+// roster stats (pl.stats: WN8/% побед from the player cache) are not baked
+// into the battle records - the cache changes whenever stats of a new player
+// arrive, which would invalidate every day file - they are joined here, once
+// both the record and players.js are in memory.
+function attachStats(rec){
+  if(!rec||rec._statsDone||!PLAYERS)return;
+  var c=PLAYERS.cache||{};
+  Object.keys(rec.teams||{}).forEach(function(t){
+    ((rec.teams[t]||{}).players||[]).forEach(function(pl){
+      var ov=pl.accountId?c[String(pl.accountId)]:null;
+      if(ov)pl.stats={battles:ov.battles,winRate:ov.winRate,avgDamage:ov.avgDamage,wn8:ov.wn8,
+        globalRating:ov.globalRating,source:ov.source||"lesta-api"};
+    });
+  });
+  rec._statsDone=true;
+}
+function getBattle(id){
+  var r=BATTLES[String(id)];
+  attachStats(r);
+  return r||null;
+}
+// records + roster stats ready (a players.js that never arrives only costs
+// the WN8/% columns, not the battle itself)
+function ensureBattlesWithStats(ids){
+  return Promise.all([ensureBattles(ids),playersPromise().catch(function(){})]);
+}
+function lazyPlaceholder(msg){
+  return '<div class="card"><div class="empty lz-status">'+msg+'</div></div>';
+}
+function lazyFailedHtml(what){
+  return '<div class="card"><div class="empty">Не удалось загрузить '+what+' (файл из папки lazy рядом с index.html). '+
+    'Нажми F9 в игре, чтобы мод пересобрал отчёт, и обнови страницу. '+
+    '<button type="button" class="btn lz-retry">Повторить</button></div></div>';
+}
+function bindLazyRetry(root,fn){
+  var b=root.querySelector(".lz-retry");if(b)b.onclick=fn;
+}
 
 /* ---------- theme (Оформление) ---------- */
 // Design pattern inspiration only (per project convention) - a settings
@@ -1376,25 +1522,13 @@ function AGG_ACH_FALLBACK(t){return typeof t==="string"?t:("#"+t);}
 // in Сводка's "Награды за всё время" with no icon to show, even though the
 // exact same achievement renders fine in its own battle-detail card
 // (medalHtml(), which always has the icon/name baked into that battle's own
-// record). Scanning every still-loaded full battle - the same records
+// record). Scanning every full battle in the kept window - the same records
 // openBattle() reads from - self-heals that gap for any id that recurs
 // anywhere in the kept window, instead of trusting the lossy per-id cache
-// alone.
-var ACH_META_CACHE=null;
+// alone. The records themselves are lazy now, so that scan is done by
+// report_export.py while it writes the day files and arrives as D.achMeta.
 function achMeta(id){
-  if(!ACH_META_CACHE){
-    ACH_META_CACHE={};
-    Object.keys(D.battles||{}).forEach(function(bid){
-      var p=D.battles[bid]&&D.battles[bid].personal;
-      (p&&p.achievements||[]).forEach(function(a){
-        var k=String(a.id);
-        var e=ACH_META_CACHE[k]||(ACH_META_CACHE[k]={});
-        if(a.icon&&!e.icon)e.icon=a.icon;
-        if(a.name&&!e.name)e.name=a.name;
-      });
-    });
-  }
-  return ACH_META_CACHE[String(id)]||{};
+  return (D.achMeta||{})[String(id)]||{};
 }
 function resultCell(r){var m={win:["pill-win","Победа"],lose:["pill-lose","Поражение"],draw:["pill-draw","Ничья"]}[r]||["","—"];return '<span class="tag '+m[0]+'">'+m[1]+'</span>';}
 // "Режим" as its own column was mostly just "Стандартный бой" repeated for
@@ -1674,7 +1808,7 @@ function mapTilesVal(){
 // "Совместные бои" table below it in openPlayer) rather than a filter form
 // with its own Применить/Сбросить. counts here comes from players_seen's
 // "maps" dict (display-name keyed, lifetime - see geoForMapName() above),
-// NOT from IDX/D.battles, so the numbers shown are every battle this player
+// NOT from IDX/BATTLES, so the numbers shown are every battle this player
 // was ever seen in, even ones outside the keep_full_battles window the
 // "Совместные бои" list below is necessarily limited to.
 function metMapTiles(counts,selected){
@@ -2300,6 +2434,7 @@ document.getElementById("nav").addEventListener("click",function(e){
 });
 
 function render(){
+  NAV_EPOCH++;
   document.getElementById("meta").textContent =
     "v"+(D.version||"?")+" · сформировано "+fmtDate(D.generatedAt)+" · боёв: "+IDX.length+
     (D.apiEnabled?"":" · API Lesta выключен");
@@ -2394,11 +2529,11 @@ function markerLayer(wrap,spots,color,label,size){
 // MAPSEL is only local view state (which candidate the chips picked), it is
 // never written into F.
 //
-// Data source of the heat map: D.heatmaps[geometry] is an all-time aggregate
+// Data source of the heat map: HEAT[geometry] (lazy, heat-<geo>.js) is an all-time aggregate
 // of grid cells - it cannot be re-filtered by date/tank/result/spawn. It is
 // only used while the active filters are just "map (+ battle type)"; with any
 // other filter the same grids are rebuilt on the fly from the full battle
-// records in D.battles (only the last keep_full_battles of them), using the
+// records (lazy, BATTLES - only the last keep_full_battles of them), using the
 // same cell/normalisation formulas as storage._cell/_accumulate_bucket.
 var MAPSEL=null;
 var HM_LAYERS={route:true,death:true,kill:true,ally:false,enemy:false};
@@ -2457,6 +2592,12 @@ function heatMerge(parts,g){
   });
   return b;
 }
+// true when the filters go beyond "map (+ battle type)" - the all-time
+// aggregate cannot be re-filtered, the grids must be rebuilt from records
+function heatFiltersBeyondType(){
+  return !!(F.from||F.to||F.timeFrom||F.timeTo||F.session!==""||F.tanks.length||F.tiers.length||F.results.length||
+     F.classes.length||F.nations.length||(F.spawns&&F.spawns.length)||F.dmgMin!==""||F.dmgMax!=="");
+}
 // the all-time aggregate bucket that exactly matches the current filters, or
 // null when the filters go beyond "map (+ battle type)" and the grids have to
 // be rebuilt from full records. Battle-type filter values are the combined
@@ -2466,8 +2607,7 @@ function heatMerge(parts,g){
 // aggregate would mix in battles the filter excludes).
 function heatFastBucket(hm,geo){
   if(!hm)return null;
-  if(F.from||F.to||F.timeFrom||F.timeTo||F.session!==""||F.tanks.length||F.tiers.length||F.results.length||
-     F.classes.length||F.nations.length||(F.spawns&&F.spawns.length)||F.dmgMin!==""||F.dmgMax!=="")return null;
+  if(heatFiltersBeyondType())return null;
   if(!F.types.length)return hm;
   var variants={};
   IDX.forEach(function(e){
@@ -2488,7 +2628,7 @@ function heatFastBucket(hm,geo){
 }
 
 function renderMaps(root){
-  var hms=D.heatmaps||{};
+  var epoch=NAV_EPOCH;
   var list=battlesFilteredSorted();
   var shown=battlesShownSlice(list);
   var counts=mapCounts(); // battles per map under every filter except the map one
@@ -2512,22 +2652,7 @@ function renderMaps(root){
     bindFilters(render);bindBattlesList(shown);
     return;
   }
-  var hm=hms[cur]||null;
-  var g=(hm&&hm.grid)||64;
-  var bucket=heatFastBucket(hm,cur), fast=!!bucket, total=0, used=0;
-  if(!bucket){
-    // rebuilt on the fly: every battle on this map that passes the other filters
-    var onMap=applyFilters(IDX,{skipMaps:true}).filter(function(e){return e.map===cur;});
-    total=onMap.length;
-    var recs=[];
-    onMap.forEach(function(e){
-      var r=(D.battles||{})[String(e.id)];
-      if(r&&r.stream&&r.stream.mapBounds)recs.push(r);
-    });
-    used=recs.length;
-    bucket=heatFromBattles(recs,g);
-  }
-  var fullKept=Object.keys(D.battles||{}).length;
+  var g=64; // storage._GRID; the heat map file (when there is one) carries its own
 
   h+='<div class="hm-head" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px">'+
     '<b>Тепловая карта: '+esc(geoName(cur))+'</b>';
@@ -2558,6 +2683,8 @@ function renderMaps(root){
   bindBattlesList(shown);
 
   var box=document.getElementById("mapbox");
+  var bucket=null, fast=false, total=0, used=0, hm=null, painted=false;
+  var fullKept=FULL_COUNT;
   function note(){
     var s;
     if(fast){
@@ -2577,7 +2704,6 @@ function renderMaps(root){
     }
     return s;
   }
-  document.getElementById("mapcount").textContent=note();
   function redraw(){
     box.innerHTML="";
     var b=bucket, layers=[];
@@ -2608,10 +2734,42 @@ function renderMaps(root){
   });
   [["l-route","route"],["l-death","death"],["l-kill","kill"],["l-ally","ally"],["l-enemy","enemy"]].forEach(function(p){
     document.getElementById(p[0]).onclick=function(){
-      this.classList.toggle("on");HM_LAYERS[p[1]]=this.classList.contains("on");redraw();
+      this.classList.toggle("on");HM_LAYERS[p[1]]=this.classList.contains("on");if(painted)redraw();
     };
   });
-  redraw();
+
+  // the heat map data is lazy: the all-time aggregate of this one map (its own
+  // small file) while the filters are just "map (+ battle type)"; any other
+  // filter (or a battle-type pick the aggregate cannot express) rebuilds the
+  // grids from the full records of this map's battles - their day files.
+  var mc=document.getElementById("mapcount");
+  mc.className="muted lz-status";mc.textContent="Загрузка тепловой карты…";
+  box.innerHTML='<div class="muted lz-status">Загрузка тепловой карты…</div>';
+  (heatFiltersBeyondType()?Promise.resolve(null):heatPromise(cur)).then(function(hmLoaded){
+    var fb=heatFastBucket(hmLoaded,cur);
+    if(fb)return {hm:hmLoaded,bucket:fb,fast:true,total:0,used:0};
+    // rebuilt on the fly: every battle on this map that passes the other filters
+    var onMap=applyFilters(IDX,{skipMaps:true}).filter(function(e){return e.map===cur;});
+    return ensureBattles(onMap.map(function(e){return e.id;})).then(function(){
+      var recs=[];
+      onMap.forEach(function(e){
+        var r=BATTLES[String(e.id)];
+        if(r&&r.stream&&r.stream.mapBounds)recs.push(r);
+      });
+      return {hm:hmLoaded,bucket:heatFromBattles(recs,(hmLoaded&&hmLoaded.grid)||g),fast:false,total:onMap.length,used:recs.length};
+    });
+  }).then(function(res){
+    if(epoch!==NAV_EPOCH)return;
+    hm=res.hm;bucket=res.bucket;fast=res.fast;total=res.total;used=res.used;
+    g=(hm&&hm.grid)||g;
+    mc.className="muted";mc.textContent=note();
+    painted=true;
+    redraw();
+  },function(){
+    if(epoch!==NAV_EPOCH)return;
+    mc.className="muted";mc.textContent="";
+    box.innerHTML='<div class="muted">Не удалось загрузить данные тепловой карты. Нажми F9 в игре и обнови страницу.</div>';
+  });
 }
 // used for both the Карты layer toggles and the "Все сразу" playback group
 // toggles - a proper button with an on/off state instead of a native
@@ -2988,13 +3146,36 @@ function bindBattlesList(shown){
 
 /* ---------- Детали боя ---------- */
 function openBattle(id,fromHistory,highlightAid){
-  var rec=(D.battles||{})[String(id)];
   var root=document.getElementById("main");
   OPEN_BATTLE_ID=id;OPEN_PLAYER_ID=null;
   if(!fromHistory)pushNavState();
-  if(!rec){root.innerHTML='<button class="back">← назад</button><div class="empty">Полная запись этого боя не сохранена (хранятся только последние '+
-    (Object.keys(D.battles||{}).length)+'). Сводные данные есть во вкладках «Бои» и «Сводка».</div>';
-    root.querySelector(".back").onclick=function(){history.back();};return;}
+  var epoch=++NAV_EPOCH;
+  function notSaved(){
+    root.innerHTML='<button class="back">← назад</button><div class="empty">Полная запись этого боя не сохранена (хранятся только последние '+
+      FULL_COUNT+'). Сводные данные есть во вкладках «Бои» и «Сводка».</div>';
+    root.querySelector(".back").onclick=function(){history.back();};
+  }
+  var ie=IDX_BY_ID[String(id)];
+  if(!ie||!ie.day){notSaved();return;}
+  // the record lives in its day file (lazy) and the roster stats come from
+  // players.js - show «загрузка…» until both are in memory
+  if(BATTLES[String(id)]&&(PLAYERS||!LAZY.players)){renderBattleView(id,highlightAid);return;}
+  root.innerHTML='<button class="back">← назад</button>'+lazyPlaceholder("Загрузка боя…");
+  root.querySelector(".back").onclick=function(){history.back();};
+  ensureBattlesWithStats([id]).then(function(){
+    if(epoch!==NAV_EPOCH)return;
+    if(!BATTLES[String(id)]){notSaved();return;}
+    renderBattleView(id,highlightAid);
+  },function(){
+    if(epoch!==NAV_EPOCH)return;
+    root.innerHTML='<button class="back">← назад</button>'+lazyFailedHtml("запись боя");
+    root.querySelector(".back").onclick=function(){history.back();};
+    bindLazyRetry(root,function(){openBattle(id,true,highlightAid);});
+  });
+}
+function renderBattleView(id,highlightAid){
+  var rec=getBattle(id);
+  var root=document.getElementById("main");
   setNoiseFor(rec.battleType);
   var p=rec.personal||{}, v=p.vehicle||{};
   var myTeam=String(rec.myTeam||"1"), enemyTeam=myTeam==="1"?"2":"1";
@@ -4301,7 +4482,20 @@ function topList(dict,n){
     .sort(function(a,b){return b[1]-a[1];}).slice(0,n||10);
 }
 function renderPlayers(root){
-  var seen=D.playersSeen||{}, cache=D.playerCache||{};
+  // players_seen + the player stats cache are lazy (players.js)
+  if(!PLAYERS&&LAZY.players){
+    var epoch=NAV_EPOCH;
+    root.innerHTML=lazyPlaceholder("Загрузка списка игроков…");
+    playersPromise().then(function(){
+      if(epoch===NAV_EPOCH&&TAB==="players"&&!OPEN_BATTLE_ID&&!OPEN_PLAYER_ID)render();
+    },function(){
+      if(epoch!==NAV_EPOCH)return;
+      root.innerHTML=lazyFailedHtml("список игроков");
+      bindLazyRetry(root,render);
+    });
+    return;
+  }
+  var seen=(PLAYERS&&PLAYERS.seen)||{}, cache=(PLAYERS&&PLAYERS.cache)||{};
   var hidden=hiddenPlayersSet(), deleted=deletedPlayersSet();
   var allNations={}, allClasses={}, allTypes={};
   var rows=Object.keys(seen).filter(function(aid){return !deleted[aid];}).map(function(aid){
@@ -4447,7 +4641,7 @@ function renderPlayers(root){
 // "Совместные бои" (openPlayer, task #50): unlike the players_seen
 // aggregates (lifetime, Python-side, see storage.py's _update_players_seen),
 // this can only look at battles whose *full* record is still kept
-// client-side - D.battles, capped at config's keep_full_battles (see
+// client-side - BATTLES (lazy day files), capped at config's keep_full_battles (see
 // report_export.py's build_data(); the same cap openBattle()'s own "Полная
 // запись этого боя не сохранена" message already warns about) - because
 // only a full record has a roster with accountIds to match against; IDX's
@@ -4458,13 +4652,18 @@ function renderPlayers(root){
 // bar actually narrows this list the same way it narrows Бои's; mapFilter
 // is the *separate*, single-select narrowing from this player's own
 // "Карты, на которых пересекались" tiles (metMapTiles()) further above it.
+// The records are lazy (day files): call sharedBattleIds() + ensureBattles-
+// WithStats() first - renderProfile() does - then this works on what is loaded.
+function sharedBattleIds(){
+  return applyFilters(IDX.slice()).filter(function(e){return !!e.day;}).map(function(e){return String(e.id);});
+}
 function sharedBattlesWith(aid,mapFilter){
   var filteredIds={};
   applyFilters(IDX.slice()).forEach(function(e){filteredIds[e.id]=true;});
   var out=[];
-  Object.keys(D.battles||{}).forEach(function(bid){
+  Object.keys(BATTLES).forEach(function(bid){
     if(!filteredIds[bid])return;
-    var rec=D.battles[bid];
+    var rec=getBattle(bid);
     if(mapFilter&&(!rec.map||rec.map.name!==mapFilter))return;
     var theirs=null,theirTeam=null;
     Object.keys(rec.teams||{}).forEach(function(tk){
@@ -4493,7 +4692,7 @@ function sharedBattlesTableHtml(rows){
     '</tr></thead><tbody>';
   if(!rows.length){
     h+='<tr><td colspan="12" class="empty">Нет совместных боёв под текущий фильтр (учитываются только последние '+
-      (Object.keys(D.battles||{}).length)+' боёв с полной записью)</td></tr>';
+      FULL_COUNT+' боёв с полной записью)</td></tr>';
   }
   rows.forEach(function(r){
     var p=r.rec.personal||{}, t=r.theirs, st=t.stats||{};
@@ -4512,10 +4711,28 @@ function sharedBattlesTableHtml(rows){
   return h;
 }
 function openPlayer(aid,fromHistory){
-  var s=(D.playersSeen||{})[aid];if(!s)return;
+  var root=document.getElementById("main");
+  if(!PLAYERS&&LAZY.players){
+    // players.js (lazy) not loaded yet - e.g. a profile reached through
+    // browser history right after a reload
+    OPEN_PLAYER_ID=aid;OPEN_BATTLE_ID=null;
+    if(!fromHistory)pushNavState();
+    var epoch=++NAV_EPOCH;
+    root.innerHTML='<button class="back">← назад</button>'+lazyPlaceholder("Загрузка профиля игрока…");
+    root.querySelector(".back").onclick=function(){history.back();};
+    playersPromise().then(function(){
+      if(epoch===NAV_EPOCH)openPlayer(aid,true);
+    },function(){
+      if(epoch!==NAV_EPOCH)return;
+      root.innerHTML='<button class="back">← назад</button>'+lazyFailedHtml("профиль игрока");
+      root.querySelector(".back").onclick=function(){history.back();};
+      bindLazyRetry(root,function(){openPlayer(aid,true);});
+    });
+    return;
+  }
+  var s=((PLAYERS&&PLAYERS.seen)||{})[aid];if(!s)return;
   OPEN_PLAYER_ID=aid;OPEN_BATTLE_ID=null;
   if(!fromHistory)pushNavState();
-  var root=document.getElementById("main");
   var tanks=topList(s.tanks,10), servers=topList(s.servers,10);
   var metResults=(s.wins||0)+(s.losses||0)+(s.draws||0);
   // local to this one visit of this one profile - reset to null every time
@@ -4561,14 +4778,31 @@ function openPlayer(aid,fromHistory){
     // state/applyFilters() rather than a private copy, so "filtered the same
     // way" means literally the same filters, not a lookalike second set.
     h+=filtersBar();
-    var shared=sharedBattlesWith(aid,sharedMapFilter);
-    h+=sharedBattlesTableHtml(shared);
+    // the table needs the full rosters of every filtered battle = their day
+    // files (lazy): placeholder now, filled in as soon as they are loaded
+    h+='<div id="shared-box">'+lazyPlaceholder("Загрузка совместных боёв…")+'</div>';
     h+='<div class="dmg-suggest" id="profile-actions-pop" style="display:none"></div>';
 
+    var ep=++NAV_EPOCH;
     root.innerHTML=h;
     root.querySelector(".back").onclick=function(){history.back();};
     var fCount=document.getElementById("f-count");
-    if(fCount)fCount.textContent="Совместных боёв: "+shared.length;
+    if(fCount)fCount.textContent="Совместных боёв: …";
+    ensureBattlesWithStats(sharedBattleIds()).then(function(){
+      if(ep!==NAV_EPOCH)return;
+      var shared=sharedBattlesWith(aid,sharedMapFilter);
+      document.getElementById("shared-box").innerHTML=sharedBattlesTableHtml(shared);
+      var fc=document.getElementById("f-count");
+      if(fc)fc.textContent="Совместных боёв: "+shared.length;
+      root.querySelectorAll("#shared-box tr[data-id]").forEach(function(tr){
+        tr.onclick=function(){openBattle(tr.dataset.id,false,aid);};
+      });
+    },function(){
+      if(ep!==NAV_EPOCH)return;
+      var box=document.getElementById("shared-box");
+      box.innerHTML=lazyFailedHtml("боёв для списка совместных");
+      bindLazyRetry(box,renderProfile);
+    });
     bindFilters(renderProfile);
     bindRepButtons(root);
 
@@ -4614,10 +4848,6 @@ function openPlayer(aid,fromHistory){
         history.back();
       };
     };});
-
-    root.querySelectorAll("tr[data-id]").forEach(function(tr){
-      tr.onclick=function(){openBattle(tr.dataset.id,false,aid);};
-    });
   }
 
   document.addEventListener("click",function(e){
@@ -4631,6 +4861,14 @@ function openPlayer(aid,fromHistory){
 bindThemeDrawer();
 render();
 try{history.replaceState(navState(),"");}catch(e){}
+// once the first screen is up, quietly fetch what the next click most likely
+// needs (the newest day with full records, players.js) - never blocks anything
+setTimeout(function(){
+  var last=null;
+  for(var i=IDX.length-1;i>=0;i--){if(IDX[i].day){last=IDX[i];break;}}
+  if(last)dayPromise(last.day).catch(function(){});
+  playersPromise().catch(function(){});
+},1500);
 
 // see the .scroll.can-scroll-* CSS above - watches every scrollable table
 // wrapper (Бои, team rosters, Игроки, ...) regardless of which render
