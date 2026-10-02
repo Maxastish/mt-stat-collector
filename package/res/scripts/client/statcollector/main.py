@@ -180,18 +180,22 @@ def _on_service_channel_message(messageId, message):
 
 
 def _flush_service_pending():
-    """Save battles whose full results never came (left before the end - for
-    those only this summary is ever delivered, minutes later, often while the
-    next battle is already running). Waits for the normal path first (10 s) and
-    only writes to disk in the garage, never during a battle."""
+    """A service-channel summary means the battle is over for everyone, so its
+    FULL results are now available to ask for (the same request the game's own
+    results window makes) - real log 2026-10-03: the summary of a battle left
+    early arrived at 00:24:10, and the pull sent at 00:25:08 failed only because
+    another pull had been sent in the same instant (RES_COOLDOWN, -5), not
+    because the data was missing. Pulls therefore go one at a time (see
+    _pull_pump); the summary-only record (_save_from_service) is the fallback
+    after a few failed tries. Garage only, never mid-battle."""
     try:
         if not _service_pending or not ingame_dashboard._in_lobby():
             return
         for uid in list(_service_pending):
-            data = _service_pending.pop(uid)
             if uid in _seen_arenas:
-                continue  # the full results got there first
-            _save_from_service(uid, data)
+                _service_pending.pop(uid, None)  # the full results got there first
+            else:
+                _try_pull_battle_results(uid)
     except Exception:
         logs.exception("main: _flush_service_pending")
 
@@ -351,6 +355,23 @@ def _check_abandoned_battle():
         logs.exception("main: _check_abandoned_battle")
 
 
+_pull_queue = []        # arenaUniqueIDs waiting for a battleResultsCache.get
+_pull_busy = False
+_pull_token = 0
+_pull_tries = {}        # uid -> attempts made for a battle known to be finished
+_PULL_GAP = 4.0         # pause between two requests
+_PULL_GAP_COOLDOWN = 12.0   # after RES_COOLDOWN (-5): the client throttles requests sent back to back
+_PULL_MAX_TRIES = 6     # then fall back to the summary-only record
+
+
+def _schedule(delay, fn):
+    try:
+        import BigWorld
+        BigWorld.callback(delay, fn)
+    except Exception:
+        pass
+
+
 def _try_pull_battle_results(arena_unique_id):
     """Actively ask the client's own battle-results cache for a deferred
     result instead of only waiting for a push event that real logs show can
@@ -375,6 +396,25 @@ def _try_pull_battle_results(arena_unique_id):
     arenaUniqueID via _seen_arenas, so this is safe to fire even if the
     normal push event ends up arriving too (whichever gets there first
     wins, the second is a no-op)."""
+    if arena_unique_id not in _pull_queue:
+        # a battle known to be finished (its summary arrived) goes first
+        if arena_unique_id in _service_pending:
+            _pull_queue.insert(0, arena_unique_id)
+        else:
+            _pull_queue.append(arena_unique_id)
+    _pull_pump()
+
+
+def _pull_pump():
+    """One battleResultsCache.get at a time: requests sent back to back are
+    answered -5 (cooldown) by the client without ever asking the server."""
+    global _pull_busy, _pull_token
+    if _pull_busy or not _pull_queue:
+        return
+    uid = _pull_queue.pop(0)
+    if uid in _seen_arenas:
+        _service_pending.pop(uid, None)
+        return _pull_pump()
     try:
         import BigWorld
         player = BigWorld.player()
@@ -382,19 +422,59 @@ def _try_pull_battle_results(arena_unique_id):
         if player is None or cache is None:
             logs.note("main: active battle-results pull unavailable for arena {0} "
                       "(player={1}, hasCache={2})",
-                      arena_unique_id, player is not None, cache is not None)
+                      uid, player is not None, cache is not None)
             return
+        _pull_busy = True
+        _pull_token += 1
+        token = _pull_token
 
         def _on_result(error_code, results_dict):
-            logs.note("main: active pull response for arena {0}: errorCode={1}",
-                      arena_unique_id, error_code)
-            if results_dict:
-                _handle(results_mod.normalize_payload(results_dict))
+            if token == _pull_token:
+                _pull_done(uid, error_code, results_dict)
 
-        cache.get(arena_unique_id, _on_result)
-        logs.note("main: sent active battle-results pull for arena {0}", arena_unique_id)
+        cache.get(uid, _on_result)
+        logs.note("main: sent active battle-results pull for arena {0}", uid)
+        _schedule(30.0, lambda: _pull_watchdog(token))
     except Exception:
-        logs.exception("main: active battle-results pull failed for arena {0}", arena_unique_id)
+        _pull_busy = False
+        logs.exception("main: active battle-results pull failed for arena {0}", uid)
+
+
+def _pull_watchdog(token):
+    global _pull_busy
+    if _pull_busy and token == _pull_token:
+        logs.warn("main: battle-results pull never answered, releasing the queue")
+        _pull_busy = False
+        _pull_pump()
+
+
+def _pull_done(uid, error_code, results_dict):
+    global _pull_busy
+    _pull_busy = False
+    logs.note("main: active pull response for arena {0}: errorCode={1}", uid, error_code)
+    try:
+        if results_dict:
+            _handle(results_mod.normalize_payload(results_dict))
+        if uid in _service_pending:
+            if uid in _seen_arenas:
+                _service_pending.pop(uid, None)
+                _pull_tries.pop(uid, None)
+            else:
+                # the battle is over (summary received) yet no full results: try a
+                # few more times, then keep what the summary has
+                _pull_tries[uid] = _pull_tries.get(uid, 0) + 1
+                if _pull_tries[uid] >= _PULL_MAX_TRIES:
+                    data = _service_pending.pop(uid, None)
+                    _pull_tries.pop(uid, None)
+                    if data is not None:
+                        logs.note("main: full results of arena {0} never arrived, saving the summary only", uid)
+                        _save_from_service(uid, data)
+                else:
+                    if uid not in _pull_queue:
+                        _pull_queue.append(uid)
+    except Exception:
+        logs.exception("main: _pull_done")
+    _schedule(_PULL_GAP_COOLDOWN if error_code == -5 else _PULL_GAP, _pull_pump)
 
 
 def _greet():

@@ -1863,33 +1863,103 @@ def main():
     check("early exit: frags unknown (None) without a capture",
           nocap is not None and nocap["personal"]["frags"] is None)
 
-    saved = []
+    saved, pulled, handled_full = [], [], []
     orig_save, orig_lobby = main_mod.storage.save_battle, ingame_dashboard._in_lobby
+    orig_pull_fn, orig_handle = main_mod._try_pull_battle_results, main_mod._handle
     main_mod.storage.save_battle = lambda r: saved.append(r)
+    main_mod._try_pull_battle_results = lambda uid: pulled.append(uid)
+    main_mod._handle = lambda payload: handled_full.append(payload)
     orig_seen = set(main_mod._seen_arenas)
     try:
         main_mod._service_pending.clear()
         main_mod._service_pending[4242] = svc
         ingame_dashboard._in_lobby = lambda: False
         main_mod._flush_service_pending()
-        check("early exit: nothing is written to disk while a battle is running",
-              not saved and 4242 in main_mod._service_pending)
+        check("early exit: no request and nothing written while a battle is running",
+              not saved and not pulled and 4242 in main_mod._service_pending)
         ingame_dashboard._in_lobby = lambda: True
         main_mod._seen_arenas.add(4242)
         main_mod._flush_service_pending()
-        check("early exit: skipped when the full results already arrived",
-              not saved and 4242 not in main_mod._service_pending)
+        check("early exit: dropped when the full results already arrived",
+              not saved and not pulled and 4242 not in main_mod._service_pending)
         main_mod._seen_arenas.discard(4242)
         main_mod._service_pending[4242] = svc
         main_mod._flush_service_pending()
-        check("early exit: saved from the summary once back in the garage",
-              len(saved) == 1 and saved[0].get("partial") is True and 4242 in main_mod._seen_arenas)
+        check("early exit: in the garage the FULL results are requested first (not the summary)",
+              pulled == [4242] and not saved)
+        # full results arrive on the pull -> normal pipeline, no summary-only record
+        main_mod._pull_done(4242, 0, {"common": {}, "personal": {}, "vehicles": {}})
+        check("early exit: a successful pull goes through the normal results pipeline",
+              len(handled_full) == 1 and not saved)
+        main_mod._seen_arenas.add(4242)  # (_handle would have marked it)
+        main_mod._pull_done(4242, 0, None)
+        check("early exit: nothing left pending once the battle is saved",
+              4242 not in main_mod._service_pending and not saved)
+        main_mod._seen_arenas.discard(4242)
+        # the full results never come: a few tries, then the summary is kept
+        main_mod._service_pending[4242] = svc
+        main_mod._pull_queue[:] = []
+        for n in range(main_mod._PULL_MAX_TRIES - 1):
+            main_mod._pull_done(4242, -5 if n % 2 else -10, None)
+        check("early exit: still waiting for the full results after a few failed tries",
+              not saved and 4242 in main_mod._service_pending and main_mod._pull_queue == [4242])
+        main_mod._pull_done(4242, -10, None)
+        check("early exit: after the last failed try the summary-only record is saved",
+              len(saved) == 1 and saved[0].get("partial") is True and 4242 in main_mod._seen_arenas
+              and 4242 not in main_mod._service_pending)
     finally:
         main_mod.storage.save_battle = orig_save
         ingame_dashboard._in_lobby = orig_lobby
+        main_mod._try_pull_battle_results = orig_pull_fn
+        main_mod._handle = orig_handle
         main_mod._service_pending.clear()
+        main_mod._pull_queue[:] = []
+        main_mod._pull_tries.clear()
         main_mod._seen_arenas.clear()
         main_mod._seen_arenas.update(orig_seen)
+
+    # pulls go ONE AT A TIME (two back-to-back requests: the 2nd is answered RES_COOLDOWN (-5))
+    requests = []
+
+    class _FakeCache(object):
+        def get(self, uid, cb):
+            requests.append((uid, cb))
+
+    class _FakePlayer(object):
+        battleResultsCache = _FakeCache()
+
+    fake_bw = type(sys)("BigWorld")
+    fake_bw.player = lambda: _FakePlayer()
+    fake_bw.callback = lambda *a, **kw: None
+    had_bw = sys.modules.get("BigWorld")
+    sys.modules["BigWorld"] = fake_bw
+    orig_handle = main_mod._handle
+    main_mod._handle = lambda payload: None
+    try:
+        main_mod._pull_queue[:] = []
+        main_mod._pull_busy = False
+        main_mod._try_pull_battle_results(111)
+        main_mod._try_pull_battle_results(222)
+        check("pull: the second request waits for the first (no back-to-back requests)",
+              [r[0] for r in requests] == [111] and main_mod._pull_queue == [222], requests)
+        requests[0][1](-10, None)
+        main_mod._pull_pump()
+        check("pull: the next one goes out after the first one answered",
+              [r[0] for r in requests] == [111, 222], [r[0] for r in requests])
+        main_mod._service_pending[333] = svc
+        main_mod._try_pull_battle_results(333)
+        check("pull: a finished battle (summary received) jumps the queue",
+              main_mod._pull_queue[0] == 333, main_mod._pull_queue)
+    finally:
+        main_mod._handle = orig_handle
+        main_mod._service_pending.clear()
+        main_mod._pull_queue[:] = []
+        main_mod._pull_busy = False
+        main_mod._pull_token += 1
+        if had_bw is None:
+            sys.modules.pop("BigWorld", None)
+        else:
+            sys.modules["BigWorld"] = had_bw
 
     lazy_incremental_checks(**LAZY_ARGS)
 
