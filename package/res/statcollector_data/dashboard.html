@@ -2470,6 +2470,7 @@ function drawBattleStream(box,rec,onMapSelect){
     '<span style="color:#7ee0c0">●</span> респаун/начало трека · '+
     '<span style="color:#e2604f">●</span> смерть выбранного · '+
     '<span style="color:#5aa9e6">★</span> выстрел выбранного → <span style="color:#ff8c00">●</span> его фраг · '+
+    '<span style="color:#fff">◉</span> позиция выбранного в выбранный момент (ползунок/▶) · '+
     '<span style="color:rgba(170,170,170,.9)">●</span> прочие фраги в бою'+
     (((st.bases||[]).length||(st.neutralPoints||[]).length)?' · <span style="color:#4caf7d">●</span>/<span style="color:#e2604f">●</span> базы (своя/чужая)'+
       ((st.neutralPoints||[]).length?' · <span style="color:rgba(170,170,170,.9)">●</span> нейтральная точка':''):'');
@@ -2528,6 +2529,7 @@ function drawBattleStream(box,rec,onMapSelect){
     var svgEl=tl.querySelector("svg");
     if(!svgEl)return;
     svgEl.style.cursor="pointer";
+    svgEl.style.touchAction="none";  // let a finger drag scrub instead of scrolling the page
     function scrubFromEvent(e){
       var rect=svgEl.getBoundingClientRect();
       if(!rect.width)return;
@@ -2536,12 +2538,13 @@ function drawBattleStream(box,rec,onMapSelect){
       curT=Math.max(0,Math.min(maxAllT,hpChart.timeAtPx(relX)));
       renderCurrent(curT);
     }
-    svgEl.addEventListener("mousedown",function(e){
+    svgEl.addEventListener("pointerdown",function(e){
       scrubFromEvent(e);
       function onMove(e2){scrubFromEvent(e2);}
-      function onUp(){document.removeEventListener("mousemove",onMove);document.removeEventListener("mouseup",onUp);}
-      document.addEventListener("mousemove",onMove);
-      document.addEventListener("mouseup",onUp);
+      function onUp(){document.removeEventListener("pointermove",onMove);document.removeEventListener("pointerup",onUp);document.removeEventListener("pointercancel",onUp);}
+      document.addEventListener("pointermove",onMove);
+      document.addEventListener("pointerup",onUp);
+      document.addEventListener("pointercancel",onUp);
     });
   }
 
