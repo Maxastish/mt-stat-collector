@@ -22,6 +22,7 @@ _accessor = None
 _is_open = False
 _space_bound = False
 _in_lobby = True
+_dash_url = None   # loopback address of the report folder, handed to the page as model.dashUrl
 
 try:
     from frameworks.wulf import ViewModel, ViewSettings, ViewFlags
@@ -50,6 +51,26 @@ def install():
         logs.note("gameface_widget: installed (hotkey {0})", config.get("gameface_widget_hotkey"))
     except Exception:
         logs.exception("gameface_widget: install failed")
+
+
+def available():
+    """True when the Gameface view can be opened (installed and registered)."""
+    return _installed and _accessor is not None
+
+
+def _prepare_dashboard():
+    """Refresh the report (cheap since v0.3.74) and make sure the loopback server
+    is up - the page downloads index.html and the lazy files from it."""
+    global _dash_url
+    try:
+        from statcollector import ingame_dashboard
+        from statcollector import report_export
+        report_export.write_report()
+        _dash_url = ingame_dashboard.local_url_base()
+        logs.note("gameface_widget: dashboard served at {0}", _dash_url)
+    except Exception:
+        _dash_url = None
+        logs.exception("gameface_widget: could not prepare the dashboard")
 
 
 def remove():
@@ -196,6 +217,7 @@ def open_widget():
                   "(likely F10 pressed while loading into a battle)")
         return
     try:
+        _prepare_dashboard()
         from statcollector.vendor.openwg_gameface import on_ready
         on_ready(_open_now)
     except Exception:
@@ -277,6 +299,7 @@ def _populate(view_model):
     last = idx[-1] if idx else None
 
     with view_model.transaction() as m:
+        m.setDashUrl(_dash_url or u"")
         m.setBattlesTotal(_fmt_int(battles))
         m.setAvgDamage(_fmt_int(avg_dmg))
         m.setWinrate(u"{0:.1f}%".format(winrate))
@@ -304,7 +327,7 @@ if _FRAMEWORK_AVAILABLE:
     class StatCollectorViewModel(ViewModel):
 
         def __init__(self):
-            super(StatCollectorViewModel, self).__init__(properties=12, commands=1)
+            super(StatCollectorViewModel, self).__init__(properties=13, commands=2)
 
         def getBattlesTotal(self):
             return self._getString(0)
@@ -378,6 +401,12 @@ if _FRAMEWORK_AVAILABLE:
         def setLastWn8(self, value):
             self._setString(11, value)
 
+        def getDashUrl(self):
+            return self._getString(12)
+
+        def setDashUrl(self, value):
+            self._setString(12, value)
+
         def _initialize(self, *args, **kwargs):
             super(StatCollectorViewModel, self)._initialize(*args, **kwargs)
             self._addStringProperty("battlesTotal", u"—")
@@ -392,7 +421,9 @@ if _FRAMEWORK_AVAILABLE:
             self._addStringProperty("lastCredits", u"—")
             self._addStringProperty("lastBonds", u"—")
             self._addStringProperty("lastWn8", u"—")
+            self._addStringProperty("dashUrl", u"")
             self.close = self._addCommand("close")
+            self.log = self._addCommand("log")
             try:
                 from statcollector.vendor.openwg_gameface import gf_mod_inject
                 gf_mod_inject(
@@ -418,6 +449,7 @@ if _FRAMEWORK_AVAILABLE:
             super(StatCollectorView, self)._initialize(*args, **kwargs)
             try:
                 self.viewModel.close += self._onClose
+                self.viewModel.log += self._onLog
             except Exception:
                 logs.exception("gameface_widget: view _initialize")
             try:
@@ -429,6 +461,7 @@ if _FRAMEWORK_AVAILABLE:
         def _finalize(self):
             try:
                 self.viewModel.close -= self._onClose
+                self.viewModel.log -= self._onLog
             except Exception:
                 pass
             try:
@@ -448,6 +481,21 @@ if _FRAMEWORK_AVAILABLE:
 
         def _onClose(self, *args, **kwargs):
             close_widget()
+
+        def _onLog(self, *args, **kwargs):
+            # the page reports its own progress / errors here (window.model.log({msg}))
+            try:
+                msg = None
+                for a in list(args) + list(kwargs.values()):
+                    if hasattr(a, "get"):
+                        msg = a.get("msg")
+                    elif a is not None:
+                        msg = a
+                    if msg:
+                        break
+                logs.note("gameface_page: {0}", msg)
+            except Exception:
+                logs.exception("gameface_widget: _onLog")
 
         def _onEscDown(self, event):
             try:

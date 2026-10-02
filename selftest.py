@@ -1762,41 +1762,38 @@ def main():
         gameface_widget._is_open = False
         gameface_widget._in_lobby = True
 
-    # ---- ingame_dashboard (F10: the full dashboard in the in-game browser) ----
+    # ---- ingame_dashboard (F10: the full dashboard inside the game, via the Gameface view) ----
     from statcollector import ingame_dashboard
-    u = ingame_dashboard._file_url(u"D:\\Games\\Мир танков\\mods\\configs\\report\\index.html")
-    check("ingame_dashboard: file URL is percent-encoded with forward slashes",
-          u.startswith("file:///D:/Games/") and "\\" not in u and " " not in u
-          and "%D0%9C" in u and u.endswith("/index.html"), u)
-    check("ingame_dashboard: file URL keeps a plain path readable",
-          ingame_dashboard._file_url("C:\\a b\\index.html") == "file:///C:/a%20b/index.html")
-    w, h = ingame_dashboard._stage_size()
-    check("ingame_dashboard: window size falls back to a sane default outside the client",
-          800 <= w <= 4000 and 500 <= h <= 3000, (w, h))
     check("ingame_dashboard: on by default on F10",
           ingame_dashboard.enabled() and ingame_dashboard.hotkey_name() == "KEY_F10")
+    check("gameface_widget: on by default (the in-game dashboard is a Gameface view)",
+          config.get("enable_gameface_widget") is True)
     check("gameface_widget: mini panel yields F10 to the full dashboard",
           gameface_widget._key_taken_by_dashboard() is True)
-    logged = []
-    orig_note = logs_mod.note
-    orig_exc = logs_mod.exception
-    logs_mod.note = lambda *a, **kw: logged.append(a[0] if a else "")
-    logs_mod.exception = lambda *a, **kw: None
+    check("gameface_widget: not available outside a client", gameface_widget.available() is False)
+    calls = []
+    orig_avail, orig_toggle = gameface_widget.available, gameface_widget.toggle_widget
+    orig_pc = ingame_dashboard._open_in_pc_browser
+    gameface_widget.toggle_widget = lambda: calls.append("gameface")
+    ingame_dashboard._open_in_pc_browser = lambda: calls.append("pc")
     try:
+        gameface_widget.available = lambda: True
         ingame_dashboard._last_trigger = 0.0
         ingame_dashboard.trigger()
-        check("ingame_dashboard: refuses to open outside the garage (no client = not the lobby)",
-              any("not in the garage" in str(l) for l in logged), logged)
-        logged[:] = []
-        ingame_dashboard.trigger()  # within the debounce window
-        check("ingame_dashboard: the second hook firing for one key press is ignored",
-              not logged, logged)
-    finally:
-        logs_mod.note = orig_note
-        logs_mod.exception = orig_exc
+        ingame_dashboard.trigger()  # the second key hook for the same press: debounced
+        check("ingame_dashboard: F10 toggles the Gameface view (once per press)", calls == ["gameface"], calls)
+        calls[:] = []
+        gameface_widget.available = lambda: False
         ingame_dashboard._last_trigger = 0.0
+        ingame_dashboard.trigger()
+        check("ingame_dashboard: without Gameface F10 opens the PC browser like F9", calls == ["pc"], calls)
+    finally:
+        gameface_widget.available, gameface_widget.toggle_widget = orig_avail, orig_toggle
+        ingame_dashboard._open_in_pc_browser = orig_pc
+        ingame_dashboard._last_trigger = 0.0
+    url_base = None
 
-    # the client's browser rejects file:/// (HTTP 418) - the report folder is served over 127.0.0.1
+    # the client's browser rejects every non-Lesta address (HTTP 418) - the Gameface page reads the report over 127.0.0.1
     try:
         from urllib.request import urlopen
         from urllib.error import HTTPError
@@ -1808,11 +1805,14 @@ def main():
     try:
         url = ingame_dashboard.local_url("index.html")
         check("ingame_dashboard: local URL is loopback with a secret path",
-              url.startswith("http://127.0.0.1:") and url.count("/") == 4, url)
+              url.startswith("http://127.0.0.1:") and url.count("/") == 4
+              and url == ingame_dashboard.local_url_base() + "index.html", url)
         r = urlopen(url, timeout=5)
         check("ingame_dashboard: local server serves the report page",
               r.getcode() == 200 and r.read() == b"<html>dash</html>"
               and "text/html" in r.headers.get("Content-Type", ""))
+        check("ingame_dashboard: the Gameface page (origin coui://) may read it",
+              r.headers.get("Access-Control-Allow-Origin") == "*")
         base = url.rsplit("/", 1)[0]
         for bad, why in ((base.rsplit("/", 1)[0] + "/wrongtoken/index.html", "wrong token"),
                          (base + "/../../etc/passwd", "path traversal"),

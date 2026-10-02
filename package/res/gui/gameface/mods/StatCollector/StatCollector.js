@@ -1,50 +1,203 @@
-// Confirmed against real, unprotected working source (WG/Lesta mod
-// "battlesHistory", res/gui/gameface/mods/BattlesHistory/BattlesResults.js):
-// frameworks.wulf ViewModel properties/commands are exposed on a plain
-// global `window.model` object, populated by the time `engine.whenReady`
-// resolves - properties are read directly (`window.model.battles`), no
-// engine.on/engine.call event bridge involved at all. Commands are called
-// as plain methods (`window.model.howManyClicks({...})`).
+// F10 in the garage: the whole web dashboard inside a Gameface view.
+//
+// The client's own browser (MTWebBrowser) refuses every address that is not on
+// Lesta's list (HTTP 418, even http://127.0.0.1), so the dashboard is mounted
+// here instead: the mod serves the report folder on 127.0.0.1 (ingame_dashboard.py,
+// `model.dashUrl`), this loader downloads index.html with XMLHttpRequest, splits
+// it into <style> / markup / <script> parts and runs them inside #sc-dash. The
+// dashboard's lazy data files come through window.__SC_FETCH (same XHR, eval'd)
+// because a <script src> pointing at the server may not be allowed either.
+//
+// Everything that goes wrong is sent to python.log through the `log` command
+// (frameworks.wulf ViewModel command, called as a plain method of window.model,
+// confirmed against a working third-party mod) and shown in the fallback panel.
 (function () {
+  var T0 = Date.now();
+
+  function L(msg) {
+    try {
+      var m = window.model;
+      if (m && typeof m.log === 'function') {
+        m.log({ msg: String(msg) });
+      }
+    } catch (e) { /* logging must never break the loader */ }
+  }
+
+  function el(id) { return document.getElementById(id); }
+
+  function bootMsg(text) {
+    var e = el('sc-boot-msg');
+    if (e) { e.textContent = text; }
+  }
+
+  window.onerror = function (msg, src, line, col) {
+    L('window.onerror: ' + msg + ' @' + line + ':' + col + ' ' + (src || ''));
+  };
+
+  function close() {
+    var m = window.model;
+    if (m && typeof m.close === 'function') { m.close(); }
+  }
+
+  // ---- the old quick-stats panel, shown only when the dashboard can't load ----
   var FIELDS = ['battlesTotal', 'avgDamage', 'winrate', 'lastResult', 'lastMap',
                 'lastVehicle', 'lastDamage', 'lastFrags', 'lastXp', 'lastCredits',
                 'lastBonds', 'lastWn8'];
 
-  function setField(name, value) {
-    var el = document.getElementById('sc-' + name);
-    if (el) {
-      el.textContent = (value === undefined || value === null || value === '') ? '—' : value;
-    }
+  function showFallback(reason) {
+    L('fallback panel: ' + reason);
+    var boot = el('sc-boot');
+    if (boot) { boot.style.display = 'none'; }
+    var dash = el('sc-dash');
+    if (dash) { dash.style.display = 'none'; }
+    var x = el('sc-x');
+    if (x) { x.style.display = 'none'; }
+    var panel = el('sc-root');
+    if (panel) { panel.style.display = 'block'; }
+    var err = el('sc-err');
+    if (err) { err.textContent = 'Дашборд не загрузился: ' + reason; }
+    var m = window.model;
+    FIELDS.forEach(function (name) {
+      var e = el('sc-' + name);
+      if (e && m) {
+        var v = m[name];
+        e.textContent = (v === undefined || v === null || v === '') ? '—' : v;
+      }
+    });
   }
 
-  function render() {
-    var m = window.model;
-    if (!m) {
+  // ---- download ----
+  function xhr(url, ok, fail) {
+    var x;
+    try {
+      x = new XMLHttpRequest();
+      x.open('GET', url, true);
+    } catch (e) {
+      fail('XHR open: ' + e);
       return;
     }
-    FIELDS.forEach(function (name) {
-      setField(name, m[name]);
-    });
-    // call as m.<name>() (not a detached reference) - native Gameface
-    // command bindings may rely on `this`, same as the confirmed-working
-    // reference (window.model.howManyClicks({...})).
-    bindCommand('sc-close', 'close');
-
-    function bindCommand(elementId, commandName) {
-      var el = document.getElementById(elementId);
-      if (el) {
-        el.addEventListener('click', function () {
-          if (typeof m[commandName] === 'function') {
-            m[commandName]();
-          }
-        });
+    var done = false;
+    function finish() {
+      if (done) { return; }
+      done = true;
+      if (x.status === 200 || (x.status === 0 && x.responseText)) {
+        ok(x.responseText);
+      } else {
+        fail('HTTP ' + x.status + ' ' + url);
       }
     }
+    x.onload = finish;
+    x.onreadystatechange = function () { if (x.readyState === 4) { finish(); } };
+    x.onerror = function () { if (!done) { done = true; fail('XHR error ' + url); } };
+    try { x.send(); } catch (e2) { if (!done) { done = true; fail('XHR send: ' + e2); } }
+  }
+
+  // ---- mount the dashboard page ----
+  function mount(text, base) {
+    var styles = [];
+    var scripts = [];
+    var rest = text.replace(/<style[^>]*>([\s\S]*?)<\/style>/g, function (m, css) {
+      styles.push(css);
+      return '';
+    });
+    rest = rest.replace(/<script[^>]*>([\s\S]*?)<\/script>/g, function (m, code) {
+      scripts.push(code);
+      return '';
+    });
+    var b = rest.search(/<body[^>]*>/i);
+    var inner = b >= 0 ? rest.slice(rest.indexOf('>', b) + 1) : rest;
+    inner = inner.replace(/<\/body>[\s\S]*$/i, '');
+    L('page parsed: ' + styles.length + ' style, ' + scripts.length + ' script, ' + inner.length + ' chars of markup');
+
+    var head = document.head || document.getElementsByTagName('head')[0];
+    styles.forEach(function (css) {
+      var s = document.createElement('style');
+      s.textContent = css;
+      head.appendChild(s);
+    });
+    el('sc-dash').innerHTML = inner;
+
+    window.__SC_BASE = base;
+    window.__SC_FETCH = function (url, okCb, failCb) { xhr(base + url, okCb, failCb); };
+
+    var failed = 0;
+    scripts.forEach(function (code, i) {
+      try {
+        (0, eval)(code);
+      } catch (e) {
+        failed++;
+        L('script #' + i + ' failed: ' + e + (e && e.stack ? ' | ' + String(e.stack).slice(0, 400) : ''));
+      }
+    });
+    var main = el('main');
+    L('dashboard mounted in ' + (Date.now() - T0) + ' ms, script errors: ' + failed +
+      ', #main children: ' + (main ? main.children.length : 'no #main'));
+    if (failed && !(main && main.children.length)) {
+      showFallback('ошибка выполнения страницы (см. python.log)');
+      return;
+    }
+    var boot = el('sc-boot');
+    if (boot) { boot.style.display = 'none'; }
+  }
+
+  function features() {
+    var f = [];
+    f.push('fetch=' + (typeof fetch));
+    f.push('XHR=' + (typeof XMLHttpRequest));
+    f.push('Promise=' + (typeof Promise));
+    f.push('MutationObserver=' + (typeof MutationObserver));
+    f.push('localStorage=' + (function () { try { return typeof localStorage; } catch (e) { return 'throws'; } })());
+    try {
+      if (window.CSS && CSS.supports) {
+        f.push('grid=' + CSS.supports('display', 'grid'));
+        f.push('sticky=' + CSS.supports('position', 'sticky'));
+        f.push('vars=' + CSS.supports('color', 'var(--a)'));
+        f.push('backdrop=' + CSS.supports('backdrop-filter', 'blur(1px)'));
+      } else {
+        f.push('CSS.supports=none');
+      }
+    } catch (e) { f.push('CSS.supports threw'); }
+    f.push('screen=' + window.innerWidth + 'x' + window.innerHeight);
+    return f.join(' ');
+  }
+
+  function start() {
+    var m = window.model;
+    L('loader start; ' + features());
+    var base = m && m.dashUrl;
+    if (!base) {
+      showFallback('мод не передал адрес дашборда');
+      return;
+    }
+    bootMsg('загружаю страницу…');
+    xhr(base + 'index.html', function (text) {
+      L('index.html downloaded: ' + text.length + ' chars in ' + (Date.now() - T0) + ' ms');
+      try {
+        mount(text, base);
+      } catch (e) {
+        L('mount threw: ' + e + (e && e.stack ? ' | ' + String(e.stack).slice(0, 400) : ''));
+        showFallback('не удалось запустить страницу: ' + e);
+      }
+    }, function (err) {
+      showFallback('не удалось скачать страницу (' + err + ')');
+    });
+  }
+
+  function bindButtons() {
+    ['sc-x', 'sc-close'].forEach(function (id) {
+      var e = el(id);
+      if (e) { e.addEventListener('click', close); }
+    });
+  }
+
+  function init() {
+    bindButtons();
+    start();
   }
 
   if (typeof engine !== 'undefined' && engine.whenReady) {
-    engine.whenReady.then(render);
+    engine.whenReady.then(init);
   } else {
-    document.addEventListener('DOMContentLoaded', render);
+    document.addEventListener('DOMContentLoaded', init);
   }
 })();

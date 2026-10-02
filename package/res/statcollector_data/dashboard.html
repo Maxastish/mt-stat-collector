@@ -727,11 +727,20 @@ function lazyInject(id){
   // try on every other attempt goes without any query, in case some browser
   // refuses a query string on a file:// URL
   var q=(e.attempt>=3&&e.attempt%2===1)?"":"?v="+encodeURIComponent(e.sig)+(e.attempt?"&r="+e.attempt:"");
-  s.src=LAZY.dir+"/"+e.file+q;
   function after(){
     if(s.parentNode)s.parentNode.removeChild(s);
     if(!e.done)lazyRetry(id);
   }
+  // mounted inside the game (F10, see gui/gameface/.../StatCollector.js): the loader
+  // downloads the file over XHR and we run it here; a <script src> may not be allowed
+  if(window.__SC_FETCH){
+    window.__SC_FETCH(LAZY.dir+"/"+e.file+q,function(code){
+      try{(0,eval)(code);}catch(err){if(window.console)console.log("lazy eval: "+err);}
+      after();
+    },after);
+    return;
+  }
+  s.src=LAZY.dir+"/"+e.file+q;
   s.onload=after;s.onerror=after;
   document.head.appendChild(s);
 }
@@ -4119,7 +4128,7 @@ var KPI_ICONS={
 // is the fallback when the file is not there (older report, no client found).
 function statIcon(name){
   if(!KPI_ICONS[name])return "";
-  return '<span class="icon gicon"><img src="game_icons/'+name+'.png" alt="" '+
+  return '<span class="icon gicon"><img src="'+(window.__SC_BASE||"")+'game_icons/'+name+'.png" alt="" '+
     'onerror="this.style.display=\'none\';this.nextElementSibling.style.display=\'block\'">'+
     '<span class="gicon-fb" style="display:none">'+KPI_ICONS[name]+'</span></span>';
 }

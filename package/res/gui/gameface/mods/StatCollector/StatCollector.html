@@ -5,11 +5,17 @@
   <link rel="stylesheet" href="coui://gui/gameface/mods/StatCollector/StatCollector.css">
 </head>
 <body>
-  <div id="sc-root" class="sc-panel">
+  <!-- the whole web dashboard is mounted into #sc-dash by StatCollector.js (see there) -->
+  <div id="sc-dash" class="sc-dash"></div>
+  <div id="sc-boot" class="sc-boot"><div>Stat Collector - загрузка дашборда…</div><div id="sc-boot-msg"></div></div>
+  <button id="sc-x" class="sc-x" title="Закрыть (Esc)">×</button>
+  <!-- shown only if the dashboard could not be loaded: the old quick-stats panel + the reason -->
+  <div id="sc-root" class="sc-panel" style="display:none">
     <div class="sc-header">
       <span class="sc-title">Stat Collector</span>
       <button id="sc-close" class="sc-close" title="Закрыть (Esc)">×</button>
     </div>
+    <div id="sc-err" class="sc-err"></div>
     <div class="sc-section">
       <div class="sc-row"><span class="sc-label">Боёв записано</span><span id="sc-battlesTotal" class="sc-value">—</span></div>
       <div class="sc-row"><span class="sc-label">Ср. урон</span><span id="sc-avgDamage" class="sc-value">—</span></div>
@@ -27,7 +33,7 @@
       <div class="sc-row"><span class="sc-label">Боны</span><span id="sc-lastBonds" class="sc-value">—</span></div>
       <div class="sc-row"><span class="sc-label">WN8</span><span id="sc-lastWn8" class="sc-value">—</span></div>
     </div>
-    <div class="sc-footer">Полный дашборд - клавиша F9</div>
+    <div class="sc-footer">Полный дашборд в браузере - клавиша F9</div>
   </div>
   <script type="module" src="coui://gui/gameface/mods/StatCollector/StatCollector.js"></script>
 </body>
