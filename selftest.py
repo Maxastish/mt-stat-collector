@@ -849,6 +849,25 @@ def main():
     check("storage: _spawn_uv is the normalized (u, v) of the spawn", uv == [0.9, 0.05], uv)
     check("storage: _spawn_uv is None without mapBounds",
           storage._spawn_uv({"spawn": {"pos": [1.0, 0.0, 1.0]}, "stream": {}}) is None)
+    # game_icons: copies the game's own stat icons out of the player's client
+    # (never bundled); with no client around it must simply return nothing
+    from statcollector import game_icons
+    import zipfile
+    icon_tmp = tempfile.mkdtemp()
+    try:
+        none_found = game_icons.ensure_icons(os.path.join(icon_tmp, "a"), [os.path.join(icon_tmp, "nogame")])
+        check("game_icons: no client -> no icons and no crash", none_found == [], none_found)
+        fake_game = os.path.join(icon_tmp, "game", "res", "packages")
+        os.makedirs(fake_game)
+        zf = zipfile.ZipFile(os.path.join(fake_game, "gui-part1.pkg"), "w")
+        zf.writestr(game_icons.ICONS["damage"], b"PNGDATA")
+        zf.close()
+        got = game_icons.ensure_icons(os.path.join(icon_tmp, "b"), [os.path.join(icon_tmp, "game")])
+        check("game_icons: copies an icon found in gui-part*.pkg", got == ["damage"], got)
+        check("game_icons: copied file has the packaged bytes",
+              open(os.path.join(icon_tmp, "b", "damage.png"), "rb").read() == b"PNGDATA")
+    finally:
+        shutil.rmtree(icon_tmp, ignore_errors=True)
     agg = storage.read_aggregate()
     check("storage: aggregate battles", agg["battles"] == 1 and agg["wins"] == 1)
     check("storage: aggregate mark of mastery", agg["marksOfMastery"]["4"] == 1)

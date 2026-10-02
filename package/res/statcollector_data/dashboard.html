@@ -147,7 +147,8 @@
   .maptile.dim{opacity:.35}
   .maptile-count{position:absolute;top:5px;right:5px;background:rgba(0,0,0,.6);color:var(--fg);
     font-size:10px;line-height:1;padding:2px 5px;font-weight:700}
-  .maptile-stat{display:block;font-style:normal;font-size:10px;color:var(--muted);margin-top:1px;white-space:nowrap}
+  .maptile-wr{top:21px}
+  .maptile-wn{top:37px}
   .sp-dot{position:absolute;width:11px;height:11px;margin:-5px 0 0 -5px;border-radius:50%;background:#ffd23f;
     box-shadow:0 0 0 2px rgba(0,0,0,.75),0 0 9px 2px #ffd23f;pointer-events:none}
   .gm-icon{height:34px;vertical-align:middle;margin-right:4px}
@@ -325,6 +326,10 @@
      figure doesn't also tint its coin icon red; stays legible on light theme
      too since --muted is swapped there, not hardcoded. */
   .kpi .v .icon{display:inline-block;width:16px;height:16px;margin-right:6px;vertical-align:-3px;color:var(--muted)}
+  .kpi .v .gicon{width:22px;height:22px;vertical-align:-5px}
+  .gicon{display:inline-block;width:16px;height:16px;vertical-align:-3px}
+  .gicon img,.gicon .gicon-fb{display:block;width:100%;height:100%;object-fit:contain}
+  th .gicon{margin-right:3px}
   .kpi .v .icon svg{display:block;width:100%;height:100%}
   /* min-width:0 lets a wide table inside a grid column shrink to its 1fr
      track and scroll internally (.scroll) instead of forcing the track
@@ -1123,8 +1128,6 @@ var NATION_FLAG_CDN="https://glossary-static-cdn.lesta.ru/icons/wot/current/nati
 function nationFlag(n){
   if(!n)return "";
   var col=NATION_COLOR[n]||"#5a6472";
-  if(n==="intunion")
-    return '<span class="tag" style="background:'+col+'22;color:'+col+'" title="'+esc(nationRu(n))+'">'+esc(NATION_CODE[n]||n)+'</span>';
   return '<span class="nation-flag" title="'+esc(nationRu(n))+'">'+
     '<img src="'+NATION_FLAG_CDN+encodeURIComponent(n)+'_131x31.png" alt="'+esc(nationRu(n))+'" '+
       'onerror="this.style.display=\'none\';this.nextElementSibling.style.display=\'inline-block\'">'+
@@ -1583,8 +1586,9 @@ function mapTiles(maps,mapNames,selected,counts){
     if(c&&ms){
       tip+="\nпобед: "+ms.wr.toFixed(1)+"%, ср. урон: "+num(ms.avgDmg)+", ср. WN8: "+(ms.avgWn8==null?"—":num(ms.avgWn8))+
         (ms.spN?"\nжёлтая точка - где ты чаще всего респишься"+(ms.spawnDot?" ("+ms.spawnShare+"% боёв из "+ms.spN+")":": явного места нет, респы делятся примерно поровну"):"");
-      statHtml='<em class="maptile-stat"><b style="color:'+wrColor(ms.wr)+'">'+Math.round(ms.wr)+'%</b> · '+
-        '<b style="color:'+wn8Color(ms.avgWn8)+'">'+(ms.avgWn8==null?"—":num(ms.avgWn8))+'</b></em>';
+      // same little dark badge as the battle count (top right), stacked below it
+      statHtml='<b class="maptile-count maptile-wr" style="color:'+wrColor(ms.wr)+'">'+Math.round(ms.wr)+'%</b>'+
+        '<b class="maptile-count maptile-wn" style="color:'+wn8Color(ms.avgWn8)+'">'+(ms.avgWn8==null?"—":(ms.avgWn8/1000).toFixed(1))+'</b>';
       if(ms.spawnDot){
         // dot at the average spawn position on the (cover-cropped, square)
         // minimap thumbnail: 86px wide, middle 57px of the 86px height visible
@@ -1596,10 +1600,10 @@ function mapTiles(maps,mapNames,selected,counts){
     return '<div class="maptile'+(sel?" sel":"")+(c?"":" dim")+'" data-map="'+esc(m)+'" title="'+tip+'">'+
       '<img src="'+urlFn(m)+'" alt="" onerror="this.style.display=\'none\'">'+
       arrow+
-      (c?'<b class="maptile-count">'+fmtCount(c)+'</b>':'')+
-      '<span>'+esc(mapNames[m]||m)+'</span>'+statHtml+'</div>';
+      (c?'<b class="maptile-count">'+fmtCount(c)+'</b>':'')+statHtml+
+      '<span>'+esc(mapNames[m]||m)+'</span></div>';
   }).join("")+'</div>'+
-  '<div class="muted" style="font-size:10px;margin-top:4px">на плитке: винрейт · средний WN8; жёлтая точка - где ты чаще всего респишься (если явного места нет, точки нет)</div>';
+  '<div class="muted" style="font-size:10px;margin-top:4px">справа на плитке: число боёв, винрейт, средний WN8 в тысячах (1.8 = 1800); жёлтая точка - где ты чаще всего респишься (если явного места нет, точки нет)</div>';
 }
 // toggle the map picker between the minimap thumbnail and the loading-
 // screen splash art - just swaps each tile's <img src>, no full re-render.
@@ -1655,7 +1659,7 @@ function chipClass(group,value,label,sel){
     '" style="--cc:'+col+'"><img class="chip-ico" src="'+CLASS_ICON_CDN+encodeURIComponent(value)+'.png" alt="" onerror="this.style.display=\'none\'">'+esc(label)+'</button>';
 }
 function chipNation(group,value,label,sel){
-  var flag=(value&&value!=="intunion")?' style="--flag:url('+NATION_FLAG_CDN+encodeURIComponent(value)+'_131x31.png)"':'';
+  var flag=value?' style="--flag:url('+NATION_FLAG_CDN+encodeURIComponent(value)+'_131x31.png)"':'';
   return '<button type="button" class="chip chip-nation'+(flag?" has-flag":"")+(sel?" on":"")+'" data-group="'+esc(group)+
     '" data-value="'+esc(value)+'"'+flag+'>'+esc(label)+'</button>';
 }
@@ -2418,28 +2422,28 @@ function statRange(list,key){
   return {sum:sum,avg:sum/vals.length,min:min,max:max};
 }
 function battlesSummaryKpis(list){
-  function tile(label,key,dec){
+  function tile(label,key,dec,icon){
     var r=statRange(list,key);
-    if(!r)return kpi(label,"—");
-    return kpi(label,num(dec?r.avg:Math.round(r.avg),dec),"мин "+num(r.min)+" · макс "+num(r.max));
+    if(!r)return kpi(label,"—",null,null,icon);
+    return kpi(label,num(dec?r.avg:Math.round(r.avg),dec),"мин "+num(r.min)+" · макс "+num(r.max),null,icon);
   }
   // credits/bonds read better as a total across the selection than an
   // average per battle - headline is now the sum, with the average folded
   // into the subtitle alongside the usual min/max.
-  function sumTile(label,key){
+  function sumTile(label,key,icon){
     var r=statRange(list,key);
-    if(!r)return kpi(label,"—");
-    return kpi(label,num(Math.round(r.sum)),"ср. "+num(Math.round(r.avg))+" · мин "+num(r.min)+" · макс "+num(r.max));
+    if(!r)return kpi(label,"—",null,null,icon);
+    return kpi(label,num(Math.round(r.sum)),"ср. "+num(Math.round(r.avg))+" · мин "+num(r.min)+" · макс "+num(r.max),null,icon);
   }
   // net/gross XP used to be two separate tiles - one widget now, the total
   // gross XP as the headline with the average and net XP folded into the
   // subtitle alongside the usual min/max.
   function xpTile(){
     var r=statRange(list,"xp"), rc=statRange(list,"xpClean");
-    if(!r)return kpi("Опыт","—");
+    if(!r)return kpi("Опыт","—",null,null,"xp");
     var sub="ср. "+num(Math.round(r.avg))+" · чистый "+(rc?num(Math.round(rc.avg)):"—")+
       " · мин "+num(r.min)+" · макс "+num(r.max);
-    return kpi("Опыт",num(Math.round(r.sum)),sub);
+    return kpi("Опыт",num(Math.round(r.sum)),sub,null,"xp");
   }
   var wins=0,losses=0,draws=0;
   list.forEach(function(e){
@@ -2453,9 +2457,9 @@ function battlesSummaryKpis(list){
   // WN8 last - see openBattle()/renderSummary() for the same order.
   return '<div class="muted" style="margin-bottom:8px;font-size:12px">'+esc(scopeNote)+'</div>'+
     '<div class="kpis" style="margin-bottom:12px">'+
-    tile("Ср. урон","dmg")+tile("Ср. фраги","frags")+tile("Ср. ассист","assist")+
+    tile("Ср. урон","dmg",undefined,"damage")+tile("Ср. фраги","frags",undefined,"frags")+tile("Ср. ассист","assist",undefined,"assist")+
     winTile+tile("Ср. уровень боя","tier",1)+
-    sumTile("Серебро","credits")+xpTile()+sumTile("Боны","bonds")+
+    sumTile("Серебро","credits","credits")+xpTile()+sumTile("Боны","bonds","bonds")+
     tile("Ср. WN8","wn8")+
   '</div>';
 }
@@ -2711,8 +2715,9 @@ function renderBattles(root){
   var cols=[["seq","№"],["ts","Дата"],["mapName","Карта"],["spawnSide","Респ"],["battleType","Тип"],["result","Итог"],
     ["tier","Ур"],["nation","Нация"],["class","Класс"],["tankName","Танк"],["dmg","Урон"],["frags","Фраги"],
     ["assist","Ассист"],["blocked","Заблок."],["xp","Опыт"],["wn8","WN8"],["credits","Серебро"],["mastery","Знак"]];
+  var COL_ICON={dmg:"damage",frags:"frags",assist:"assist",blocked:"blocked",xp:"xp",credits:"credits"};
   var html='<table><thead><tr>'+cols.map(function(c){
-    return '<th data-k="'+c[0]+'">'+c[1]+(s.k===c[0]?(s.dir<0?" ▼":" ▲"):"")+'</th>';}).join("")+'</tr></thead><tbody>';
+    return '<th data-k="'+c[0]+'">'+(COL_ICON[c[0]]?statIcon(COL_ICON[c[0]]):"")+c[1]+(s.k===c[0]?(s.dir<0?" ▼":" ▲"):"")+'</th>';}).join("")+'</tr></thead><tbody>';
   if(!shown.length)html+='<tr><td colspan="18" class="empty">Нет боёв под фильтр</td></tr>';
   var sd=s.k==="ts"?sessionData():null;
   shown.forEach(function(e,i){
@@ -2796,11 +2801,20 @@ function openBattle(id,fromHistory,highlightAid){
   var isRandom=rec.battleTypeId===1;
   var marksShown=moeNow?marksFromPct(moeNow.damageRating):(isRandom?p.marksOnGun:null);
   var gmValue=marksShown==null?"—":gunMarksIcon(marksShown,v.nation);
-  if(moeNow)gmValue=(moe.after?"":"~")+moeNow.damageRating.toFixed(1)+"% "+gmValue;
+  // "~78.45 +0.33": percent, then the change this battle made (green up / red down)
+  var moeDeltaHtml="";
+  if(moe.before&&moe.after){
+    var dd=moe.after.damageRating-moe.before.damageRating;
+    moeDeltaHtml=' <span style="color:'+(dd>0?"#4caf7d":dd<0?"#e2604f":"var(--muted)")+'">'+(dd>0?"+":"")+dd.toFixed(2)+'</span>';
+  }
+  if(moeNow)gmValue=(moe.after?"":"~")+moeNow.damageRating.toFixed(2)+"%"+moeDeltaHtml+" "+gmValue;
   if(moe.before&&moe.after){
     var moeDelta=moe.after.damageRating-moe.before.damageRating;
-    gmSub="было "+moe.before.damageRating.toFixed(1)+"% → "+moe.after.damageRating.toFixed(1)+"% ("+
-      (moeDelta>=0?"+":"")+moeDelta.toFixed(1)+"%)";
+    // snapshots are only taken when the tank is (re)selected in the garage, so one
+    // delta can cover several battles in a row on the same tank - say so
+    var span=IDX.filter(function(x){return x.tank===v.name&&x.ts>moe.before.ts&&x.ts<moe.after.ts;}).length;
+    gmSub="было "+moe.before.damageRating.toFixed(2)+"% → "+moe.after.damageRating.toFixed(2)+"% ("+
+      (moeDelta>=0?"+":"")+moeDelta.toFixed(2)+"%)"+(span>1?" · изменение за "+span+" боёв подряд":"");
   }else if(!isRandom){
     // confirmed in game (2026-09): WG only computes the real marks-of-excellence
     // % in random battles - event/special queues never get one
@@ -3684,8 +3698,17 @@ var KPI_ICONS={
   bonds:'<svg viewBox="0 0 16 16"><polygon points="8,1 14,4.5 14,11.5 8,15 2,11.5 2,4.5" fill="currentColor"/></svg>'
 };
 
+// The game's own stat icons (copied next to this page by game_icons.py from the
+// player's client - never shipped with the mod); the hand-drawn KPI_ICONS glyph
+// is the fallback when the file is not there (older report, no client found).
+function statIcon(name){
+  if(!KPI_ICONS[name])return "";
+  return '<span class="icon gicon"><img src="game_icons/'+name+'.png" alt="" '+
+    'onerror="this.style.display=\'none\';this.nextElementSibling.style.display=\'block\'">'+
+    '<span class="gicon-fb" style="display:none">'+KPI_ICONS[name]+'</span></span>';
+}
 function kpi(l,v,sub,color,icon){
-  var ic=icon&&KPI_ICONS[icon]?'<span class="icon">'+KPI_ICONS[icon]+'</span>':'';
+  var ic=icon&&KPI_ICONS[icon]?statIcon(icon):'';
   return '<div class="kpi"><div class="v"'+(color?' style="color:'+color+'"':'')+'>'+ic+v+'</div><div class="l">'+esc(l)+'</div>'+
     (sub?'<div class="sub">'+esc(sub)+'</div>':'')+'</div>';
 }
@@ -3726,7 +3749,7 @@ function teamTable(title,team,meId,killedIds,killerId){
         'data-aid="'+esc(pl.accountId)+'" data-name="'+esc(displayName)+'" title="Действия">⋮</button></td></tr>';
   }).join("");
   return '<div class="card scroll"><h3>'+esc(title)+'</h3><table><thead><tr>'+
-    '<th>Игрок</th><th>Танк</th><th>Урон</th><th>Фр</th><th>WN8</th><th>%&nbsp;побед</th><th>Награды</th><th>Смерть</th><th class="nosort">Оценка</th><th class="nosort"></th>'+
+    '<th>Игрок</th><th>Танк</th><th>'+statIcon("damage")+'Урон</th><th>'+statIcon("frags")+'Фр</th><th>WN8</th><th>%&nbsp;побед</th><th>Награды</th><th>Смерть</th><th class="nosort">Оценка</th><th class="nosort"></th>'+
     '</tr></thead><tbody>'+(rows||'<tr><td colspan="10" class="empty">нет данных</td></tr>')+'</tbody></table></div>';
 }
 
@@ -3787,11 +3810,11 @@ function renderSummary(root){
     kpi("Побед",pct(wr),wins+" П / "+(n-wins-draws)+" Пор"+(draws?" / "+draws+" Н":""),wrColor(wr))+
     kpi("Выжил",pct(n?100*surv/n:null))+
     kpi("Наград в выборке",num(medals))+
-    kpi("Ср. урон",n?num(dmg/n):"—")+
-    kpi("Ср. ассист",n?num(asst/n):"—")+
-    kpi("Ср. серебро",n?num(cr/n):"—")+
-    kpi("Ср. опыт",n?num(xp/n):"—",n?"чистый "+num(xpc/n):null)+
-    kpi("Ср. боны",n?num(bn/n):"—")+
+    kpi("Ср. урон",n?num(dmg/n):"—",null,null,"damage")+
+    kpi("Ср. ассист",n?num(asst/n):"—",null,null,"assist")+
+    kpi("Ср. серебро",n?num(cr/n):"—",null,null,"credits")+
+    kpi("Ср. опыт",n?num(xp/n):"—",n?"чистый "+num(xpc/n):null,null,"xp")+
+    kpi("Ср. боны",n?num(bn/n):"—",null,null,"bonds")+
     kpi("WN8 (ср. за бой)",wn8n?num(wn8s/wn8n):"—",wn8n+" боёв с оценкой",wn8Color(wn8n?wn8s/wn8n:null))+
     '</div></div>';
 

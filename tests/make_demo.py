@@ -139,4 +139,10 @@ except OSError:
     pass
 import shutil
 shutil.copyfile(out, demo)
+icons_src = os.path.join(os.path.dirname(out), "game_icons")
+if os.path.isdir(icons_src):
+    icons_dst = os.path.join(os.path.dirname(demo), "game_icons")
+    if os.path.isdir(icons_dst):
+        shutil.rmtree(icons_dst)
+    shutil.copytree(icons_src, icons_dst)
 print("demo written:", demo)

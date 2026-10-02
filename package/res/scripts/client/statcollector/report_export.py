@@ -9,6 +9,7 @@ import time
 from statcollector import VERSION
 from statcollector import cache
 from statcollector import config
+from statcollector import game_icons
 from statcollector import logs
 from statcollector import moe_snapshot
 from statcollector import paths
@@ -184,6 +185,16 @@ def _safe_str(fn):
         return None
 
 
+def _copy_game_icons():
+    """Copy the game's stat icons beside index.html (see game_icons.py); the
+    dashboard falls back to built-in glyphs for anything missing."""
+    dirs = [paths.game_dir()]
+    extra = os.environ.get("STATCOLLECTOR_GAME_DIR")
+    if extra:
+        dirs.append(extra)
+    game_icons.ensure_icons(os.path.join(paths.report_dir(), "game_icons"), dirs)
+
+
 def write_report():
     """Render ``data/report/index.html`` and return its path (or None)."""
     with _write_lock:
@@ -198,6 +209,10 @@ def write_report():
             html = tpl.replace(_PLACEHOLDER, payload)
         else:
             html = tpl.replace("</head>", "<script>{0}</script></head>".format(payload), 1)
+        try:
+            _copy_game_icons()
+        except Exception:
+            logs.exception("report_export: copying game icons failed")
         out = os.path.join(paths.report_dir(), "index.html")
         tmp = out + ".tmp"
         try:
