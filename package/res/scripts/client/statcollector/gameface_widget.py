@@ -149,10 +149,23 @@ def _target_key():
         return None
 
 
+def _key_taken_by_dashboard():
+    """The in-game full dashboard owns F10 by default; the mini panel only
+    answers to that key when the dashboard is switched off."""
+    try:
+        from statcollector import ingame_dashboard
+        return (ingame_dashboard.enabled() and
+                ingame_dashboard.hotkey_name() == config.get("gameface_widget_hotkey", "KEY_F10"))
+    except Exception:
+        return False
+
+
 def _on_key_down(event):
     try:
         key = getattr(event, "key", None)
         if key is None or key != _target_key():
+            return
+        if _key_taken_by_dashboard():
             return
         if not event.isKeyDown():
             return

@@ -1762,6 +1762,40 @@ def main():
         gameface_widget._is_open = False
         gameface_widget._in_lobby = True
 
+    # ---- ingame_dashboard (F10: the full dashboard in the in-game browser) ----
+    from statcollector import ingame_dashboard
+    u = ingame_dashboard._file_url(u"D:\\Games\\Мир танков\\mods\\configs\\report\\index.html")
+    check("ingame_dashboard: file URL is percent-encoded with forward slashes",
+          u.startswith("file:///D:/Games/") and "\\" not in u and " " not in u
+          and "%D0%9C" in u and u.endswith("/index.html"), u)
+    check("ingame_dashboard: file URL keeps a plain path readable",
+          ingame_dashboard._file_url("C:\\a b\\index.html") == "file:///C:/a%20b/index.html")
+    w, h = ingame_dashboard._stage_size()
+    check("ingame_dashboard: window size falls back to a sane default outside the client",
+          800 <= w <= 4000 and 500 <= h <= 3000, (w, h))
+    check("ingame_dashboard: on by default on F10",
+          ingame_dashboard.enabled() and ingame_dashboard.hotkey_name() == "KEY_F10")
+    check("gameface_widget: mini panel yields F10 to the full dashboard",
+          gameface_widget._key_taken_by_dashboard() is True)
+    logged = []
+    orig_note = logs_mod.note
+    orig_exc = logs_mod.exception
+    logs_mod.note = lambda *a, **kw: logged.append(a[0] if a else "")
+    logs_mod.exception = lambda *a, **kw: None
+    try:
+        ingame_dashboard._last_trigger = 0.0
+        ingame_dashboard.trigger()
+        check("ingame_dashboard: refuses to open outside the garage (no client = not the lobby)",
+              any("not in the garage" in str(l) for l in logged), logged)
+        logged[:] = []
+        ingame_dashboard.trigger()  # within the debounce window
+        check("ingame_dashboard: the second hook firing for one key press is ignored",
+              not logged, logged)
+    finally:
+        logs_mod.note = orig_note
+        logs_mod.exception = orig_exc
+        ingame_dashboard._last_trigger = 0.0
+
     lazy_incremental_checks(**LAZY_ARGS)
 
     print("")

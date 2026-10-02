@@ -13,6 +13,7 @@ import threading
 import time
 
 from statcollector import config
+from statcollector import ingame_dashboard
 from statcollector import logs
 from statcollector import report_export
 
@@ -44,6 +45,8 @@ def _patch_game_handle_key():
             try:
                 if _is_our_key(event):
                     trigger()
+                elif _is_ingame_key(event):
+                    ingame_dashboard.trigger()
             except Exception:
                 logs.exception("hotkey: handleKeyEvent")
             return _orig_handle_key_event(event)
@@ -122,11 +125,35 @@ def _is_our_key(event):
     return True
 
 
+def _ingame_key():
+    try:
+        import Keys
+        return getattr(Keys, ingame_dashboard.hotkey_name(), None)
+    except Exception:
+        return None
+
+
+def _is_ingame_key(event):
+    if not ingame_dashboard.enabled():
+        return False
+    key = getattr(event, "key", None)
+    if key is None or key != _ingame_key():
+        return False
+    try:
+        if not event.isKeyDown() or event.isRepeatedEvent():
+            return False
+    except Exception:
+        pass
+    return True
+
+
 def _on_key_down(event):
     try:
         key = getattr(event, "key", None)
         if key is not None and key == _target_key():
             trigger()
+        elif key is not None and ingame_dashboard.enabled() and key == _ingame_key():
+            ingame_dashboard.trigger()
     except Exception:
         logs.exception("hotkey: key handler")
 

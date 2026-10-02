@@ -67,6 +67,11 @@ DEFAULTS = {
     # one-time game restart the first time it activates - not something an
     # existing install should hit unannounced on an ordinary update.
     "enable_gameface_widget": False,
+    # F10 in the garage: the whole dashboard in a window of the game's own
+    # browser (same page as F9, no alt-tab). Takes the key over from the
+    # Gameface mini panel above when both are set to the same one.
+    "ingame_dashboard": True,
+    "ingame_dashboard_hotkey": "KEY_F10",
     "gameface_widget_hotkey": "KEY_F10",
 }
 
