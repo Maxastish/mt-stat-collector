@@ -49,6 +49,12 @@ DEFAULTS = {
     "enable_battle_tracking": True,
     "route_sample_seconds": 1.0,
     "route_max_points": 900,
+    # own-shots-fired marker on the route map (battle_capture.py's "shots"
+    # stream) - generous headroom above any realistic per-battle shot count
+    # (even a fast autoloader/dual-gun tank tops out well under this in one
+    # battle) so the cap is purely a safety net against a runaway capture,
+    # not something a normal battle would ever actually hit.
+    "shots_max_points": 200,
     "auto_backup": True,
     "keep_backups": 14,
     # off by default: this feature registers a resource-map entry with the

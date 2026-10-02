@@ -122,6 +122,10 @@ def _oriented_stream(geometry, capture):
         "allyRoutes": _oriented_route_dict(geometry, capture.get("allyRoutes")),
         "enemySpots": _oriented_route_dict(geometry, capture.get("enemySpots")),
         "kills": kills,
+        # same [t, x, z] shape as "route" (mine only, see battle_capture.py's
+        # _on_show_shooter_tracer) - _oriented_route already orients a 3-tuple
+        # point generically, no dedicated helper needed.
+        "shots": _oriented_route(geometry, capture.get("shots")),
         "deathAt": capture.get("deathAt"),
         "bases": _oriented_bases(geometry, (capture.get("basePositions") or {}).get("bases")),
         "neutralPoints": _oriented_points(geometry, (capture.get("basePositions") or {}).get("neutral")),

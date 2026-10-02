@@ -585,6 +585,61 @@ def main():
     check("battle_capture: _refresh_roster still keeps a real account alongside it",
           cap_zero["vehicleIdToAccount"].get("100") == "1", cap_zero["vehicleIdToAccount"])
 
+    # "mark ordinary shots on the route map" (task #18 re-scope, 2026-10):
+    # g_playerEvents.onShowShooterTracer(shooter, gunIndex) fires from a real,
+    # documented client method (Avatar.showTracer, confirmed against
+    # wotstat/wot-src's mt-ru branch) every time a shell tracer starts -
+    # scoped here to the controlling player's own vehicle only (see
+    # _on_show_shooter_tracer's own comment for why "every player's shots"
+    # isn't attempted yet). shooter is a live entity object (has .id/.position
+    # directly), so this handler needs no BigWorld import and is directly
+    # testable with a plain fake object, same style as _refresh_roster's fake
+    # player above.
+    class _FakeShooter(object):
+        def __init__(self, vid, pos):
+            self.id = vid
+            self.position = pos
+
+    shot_uid = 777777
+    bc._captures[shot_uid] = bc._new_capture()
+    bc._captures[shot_uid]["playerVehicleID"] = 100
+    bc._current_uid = shot_uid
+    bc._battle_start_mono = time.time() - 12.3
+
+    bc._on_show_shooter_tracer(_FakeShooter(100, (10.0, 5.0, -20.0)), 0)
+    shots = bc._captures[shot_uid]["shots"]
+    check("battle_capture: own shot recorded with position",
+          len(shots) == 1 and shots[0][1:] == [10.0, -20.0], shots)
+    check("battle_capture: own shot timestamp is seconds since battle start",
+          shots and 12.0 < shots[0][0] < 12.6, shots)
+
+    bc._on_show_shooter_tracer(_FakeShooter(200, (1.0, 1.0, 1.0)), 0)
+    check("battle_capture: another vehicle's shot is not captured (v1 is own-shots-only)",
+          len(bc._captures[shot_uid]["shots"]) == 1, bc._captures[shot_uid]["shots"])
+
+    bc._on_show_shooter_tracer(_FakeShooter(100, (0.0, 0.0, 0.0)), 0)
+    check("battle_capture: a second own shot (even at the origin) is still captured",
+          len(bc._captures[shot_uid]["shots"]) == 2, bc._captures[shot_uid]["shots"])
+
+    class _NoIdShooter(object):
+        position = (0.0, 0.0, 0.0)
+    bc._on_show_shooter_tracer(_NoIdShooter(), 0)
+    check("battle_capture: a shooter missing .id entirely does not raise or get captured",
+          len(bc._captures[shot_uid]["shots"]) == 2, bc._captures[shot_uid]["shots"])
+
+    # storage-size guard: a shot happens far more often than a kill (hundreds
+    # per battle across all players, dozens even for just one vehicle) - the
+    # cap must actually stop growth, not just slow it.
+    bc._captures[shot_uid]["shots"] = [[0.0, 0.0, 0.0]] * 200
+    bc._on_show_shooter_tracer(_FakeShooter(100, (5.0, 0.0, 5.0)), 0)
+    check("battle_capture: own-shot capture stops at the configured max (shots_max_points)",
+          len(bc._captures[shot_uid]["shots"]) == 200, len(bc._captures[shot_uid]["shots"]))
+
+    del bc._captures[shot_uid]
+    bc._current_uid = None
+
+    bc._on_show_shooter_tracer(_FakeShooter(100, (1.0, 1.0, 1.0)), 0)  # no active capture - must not raise
+
     # a battle whose results haven't arrived yet (e.g. left before the arena
     # actually finished) must NOT have its capture forgotten - other mods
     # show a "previous battle finished" toast even after queueing into a new
