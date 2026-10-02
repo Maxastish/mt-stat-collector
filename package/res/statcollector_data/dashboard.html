@@ -2700,7 +2700,14 @@ function drawBattleStream(box,rec,onMapSelect){
     });
   }
 
-  function redraw(id){
+  // `t` is the scrub cutoff (seconds into the battle, from the timeline
+  // slider shared with the HP chart / "Все сразу" playback) - everything
+  // after it is simply not drawn yet, same honesty rule the sparse-enemy
+  // dashing already followed (never show movement we haven't "reached").
+  // Defaults to the full battle length so callers that don't scrub (there
+  // are none left, but keep it safe) still see the complete route.
+  function redraw(id,t){
+    if(t==null)t=maxAllT;
     ctx.clearRect(0,0,size,size);
     drawBases();
     var route=routeFor(id);
@@ -2713,7 +2720,7 @@ function drawBattleStream(box,rec,onMapSelect){
       // - real bug report: sparsely-spotted enemies looked like "just 2
       // points" even though the underlying data had dozens, all overlapping.
       var valid=[];
-      route.pts.forEach(function(pt){var q=xy(pt[1],pt[2]);if(q)valid.push({t:pt[0],x:q[0],y:q[1]});});
+      route.pts.forEach(function(pt){if(pt[0]>t)return;var q=xy(pt[1],pt[2]);if(q)valid.push({t:pt[0],x:q[0],y:q[1]});});
       var runs=[],cur=[];
       valid.forEach(function(p,i){
         if(i>0&&(p.t-valid[i-1].t)>2.5){if(cur.length)runs.push(cur);cur=[];}
@@ -2742,6 +2749,19 @@ function drawBattleStream(box,rec,onMapSelect){
       var s0=spawnPos?xy(spawnPos[0],spawnPos[2]):(valid[0]&&[valid[0].x,valid[0].y]);
       if(s0){ctx.fillStyle="#7ee0c0";ctx.strokeStyle="#0c0f14";ctx.lineWidth=1.5;
         ctx.beginPath();ctx.arc(s0[0],s0[1],5,0,7);ctx.fill();ctx.stroke();}
+      // current-position marker: same interpolated-position logic "Все
+      // сразу" uses for its live dots (positionAt honestly returns null once
+      // an enemy's sighting goes stale by >2.5s, so the marker just
+      // disappears there instead of pretending we still know where they are).
+      var track=tracks&&tracks[id];
+      var live=track?positionAt(track,t):null;
+      if(live){
+        var ql=xy(live[0],live[1]);
+        if(ql){
+          ctx.fillStyle=route.full?"#5aa9e6":"#e2a64f";ctx.strokeStyle="#fff";ctx.lineWidth=1.5;
+          ctx.beginPath();ctx.arc(ql[0],ql[1],6,0,7);ctx.fill();ctx.stroke();
+        }
+      }
     }
     // every shot *you* fired (hit or miss, lethal or not) - only ever
     // captured for the selected player when it's you (battle_capture.py only
@@ -2758,6 +2778,7 @@ function drawBattleStream(box,rec,onMapSelect){
     }
     (st.kills||[]).forEach(function(k){
       if(!b)return;
+      if((k.t||0)>t)return;
       if(isMineFor(k,id)){
         // mark both ends: where the selected player fired the finishing shot
         // from (small blue star) and where the enemy died (orange dot - the
@@ -2792,6 +2813,7 @@ function drawBattleStream(box,rec,onMapSelect){
     '<span style="color:#7ee0c0">●</span> респаун/начало трека · '+
     '<span style="color:#e2604f">●</span> смерть выбранного · '+
     '<span style="color:#5aa9e6">★</span> выстрел выбранного → <span style="color:#ff8c00">●</span> его фраг · '+
+    '<span style="color:#fff">◉</span> позиция выбранного в выбранный момент (ползунок/▶) · '+
     '<span style="color:rgba(170,170,170,.9)">●</span> прочие фраги в бою'+
     (((st.shots||[]).length)?' · <span style="color:rgba(90,169,230,.6)">·</span> твои выстрелы (все, не только фраги)':'')+
     (((st.bases||[]).length||(st.neutralPoints||[]).length)?' · <span style="color:#4caf7d">●</span>/<span style="color:#e2604f">●</span> базы (своя/чужая)'+
@@ -2824,19 +2846,50 @@ function drawBattleStream(box,rec,onMapSelect){
 
   // HP timeline - only "me" has continuous HP samples (nobody else's health
   // is ever sampled), so the chart itself is built once and either shown or
-  // swapped for a note depending on who's selected.
+  // swapped for a note depending on who's selected. buildHpHtml also hands
+  // back px()/timeAtPx() (its time axis is non-linear, warped to spend more
+  // room on action-dense moments) so the shared timeline slider can draw a
+  // moving playhead on it, and clicking the chart itself can scrub exactly
+  // like dragging the slider.
   var tl=document.createElement("div");tl.style.cssText="flex:1;min-width:280px";
   box.appendChild(tl);
-  var hpHtml=buildHpHtml(rec,r,st,box,size);
+  var hpChart=buildHpHtml(rec,r,st,box,size);
 
   function select(id){
     currentSingleId=id;
-    redraw(id);
     var label=document.getElementById("stream-selected-label");
     if(label)label.textContent=id===myId?"Показан: ты":"Показан: "+(playerNameById(rec,id)||"?");
     var pl=id===myId?null:playerInfoById(rec,id);
     anonNote.style.display=(pl&&pl.realName&&!routeFor(id).pts.length)?"block":"none";
-    tl.innerHTML=id===myId?hpHtml:'<div class="muted">HP по времени отслеживается только для тебя - у остальных игроков этих данных нет.</div>';
+    tl.innerHTML=id===myId?hpChart.html:'<div class="muted">HP по времени отслеживается только для тебя - у остальных игроков этих данных нет.</div>';
+    if(id===myId&&hpChart.px)bindHpScrub();
+    renderSingleFrame(curT);
+  }
+  // mousedown+drag on the HP chart scrubs the shared timeline, same effect
+  // as the slider below it - rebound every time tl.innerHTML is replaced
+  // (select() above), since that throws away the previous <svg> and its
+  // listeners along with it.
+  function bindHpScrub(){
+    var svgEl=tl.querySelector("svg");
+    if(!svgEl)return;
+    svgEl.style.cursor="pointer";
+    svgEl.style.touchAction="none";  // let a finger drag scrub instead of scrolling the page
+    function scrubFromEvent(e){
+      var rect=svgEl.getBoundingClientRect();
+      if(!rect.width)return;
+      var relX=(e.clientX-rect.left)/rect.width*hpChart.W;
+      stopPlayback();
+      curT=Math.max(0,Math.min(maxAllT,hpChart.timeAtPx(relX)));
+      renderCurrent(curT);
+    }
+    svgEl.addEventListener("pointerdown",function(e){
+      scrubFromEvent(e);
+      function onMove(e2){scrubFromEvent(e2);}
+      function onUp(){document.removeEventListener("pointermove",onMove);document.removeEventListener("pointerup",onUp);document.removeEventListener("pointercancel",onUp);}
+      document.addEventListener("pointermove",onMove);
+      document.addEventListener("pointerup",onUp);
+      document.addEventListener("pointercancel",onUp);
+    });
   }
 
   // "Все сразу": animate every vehicle's position at once. Unlike a replay
@@ -2852,8 +2905,37 @@ function drawBattleStream(box,rec,onMapSelect){
     return pts.length?Math.max(m,pts[pts.length-1][0]):m;
   },0);
   var showGroups={me:true,ally:true,enemy:true};
-  var playing=false,curT=0,speed=4,lastFrameTs=null,rafId=null,hoverId=null,dragging2=false;
+  // curT/playing/speed are shared between "Один игрок" (scrubs that one
+  // player's route) and "Все сразу" (scrubs everyone at once) - switching
+  // modes mid-scrub keeps the same moment in the battle instead of resetting
+  // it, which is also what keeps the map in sync with the HP chart's time
+  // axis. Starts at the end (maxAllT) so a freshly opened battle still shows
+  // the complete route/HP curve like before this control existed; drag the
+  // slider back - or hit play, which restarts from 0 - to replay it.
+  var playing=false,curT=maxAllT,speed=4,lastFrameTs=null,rafId=null,hoverId=null,dragging2=false;
   function mmss(s){var m=Math.floor(s/60),ss=s%60;return m+":"+(ss<10?"0":"")+ss;}
+  function updateTimeUI(t){
+    var timeLabel=document.getElementById("stream-time-label");
+    if(timeLabel)timeLabel.textContent=mmss(Math.round(t))+" / "+mmss(Math.round(maxAllT));
+    var scrubEl=document.getElementById("stream-scrub");
+    if(scrubEl&&document.activeElement!==scrubEl)scrubEl.value=t;
+  }
+  function updateHpPlayhead(t){
+    var line=document.getElementById("stream-hp-playhead");
+    if(!line||!hpChart.px)return;
+    var x=hpChart.px(Math.min(t,hpChart.maxT));
+    line.setAttribute("x1",x);line.setAttribute("x2",x);
+  }
+  // single-player route redraw for the current scrub position - same redraw()
+  // the map has always used, just fed the live curT instead of "everything".
+  function renderSingleFrame(t){
+    redraw(currentSingleId,t);
+    updateTimeUI(t);
+    updateHpPlayhead(t);
+  }
+  function renderCurrent(t){
+    if(mode==="all")renderFrame(t);else renderSingleFrame(t);
+  }
   function hpAt(t){
     var hp=r.filter(function(p){return p[3]!=null;});
     if(!hp.length)return null;
@@ -2929,10 +3011,7 @@ function drawBattleStream(box,rec,onMapSelect){
         }
       });
     }
-    var timeLabel=document.getElementById("stream-time-label");
-    if(timeLabel)timeLabel.textContent=mmss(Math.round(t))+" / "+mmss(Math.round(maxAllT));
-    var scrubEl=document.getElementById("stream-scrub");
-    if(scrubEl&&document.activeElement!==scrubEl)scrubEl.value=t;
+    updateTimeUI(t);
   }
   function canvasPoint(e){
     var rect=cv.getBoundingClientRect();
@@ -2979,7 +3058,7 @@ function drawBattleStream(box,rec,onMapSelect){
     if(!playing||!document.body.contains(viewport)){playing=false;return;}
     if(lastFrameTs!=null)curT=Math.min(maxAllT,curT+(now-lastFrameTs)/1000*speed);
     lastFrameTs=now;
-    renderFrame(curT);
+    renderCurrent(curT);
     if(curT>=maxAllT){stopPlayback();return;}
     rafId=requestAnimationFrame(tick);
   }
@@ -2988,30 +3067,33 @@ function drawBattleStream(box,rec,onMapSelect){
     if(playing){hoverId=null;if(curT>=maxAllT)curT=0;lastFrameTs=null;rafId=requestAnimationFrame(tick);}
     else if(rafId)cancelAnimationFrame(rafId);
   }
+  // the play/scrub/speed trio is shared by both modes - only the selected-
+  // player label (single) and the per-team layer toggles (all) differ.
   function renderInfoBar(){
-    if(mode==="single"){
-      infoBar.innerHTML='<span class="muted" id="stream-selected-label"></span>';
-      return;
-    }
-    infoBar.innerHTML=
-      '<button type="button" class="btn ghost" id="stream-playpause">▶</button>'+
+    var html=mode==="single"?'<span class="muted" id="stream-selected-label"></span>':'';
+    html+='<button type="button" class="btn ghost" id="stream-playpause">'+(playing?"⏸":"▶")+'</button>'+
       '<input type="range" id="stream-scrub" min="0" max="'+maxAllT+'" step="0.1" value="'+curT+'" style="flex:1;min-width:120px">'+
       '<select id="stream-speed" class="btn ghost">'+
         [1,2,4,8,10,15,20].map(function(s){return '<option value="'+s+'"'+(s===speed?" selected":"")+'>'+s+'×</option>';}).join("")+
       '</select>'+
-      '<span class="muted" id="stream-time-label" style="min-width:80px">'+mmss(Math.round(curT))+' / '+mmss(Math.round(maxAllT))+'</span>'+
-      layerToggle("stream-show-me","Я",showGroups.me)+
-      layerToggle("stream-show-ally","Союзники",showGroups.ally)+
-      layerToggle("stream-show-enemy","Противники",showGroups.enemy);
+      '<span class="muted" id="stream-time-label" style="min-width:80px">'+mmss(Math.round(curT))+' / '+mmss(Math.round(maxAllT))+'</span>';
+    if(mode==="all"){
+      html+=layerToggle("stream-show-me","Я",showGroups.me)+
+        layerToggle("stream-show-ally","Союзники",showGroups.ally)+
+        layerToggle("stream-show-enemy","Противники",showGroups.enemy);
+    }
+    infoBar.innerHTML=html;
     document.getElementById("stream-playpause").onclick=togglePlay;
     document.getElementById("stream-scrub").oninput=function(){
-      stopPlayback();curT=parseFloat(this.value);renderFrame(curT);
+      stopPlayback();curT=parseFloat(this.value);renderCurrent(curT);
     };
     document.getElementById("stream-speed").onchange=function(){speed=parseFloat(this.value);};
-    ["me","ally","enemy"].forEach(function(k){
-      var el=document.getElementById("stream-show-"+k);
-      el.onclick=function(){el.classList.toggle("on");showGroups[k]=el.classList.contains("on");renderFrame(curT);};
-    });
+    if(mode==="all"){
+      ["me","ally","enemy"].forEach(function(k){
+        var el=document.getElementById("stream-show-"+k);
+        el.onclick=function(){el.classList.toggle("on");showGroups[k]=el.classList.contains("on");renderFrame(curT);};
+      });
+    }
   }
   function setMode(m){
     if(m===mode)return;
@@ -3021,7 +3103,7 @@ function drawBattleStream(box,rec,onMapSelect){
     hoverId=null;
     renderInfoBar();
     if(m==="single")select(currentSingleId);
-    else{curT=0;renderFrame(0);}
+    else renderFrame(curT);
   }
   modeBar.querySelectorAll("button[data-mode]").forEach(function(btn){
     btn.onclick=function(){setMode(btn.dataset.mode);};
@@ -3127,10 +3209,17 @@ function playerInfoById(rec,id){
   return found;
 }
 
+// Returns {html, px, timeAtPx, maxT, W} rather than a plain string: px()/
+// timeAtPx() expose the chart's own (non-linear, activity-warped) time axis
+// so the map's shared timeline slider can draw a moving playhead over this
+// chart, and so a click/drag directly on the chart can scrub to that exact
+// moment - both need the same t<->pixel mapping the chart itself was drawn
+// with, not a naive linear guess. px/timeAtPx/maxT are null when there's no
+// HP data to chart at all (nothing to scrub against in that case).
 function buildHpHtml(rec,r,st,box,size){
   var W=Math.max(280, box.clientWidth-size-40), H=140;
   var hp=r.filter(function(p){return p[3]!=null;});
-  if(!hp.length)return '<div class="muted">HP по времени не собран (нужен трекинг боя, v0.2+).</div>';
+  if(!hp.length)return {html:'<div class="muted">HP по времени не собран (нужен трекинг боя, v0.2+).</div>',px:null,timeAtPx:null,maxT:0,W:W};
   var maxT=r[r.length-1][0]||1;
   var padL=36,padB=22,padT=8,padR=6;
   var pw=W-padL-padR, ph=H-padT-padB;
@@ -3168,11 +3257,29 @@ function buildHpHtml(rec,r,st,box,size){
     var col=k.iDied?"#e2604f":k.mine?"#7ee0c0":"#556";
     svg+='<line x1="'+x+'" y1="'+padT+'" x2="'+x+'" y2="'+(H-padB)+'" stroke="'+col+'" stroke-width="'+(k.iDied?2:1)+'" opacity="'+(k.iDied||k.mine?0.9:0.3)+'"/>';
   });
+  // playhead for the shared timeline slider/"Все сразу" playback - x1/x2
+  // updated live from JS (updateHpPlayhead), starts at the right edge to
+  // match curT's initial value (the end of the battle).
+  svg+='<line id="stream-hp-playhead" x1="'+(W-padR)+'" y1="'+padT+'" x2="'+(W-padR)+'" y2="'+(H-padB)+'" '+
+    'stroke="#fff" stroke-width="1.5" stroke-dasharray="3,3" opacity="0.85" pointer-events="none"/>';
   svg+='</svg>';
-  return '<div class="muted" style="margin-bottom:4px">HP по времени (шкала сжата в затишье, растянута в моменты урона/фрагов) · зелёная линия - твоё HP, точки - момент изменения · '+
-    '<span style="color:#7ee0c0">│</span> твой фраг · <span style="color:#e2604f">│</span> твоя смерть · серые - прочие</div>'+svg+
+  var html='<div class="muted" style="margin-bottom:4px">HP по времени (шкала сжата в затишье, растянута в моменты урона/фрагов) · зелёная линия - твоё HP, точки - момент изменения · '+
+    '<span style="color:#7ee0c0">│</span> твой фраг · <span style="color:#e2604f">│</span> твоя смерть · серые - прочие · '+
+    '<span style="color:#fff">┊</span> текущий момент (тяни ползунок под картой или кликни прямо здесь)</div>'+svg+
     '<div class="muted" style="margin-top:6px">бой 0:00 → '+fmtDur(Math.round(maxT))+
     (st.deathAt?" · погиб на "+fmtDur(Math.round(st.deathAt)):" · дожил")+'</div>';
+  // inverse of px(t): binary search since warp() is monotonic non-decreasing,
+  // precise enough in ~30 bisections and far simpler than deriving a closed
+  // form from buildTimeWarp's bucketed cumulative-weight curve.
+  function timeAtPx(targetX){
+    var lo=0,hi=maxT;
+    for(var i=0;i<30;i++){
+      var mid=(lo+hi)/2;
+      if(px(mid)<targetX)lo=mid;else hi=mid;
+    }
+    return (lo+hi)/2;
+  }
+  return {html:html,px:px,timeAtPx:timeAtPx,maxT:maxT,W:W};
 }
 
 // Non-linear time axis for the HP chart: bucket the battle into `bw`-second
