@@ -977,23 +977,15 @@ function replayInfoHtml(id){
     'проводнике (двойной клик запустит его в клиенте):<br>'+
     '<code style="font-size:11px;user-select:all">'+esc(full.replace(/\//g,"\\"))+'</code></div>';
 }
-// WoT's own achievement UI splits these into two very different families:
-// "Ribbons" (Fighter/Боец, Bonecrusher/Костолом, Fire for Effect/Огонь на
-// поражение, Sniper, Invader, ...) are plain combat tallies re-awarded in
-// nearly every battle - sometimes several times in the same one - while
-// "Medals" (named after real tank commanders) and epic/team achievements are
-// genuinely rare. Real feedback (2026-10): the Ribbons drown out everything
-// else in every achievement list on the dashboard. Hidden from *display*
+// Awards too common to be interesting ("Боец", "Костолом", "Огонь на
+// поражение" - real feedback 2026-10; achievements_ru.json has no category
+// field to group them by, so this is an explicit list). Hidden from *display*
 // only, by WG-internal record/icon name (the one identifier that's always
-// present and stable, unlike the RU label which can be a guess - see
-// achievements_ru.json's own "_note2") - storage/aggregate.json still keeps
-// every achievement WoT ever granted, same as the "never discard capture
-// data" policy everywhere else in this project.
+// present and stable) - storage/aggregate.json still keeps every award, per
+// the "never discard capture data" policy. Deliberately limited to the three
+// the user named; extend only on explicit confirmation.
 var NOISY_ACHIEVEMENT_ICONS={
-  fighter:1,bonecrusher:1,shootToKill:1,warrior:1,invader:1,sniper:1,sniper2:1,
-  defender:1,steelwall:1,supporter:1,scout:1,evileye:1,titleSniper:1,mainGun:1,
-  diehard:1,diehardSeries:1,kamikaze:1,raider:1,handOfDeath:1,beasthunter:1,
-  bombardier:1,huntsman:1,alaric:1
+  fighter:1,bonecrusher:1,shootToKill:1
 };
 function isNoisyAchievement(a){
   if(!a)return false;
