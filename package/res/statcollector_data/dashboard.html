@@ -194,6 +194,9 @@
   .chipscroll{max-height:84px;overflow-y:auto;padding-right:2px}
   .chipscroll::-webkit-scrollbar{width:6px}
   .chipscroll::-webkit-scrollbar-thumb{background:var(--line)}
+  .notefield{display:block;width:100%;max-width:640px;background:var(--panel2);color:var(--fg);
+    border:1px solid var(--line);padding:7px 9px;font:inherit;font-size:13px;resize:vertical;box-sizing:border-box}
+  .notefield:focus{border-color:var(--accent);outline:none}
   table{border-collapse:collapse;width:100%;font-size:13px}
   th,td{padding:6px 9px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
   th:first-child,td:first-child{text-align:left}
@@ -295,6 +298,12 @@
   .bar > i{display:block;height:100%;background:var(--accent)}
   .me{background:rgba(139,142,172,.14)!important}
   tr.selected{box-shadow:inset 3px 0 0 var(--accent2,#71987f)}
+  /* a battle opened from one specific player's "Совместные бои" list
+     (openPlayer()) highlights that player's own roster row so it doesn't
+     get lost among 14-30 others - stronger/different than tr.selected
+     (the map/timeline click-to-select highlight above, which still works
+     independently on the same row) and than .me (the viewer's own row). */
+  tr.hl-player{background:rgba(139,142,172,.28)!important;box-shadow:inset 3px 0 0 var(--accent,#8b8eac)}
   .badge{display:inline-block;margin-right:4px;font-size:11px;padding:0 5px;cursor:default}
   .badge.kill{background:rgba(113,152,127,.2);color:var(--accent2)}
   .badge.death{background:rgba(168,67,43,.2);color:var(--lose)}
@@ -1239,6 +1248,30 @@ function toggleMapArt(){
 function mapTilesVal(){
   return Array.prototype.map.call(document.querySelectorAll("#f-maps-picker .maptile.sel"), function(t){return t.dataset.map;});
 }
+// openPlayer()'s "Карты, на которых пересекались" redone to look/behave
+// like the .mappicker/.maptile filter tiles above instead of the plain
+// countTile() boxes it used to use - same thumbnail+count-badge tile, just
+// single-select (toggling the one active map off again on a second click)
+// rather than multi-select, since it's steering a single list (the
+// "Совместные бои" table below it in openPlayer) rather than a filter form
+// with its own Применить/Сбросить. counts here comes from players_seen's
+// "maps" dict (display-name keyed, lifetime - see geoForMapName() above),
+// NOT from IDX/D.battles, so the numbers shown are every battle this player
+// was ever seen in, even ones outside the keep_full_battles window the
+// "Совместные бои" list below is necessarily limited to.
+function metMapTiles(counts,selected){
+  var names=Object.keys(counts||{}).sort(function(a,b){return counts[b]-counts[a];});
+  if(!names.length)return '<span class="muted">нет данных</span>';
+  var urlFn=MAP_ART_MODE?loadingArtURL:minimapURL;
+  return '<div class="mappicker" id="pm-maps-picker">'+names.map(function(name){
+    var geo=geoForMapName(name), sel=selected===name;
+    return '<div class="maptile'+(sel?" sel":"")+'" data-map="'+esc(name)+'" title="'+
+      esc(name)+" - "+counts[name]+' боёв'+(sel?" (клик - снять выбор)":" (клик - показать только эту карту в списке ниже)")+'">'+
+      '<img src="'+urlFn(geo)+'" alt="" onerror="this.style.display=\'none\'">'+
+      '<b class="maptile-count">'+fmtCount(counts[name])+'</b>'+
+      '<span>'+esc(name)+'</span></div>';
+  }).join("")+'</div>';
+}
 // compact toggle-pill filters (replaced the native <select multiple> boxes
 // per feedback - those "took up unreasonably much space"). Each group
 // is a row of buttons under [data-group], toggled via one delegated click
@@ -1288,11 +1321,19 @@ function syncFiltersFromForm(){
 // outside it (calendar day pick, damage preset, session pick) that set a
 // filter input's value programmatically and so never fire a native change
 // event of their own.
+// which view's own redraw function a filter-control change should trigger -
+// normally the Бои/Сводка tab's global render(), but openPlayer()'s own
+// filter bar (see "Совместные бои") needs its *local* redraw instead, or an
+// instant chip toggle there would blow away the whole profile and jump back
+// to whatever tab render() currently dispatches to. bindFilters() below
+// points this at whichever redraw function the calling view actually wants;
+// it always resets back to the default once that view's bar is torn down.
+var FILTERS_RERENDER=null;
 function onFilterControlChanged(){
   if(!INSTANT_FILTERS)return;
   syncFiltersFromForm();
   saveFilters();
-  render();
+  (FILTERS_RERENDER||render)();
 }
 function filtersBar(){
   var maps=uniq(IDX.map(function(e){return e.map;}));
@@ -1369,6 +1410,7 @@ function filtersBar(){
   return html;
 }
 function bindFilters(rerender){
+  FILTERS_RERENDER=rerender;
   document.querySelectorAll(".chiprow").forEach(function(row){
     row.onclick=function(e){
       var b=e.target.closest(".chip");if(!b)return;
@@ -1677,6 +1719,20 @@ function loadingArtURL(geo){return LOADING_ART_CDN+geo+".png";}
 var MAP_ART_MODE = false; // false = minimap, true = loading-screen art
 var GEO_NAME={};IDX.forEach(function(e){if(e.map)GEO_NAME[e.map]=e.mapName||e.map;});
 function geoName(g){return GEO_NAME[g]||g;}
+// the reverse of GEO_NAME - players_seen.json's own "maps" counter (see
+// storage.py's _update_players_seen) keys by display name, not geometry, so
+// openPlayer()'s "Карты, на которых пересекались" tiles need this to find a
+// thumbnail at all. Best-effort/lazy: a name with no matching geometry (any
+// battle recorded before the map name was known) just falls through to
+// using the name itself, same as mapNames/geoName above already do.
+var NAME_TO_GEO=null;
+function geoForMapName(name){
+  if(!NAME_TO_GEO){
+    NAME_TO_GEO={};
+    Object.keys(GEO_NAME).forEach(function(g){NAME_TO_GEO[GEO_NAME[g]]=g;});
+  }
+  return NAME_TO_GEO[name]||name;
+}
 
 function heatCanvas(hm, layers, size){
   size=size||460;
@@ -2144,7 +2200,7 @@ function renderBattles(root){
 }
 
 /* ---------- Детали боя ---------- */
-function openBattle(id,fromHistory){
+function openBattle(id,fromHistory,highlightAid){
   var rec=(D.battles||{})[String(id)];
   var root=document.getElementById("main");
   OPEN_BATTLE_ID=id;OPEN_PLAYER_ID=null;
@@ -2232,6 +2288,21 @@ function openBattle(id,fromHistory){
 
   root.innerHTML=h;
   root.querySelector(".back").onclick=function(){history.back();};
+  // came here from a specific player's "Совместные бои" list (openPlayer())
+  // - pick their row out of the roster tables so it isn't just "one of 14-30
+  // names" on arrival. Not threaded through navState/popstate: this is a
+  // one-shot visual hint for the click that brought us here, not part of
+  // "which battle is open" - back/forward still works, it just won't
+  // restore the highlight, same as it doesn't restore which row the map/
+  // timeline selection (tr.selected) had either.
+  if(highlightAid){
+    var hlRows=root.querySelectorAll('tr[data-pid]');
+    var hlMatch=null;
+    hlRows.forEach(function(tr){
+      if(tr.dataset.pid===String(highlightAid)){tr.classList.add("hl-player");if(!hlMatch)hlMatch=tr;}
+    });
+    if(hlMatch)hlMatch.scrollIntoView({block:"center"});
+  }
   bindRepButtons(root);
   root.querySelectorAll(".roster-actions-btn").forEach(function(b){b.onclick=function(e){
     e.stopPropagation();
@@ -3158,6 +3229,25 @@ function setPlayerDeleted(aid){
   d[aid]=true;
   try{localStorage.setItem("sc_deleted_players",JSON.stringify(d));}catch(e){}
 }
+// free-text note for "when rating/evaluating" a player - same local-only,
+// keyed-by-accountId convention as hiddenPlayersSet()/deletedPlayersSet()
+// above (own key, own object, never touches the exported data), just
+// storing a string per player instead of a boolean. Deliberately separate
+// from the praise/report "Оценка" reputation buttons below: those are a
+// timestamped log of individual judgments with an optional one-line reason
+// each, not a single freeform note you keep coming back to edit.
+function playerNotesData(){
+  try{return JSON.parse(localStorage.getItem("sc_player_notes")||"{}");}catch(e){return {};}
+}
+function getPlayerNote(aid){
+  var d=playerNotesData();
+  return d[aid]||"";
+}
+function setPlayerNote(aid,text){
+  var d=playerNotesData();
+  if(text)d[aid]=text;else delete d[aid];
+  try{localStorage.setItem("sc_player_notes",JSON.stringify(d));}catch(e){}
+}
 // "похвалить/осудить" is the same kind of personal, local-only annotation
 // as the hide list above - there's no live connection back into the mod
 // from a static file:// page to write into players_seen.json, so this
@@ -3372,37 +3462,188 @@ function renderPlayers(root){
   root.querySelectorAll("tr[data-pid]").forEach(function(tr){tr.onclick=function(){openPlayer(tr.dataset.pid);};});
 }
 
+// "Совместные бои" (openPlayer, task #50): unlike the players_seen
+// aggregates (lifetime, Python-side, see storage.py's _update_players_seen),
+// this can only look at battles whose *full* record is still kept
+// client-side - D.battles, capped at config's keep_full_battles (see
+// report_export.py's build_data(); the same cap openBattle()'s own "Полная
+// запись этого боя не сохранена" message already warns about) - because
+// only a full record has a roster with accountIds to match against; IDX's
+// lightweight entries don't carry rosters at all. So this list is a recent-
+// history subset of "Встреч: N" above, not the same count, by design.
+// `filteredIds` reuses the exact same global F / applyFilters() the Бои tab
+// uses (see filtersBar() wired into openPlayer below), so the main filter
+// bar actually narrows this list the same way it narrows Бои's; mapFilter
+// is the *separate*, single-select narrowing from this player's own
+// "Карты, на которых пересекались" tiles (metMapTiles()) further above it.
+function sharedBattlesWith(aid,mapFilter){
+  var filteredIds={};
+  applyFilters(IDX.slice()).forEach(function(e){filteredIds[e.id]=true;});
+  var out=[];
+  Object.keys(D.battles||{}).forEach(function(bid){
+    if(!filteredIds[bid])return;
+    var rec=D.battles[bid];
+    if(mapFilter&&(!rec.map||rec.map.name!==mapFilter))return;
+    var theirs=null,theirTeam=null;
+    Object.keys(rec.teams||{}).forEach(function(tk){
+      (rec.teams[tk].players||[]).forEach(function(pl){
+        if(String(pl.accountId)===String(aid)){theirs=pl;theirTeam=tk;}
+      });
+    });
+    if(!theirs)return;
+    out.push({id:bid,rec:rec,theirs:theirs,sameTeam:String(theirTeam)===String(rec.myTeam)});
+  });
+  out.sort(function(a,b){return (b.rec.startedAt||0)-(a.rec.startedAt||0);});
+  return out;
+}
+// side-by-side "my stats"/"their stats" for each shared battle - their WN8
+// column is their *overall* cached WN8 (pl.stats.wn8, same source teamTable()
+// shows), not a per-battle figure: a real per-battle WN8 only exists for the
+// viewer (computed from the vehicle's expected-value table against our own
+// replay-derived performance, see results.py's battle_wn8) - nobody else's
+// per-battle performance gets that treatment, same reason teamTable() itself
+// never shows one for team-mates/enemies either.
+function sharedBattlesTableHtml(rows){
+  var h='<div class="card scroll"><h3>Совместные бои ('+rows.length+')</h3><table><thead><tr>'+
+    '<th>Дата</th><th>Карта</th><th>Итог</th><th>Команда</th>'+
+    '<th>Мой танк</th><th>Мой урон</th><th>Мои фраги</th><th title="За этот конкретный бой">Мой WN8</th>'+
+    '<th>Его танк</th><th>Его урон</th><th>Его фраги</th><th title="Общий WN8 игрока (не за этот бой)">Общий WN8</th>'+
+    '</tr></thead><tbody>';
+  if(!rows.length){
+    h+='<tr><td colspan="12" class="empty">Нет совместных боёв под текущий фильтр (учитываются только последние '+
+      (Object.keys(D.battles||{}).length)+' боёв с полной записью)</td></tr>';
+  }
+  rows.forEach(function(r){
+    var p=r.rec.personal||{}, t=r.theirs, st=t.stats||{};
+    h+='<tr class="clickable" data-id="'+esc(r.id)+'" title="Открыть этот бой и подсветить его строку в составах">'+
+      '<td>'+fmtDate(r.rec.startedAt)+'</td>'+
+      '<td>'+esc((r.rec.map&&r.rec.map.name)||"?")+'</td>'+
+      '<td>'+resultCell(r.rec.result)+'</td>'+
+      '<td>'+(r.sameTeam?'<span class="tag pill-win">союзник</span>':'<span class="tag pill-lose">противник</span>')+'</td>'+
+      '<td>'+esc((p.vehicle&&p.vehicle.userName)||"?")+'</td>'+
+      '<td>'+tankValCell(p.damage,p.wn8)+'</td><td>'+num(p.frags)+'</td><td>'+wn8Cell(p.wn8)+'</td>'+
+      '<td>'+esc(t.vehicleName||t.vehicle||"?")+'</td>'+
+      '<td>'+tankValCell(t.damage,t.wn8)+'</td><td>'+num(t.frags)+'</td><td>'+wn8Cell(st.wn8)+'</td>'+
+      '</tr>';
+  });
+  h+='</tbody></table></div>';
+  return h;
+}
 function openPlayer(aid,fromHistory){
   var s=(D.playersSeen||{})[aid];if(!s)return;
   OPEN_PLAYER_ID=aid;OPEN_BATTLE_ID=null;
   if(!fromHistory)pushNavState();
   var root=document.getElementById("main");
-  var tanks=topList(s.tanks,10), maps=topList(s.maps,10), servers=topList(s.servers,10);
+  var tanks=topList(s.tanks,10), servers=topList(s.servers,10);
   var metResults=(s.wins||0)+(s.losses||0)+(s.draws||0);
-  var h='<button class="back">← назад к игрокам</button>';
-  h+='<div class="card"><h2>'+esc(s.name||aid)+(s.clan?' <span class="muted">['+esc(s.clan)+']</span>':'')+' '+reputationCell(aid)+'</h2>'+
-     '<div class="muted">Встреч: '+(s.met||0)+' · в команде: '+(s.ally||0)+' · против: '+(s.enemy||0)+
-     ' · последний бой: '+fmtDate(s.lastTs)+'</div></div>';
-  if(metResults){
-    h+='<div class="grid3">'+kpi("Побед",num(s.wins||0))+kpi("Поражений",num(s.losses||0))+kpi("Ничьих",num(s.draws||0))+'</div>';
+  // local to this one visit of this one profile - reset to null every time
+  // openPlayer() is (re)called, same as other views' own local UI state
+  // (MAPSEL, PQ, ...) doesn't carry over from one player/tab to the next.
+  var sharedMapFilter=null;
+
+  function renderProfile(){
+    var isHidden=!!hiddenPlayersSet()[aid];
+    var h='<button class="back">← назад к игрокам</button>';
+    h+='<div class="card"><h2>'+esc(s.name||aid)+(s.clan?' <span class="muted">['+esc(s.clan)+']</span>':'')+' '+reputationCell(aid)+
+       ' <button type="button" class="btn ghost player-actions-btn" data-aid="'+esc(aid)+'" data-name="'+esc(s.name||aid)+
+       '" data-hidden="'+(isHidden?1:0)+'" title="Действия">⋮</button></h2>'+
+       '<div class="muted">Встреч: '+(s.met||0)+' · в команде: '+(s.ally||0)+' · против: '+(s.enemy||0)+
+       ' · последний бой: '+fmtDate(s.lastTs)+(isHidden?' · <span class="muted">скрыт в списке игроков</span>':'')+'</div></div>';
+    if(metResults){
+      h+='<div class="grid3">'+kpi("Побед",num(s.wins||0))+kpi("Поражений",num(s.losses||0))+kpi("Ничьих",num(s.draws||0))+'</div>';
+    }
+    // minimal note field (task #49): no existing rating/note feature covers
+    // this - "Оценка" elsewhere is the praise/report (похвалить/осудить)
+    // log further down (reputationCell/addReputation), a timestamped list of
+    // individual judgments with their own optional one-line reason each, not
+    // a single freeform note you keep editing. This is that freeform note -
+    // see setPlayerNote()'s own comment for the storage convention.
+    h+='<div class="card"><h3>Заметка</h3>'+
+      '<textarea class="notefield" id="player-note" rows="3" placeholder="Личная заметка - пригодится при оценке этого игрока. '+
+      'Видна только тебе, хранится в этом браузере.">'+esc(getPlayerNote(aid))+'</textarea></div>';
+    h+='<div class="grid2">'+
+      '<div class="card"><h3>Танки, на которых видели</h3><div class="medals">'+
+        (tanks.length?tanks.map(function(t){return countTile(t[0],t[1]);}).join(""):'<span class="muted">нет данных</span>')+
+      '</div></div>'+
+      '<div class="card"><h3>Карты, на которых пересекались</h3>'+
+        metMapTiles(s.maps||{},sharedMapFilter)+
+      '</div>'+
+    '</div>';
+    if(servers.length){
+      h+='<div class="card"><h3>Сервера</h3><div class="muted" style="margin-bottom:8px">'+
+        'Список серверов Lesta по числовому id - сопоставления с названиями пока нет.</div><div class="medals">'+
+        servers.map(function(t){return countTile("Сервер "+t[0],t[1]);}).join("")+
+      '</div></div>';
+    }
+    // same main filter bar as the Бои tab (task #52) - shares its global F
+    // state/applyFilters() rather than a private copy, so "filtered the same
+    // way" means literally the same filters, not a lookalike second set.
+    h+=filtersBar();
+    var shared=sharedBattlesWith(aid,sharedMapFilter);
+    h+=sharedBattlesTableHtml(shared);
+    h+='<div class="dmg-suggest" id="profile-actions-pop" style="display:none"></div>';
+
+    root.innerHTML=h;
+    root.querySelector(".back").onclick=function(){history.back();};
+    var fCount=document.getElementById("f-count");
+    if(fCount)fCount.textContent="Совместных боёв: "+shared.length;
+    bindFilters(renderProfile);
+    bindRepButtons(root);
+
+    var noteEl=document.getElementById("player-note");
+    if(noteEl)noteEl.addEventListener("input",function(){setPlayerNote(aid,this.value);});
+
+    var mapPicker=document.getElementById("pm-maps-picker");
+    if(mapPicker)mapPicker.addEventListener("click",function(e){
+      var t=e.target.closest(".maptile");if(!t)return;
+      sharedMapFilter=(sharedMapFilter===t.dataset.map)?null:t.dataset.map;
+      renderProfile();
+    });
+
+    root.querySelectorAll(".player-actions-btn").forEach(function(b){b.onclick=function(e){
+      e.stopPropagation();
+      var bAid=this.dataset.aid, name=this.dataset.name, bIsHidden=this.dataset.hidden==="1";
+      var pop=openFloatingPopup("profile-actions-pop",this);
+      if(!pop)return;
+      pop.innerHTML=profileActionsHtml(true,bIsHidden);
+      pop.querySelector('[data-act="hide"]').onclick=function(){
+        setPlayerHidden(bAid,!bIsHidden);
+        pop.style.display="none";
+        renderProfile();
+      };
+      pop.querySelector('[data-act="kttc"]').onclick=function(){
+        window.open(kttcProfileUrl(name),"_blank","noopener");
+        pop.style.display="none";
+      };
+      pop.querySelector('[data-act="tankisu"]').onclick=function(){
+        window.open(tankiSuProfileUrl(bAid,name),"_blank","noopener");
+        pop.style.display="none";
+      };
+      pop.querySelector('[data-act="delete"]').onclick=function(){
+        // deliberately one-way - see setPlayerDeleted()'s own comment for
+        // why this isn't just "hide under a different label". Navigates
+        // back out of the profile rather than re-rendering it in place -
+        // staying on a profile you just asked to delete would be confusing,
+        // and openPlayer() itself has no "is this player deleted" guard
+        // (only the Игроки tab's own list filters them out).
+        if(!window.confirm("Удалить "+name+" из списка игроков? Это нельзя отменить из интерфейса."))return;
+        setPlayerDeleted(bAid);
+        pop.style.display="none";
+        history.back();
+      };
+    };});
+
+    root.querySelectorAll("tr[data-id]").forEach(function(tr){
+      tr.onclick=function(){openBattle(tr.dataset.id,false,aid);};
+    });
   }
-  h+='<div class="grid2">'+
-    '<div class="card"><h3>Танки, на которых видели</h3><div class="medals">'+
-      (tanks.length?tanks.map(function(t){return countTile(t[0],t[1]);}).join(""):'<span class="muted">нет данных</span>')+
-    '</div></div>'+
-    '<div class="card"><h3>Карты, на которых пересекались</h3><div class="medals">'+
-      (maps.length?maps.map(function(t){return countTile(t[0],t[1]);}).join(""):'<span class="muted">нет данных</span>')+
-    '</div></div>'+
-  '</div>';
-  if(servers.length){
-    h+='<div class="card"><h3>Сервера</h3><div class="muted" style="margin-bottom:8px">'+
-      'Список серверов Lesta по числовому id - сопоставления с названиями пока нет.</div><div class="medals">'+
-      servers.map(function(t){return countTile("Сервер "+t[0],t[1]);}).join("")+
-    '</div></div>';
-  }
-  root.innerHTML=h;
-  root.querySelector(".back").onclick=function(){history.back();};
-  bindRepButtons(root);
+
+  document.addEventListener("click",function(e){
+    var pop=document.getElementById("profile-actions-pop");
+    if(pop&&pop.style.display!=="none"&&!pop.contains(e.target)&&!e.target.closest(".player-actions-btn"))
+      pop.style.display="none";
+  });
+  renderProfile();
 }
 
 bindThemeDrawer();
