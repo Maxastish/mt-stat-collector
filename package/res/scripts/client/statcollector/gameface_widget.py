@@ -62,6 +62,9 @@ def _prepare_dashboard():
     """Refresh the report (cheap since v0.3.74) and make sure the loopback server
     is up - the page downloads index.html and the lazy files from it."""
     global _dash_url
+    _dash_url = None
+    if not config.get("gameface_full_dashboard", False):
+        return  # the quick-stats panel only (see the config comment: the full page crashed the client)
     try:
         from statcollector import ingame_dashboard
         from statcollector import report_export

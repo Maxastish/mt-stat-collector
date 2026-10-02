@@ -1766,8 +1766,15 @@ def main():
     from statcollector import ingame_dashboard
     check("ingame_dashboard: on by default on F10",
           ingame_dashboard.enabled() and ingame_dashboard.hotkey_name() == "KEY_F10")
-    check("gameface_widget: on by default (the in-game dashboard is a Gameface view)",
-          config.get("enable_gameface_widget") is True)
+    check("gameface_widget: off by default (needs a res_map entry / one restart)",
+          config.get("enable_gameface_widget") is False)
+    check("gameface_widget: the full dashboard inside Gameface is OFF by default "
+          "(v0.3.78 mounted it unconditionally and crashed the client)",
+          config.get("gameface_full_dashboard") is False)
+    gameface_widget._dash_url = "http://x/"
+    gameface_widget._prepare_dashboard()
+    check("gameface_widget: without the switch the page gets no dashboard address (quick-stats panel only)",
+          gameface_widget._dash_url is None)
     check("gameface_widget: mini panel yields F10 to the full dashboard",
           gameface_widget._key_taken_by_dashboard() is True)
     check("gameface_widget: not available outside a client", gameface_widget.available() is False)

@@ -55,7 +55,7 @@
     var panel = el('sc-root');
     if (panel) { panel.style.display = 'block'; }
     var err = el('sc-err');
-    if (err) { err.textContent = 'Дашборд не загрузился: ' + reason; }
+    if (err) { err.textContent = reason ? 'Дашборд не загрузился: ' + reason : ''; }
     var m = window.model;
     FIELDS.forEach(function (name) {
       var e = el('sc-' + name);
@@ -166,7 +166,7 @@
     L('loader start; ' + features());
     var base = m && m.dashUrl;
     if (!base) {
-      showFallback('мод не передал адрес дашборда');
+      showFallback('');  // quick-stats panel only: the full dashboard is switched off
       return;
     }
     bootMsg('загружаю страницу…');

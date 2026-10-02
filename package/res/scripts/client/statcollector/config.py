@@ -65,10 +65,15 @@ DEFAULTS = {
     "save_early_exit_battles": True,
     "auto_backup": True,
     "keep_backups": 14,
-    # on since v0.3.78: the F10 in-game dashboard is a Gameface view. It registers a
-    # resource-map entry with the client (via the vendored openwg_gameface helper) and
-    # can trigger a one-time game restart the first time it activates.
-    "enable_gameface_widget": True,
+    # off by default: this feature registers a resource-map entry with the
+    # client (via the vendored openwg_gameface helper) and can trigger a
+    # one-time game restart the first time it activates - not something an
+    # existing install should hit unannounced on an ordinary update.
+    "enable_gameface_widget": False,
+    # EXPERIMENTAL, off: mount the whole web dashboard inside that Gameface view. v0.3.78 did
+    # it unconditionally and the client crashed at once (real python.log 2026-10-03 01:04):
+    # this Gameface has no CSS grid / :not() / sticky / inline-block / var() in shorthands.
+    "gameface_full_dashboard": False,
     # F10 in the garage: the whole dashboard inside the game (a Gameface view that runs
     # the same page as F9; falls back to the PC browser when Gameface is off).
     "ingame_dashboard": True,
