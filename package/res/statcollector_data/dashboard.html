@@ -211,9 +211,9 @@
   .chip:hover{border-color:#3a4354;color:var(--fg)}
   .chip.on{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
   .chip.on:hover{color:var(--accent-ink)}
-  .chip-class{background:var(--cc);color:var(--fg);display:inline-flex;align-items:center;gap:4px}
+  .chip-class{background:var(--cc-fill,var(--cc));color:var(--fg);display:inline-flex;align-items:center;gap:4px}
   .chip-class:hover{color:var(--fg);border-color:var(--accent)}
-  .chip-class.on{background:var(--cc);border-color:var(--accent);color:var(--fg);box-shadow:0 0 0 1px var(--accent) inset}
+  .chip-class.on{background:var(--cc-fill,var(--cc));border-color:var(--accent);color:var(--fg);box-shadow:0 0 0 1px var(--accent) inset}
   .chip-class.on:hover{color:var(--fg)}
   .chip-ico{width:14px;height:14px;object-fit:contain}
   /* nation chips: the flag fills the chip's background, anchored left and faded
@@ -1098,10 +1098,19 @@ function pct(n){return n==null||isNaN(n)?"—":Number(n).toFixed(1)+"%";}
 function fmtDate(ts){if(!ts)return "—";var d=new Date(ts*1000);return d.toLocaleString("ru-RU",{day:"2-digit",month:"2-digit",year:"2-digit",hour:"2-digit",minute:"2-digit"});}
 function fmtDur(s){if(!s)return "—";var m=Math.floor(s/60),ss=s%60;return m+":"+(ss<10?"0":"")+ss;}
 function classRu(c){return {lightTank:"ЛТ",mediumTank:"СТ",heavyTank:"ТТ","AT-SPG":"ПТ",SPG:"САУ"}[c]||c||"?";}
-// the in-game class colours (sampled by the user from the old team "ears"
-// UI, 2026-10-02): ТТ/СТ/ЛТ grey-brown, САУ grey-blue, ПТ-САУ brown. They are
-// dark backgrounds, not text colours - always used as a fill with normal text.
-var CLASS_COLOR={lightTank:"#524638",mediumTank:"#524638",heavyTank:"#524638","AT-SPG":"#524638",SPG:"#40404a"};
+// the in-game class colours (sampled by the user, 2026-10-02): ТТ/СТ/ЛТ grey,
+// ПТ blue, САУ brown. Dark fills, not text colours (always with normal text),
+// with the same faint vertical gradient the game uses: a bit darker at the
+// bottom, a bit lighter at the top - see classFill().
+var CLASS_COLOR={lightTank:"#524638",mediumTank:"#524638",heavyTank:"#524638","AT-SPG":"#40404a",SPG:"#524638"};
+function shadeHex(hex,f){
+  var c=hexToRgb(hex);if(!c)return hex;
+  return rgbToHex(c.r*f,c.g*f,c.b*f);
+}
+function classFill(cls){
+  var col=CLASS_COLOR[cls];if(!col)return "";
+  return "linear-gradient(to top,"+shadeHex(col,0.86)+","+shadeHex(col,1.14)+")";
+}
 // real in-game class icons (same shapes as the minimap markers), same CDN
 // already used for map thumbnails - confirmed these paths exist and match
 // our internal class keys 1:1. Falls back to the old colored text pill if
@@ -1113,7 +1122,7 @@ function classBadge(c){
   return '<span class="cls-badge" title="'+esc(classRu(c))+'">'+
     '<img class="cls-icon" src="'+CLASS_ICON_CDN+encodeURIComponent(c)+'.png" alt="'+esc(classRu(c))+'" '+
       'onerror="this.style.display=\'none\';this.nextElementSibling.style.display=\'inline-block\'">'+
-    '<span class="tag" style="display:none;background:'+col+';color:var(--fg)">'+esc(classRu(c))+'</span>'+
+    '<span class="tag" style="display:none;background:'+classFill(c)+';color:var(--fg)">'+esc(classRu(c))+'</span>'+
   '</span>';
 }
 var NATION_CODE={ussr:"SU",germany:"DE",usa:"US",uk:"GB",france:"FR",china:"CN",japan:"JP",
@@ -1668,7 +1677,7 @@ function chip(group,value,label,extraClass,sel){
 function chipClass(group,value,label,sel){
   var col=CLASS_COLOR[value]||"#5a6472";
   return '<button type="button" class="chip chip-class'+(sel?" on":"")+'" data-group="'+esc(group)+'" data-value="'+esc(value)+
-    '" style="--cc:'+col+'"><img class="chip-ico" src="'+CLASS_ICON_CDN+encodeURIComponent(value)+'.png" alt="" onerror="this.style.display=\'none\'">'+esc(label)+'</button>';
+    '" style="--cc:'+col+';--cc-fill:'+classFill(value)+'"><img class="chip-ico" src="'+CLASS_ICON_CDN+encodeURIComponent(value)+'.png" alt="" onerror="this.style.display=\'none\'">'+esc(label)+'</button>';
 }
 function chipNation(group,value,label,sel){
   var flag=value?' style="--flag:url('+NATION_FLAG_CDN+encodeURIComponent(value)+'_131x31.png)"':'';
@@ -2757,7 +2766,7 @@ function renderBattles(root){
       '<td>'+roman(e.tier)+'</td>'+
       '<td>'+nationFlag(e.nation)+'</td>'+
       '<td>'+classBadge(e["class"])+'</td>'+
-      '<td'+(CLASS_COLOR[e["class"]]?' style="background:'+CLASS_COLOR[e["class"]]+'"':'')+'>'+esc(e.tankName||e.tank||"?")+'</td>'+
+      '<td'+(CLASS_COLOR[e["class"]]?' style="background:'+classFill(e["class"])+'"':'')+'>'+esc(e.tankName||e.tank||"?")+'</td>'+
       '<td>'+tankValCell(e.dmg,e.wn8)+'</td><td>'+num(e.frags)+'</td><td>'+num(e.assist)+'</td><td>'+num(e.blocked)+'</td>'+
       '<td>'+tankValCell(e.xp,e.wn8)+'</td><td>'+wn8Cell(e.wn8)+'</td><td>'+num(e.credits)+'</td>'+
       '<td>'+masteryBadge(e.mastery,true)+'</td></tr>';
