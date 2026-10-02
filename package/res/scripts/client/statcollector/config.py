@@ -60,6 +60,9 @@ DEFAULTS = {
     # mod did (whole-history JSON, seconds of CPU with the GIL contended) and it
     # ran exactly while the next battle was loading. F9 always rebuilds anyway.
     "auto_refresh_report": False,
+    # a battle left early never gets its full results delivered; the service-channel
+    # summary (xp/credits/result/mark) is saved instead, flagged "неполные данные"
+    "save_early_exit_battles": True,
     "auto_backup": True,
     "keep_backups": 14,
     # off by default: this feature registers a resource-map entry with the

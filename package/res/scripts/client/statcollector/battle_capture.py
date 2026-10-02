@@ -33,6 +33,12 @@ def get(arena_unique_id):
     return None
 
 
+def get_exact(arena_unique_id):
+    """The capture of exactly this arena (``get`` falls back to the current
+    battle's, which is wrong when the results of an older battle arrive)."""
+    return _captures.get(arena_unique_id)
+
+
 def latest():
     return _captures.get(_current_uid) if _current_uid is not None else None
 
@@ -89,6 +95,8 @@ def _new_capture():
         "vehicleIdToTeam": {},
         "accountToTcd": {},
         "accountHints": {},
+        "accountNames": {},         # accountId(str) -> {"name", "clan"} from arena.vehicles; lets a battle
+                                    # saved from the service-channel summary (no full results) still show a roster
         "spawnPos": None,
         "spawnPoint": None,
         "geometry": None,
@@ -179,6 +187,11 @@ def _refresh_roster(cap, player):
                 # victim/attacker ids come from, more reliable than trusting
                 # player.playerVehicleID's type/value matches that id space
                 cap["playerVehicleID"] = vid
+            try:
+                cap["accountNames"][str(acc)] = {"name": info.get("name") or info.get("fakeName"),
+                                                 "clan": info.get("clanAbbrev")}
+            except Exception:
+                pass
             vt = info.get("vehicleType")
             tcd = _tcd_of(vt)
             if tcd is not None:

@@ -11,16 +11,26 @@ down, and the page falls back to the external browser if the in-game one
 refuses to load it.
 """
 
+import mimetypes
+import os
 import sys
+import threading
 import time
+import uuid
 
 try:
     from urllib import quote as _quote  # Python 2 (the client)
 except ImportError:  # Python 3 (dev selftest)
     from urllib.parse import quote as _quote
 
+try:
+    from BaseHTTPServer import BaseHTTPRequestHandler, HTTPServer  # Python 2 (the client)
+except ImportError:  # Python 3 (dev selftest)
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+
 from statcollector import config
 from statcollector import logs
+from statcollector import paths
 from statcollector import report_export
 
 BROWSER_ID = "statcollector_dashboard"
@@ -78,6 +88,91 @@ def _stage_size():
     w = max(800, int(sw / scale * 0.92))
     h = max(500, int(sh / scale * 0.86))
     return w, h
+
+
+# ---- tiny local web server -------------------------------------------------
+# The client's browser refuses file:/// pages (real log, 2026-10-03: HTTP code 418
+# right after the page was accepted), so the report folder is served over
+# http://127.0.0.1 instead - own machine only, random port, a random secret path
+# prefix (so another local page can't guess where the data is), GET only, and
+# nothing outside the report folder.
+_server = None
+_server_port = None
+_token = None
+
+
+class _Handler(BaseHTTPRequestHandler):
+    server_version = "StatCollector"
+
+    def log_message(self, *args):
+        pass
+
+    def do_GET(self):
+        try:
+            path = self.path.split("?", 1)[0].split("#", 1)[0]
+            prefix = "/" + (_token or "-") + "/"
+            if not path.startswith(prefix):
+                return self._send(404, b"not found")
+            rel = path[len(prefix):] or "index.html"
+            try:
+                from urllib import unquote
+            except ImportError:
+                from urllib.parse import unquote
+            rel = unquote(rel)
+            base = os.path.realpath(paths.report_dir())
+            full = os.path.realpath(os.path.join(base, rel.replace("/", os.sep)))
+            if not (full == base or full.startswith(base + os.sep)) or not os.path.isfile(full):
+                return self._send(404, b"not found")
+            with open(full, "rb") as fh:
+                body = fh.read()
+            ctype = mimetypes.guess_type(full)[0] or "application/octet-stream"
+            if full.endswith(".js"):
+                ctype = "application/javascript"
+            self._send(200, body, ctype)
+        except Exception:
+            try:
+                self._send(500, b"error")
+            except Exception:
+                pass
+
+    def _send(self, code, body, ctype="text/plain"):
+        self.send_response(code)
+        self.send_header("Content-Type", ctype + ("; charset=utf-8" if ctype.startswith(("text/", "application/javascript")) else ""))
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+
+def _ensure_server():
+    global _server, _server_port, _token
+    if _server is not None:
+        return _server_port
+    srv = HTTPServer(("127.0.0.1", 0), _Handler)
+    _token = uuid.uuid4().hex[:16]
+    _server = srv
+    _server_port = srv.server_address[1]
+    t = threading.Thread(target=srv.serve_forever, name="StatCollectorHttp")
+    t.setDaemon(True)
+    t.start()
+    logs.note("ingame_dashboard: local server on 127.0.0.1:{0}", _server_port)
+    return _server_port
+
+
+def shutdown():
+    global _server, _server_port
+    srv, _server, _server_port = _server, None, None
+    if srv is not None:
+        try:
+            srv.shutdown()
+            srv.server_close()
+        except Exception:
+            pass
+
+
+def local_url(name="index.html"):
+    port = _ensure_server()
+    return "http://127.0.0.1:{0}/{1}/{2}".format(port, _token, name)
 
 
 def _file_url(path):
@@ -141,7 +236,11 @@ def open_dashboard():
     if not path:
         _notify(u"Не удалось собрать дашборд, смотри python.log", good=False)
         return
-    url = _file_url(path)
+    try:
+        url = local_url(os.path.basename(path))
+    except Exception:
+        logs.exception("ingame_dashboard: local server failed, trying file://")
+        url = _file_url(path)
     size = _stage_size()
     logs.note("ingame_dashboard: opening {0} ({1}x{2}, report built in {3:.2f}s)",
               url, size[0], size[1], time.time() - t0)

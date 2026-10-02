@@ -1796,6 +1796,101 @@ def main():
         logs_mod.exception = orig_exc
         ingame_dashboard._last_trigger = 0.0
 
+    # the client's browser rejects file:/// (HTTP 418) - the report folder is served over 127.0.0.1
+    try:
+        from urllib.request import urlopen
+        from urllib.error import HTTPError
+    except ImportError:
+        from urllib2 import urlopen, HTTPError
+    rdir = paths.report_dir()
+    with open(os.path.join(rdir, "index.html"), "wb") as fh:
+        fh.write(b"<html>dash</html>")
+    try:
+        url = ingame_dashboard.local_url("index.html")
+        check("ingame_dashboard: local URL is loopback with a secret path",
+              url.startswith("http://127.0.0.1:") and url.count("/") == 4, url)
+        r = urlopen(url, timeout=5)
+        check("ingame_dashboard: local server serves the report page",
+              r.getcode() == 200 and r.read() == b"<html>dash</html>"
+              and "text/html" in r.headers.get("Content-Type", ""))
+        base = url.rsplit("/", 1)[0]
+        for bad, why in ((base.rsplit("/", 1)[0] + "/wrongtoken/index.html", "wrong token"),
+                         (base + "/../../etc/passwd", "path traversal"),
+                         (base + "/%2e%2e/%2e%2e/secret", "encoded traversal")):
+            try:
+                code = urlopen(bad, timeout=5).getcode()
+            except HTTPError as he:
+                code = he.code
+            check("ingame_dashboard: local server refuses " + why, code == 404, code)
+    finally:
+        ingame_dashboard.shutdown()
+
+    # ---- early exit: battle saved from the service-channel summary ---------
+    # real case (2026-10-03 python.log): two battles left early; the full results
+    # never came, only the service-channel summary (xp/credits/isWinner/...) minutes
+    # later - the mod used to just log it and the battle never reached the dashboard.
+    svc = {"arenaUniqueID": 4242, "arenaTypeID": 16, "arenaCreateTime": 1790890735.9,
+           "bonusType": 1, "guiType": 1, "team": 1, "isWinner": -1, "isPrematureLeave": False,
+           "xp": 1500, "freeXP": 40, "credits": 30000, "crystal": 0,
+           "playerVehicles": {"1": {"vehTypeCompDescr": 1, "xp": 1500, "credits": 31000,
+                                    "markOfMastery": 2, "marksOnGun": 1,
+                                    "popUpRecords": [[526, 5307]]}}}
+    svc_cap = json.loads(json.dumps(capture))
+    svc_cap["kills"] = [{"t": 30.0, "victimVid": "7", "attackerVid": str(svc_cap.get("playerVehicleID")),
+                         "mine": True, "iDied": False},
+                        {"t": 90.0, "victimVid": str(svc_cap.get("playerVehicleID")), "attackerVid": "8",
+                         "mine": False, "iDied": True}]
+    prec = results_mod.parse_service_channel(svc, seed, capture=svc_cap, my_account_id=100)
+    check("early exit: record built from the summary", prec is not None)
+    if prec:
+        pp = prec["personal"]
+        check("early exit: flagged partial", prec.get("partial") is True)
+        check("early exit: loss detected from isWinner=-1 + team", prec["result"] == "lose", prec["result"])
+        check("early exit: xp/credits/mark kept", pp["xp"] == 1500 and pp["credits"] == 31000
+              and pp["markOfMastery"] == 2 and pp["freeXP"] == 40, pp)
+        check("early exit: damage and WN8 are unknown (None), not a fake 0",
+              pp["damage"] is None and pp["wn8"] is None and pp["blocked"] is None, pp)
+        check("early exit: frags counted from the live capture", pp["frags"] == 1, pp["frags"])
+        check("early exit: death taken from the capture", pp["survived"] is False)
+        check("early exit: other players' damage is unknown too",
+              all(pl["damage"] is None for t in prec["teams"].values() for pl in t["players"]))
+        ent = storage._index_entry(prec, "2026-10/4242.json.gz")
+        check("early exit: index entry carries partial + empty dmg",
+              ent.get("partial") is True and ent["dmg"] is None and ent["xp"] == 1500, ent)
+    nocap = results_mod.parse_service_channel(svc, seed, capture=None, my_account_id=100)
+    check("early exit: still saved when the capture is gone (client restarted)",
+          nocap is not None and nocap["personal"]["xp"] == 1500 and nocap.get("partial") is True)
+    check("early exit: frags unknown (None) without a capture",
+          nocap is not None and nocap["personal"]["frags"] is None)
+
+    saved = []
+    orig_save, orig_lobby = main_mod.storage.save_battle, ingame_dashboard._in_lobby
+    main_mod.storage.save_battle = lambda r: saved.append(r)
+    orig_seen = set(main_mod._seen_arenas)
+    try:
+        main_mod._service_pending.clear()
+        main_mod._service_pending[4242] = svc
+        ingame_dashboard._in_lobby = lambda: False
+        main_mod._flush_service_pending()
+        check("early exit: nothing is written to disk while a battle is running",
+              not saved and 4242 in main_mod._service_pending)
+        ingame_dashboard._in_lobby = lambda: True
+        main_mod._seen_arenas.add(4242)
+        main_mod._flush_service_pending()
+        check("early exit: skipped when the full results already arrived",
+              not saved and 4242 not in main_mod._service_pending)
+        main_mod._seen_arenas.discard(4242)
+        main_mod._service_pending[4242] = svc
+        main_mod._flush_service_pending()
+        check("early exit: saved from the summary once back in the garage",
+              len(saved) == 1 and saved[0].get("partial") is True and 4242 in main_mod._seen_arenas)
+    finally:
+        main_mod.storage.save_battle = orig_save
+        ingame_dashboard._in_lobby = orig_lobby
+        main_mod._service_pending.clear()
+        main_mod._seen_arenas.clear()
+        main_mod._seen_arenas.update(orig_seen)
+
     lazy_incremental_checks(**LAZY_ARGS)
 
     print("")

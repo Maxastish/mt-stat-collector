@@ -12,6 +12,7 @@ from statcollector import debug
 from statcollector import expected
 from statcollector import gameface_widget
 from statcollector import hotkey
+from statcollector import ingame_dashboard
 from statcollector import kttc_api
 from statcollector import logs
 from statcollector import moe_snapshot
@@ -30,6 +31,9 @@ _greeted_account_id = None
 _pending_replay_arena_id = None
 _pending_replay_mtime = None
 _pending_moe_tcd = None
+# arenaUniqueID -> service-channel summary still waiting to see whether the normal
+# full-results path delivers the battle first (see _flush_service_pending)
+_service_pending = {}
 
 
 def start():
@@ -90,6 +94,7 @@ def stop():
         battle_capture.remove()
         hotkey.remove()
         gameface_widget.remove()
+        ingame_dashboard.shutdown()
         moe_snapshot.remove()
         kttc_api.stop()
         try:
@@ -165,8 +170,54 @@ def _on_service_channel_message(messageId, message):
         logs.note("main: service-channel battleResults message: arenaUniqueID={0}, keys={1}",
                   data.get("arenaUniqueID"), list(data.keys()))
         debug.dump_dict_once("serviceChannelBattleResults", data)
+        uid = data.get("arenaUniqueID")
+        if uid and config.get("save_early_exit_battles", True):
+            _service_pending[uid] = data
+            import BigWorld
+            BigWorld.callback(10.0, _flush_service_pending)
     except Exception:
         logs.exception("main: _on_service_channel_message")
+
+
+def _flush_service_pending():
+    """Save battles whose full results never came (left before the end - for
+    those only this summary is ever delivered, minutes later, often while the
+    next battle is already running). Waits for the normal path first (10 s) and
+    only writes to disk in the garage, never during a battle."""
+    try:
+        if not _service_pending or not ingame_dashboard._in_lobby():
+            return
+        for uid in list(_service_pending):
+            data = _service_pending.pop(uid)
+            if uid in _seen_arenas:
+                continue  # the full results got there first
+            _save_from_service(uid, data)
+    except Exception:
+        logs.exception("main: _flush_service_pending")
+
+
+def _save_from_service(uid, data):
+    if _is_replay_playback():
+        return
+    _seen_arenas.add(uid)
+    cap = battle_capture.get_exact(uid)
+    record = results_mod.parse_service_channel(
+        data, expected.get(), capture=cap,
+        my_account_id=_my_account_id or _resolve_account_id())
+    if not record:
+        logs.warn("main: service-channel summary of arena {0} could not be parsed", uid)
+        return
+    storage.save_battle(record)
+    _remember_moe_tank(record)
+    m = record.get("map", {})
+    res = {"win": u"победа", "lose": u"поражение", "draw": u"ничья"}.get(record.get("result"), u"?")
+    p = record.get("personal", {})
+    logs.note("main: saved early-exit battle {0} from the service-channel summary "
+              "(capture: {1})", uid, "yes" if cap else "no")
+    _notify(u"бой записан (вышли до конца, неполные данные) · {0} · {1} · опыт {2}".format(
+        m.get("name") or u"?", res, p.get("xp") or 0))
+    kttc_api.enrich_accounts(_collect_account_ids(record))
+    battle_capture.forget(uid)
 
 
 def _unsubscribe_results():
@@ -241,6 +292,9 @@ def _on_account_show_gui(*args):
             moe_snapshot.capture_tank_soon(_pending_moe_tcd)
             _pending_moe_tcd = None
         _check_abandoned_battle()
+        if _service_pending:
+            import BigWorld
+            BigWorld.callback(3.0, _flush_service_pending)
         # extra safety net alongside the flush already attempted from
         # _handle() at the next battle's results - covers a slot refresh
         # that happens later than that for whatever reason, at essentially

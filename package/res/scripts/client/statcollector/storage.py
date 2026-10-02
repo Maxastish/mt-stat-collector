@@ -142,6 +142,14 @@ def _spawn_uv(record):
 
 
 def _index_entry(record, rel):
+    e = _index_entry_base(record, rel)
+    if record.get("partial"):
+        e["partial"] = True  # saved from the service-channel summary only (damage etc. unknown)
+        e["assist"] = None   # unknown, not 0 - the dashboard keeps it out of averages
+    return e
+
+
+def _index_entry_base(record, rel):
     p = record.get("personal", {})
     veh = p.get("vehicle", {})
     m = record.get("map", {})

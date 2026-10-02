@@ -1537,6 +1537,11 @@ function resultCell(r){var m={win:["pill-win","Победа"],lose:["pill-lose",
 function modeSuffixText(e){
   return (e.mode==="domination"||e.mode==="assault")?(e.modeName||e.mode):"";
 }
+// a battle left before the end only ever gets the game's short summary (xp, credits,
+// result, mark): damage / assist / WN8 stay empty and out of every average
+function partialMark(e){
+  return e&&e.partial?' <span class="muted" title="Вышли до конца боя: сохранены результат, опыт, серебро и отметка. Урон, ассист и WN8 игра для таких боёв не присылает.">≈</span>':'';
+}
 function battleTypeSuffix(e){
   var s=modeSuffixText(e);
   return s?' <span class="muted">('+esc(s)+')</span>':'';
@@ -1694,9 +1699,9 @@ function mapStats(){
   var st={};
   applyFilters(IDX,{skipMaps:true}).forEach(function(e){
     if(!e.map)return;
-    var m=st[e.map]||(st[e.map]={n:0,w:0,dmg:0,wn:0,wnN:0,sp:{},spN:0,uv:{}});
+    var m=st[e.map]||(st[e.map]={n:0,w:0,dmg:0,dn:0,wn:0,wnN:0,sp:{},spN:0,uv:{}});
     m.n++; if(e.result==="win")m.w++;
-    m.dmg+=e.dmg||0;
+    if(e.dmg!=null){m.dmg+=e.dmg;m.dn++;}
     if(e.wn8!=null&&!isNaN(e.wn8)){m.wn+=e.wn8;m.wnN++;}
     var g=e.spawnTeam?("t"+e.spawnTeam):e.spawnSide;
     if(g){
@@ -1708,7 +1713,7 @@ function mapStats(){
   Object.keys(st).forEach(function(k){
     var m=st[k], best=null;
     m.wr=m.n?100*m.w/m.n:null;
-    m.avgDmg=m.n?Math.round(m.dmg/m.n):null;
+    m.avgDmg=m.dn?Math.round(m.dmg/m.dn):null;
     m.avgWn8=m.wnN?Math.round(m.wn/m.wnN):null;
     Object.keys(m.sp).forEach(function(x){if(!best||m.sp[x]>m.sp[best])best=x;});
     m.spawnShare=best?Math.round(100*m.sp[best]/m.spN):0;
@@ -2948,14 +2953,14 @@ function fmtSessionDur(sec){
 function sessionStatsText(sess){
   var b=sess.battles,n=b.length;
   if(!n)return "";
-  var wins=0,dmgSum=0,wn8Sum=0,wn8N=0;
+  var wins=0,dmgSum=0,dmgN=0,wn8Sum=0,wn8N=0;
   b.forEach(function(e){
     if(e.result==="win")wins++;
-    dmgSum+=e.dmg||0;
+    if(e.dmg!=null){dmgSum+=e.dmg;dmgN++;}
     if(e.wn8!=null){wn8Sum+=e.wn8;wn8N++;}
   });
   var wr=Math.round(100*wins/n);
-  var parts=[wr+"% побед","ср. урон "+num(Math.round(dmgSum/n))];
+  var parts=[wr+"% побед","ср. урон "+(dmgN?num(Math.round(dmgSum/dmgN)):"—")];
   if(wn8N)parts.push("ср. WN8 "+num(Math.round(wn8Sum/wn8N)));
   return parts.join(" · ");
 }
@@ -3128,7 +3133,7 @@ function bindBattlesList(shown){
       '<td>'+esc(e.mapName||e.map||"?")+'</td>'+
       '<td>'+(e.spawnSide?esc(e.spawnSide):'')+'</td>'+
       '<td>'+esc(e.battleType||"")+battleTypeSuffix(e)+'</td>'+
-      '<td>'+resultCell(e.result)+'</td>'+
+      '<td>'+resultCell(e.result)+partialMark(e)+'</td>'+
       '<td>'+roman(e.tier)+'</td>'+
       '<td>'+nationFlag(e.nation)+'</td>'+
       '<td>'+classBadge(e["class"])+'</td>'+
@@ -3187,6 +3192,7 @@ function renderBattleView(id,highlightAid){
      '<div class="muted">'+fmtDate(rec.startedAt)+' · бой '+fmtDur(rec.duration)+' · '+esc(rec.battleType||"")+
      ' · респ: команда '+esc(rec.spawn&&rec.spawn.team||"?")+(rec.spawn&&rec.spawn.point?", точка "+rec.spawn.point:"")+
      (rec.spawn&&rec.spawn.pos?' <span class="muted">['+rec.spawn.pos.join(", ")+']</span>':"")+'</div>'+
+     (rec.partial?'<div class="muted" style="margin-top:6px">≈ Вышли до конца боя - игра прислала только итог: результат, опыт, серебро, отметку и награды. Урон, ассист, блок и WN8 для этого боя неизвестны (в средних не учитываются).</div>':'')+
      replayInfoHtml(id)+'</div>';
 
   // shared order everywhere a KPI row shows these stats together: combat
@@ -4189,12 +4195,13 @@ function renderSummary(root){
   document.getElementById("f-count").textContent="В выборке: "+list.length+" из "+IDX.length;
   bindFilters(render);
 
-  var n=list.length, wins=0,draws=0,dmg=0,xp=0,xpc=0,cr=0,bn=0,asst=0,wn8s=0,wn8n=0,surv=0,medals=0;
+  var n=list.length, dmgn=0, asstn=0, wins=0,draws=0,dmg=0,xp=0,xpc=0,cr=0,bn=0,asst=0,wn8s=0,wn8n=0,surv=0,medals=0;
   var mom={1:0,2:0,3:0,4:0};
   var byMap={},byTier={},byClass={},byMode={},byTank={},byServer={},byWeekday={};
   list.forEach(function(e){
     if(e.result==="win")wins++;else if(e.result==="draw")draws++;
-    dmg+=e.dmg||0;xp+=e.xp||0;xpc+=e.xpClean||0;cr+=e.credits||0;bn+=e.bonds||0;asst+=e.assist||0;
+    if(e.dmg!=null){dmg+=e.dmg;dmgn++;}if(e.assist!=null){asst+=e.assist;asstn++;}
+    xp+=e.xp||0;xpc+=e.xpClean||0;cr+=e.credits||0;bn+=e.bonds||0;
     if(e.wn8!=null){wn8s+=e.wn8;wn8n++;}
     if(e.survived)surv++;
     medals+=e.medals||0;
@@ -4220,8 +4227,8 @@ function renderSummary(root){
     kpi("Побед",pct(wr),wins+" П / "+(n-wins-draws)+" Пор"+(draws?" / "+draws+" Н":""),wrColor(wr))+
     kpi("Выжил",pct(n?100*surv/n:null))+
     kpi("Наград в выборке",num(medals))+
-    kpi("Ср. урон",n?num(dmg/n):"—",null,null,"damage")+
-    kpi("Ср. ассист",n?num(asst/n):"—",null,null,"assist")+
+    kpi("Ср. урон",dmgn?num(dmg/dmgn):"—",null,null,"damage")+
+    kpi("Ср. ассист",asstn?num(asst/asstn):"—",null,null,"assist")+
     kpi("Ср. серебро",n?num(cr/n):"—",null,null,"credits")+
     kpi("Ср. опыт",n?num(xp/n):"—",n?"чистый "+num(xpc/n):null,null,"xp")+
     kpi("Ср. боны",n?num(bn/n):"—",null,null,"bonds")+
@@ -4272,8 +4279,8 @@ function renderSummary(root){
 }
 function bucket(o,key,e){
   key=key||"?";
-  var b=o[key]||(o[key]={n:0,w:0,dmg:0,wn8s:0,wn8n:0,best:null,bestId:null});
-  b.n++;if(e.result==="win")b.w++;b.dmg+=e.dmg||0;if(e.wn8!=null){b.wn8s+=e.wn8;b.wn8n++;}
+  var b=o[key]||(o[key]={n:0,w:0,dmg:0,dn:0,wn8s:0,wn8n:0,best:null,bestId:null});
+  b.n++;if(e.result==="win")b.w++;if(e.dmg!=null){b.dmg+=e.dmg;b.dn++;}if(e.wn8!=null){b.wn8s+=e.wn8;b.wn8n++;}
   if(e.dmg!=null&&(b.best==null||e.dmg>b.best)){b.best=e.dmg;b.bestId=e.id;}
 }
 // orderKeys lets a caller (e.g. weekdays) force Пн..Вс order instead of the
@@ -4281,8 +4288,8 @@ function bucket(o,key,e){
 // rather than disappearing, so "0 battles on Tuesday" is visible, not silent.
 function bucketTable(title,o,orderKeys){
   var keys=orderKeys||Object.keys(o).sort(function(a,b){return o[b].n-o[a].n;});
-  var rows=keys.map(function(k){var b=o[k]||{n:0,w:0,dmg:0,wn8s:0,wn8n:0,best:null,bestId:null};var wr=b.n?100*b.w/b.n:null;
-    return '<tr><td>'+esc(k)+'</td><td>'+b.n+'</td><td>'+wrCell(wr)+'</td><td>'+num(b.n?b.dmg/b.n:0)+'</td><td>'+(b.wn8n?wn8Cell(b.wn8s/b.wn8n):"—")+'</td>'+
+  var rows=keys.map(function(k){var b=o[k]||{n:0,w:0,dmg:0,dn:0,wn8s:0,wn8n:0,best:null,bestId:null};var wr=b.n?100*b.w/b.n:null;
+    return '<tr><td>'+esc(k)+'</td><td>'+b.n+'</td><td>'+wrCell(wr)+'</td><td>'+num(b.dn?b.dmg/b.dn:0)+'</td><td>'+(b.wn8n?wn8Cell(b.wn8s/b.wn8n):"—")+'</td>'+
       '<td>'+(b.best!=null?'<span class="clickable" data-open-battle="'+esc(b.bestId)+'" style="text-decoration:underline;cursor:pointer">'+num(b.best)+'</span>':"—")+'</td></tr>';}).join("");
   return '<div class="card scroll"><h3>'+esc(title)+'</h3><table><thead><tr><th>'+esc(title.split(" ")[1]||"")+
     '</th><th>Боёв</th><th>% побед</th><th>Ср. урон</th><th>Ср. WN8</th><th>Лучший бой</th></tr></thead><tbody>'+
@@ -4301,7 +4308,7 @@ var HOUR_METRICS=[["dmg","Ср. урон"],["wn8","Ср. WN8"],["win","% поб�
 var HOUR_METRICS_RU={dmg:"ср. урон",wn8:"ср. WN8",win:"% побед"};
 function hourMetricValue(b,metric){
   if(!b.n)return null;
-  if(metric==="dmg")return b.dmg/b.n;
+  if(metric==="dmg")return b.dn?b.dmg/b.dn:null;
   if(metric==="win")return 100*b.w/b.n;
   if(metric==="wn8")return b.wn8n?b.wn8s/b.wn8n:null;
   return null;
@@ -4318,7 +4325,7 @@ function scaleColor(v,min,max){
 }
 function hourStripHtml(list){
   var byHour={};
-  for(var h=0;h<24;h++)byHour[h]={n:0,w:0,dmg:0,wn8s:0,wn8n:0,best:null,bestId:null};
+  for(var h=0;h<24;h++)byHour[h]={n:0,w:0,dmg:0,dn:0,wn8s:0,wn8n:0,best:null,bestId:null};
   list.forEach(function(e){if(!e.ts)return;bucket(byHour,new Date(e.ts*1000).getHours(),e);});
   var vals=[];
   for(h=0;h<24;h++){var v=hourMetricValue(byHour[h],HOUR_METRIC);if(v!=null)vals.push(v);}

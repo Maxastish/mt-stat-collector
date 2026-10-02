@@ -361,6 +361,104 @@ def parse(payload, expected_values, capture=None, my_account_id=None):
     return record
 
 
+def payload_from_service_channel(data, capture=None):
+    """Shape a service-channel battleResults message (our own summary only:
+    xp/credits/bonds/mark/popUpRecords/isWinner/team, no damage and no other
+    players) plus what the live capture knows (roster, kills, death) into the
+    ``common/players/vehicles/personal`` layout parse() understands. This is
+    the only data an early exit ever gets - the full results are never
+    delivered to a client that left the battle."""
+    capture = capture or {}
+    pvs = data.get("playerVehicles") or {}
+    tcd, pv = None, {}
+    for k, v in pvs.items():
+        if isinstance(v, dict):
+            tcd, pv = _int(k), v
+            break
+    team = _int_or_none(data.get("team")) or _int_or_none(capture.get("team"))
+    iw = data.get("isWinner")
+    if iw == 1:
+        winner = team or 0
+    elif iw is not None and iw < 0 and team in (1, 2):
+        winner = 2 if team == 1 else 1
+    else:
+        winner = 0
+    kills = capture.get("kills") or []
+    my_vid = capture.get("playerVehicleID")
+    i2a = capture.get("vehicleIdToAccount") or {}
+    i2t = capture.get("vehicleIdToTeam") or {}
+    names = capture.get("accountNames") or {}
+    a2tcd = capture.get("accountToTcd") or {}
+    killed_by, kills_of = {}, {}
+    for k in kills:
+        killed_by[str(k.get("victimVid"))] = k.get("attackerVid")
+        a = str(k.get("attackerVid"))
+        kills_of[a] = kills_of.get(a, 0) + 1
+    players, vehicles = {}, {}
+    for vid, acc in i2a.items():
+        nm = names.get(str(acc)) or {}
+        players[str(acc)] = {"name": nm.get("name") or u"", "clanAbbrev": nm.get("clan") or u"",
+                             "team": _int_or_none(i2t.get(vid))}
+        vd = {"accountDBID": _int(acc), "typeCompDescr": a2tcd.get(str(acc)),
+              "team": _int_or_none(i2t.get(vid)), "kills": kills_of.get(str(vid), 0),
+              "deathReason": 0 if str(vid) in killed_by else -1}
+        if str(vid) in killed_by:
+            vd["killerID"] = _int(killed_by[str(vid)])
+        vehicles[str(vid)] = [vd]
+    me = {"typeCompDescr": tcd, "team": team,
+          "xp": pv.get("xp", data.get("xp", 0)) or 0,
+          "freeXP": data.get("freeXP", 0) or 0,
+          "credits": pv.get("credits", data.get("credits", 0)) or 0,
+          "crystal": data.get("crystal", 0) or 0,
+          "markOfMastery": pv.get("markOfMastery", 0) or 0,
+          "marksOnGun": pv.get("marksOnGun", 0) or 0,
+          "dossierPopUps": pv.get("popUpRecords") or data.get("popUpRecords") or [],
+          "kills": kills_of.get(str(my_vid), 0) if my_vid is not None else 0,
+          "deathReason": 0 if any(k.get("iDied") for k in kills) else -1}
+    for k in kills:
+        if k.get("iDied"):
+            me["killerID"] = _int(k.get("attackerVid"))
+    if my_vid is not None and str(my_vid) in vehicles:
+        vehicles[str(my_vid)][0].update({"kills": me["kills"]})
+    return {
+        "arenaUniqueID": data.get("arenaUniqueID"),
+        "common": {"arenaUniqueID": data.get("arenaUniqueID"), "arenaTypeID": data.get("arenaTypeID"),
+                   "arenaCreateTime": data.get("arenaCreateTime"), "duration": 0,
+                   "winnerTeam": winner, "bonusType": data.get("bonusType"),
+                   "guiType": data.get("guiType")},
+        "players": players, "vehicles": vehicles,
+        "personal": {tcd: me, "avatar": {"team": team}},
+    }
+
+
+# stats the summary does not carry - left empty (None), never faked as 0, so
+# averages and WN8 are not dragged down by a battle whose damage is unknown
+_UNKNOWN_PERSONAL = ("damage", "assistRadio", "assistTrack", "assistStun", "blocked",
+                     "shots", "hits", "pens", "spotted", "droppedCapturePoints", "originalXP", "wn8")
+_UNKNOWN_PLAYER = ("damage", "assist", "blocked", "received", "spotted", "xp")
+
+
+def parse_service_channel(data, expected_values, capture=None, my_account_id=None):
+    """Battle record from the service-channel summary only (see
+    payload_from_service_channel); flagged ``partial`` so the dashboard says so."""
+    payload = payload_from_service_channel(data, capture)
+    record = parse(payload, expected_values, capture=capture, my_account_id=my_account_id)
+    if not record:
+        return None
+    p = record["personal"]
+    for k in _UNKNOWN_PERSONAL:
+        p[k] = None
+    p["accountId"] = p.get("accountId") or _int(my_account_id)
+    if not (capture or {}).get("kills") and not (capture or {}).get("playerVehicleID"):
+        p["frags"] = None  # no live capture (client restarted) - unknown, not 0
+    for team in (record.get("teams") or {}).values():
+        for pl in team.get("players", []) or []:
+            for k in _UNKNOWN_PLAYER:
+                pl[k] = None
+    record["partial"] = True
+    return record
+
+
 def _periphery_id():
     # which Lesta server/realm this battle was played on - reverse-
     # engineered from a real third-party mod (SessionStatistic) that reads
