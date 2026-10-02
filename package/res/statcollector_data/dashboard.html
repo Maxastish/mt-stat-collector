@@ -215,6 +215,7 @@
   .chip-class:hover{color:var(--fg);border-color:var(--accent)}
   .chip-class.on{background:var(--cc-fill,var(--cc));border-color:var(--accent);color:var(--fg);box-shadow:0 0 0 1px var(--accent) inset}
   .chip-class.on:hover{color:var(--fg)}
+  .chip.dim{opacity:.4}
   .chip-ico{width:14px;height:14px;object-fit:contain}
   /* nation chips: the flag fills the chip's background, anchored left and faded
      into the chip colour so text on the right stays readable at any chip width */
@@ -1464,7 +1465,7 @@ function defaultTypes(){
   return IDX.some(function(e){return e.battleType==="Случайный бой";})?["Случайный бой"]:[];
 }
 function emptyFilters(){
-  return {from:"",to:"",timeFrom:"",timeTo:"",session:"",maps:[],tanks:[],tiers:[],types:defaultTypes(),results:[],classes:[],nations:[],dmgMin:"",dmgMax:""};
+  return {from:"",to:"",timeFrom:"",timeTo:"",session:"",maps:[],tanks:[],tiers:[],types:defaultTypes(),results:[],classes:[],nations:[],spawns:[],dmgMin:"",dmgMax:""};
 }
 // bug report (2026-10-01, "не сохраняются фильтры при обновлении
 // страницы"): F only ever lived in memory - a plain F5 silently threw away
@@ -1533,6 +1534,7 @@ function applyFilters(list,opts){
     if(F.results.length&&F.results.indexOf(String(e.result))<0)return false;
     if(F.classes.length&&F.classes.indexOf(String(e["class"]))<0)return false;
     if(F.nations.length&&F.nations.indexOf(String(e.nation))<0)return false;
+    if(!opts.skipSpawns&&F.spawns&&F.spawns.length&&F.spawns.indexOf(String(e.spawnTeam))<0)return false;
     if(F.dmgMin!==""&&(e.dmg||0)<+F.dmgMin)return false;
     if(F.dmgMax!==""&&(e.dmg||0)>+F.dmgMax)return false;
     return true;
@@ -1593,6 +1595,29 @@ function mapStats(){
 var SIDE_UV={"право":[0.9,0.5],"лево":[0.1,0.5],"верх":[0.5,0.1],"низ":[0.5,0.9]};
 function fmtCount(n){return n>=1000?Math.floor(n/1000)+"к+":String(n);}
 
+// "Респ" filter, next to the map picker: which of the two starting bases (our
+// team 1 or 2 - spawnTeam) the battle began at. With exactly one map selected
+// each chip also says which side of that map the base is on (the most common
+// spawnSide of those battles); counts follow every other active filter.
+function spawnFilterHtml(){
+  var info={};
+  applyFilters(IDX,{skipSpawns:true}).forEach(function(e){
+    if(!e.spawnTeam)return;
+    var t=String(e.spawnTeam), i=info[t]||(info[t]={n:0,sides:{}});
+    i.n++;
+    if(e.spawnSide)i.sides[e.spawnSide]=(i.sides[e.spawnSide]||0)+1;
+  });
+  var chips=["1","2"].map(function(t){
+    var i=info[t], label="Респ "+t;
+    if(F.maps.length===1&&i){
+      var best=null;Object.keys(i.sides).forEach(function(k){if(!best||i.sides[k]>i.sides[best])best=k;});
+      if(best)label+=" · "+best;
+    }
+    if(i)label+=" ("+i.n+")";
+    return chip("spawn",t,label,i?null:"dim",(F.spawns||[]).indexOf(t)>=0);
+  }).join("");
+  return '<div class="chipgroup" style="margin-top:8px"><label>Респ</label><div class="chiprow" data-group="spawn">'+chips+'</div></div>';
+}
 function mapTiles(maps,mapNames,selected,counts){
   counts=counts||{};
   var urlFn=MAP_ART_MODE?loadingArtURL:minimapURL;
@@ -1621,8 +1646,8 @@ function mapTiles(maps,mapNames,selected,counts){
       '<div class="mt-img"><img src="'+urlFn(m)+'" alt="" onerror="this.style.display=\'none\'">'+dot+'</div>'+
       '<span class="mt-name">'+esc(nm)+'</span>'+rows+'</div>';
   }).join("")+'</div>'+
-  '<div class="map-legend">Под каждой картой: <b>боёв</b> - сколько сыграно, <b>побед</b> - винрейт, <b>WN8</b> - средний WN8 на этой карте. '+
-    '<i class="sp-dot"></i>Жёлтая точка на карте - где ты чаще всего появляешься в начале боя (нет точки - явного места нет).</div>';
+  spawnFilterHtml()+
+  '<div class="map-legend"><i class="sp-dot"></i>- самый частый респ</div>';
 }
 // toggle the map picker between the minimap thumbnail and the loading-
 // screen splash art - just swaps each tile's <img src>, no full re-render.
@@ -1719,7 +1744,7 @@ function syncFiltersFromForm(){
   F.dmgMin=clampDmg(val("f-dmgmin"));F.dmgMax=clampDmg(val("f-dmgmax"));
   F.maps=mapTilesVal();F.tanks=chipVal("tank");F.tiers=chipVal("tier");
   F.types=chipVal("type");F.results=chipVal("result");
-  F.classes=chipVal("class");F.nations=chipVal("nation");
+  F.classes=chipVal("class");F.nations=chipVal("nation");F.spawns=chipVal("spawn");
 }
 // request (2026-10-01, default ON): re-applies the filter immediately
 // instead of waiting for "Применить" - called from bindFilters() below for
