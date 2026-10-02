@@ -147,6 +147,12 @@
   .maptile.dim{opacity:.35}
   .maptile-count{position:absolute;top:5px;right:5px;background:rgba(0,0,0,.6);color:var(--fg);
     font-size:10px;line-height:1;padding:2px 5px;font-weight:700}
+  .maptile-stat{display:block;font-style:normal;font-size:10px;color:var(--muted);margin-top:1px;white-space:nowrap}
+  .sp-mark{position:absolute;width:16px;height:16px;border-radius:50%;background:#ffd23f;color:#111;
+    font-size:9px;line-height:16px;text-align:center;font-style:normal;font-weight:900;
+    box-shadow:0 0 0 2px rgba(0,0,0,.7),0 0 8px #ffd23f;pointer-events:none}
+  .sp-r{right:6px;top:23px}.sp-l{left:6px;top:23px}.sp-t{top:6px;left:calc(50% - 8px)}.sp-b{top:44px;left:calc(50% - 8px)}
+  .gm-icon{height:34px;vertical-align:middle;margin-right:4px}
   .maplabel{display:block;font-size:10px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;
     color:var(--muted);margin:2px 0 6px;font-family:var(--font-head)}
   .rangepair{display:flex;flex-wrap:wrap;gap:14px;align-items:flex-end;margin-bottom:8px}
@@ -1152,6 +1158,20 @@ function gunMarksStars(n){
   for(var i=0;i<3;i++)s+=(i<n?"★":"☆");
   return s;
 }
+// per-nation "отличительная отметка" icons from the tanki.su encyclopedia
+// (achievement marksOnGun, options 1/2/3, size 95x85 - confirmed live). They
+// are per *nation*, not per tank: tanks with their own mark style still show
+// their nation's icon (the real per-style look only exists as 3D decals in
+// the client). Falls back to the star text.
+var MARKS_ICON_CDN="https://api.tanki.su/static/2.80.1/wot/encyclopedia/marksOnGun/95x85/";
+function gunMarksIcon(n,nation){
+  var stars=gunMarksStars(n);
+  if(!n||!nation)return stars;
+  return '<span class="gm-wrap"><img class="gm-icon" src="'+MARKS_ICON_CDN+encodeURIComponent(nation)+'_'+n+(n===1?'_mark':'_marks')+'.png" '+
+    'alt="'+stars+'" title="'+n+' '+(n===1?'отметка':'отметки')+' на орудии" '+
+    'onerror="this.style.display=\'none\';this.nextElementSibling.style.display=\'inline\'">'+
+    '<span style="display:none">'+stars+'</span></span>';
+}
 function prevGunMarks(rec){
   var tank=rec.personal&&rec.personal.vehicle&&rec.personal.vehicle.name;
   if(!tank)return null;
@@ -1486,20 +1506,59 @@ function mapCounts(){
   });
   return counts;
 }
+// per-map stats under every other active filter, same scope as mapCounts():
+// winrate, avg damage, avg WN8 (battles with a WN8 only) and the most common
+// spawn side (spawnSide = лево/право/верх/низ, see storage._spawn_side) - the
+// side is only reported when it is a clear habit (>=3 samples, >=55%).
+function mapStats(){
+  var st={};
+  applyFilters(IDX,{skipMaps:true}).forEach(function(e){
+    if(!e.map)return;
+    var m=st[e.map]||(st[e.map]={n:0,w:0,dmg:0,wn:0,wnN:0,sp:{},spN:0});
+    m.n++; if(e.result==="win")m.w++;
+    m.dmg+=e.dmg||0;
+    if(e.wn8!=null&&!isNaN(e.wn8)){m.wn+=e.wn8;m.wnN++;}
+    if(e.spawnSide){m.sp[e.spawnSide]=(m.sp[e.spawnSide]||0)+1;m.spN++;}
+  });
+  Object.keys(st).forEach(function(k){
+    var m=st[k], best=null;
+    m.wr=m.n?100*m.w/m.n:null;
+    m.avgDmg=m.n?Math.round(m.dmg/m.n):null;
+    m.avgWn8=m.wnN?Math.round(m.wn/m.wnN):null;
+    Object.keys(m.sp).forEach(function(x){if(!best||m.sp[x]>m.sp[best])best=x;});
+    m.spawnShare=best?Math.round(100*m.sp[best]/m.spN):0;
+    m.spawn=(best&&m.spN>=3&&m.sp[best]/m.spN>=0.55)?best:null;
+  });
+  return st;
+}
+var SPAWN_ARROW={"право":["▶","r"],"лево":["◀","l"],"верх":["▲","t"],"низ":["▼","b"]};
 function fmtCount(n){return n>=1000?Math.floor(n/1000)+"к+":String(n);}
 
 function mapTiles(maps,mapNames,selected,counts){
   counts=counts||{};
   var urlFn=MAP_ART_MODE?loadingArtURL:minimapURL;
+  var stats=mapStats();
   return '<div class="mappicker" id="f-maps-picker">'+maps.map(function(m){
     var sel=selected.indexOf(m)>=0;
-    var c=counts[m]||0;
-    return '<div class="maptile'+(sel?" sel":"")+(c?"":" dim")+'" data-map="'+esc(m)+'" title="'+
-      esc(mapNames[m]||m)+(c?" - "+c+" боёв под фильтр":" - нет боёв под текущий фильтр")+'">'+
+    var c=counts[m]||0, ms=stats[m];
+    var tip=esc(mapNames[m]||m)+(c?" - "+c+" боёв под фильтр":" - нет боёв под текущий фильтр");
+    var statHtml="", arrow="";
+    if(c&&ms){
+      tip+="\nпобед: "+ms.wr.toFixed(1)+"%, ср. урон: "+num(ms.avgDmg)+", ср. WN8: "+(ms.avgWn8==null?"—":num(ms.avgWn8))+
+        (ms.spN?"\nчаще всего респ: "+(ms.spawn||"нет явного")+(ms.spN?" ("+ms.spawnShare+"% из "+ms.spN+")":""):"");
+      statHtml='<em class="maptile-stat"><b style="color:'+wrColor(ms.wr)+'">'+Math.round(ms.wr)+'%</b> · '+
+        '<b style="color:'+wn8Color(ms.avgWn8)+'">'+(ms.avgWn8==null?"—":num(ms.avgWn8))+'</b></em>'+
+        '<em class="maptile-stat">⌀ '+num(ms.avgDmg)+'</em>';
+      var a=ms.spawn&&SPAWN_ARROW[ms.spawn];
+      if(a)arrow='<i class="sp-mark sp-'+a[1]+'">'+a[0]+'</i>';
+    }
+    return '<div class="maptile'+(sel?" sel":"")+(c?"":" dim")+'" data-map="'+esc(m)+'" title="'+tip+'">'+
       '<img src="'+urlFn(m)+'" alt="" onerror="this.style.display=\'none\'">'+
+      arrow+
       (c?'<b class="maptile-count">'+fmtCount(c)+'</b>':'')+
-      '<span>'+esc(mapNames[m]||m)+'</span></div>';
-  }).join("")+'</div>';
+      '<span>'+esc(mapNames[m]||m)+'</span>'+statHtml+'</div>';
+  }).join("")+'</div>'+
+  '<div class="muted" style="font-size:10px;margin-top:4px">на плитке: винрейт · WN8, ⌀ - средний урон; жёлтая стрелка - где чаще всего твой респ</div>';
 }
 // toggle the map picker between the minimap thumbnail and the loading-
 // screen splash art - just swaps each tile's <img src>, no full re-render.
@@ -2628,7 +2687,7 @@ function renderBattles(root){
       '<td>'+roman(e.tier)+'</td>'+
       '<td>'+nationFlag(e.nation)+'</td>'+
       '<td>'+classBadge(e["class"])+'</td>'+
-      '<td'+(e.nation?' style="background:'+(NATION_COLOR[e.nation]||"#5a6472")+'22"':'')+'>'+esc(e.tankName||e.tank||"?")+'</td>'+
+      '<td'+(CLASS_COLOR[e["class"]]?' style="background:'+CLASS_COLOR[e["class"]]+'22;color:'+CLASS_COLOR[e["class"]]+'"':'')+'>'+esc(e.tankName||e.tank||"?")+'</td>'+
       '<td>'+tankValCell(e.dmg,e.wn8)+'</td><td>'+num(e.frags)+'</td><td>'+num(e.assist)+'</td><td>'+num(e.blocked)+'</td>'+
       '<td>'+tankValCell(e.xp,e.wn8)+'</td><td>'+wn8Cell(e.wn8)+'</td><td>'+num(e.credits)+'</td>'+
       '<td>'+masteryBadge(e.mastery,true)+'</td></tr>';
@@ -2676,7 +2735,7 @@ function openBattle(id,fromHistory,highlightAid){
   // the tank got reselected in the garage before/after. Falls back to the
   // discrete-star delta above (always available) when it doesn't.
   var moe=(v.name)?moeBracket(v.name,rec.startedAt):{before:null,after:null};
-  var gmValue=gunMarksStars(p.marksOnGun);
+  var gmValue=gunMarksIcon(p.marksOnGun,v.nation);
   if(moe.after)gmValue=moe.after.damageRating.toFixed(1)+"% "+gmValue;
   if(moe.before&&moe.after){
     var moeDelta=moe.after.damageRating-moe.before.damageRating;
