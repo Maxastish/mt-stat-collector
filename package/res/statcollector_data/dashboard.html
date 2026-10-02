@@ -302,13 +302,11 @@
   .medal{background:var(--panel2);border:1px solid var(--line);padding:8px 10px;display:flex;align-items:center;gap:10px}
   .medal-icon{width:56px;height:56px;object-fit:contain;flex:none}
   .medal-name{font-size:12px;line-height:1.3}
-  .mini-medals{display:flex;gap:3px;flex-wrap:wrap;max-width:170px}
-  /* matches .mastery-icon-sm (28px) - same roster-table context (the Бои
-     table's "Награды"/"ЗНАК" columns sit right next to each other), and
-     that one was already bumped up from 18px for being too small to read
-     at a glance (see its own comment above); these were left behind at the
-     old size. */
-  .mini-medal-icon{width:28px;height:28px;object-fit:contain;filter:drop-shadow(0 0 1px rgba(0,0,0,.6))}
+  /* 48px = .mastery-icon-lg, per explicit feedback (2026-10); max-width fits
+     three icons per row (3*48 + 2*3 gap) so the roster's "Награды" column
+     wraps into rows instead of stretching the table. */
+  .mini-medals{display:flex;gap:3px;flex-wrap:wrap;max-width:150px}
+  .mini-medal-icon{width:48px;height:48px;object-fit:contain;filter:drop-shadow(0 0 1px rgba(0,0,0,.6))}
   .muted{color:var(--muted)}
   .empty{color:var(--muted);padding:30px;text-align:center}
   .back{background:none;border:1px solid var(--line);color:var(--muted);padding:5px 12px;cursor:pointer;
