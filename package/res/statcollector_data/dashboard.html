@@ -1054,15 +1054,23 @@ function replayInfoHtml(id){
     'проводнике (двойной клик запустит его в клиенте):<br>'+
     '<code style="font-size:11px;user-select:all">'+esc(full.replace(/\//g,"\\"))+'</code></div>';
 }
-// Awards too common to be interesting ("Боец", "Костолом", "Огонь на
-// поражение" - real feedback 2026-10; achievements_ru.json has no category
-// field to group them by, so this is an explicit list). Hidden from *display*
-// only, by WG-internal record/icon name (the one identifier that's always
-// present and stable) - storage/aggregate.json still keeps every award, per
-// the "never discard capture data" policy. Deliberately limited to the three
-// the user named; extend only on explicit confirmation.
+// Awards hidden from *display* only (storage/aggregate.json still keeps every
+// award, per the "never discard capture data" policy). Keyed by WG-internal
+// record/icon name - the one identifier that is always present and stable.
+// As of 2026-10-02: the whole "Памятные знаки" category (section=memorial
+// in the tanki.su encyclopedia API, tokens listed below), the common
+// "Боец"/"Огонь на поражение" (special section), and three "Этапные награды"
+// (section=class) medals: Кей, Самохин, Экинс. Other class medals stay visible.
 var NOISY_ACHIEVEMENT_ICONS={
-  fighter:1,bonecrusher:1,shootToKill:1
+  fighter:1,shootToKill:1,medalKay:1,medalSamokhin:1,medalEkins:1,
+  ParagonsFirstElevenVehicle:1,arsonist:1,bonecrusher:1,charmed:1,comp7Season1:1,
+  comp7_2023_1:1,comp7_3_1:1,comp7_3_2:1,comp7_3_3:1,comp7_3_4:1,comp7_4_1:1,comp7_4_2:1,
+  comp7_4_3:1,comp7_4_4:1,comp7_5_1:1,comp7_5_2:1,comp7_5_3:1,comp7_5_4:1,comp7_6_1:1,
+  demolition:1,even:1,firstMerit:1,histBattle1_historyLessons:1,
+  histBattle2_historyLessons:1,histBattle3_historyLessons:1,histBattle4_historyLessons:1,
+  histBattle5_historyLessons:1,histBattle6_historyLessons:1,ironMan:1,mapboxSeason1:1,
+  mapboxSeason2:1,mapboxSeason3:1,mapboxUniversal:1,medalMonolith:1,mt_comp_3_1:1,
+  newMeritPM2:1,onboardingMedal:1,personalMissionsThird:1,sturdy:1,tankwomen:1
 };
 function isNoisyAchievement(a){
   if(!a)return false;
