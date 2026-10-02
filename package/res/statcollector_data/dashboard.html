@@ -2772,6 +2772,7 @@ function drawBattleStream(box,rec,onMapSelect){
     if(b&&id===myId&&(st.shots||[]).length){
       ctx.fillStyle="rgba(90,169,230,.4)";
       st.shots.forEach(function(s){
+        if((s[0]||0)>t)return;
         var q=xy(s[1],s[2]);if(!q)return;
         ctx.beginPath();ctx.arc(q[0],q[1],2.5,0,7);ctx.fill();
       });
