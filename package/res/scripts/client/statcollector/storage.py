@@ -126,6 +126,21 @@ def _spawn_side(record):
         return None
 
 
+def _spawn_uv(record):
+    # normalized (u, v) of our spawn on the map, same orientation as the route
+    # map / minimap thumbnail (u: left->right, v: top->bottom) - lets the
+    # dashboard put a dot where we usually spawn instead of a coarse side name.
+    try:
+        pos = (record.get("spawn") or {}).get("pos")
+        bounds = (record.get("stream") or {}).get("mapBounds")
+        if not pos or not bounds or len(pos) < 3:
+            return None
+        _, u, v = _cell(bounds, pos[0], pos[2])
+        return [round(u, 3), round(v, 3)]
+    except Exception:
+        return None
+
+
 def _index_entry(record, rel):
     p = record.get("personal", {})
     veh = p.get("vehicle", {})
@@ -167,6 +182,7 @@ def _index_entry(record, rel):
         "spawnTeam": sp.get("team"),
         "spawnPoint": sp.get("point"),
         "spawnSide": _spawn_side(record),
+        "spawnUV": _spawn_uv(record),
         # raw Lesta peripheryID (realm/server) - no id->"EU1"-style name
         # mapping exists yet (see openPlayer()'s "Сервера" section in
         # dashboard.html, which already punted on this same question for

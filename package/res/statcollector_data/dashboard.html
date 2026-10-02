@@ -148,10 +148,8 @@
   .maptile-count{position:absolute;top:5px;right:5px;background:rgba(0,0,0,.6);color:var(--fg);
     font-size:10px;line-height:1;padding:2px 5px;font-weight:700}
   .maptile-stat{display:block;font-style:normal;font-size:10px;color:var(--muted);margin-top:1px;white-space:nowrap}
-  .sp-mark{position:absolute;width:16px;height:16px;border-radius:50%;background:#ffd23f;color:#111;
-    font-size:9px;line-height:16px;text-align:center;font-style:normal;font-weight:900;
-    box-shadow:0 0 0 2px rgba(0,0,0,.7),0 0 8px #ffd23f;pointer-events:none}
-  .sp-r{right:6px;top:23px}.sp-l{left:6px;top:23px}.sp-t{top:6px;left:calc(50% - 8px)}.sp-b{top:44px;left:calc(50% - 8px)}
+  .sp-dot{position:absolute;width:11px;height:11px;margin:-5px 0 0 -5px;border-radius:50%;background:#ffd23f;
+    box-shadow:0 0 0 2px rgba(0,0,0,.75),0 0 9px 2px #ffd23f;pointer-events:none}
   .gm-icon{height:34px;vertical-align:middle;margin-right:4px}
   .maplabel{display:block;font-size:10px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;
     color:var(--muted);margin:2px 0 6px;font-family:var(--font-head)}
@@ -205,6 +203,18 @@
   .chip:hover{border-color:#3a4354;color:var(--fg)}
   .chip.on{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
   .chip.on:hover{color:var(--accent-ink)}
+  .chip-class{color:var(--cc);border-color:color-mix(in srgb,var(--cc) 45%,var(--line));display:inline-flex;align-items:center;gap:4px}
+  .chip-class:hover{color:var(--cc);border-color:var(--cc)}
+  .chip-class.on{background:var(--cc);border-color:var(--cc);color:#0e1116}
+  .chip-class.on:hover{color:#0e1116}
+  .chip-ico{width:14px;height:14px;object-fit:contain}
+  /* nation chips: the flag fills the chip's background, anchored left and faded
+     into the chip colour so text on the right stays readable at any chip width */
+  .chip-nation.has-flag{padding-left:24px;background-repeat:no-repeat;background-position:left,left center;
+    background-size:100% 100%,auto 100%;
+    background-image:linear-gradient(90deg,rgba(0,0,0,0) 0,var(--panel2) 92%),var(--flag)}
+  .chip-nation.has-flag:hover{color:var(--fg)}
+  .chip-nation.has-flag.on{background-image:linear-gradient(90deg,rgba(var(--accent-rgb),.3) 0,var(--accent) 88%),var(--flag)}
   .chip.res-win.on{background:var(--win);border-color:var(--win);color:#0e1409}
   .chip.res-lose.on{background:var(--lose);border-color:var(--lose);color:#160a06}
   .chip.res-draw.on{background:var(--draw);border-color:var(--draw);color:#181305}
@@ -1183,6 +1193,18 @@ function prevGunMarks(rec){
   });
   return best?best.marksOnGun:null;
 }
+// any snapshot of this tank, closest in time - last resort so a battle without
+// a snapshot on either side still shows a (marked "~") percentage
+function moeNearest(tank,ts){
+  var best=null;
+  (D.moeSnapshots||[]).forEach(function(s){
+    if(s.tank!==tank)return;
+    if(!best||Math.abs(s.ts-ts)<Math.abs(best.ts-ts))best=s;
+  });
+  return best;
+}
+// WoT awards 1/2/3 marks at 65/85/95% of the tank's damage rating
+function marksFromPct(x){return x>=95?3:x>=85?2:x>=65?1:0;}
 function moeBracket(tank,ts){
   var before=null,after=null;
   (D.moeSnapshots||[]).forEach(function(s){
@@ -1514,11 +1536,16 @@ function mapStats(){
   var st={};
   applyFilters(IDX,{skipMaps:true}).forEach(function(e){
     if(!e.map)return;
-    var m=st[e.map]||(st[e.map]={n:0,w:0,dmg:0,wn:0,wnN:0,sp:{},spN:0});
+    var m=st[e.map]||(st[e.map]={n:0,w:0,dmg:0,wn:0,wnN:0,sp:{},spN:0,uv:{}});
     m.n++; if(e.result==="win")m.w++;
     m.dmg+=e.dmg||0;
     if(e.wn8!=null&&!isNaN(e.wn8)){m.wn+=e.wn8;m.wnN++;}
-    if(e.spawnSide){m.sp[e.spawnSide]=(m.sp[e.spawnSide]||0)+1;m.spN++;}
+    var g=e.spawnTeam?("t"+e.spawnTeam):e.spawnSide;
+    if(g){
+      m.sp[g]=(m.sp[g]||0)+1;m.spN++;
+      var q=e.spawnUV||SIDE_UV[e.spawnSide];
+      if(q)(m.uv[g]||(m.uv[g]=[])).push(q);
+    }
   });
   Object.keys(st).forEach(function(k){
     var m=st[k], best=null;
@@ -1527,11 +1554,21 @@ function mapStats(){
     m.avgWn8=m.wnN?Math.round(m.wn/m.wnN):null;
     Object.keys(m.sp).forEach(function(x){if(!best||m.sp[x]>m.sp[best])best=x;});
     m.spawnShare=best?Math.round(100*m.sp[best]/m.spN):0;
-    m.spawn=(best&&m.spN>=3&&m.sp[best]/m.spN>=0.55)?best:null;
+    // a spawn "habit" = one spawn group (our team's base, else the coarse side)
+    // holding a strict majority of the battles that have spawn data
+    m.spawnDot=null;
+    if(best&&m.sp[best]*2>m.spN){
+      var us=m.uv[best]||[];
+      if(us.length){
+        var su=0,sv=0;us.forEach(function(q){su+=q[0];sv+=q[1];});
+        m.spawnDot=[su/us.length,sv/us.length];
+      }else if(SIDE_UV[best])m.spawnDot=SIDE_UV[best];
+    }
   });
   return st;
 }
-var SPAWN_ARROW={"право":["▶","r"],"лево":["◀","l"],"верх":["▲","t"],"низ":["▼","b"]};
+// fallback position for battles saved before spawnUV existed: middle of the edge
+var SIDE_UV={"право":[0.9,0.5],"лево":[0.1,0.5],"верх":[0.5,0.1],"низ":[0.5,0.9]};
 function fmtCount(n){return n>=1000?Math.floor(n/1000)+"к+":String(n);}
 
 function mapTiles(maps,mapNames,selected,counts){
@@ -1545,12 +1582,16 @@ function mapTiles(maps,mapNames,selected,counts){
     var statHtml="", arrow="";
     if(c&&ms){
       tip+="\nпобед: "+ms.wr.toFixed(1)+"%, ср. урон: "+num(ms.avgDmg)+", ср. WN8: "+(ms.avgWn8==null?"—":num(ms.avgWn8))+
-        (ms.spN?"\nчаще всего респ: "+(ms.spawn||"нет явного")+(ms.spN?" ("+ms.spawnShare+"% из "+ms.spN+")":""):"");
+        (ms.spN?"\nжёлтая точка - где ты чаще всего респишься"+(ms.spawnDot?" ("+ms.spawnShare+"% боёв из "+ms.spN+")":": явного места нет, респы делятся примерно поровну"):"");
       statHtml='<em class="maptile-stat"><b style="color:'+wrColor(ms.wr)+'">'+Math.round(ms.wr)+'%</b> · '+
-        '<b style="color:'+wn8Color(ms.avgWn8)+'">'+(ms.avgWn8==null?"—":num(ms.avgWn8))+'</b></em>'+
-        '<em class="maptile-stat">⌀ '+num(ms.avgDmg)+'</em>';
-      var a=ms.spawn&&SPAWN_ARROW[ms.spawn];
-      if(a)arrow='<i class="sp-mark sp-'+a[1]+'">'+a[0]+'</i>';
+        '<b style="color:'+wn8Color(ms.avgWn8)+'">'+(ms.avgWn8==null?"—":num(ms.avgWn8))+'</b></em>';
+      if(ms.spawnDot){
+        // dot at the average spawn position on the (cover-cropped, square)
+        // minimap thumbnail: 86px wide, middle 57px of the 86px height visible
+        var dx=3+ms.spawnDot[0]*86, dy=3+ms.spawnDot[1]*86-14.5;
+        dy=Math.max(5,Math.min(55,dy));dx=Math.max(5,Math.min(81,dx));
+        arrow='<i class="sp-dot" style="left:'+dx.toFixed(1)+'px;top:'+dy.toFixed(1)+'px"></i>';
+      }
     }
     return '<div class="maptile'+(sel?" sel":"")+(c?"":" dim")+'" data-map="'+esc(m)+'" title="'+tip+'">'+
       '<img src="'+urlFn(m)+'" alt="" onerror="this.style.display=\'none\'">'+
@@ -1558,7 +1599,7 @@ function mapTiles(maps,mapNames,selected,counts){
       (c?'<b class="maptile-count">'+fmtCount(c)+'</b>':'')+
       '<span>'+esc(mapNames[m]||m)+'</span>'+statHtml+'</div>';
   }).join("")+'</div>'+
-  '<div class="muted" style="font-size:10px;margin-top:4px">на плитке: винрейт · WN8, ⌀ - средний урон; жёлтая стрелка - где чаще всего твой респ</div>';
+  '<div class="muted" style="font-size:10px;margin-top:4px">на плитке: винрейт · средний WN8; жёлтая точка - где ты чаще всего респишься (если явного места нет, точки нет)</div>';
 }
 // toggle the map picker between the minimap thumbnail and the loading-
 // screen splash art - just swaps each tile's <img src>, no full re-render.
@@ -1608,7 +1649,19 @@ function chip(group,value,label,extraClass,sel){
   return '<button type="button" class="chip'+(extraClass?" "+extraClass:"")+(sel?" on":"")+
     '" data-group="'+esc(group)+'" data-value="'+esc(value)+'">'+esc(label)+'</button>';
 }
+function chipClass(group,value,label,sel){
+  var col=CLASS_COLOR[value]||"#5a6472";
+  return '<button type="button" class="chip chip-class'+(sel?" on":"")+'" data-group="'+esc(group)+'" data-value="'+esc(value)+
+    '" style="--cc:'+col+'"><img class="chip-ico" src="'+CLASS_ICON_CDN+encodeURIComponent(value)+'.png" alt="" onerror="this.style.display=\'none\'">'+esc(label)+'</button>';
+}
+function chipNation(group,value,label,sel){
+  var flag=(value&&value!=="intunion")?' style="--flag:url('+NATION_FLAG_CDN+encodeURIComponent(value)+'_131x31.png)"':'';
+  return '<button type="button" class="chip chip-nation'+(flag?" has-flag":"")+(sel?" on":"")+'" data-group="'+esc(group)+
+    '" data-value="'+esc(value)+'"'+flag+'>'+esc(label)+'</button>';
+}
 function chipRow(group,values,labelFn,selected){
+  if(group==="class")return values.map(function(v){return chipClass(group,v,classRu(v),selected.indexOf(String(v))>=0);}).join("");
+  if(group==="nation")return values.map(function(v){return chipNation(group,v,nationRu(v),selected.indexOf(String(v))>=0);}).join("");
   return values.map(function(v){return chip(group,v,labelFn?labelFn(v):v,null,selected.indexOf(String(v))>=0);}).join("");
 }
 function tankChipsHtml(namesMap,selected,query){
@@ -2735,19 +2788,25 @@ function openBattle(id,fromHistory,highlightAid){
   // the tank got reselected in the garage before/after. Falls back to the
   // discrete-star delta above (always available) when it doesn't.
   var moe=(v.name)?moeBracket(v.name,rec.startedAt):{before:null,after:null};
-  var gmValue=gunMarksIcon(p.marksOnGun,v.nation);
-  if(moe.after)gmValue=moe.after.damageRating.toFixed(1)+"% "+gmValue;
+  // percent from the garage dossier snapshot (exact when one sits after the
+  // battle, "~" when only an earlier/other one exists); the mark count is
+  // derived from that percent when we have it - the post-battle marksOnGun
+  // field is not reliable outside random battles
+  var moeNow=moe.after||moe.before||(v.name?moeNearest(v.name,rec.startedAt):null);
+  var isRandom=rec.battleTypeId===1;
+  var marksShown=moeNow?marksFromPct(moeNow.damageRating):(isRandom?p.marksOnGun:null);
+  var gmValue=marksShown==null?"—":gunMarksIcon(marksShown,v.nation);
+  if(moeNow)gmValue=(moe.after?"":"~")+moeNow.damageRating.toFixed(1)+"% "+gmValue;
   if(moe.before&&moe.after){
     var moeDelta=moe.after.damageRating-moe.before.damageRating;
     gmSub="было "+moe.before.damageRating.toFixed(1)+"% → "+moe.after.damageRating.toFixed(1)+"% ("+
-      (moeDelta>=0?"+":"")+moeDelta.toFixed(1)+"%) · "+gmSub;
-  }else if(rec.battleTypeId!==1){
+      (moeDelta>=0?"+":"")+moeDelta.toFixed(1)+"%)";
+  }else if(!isRandom){
     // confirmed in game (2026-09): WG only computes the real marks-of-excellence
-    // % in random battles - event/special queues (Ваффентрагер. Резонанс,
-    // Алаид Б, ...) never get one, no matter how many snapshots accumulate.
-    // Say so plainly instead of leaving "первый бой на этом танке" looking
-    // like data that's just still on its way.
-    gmSub="% не считается вне случайных боёв · "+gmSub;
+    // % in random battles - event/special queues never get one
+    gmSub=moeNow?"в этом режиме игра % не считает; показан снимок гаража (~)":"в этом режиме игра % не считает, снимка гаража нет";
+  }else if(moeNow){
+    gmSub=(moe.after?"":"~ % по ближайшему снимку гаража · ")+gmSub;
   }
   h+='<div class="grid3">'+
      kpi("Мой урон",num(p.damage),null,tankValColor(p.wn8),"damage")+kpi("Фраги",num(p.frags),null,null,"frags")+

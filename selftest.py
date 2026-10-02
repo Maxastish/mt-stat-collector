@@ -844,6 +844,11 @@ def main():
     check("storage: _spawn_side picks the dominant vertical axis", side_top == u"верх", side_top)
     check("storage: _spawn_side is None without mapBounds",
           storage._spawn_side({"spawn": {"pos": [1.0, 0.0, 1.0]}, "stream": {}}) is None)
+    uv = storage._spawn_uv({"spawn": {"pos": [400.0, 0.0, -450.0]},
+                            "stream": {"mapBounds": [[-500.0, -500.0], [500.0, 500.0]]}})
+    check("storage: _spawn_uv is the normalized (u, v) of the spawn", uv == [0.9, 0.05], uv)
+    check("storage: _spawn_uv is None without mapBounds",
+          storage._spawn_uv({"spawn": {"pos": [1.0, 0.0, 1.0]}, "stream": {}}) is None)
     agg = storage.read_aggregate()
     check("storage: aggregate battles", agg["battles"] == 1 and agg["wins"] == 1)
     check("storage: aggregate mark of mastery", agg["marksOfMastery"]["4"] == 1)
