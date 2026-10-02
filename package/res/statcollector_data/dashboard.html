@@ -156,17 +156,19 @@
   .rangefield-inputs .dash{color:var(--muted)}
   .rangepair input{background:var(--panel2);color:var(--fg);border:1px solid var(--line);
     padding:5px 7px;font-size:13px;width:88px}
-  /* feedback (2026-10-01): the Даты pair read as two disconnected
-     date-pickers glued together with a dash (each its own bordered input +
-     calendar button) rather than one "date range" control - wrap them in a
-     single shared box instead, same merge-into-one-control move already
-     used for Урон/the battles-limit combo/Сессия this session. */
-  .date-range-box{background:var(--panel2);border:1px solid var(--line);border-radius:6px;
-    padding:2px 3px 2px 7px}
-  .date-range-box input[type=date]{background:transparent;border:none;padding:5px 2px;width:96px}
-  .date-range-box .cal-btn{border:none;background:transparent;padding:5px 6px}
-  .date-range-box .cal-btn:hover{color:var(--accent)}
-  .date-range-box .dash{padding:0 1px}
+  /* feedback (2026-10-01, "ужасно"): even merged into one box (see the
+     date-range-box attempt this replaces), two bare date inputs glued
+     together with a dash still read as "two pickers taped together", not
+     one control. Replaced with a single icon+label button - same
+     input-opens-a-popup idea as battlesLimitSuggestHtml()'s combo, just a
+     button instead of a text input since there's no raw value to type
+     inline - that opens one floating picker with a real two-click range
+     calendar plus день/неделя/месяц/год presets (showDateRangePop() below).
+     Время суток reuses the exact same button+popup shell (showTimeRangePop())
+     so the two range filters in this bar read as one family. */
+  .range-trigger{display:inline-flex;align-items:center;gap:6px;min-width:150px;
+    justify-content:flex-start;font-variant-numeric:tabular-nums}
+  .range-trigger-icon{font-size:13px}
   .chipgrid{display:grid;grid-template-columns:repeat(5,1fr);gap:8px 12px;margin-bottom:6px}
   /* feedback (2026-09, "про дизайнерскую часть"): the filter card was
      one long undifferentiated stack (когда/урон, техника/бой/результат,
@@ -177,6 +179,17 @@
      directly, since those are reused by other filter bars (Игроки) that
      don't have this same section structure. */
   .filter-divider{height:1px;background:var(--line);margin:14px 0;opacity:.6}
+  /* feedback (2026-10-01): Сессия sat crammed into the same row as
+     Даты/Время суток/Урон even though picking a session is a fundamentally
+     different kind of filter (a derived grouping over the other filters'
+     results, not a raw field of its own) - a dashed bordered sub-section
+     makes that distinction visible instead of it reading as a fourth peer
+     of the date/time/damage trio. */
+  .session-filter-box{display:flex;align-items:center;gap:10px;flex-wrap:wrap;
+    margin-top:12px;padding:9px 12px;background:rgba(255,255,255,.02);
+    border:1px dashed var(--line);border-radius:4px}
+  .session-filter-label{font-size:10px;font-weight:700;letter-spacing:.03em;
+    text-transform:uppercase;color:var(--muted);font-family:var(--font-head);white-space:nowrap}
   .chipgroup label{display:block;font-size:10px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;
     color:var(--muted);margin-bottom:4px;font-family:var(--font-head)}
   .chiprow{display:flex;flex-wrap:wrap;gap:3px}
@@ -324,9 +337,11 @@
   .back{background:none;border:1px solid var(--line);color:var(--muted);padding:5px 12px;cursor:pointer;
     margin-bottom:12px;font-family:var(--font-head);text-transform:uppercase;letter-spacing:.04em;font-size:12px}
   code{background:var(--panel2);padding:1px 5px}
-  .cal-btn{padding:5px 8px;font-size:12px}
-  .calendar-pop{position:absolute;top:100%;left:0;z-index:20;margin-top:4px;padding:10px;
-    background:var(--panel);border:1px solid var(--line);box-shadow:0 8px 24px rgba(0,0,0,.5);width:238px}
+  /* .cal-header/.cal-grid/.cal-cell below are shared by the Даты range
+     popup (dateRangeCalGrid()) - .cal-btn/.calendar-pop (the old per-field
+     calendar-icon-button + its own popup shell) are gone now that the
+     calendar lives inside .date-range-pop (a .dmg-suggest already styled
+     the same way) instead of its own standalone popup. */
   .cal-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;
     font-family:var(--font-head);font-size:12px;text-transform:uppercase;letter-spacing:.03em}
   .cal-header button{padding:2px 8px;font-size:12px}
@@ -342,6 +357,11 @@
      reads clearly even on a day that's also cal-sel (solid accent fill). */
   .cal-cell.cal-today{box-shadow:inset 0 0 0 1px var(--accent)}
   .cal-cell.cal-sel{background:var(--accent);color:var(--accent-ink)}
+  /* days strictly between the two endpoints of an in-progress or completed
+     range pick (see showDateRangePop()) - the endpoints themselves keep
+     cal-sel's solid accent fill, this is just the "you're inside the
+     selected span" hint for everything in between. */
+  .cal-cell.cal-in-range{background:var(--panel2)}
   /* real bug (2026-09, "везде разные цвета, из-за прозрачности ничего не
      понятно"): this used to be a near-invisible translucent tint
      (rgba(255,255,255,.045)) relying entirely on backdrop-filter to borrow
@@ -361,6 +381,17 @@
     color:var(--fg);cursor:pointer;text-align:center;font-family:var(--font-head);font-variant-numeric:tabular-nums;
     transition:border-color .12s,color .12s}
   .dmg-chip:hover{border-color:var(--accent);color:var(--accent)}
+  /* Даты/Время суток popups reuse the .dmg-suggest shell (see
+     dateRangePopupHtml()/timeRangePopupHtml()); a 4-column grid fits
+     день/неделя/месяц/год (or утро/день/вечер/ночь) on one row, where the
+     default 3-column .dmg-suggest-grid would wrap awkwardly for 4 items. */
+  .quick-presets-4{display:grid;grid-template-columns:repeat(4,1fr);gap:5px}
+  .date-range-pop{width:252px}
+  .daterange-hint{font-size:11px;color:var(--muted);margin:8px 0 2px}
+  .daterange-manual,.timerange-manual{display:flex;align-items:flex-end;gap:8px;margin:10px 0}
+  .daterange-manual label,.timerange-manual label{display:flex;flex-direction:column;
+    font-size:10px;color:var(--muted);gap:3px;flex:1}
+  .daterange-manual input,.timerange-manual input{width:100%}
   /* feedback (2026-09): a plain <select> with a dozen+ sessions was
      "можно запутаться" (easy to lose track) - same popup family as
      dmg-suggest/calendar-pop, but with a search box and a capped-height
@@ -1289,8 +1320,9 @@ function syncFiltersFromForm(){
     return Array.prototype.map.call(els,function(c){return c.dataset.value;});
   }
   var sessionDisplay=document.getElementById("f-session-display");
-  F.from=val("f-from");F.to=val("f-to");
-  F.timeFrom=val("f-timefrom");F.timeTo=val("f-timeto");
+  var drBtn=document.getElementById("f-daterange-btn"), trBtn=document.getElementById("f-timerange-btn");
+  F.from=drBtn?(drBtn.dataset.from||""):"";F.to=drBtn?(drBtn.dataset.to||""):"";
+  F.timeFrom=trBtn?(trBtn.dataset.from||""):"";F.timeTo=trBtn?(trBtn.dataset.to||""):"";
   F.session=sessionDisplay?(sessionDisplay.dataset.value||""):"";
   F.dmgMin=clampDmg(val("f-dmgmin"));F.dmgMax=clampDmg(val("f-dmgmax"));
   F.maps=mapTilesVal();F.tanks=chipVal("tank");F.tiers=chipVal("tier");
@@ -1331,26 +1363,29 @@ function filtersBar(){
 
   var html='<div class="card">'+
     '<div class="rangepair">'+
-      '<div class="rangefield" style="position:relative">Даты<div class="rangefield-inputs date-range-box">'+
-        '<input type="date" id="f-from" value="'+esc(F.from)+'">'+
-        '<button type="button" class="btn ghost cal-btn" data-cal-for="f-from" title="Календарь">📅</button>'+
-        '<span class="dash">–</span>'+
-        '<input type="date" id="f-to" value="'+esc(F.to)+'">'+
-        '<button type="button" class="btn ghost cal-btn" data-cal-for="f-to" title="Календарь">📅</button>'+
-        '</div><div class="calendar-pop" id="cal-pop" style="display:none"></div></div>'+
-      '<div class="rangefield">Время суток<div class="rangefield-inputs">'+
-        '<input type="time" id="f-timefrom" value="'+esc(F.timeFrom)+'">'+
-        '<span class="dash">–</span>'+
-        '<input type="time" id="f-timeto" value="'+esc(F.timeTo)+'"></div></div>'+
-      '<div class="rangefield" style="position:relative">Сессия<div class="rangefield-inputs">'+
-        '<input type="text" id="f-session-display" readonly autocomplete="off" style="cursor:pointer" '+
-          'data-value="'+esc(F.session)+'" value="'+esc(sessionDisplayText(F.session))+'">'+
-        '</div><div class="dmg-suggest session-pop" id="session-pop" style="display:none"></div></div>'+
+      '<div class="rangefield" style="position:relative">Даты<div class="rangefield-inputs">'+
+        '<button type="button" class="btn ghost range-trigger" id="f-daterange-btn" '+
+          'data-from="'+esc(F.from)+'" data-to="'+esc(F.to)+'" title="Выбрать диапазон дат">'+
+          '<span class="range-trigger-icon">📅</span><span class="range-trigger-text">'+esc(dateRangeLabel())+'</span></button>'+
+        '</div><div class="dmg-suggest date-range-pop" id="daterange-pop" style="display:none"></div></div>'+
+      '<div class="rangefield" style="position:relative">Время суток<div class="rangefield-inputs">'+
+        '<button type="button" class="btn ghost range-trigger" id="f-timerange-btn" '+
+          'data-from="'+esc(F.timeFrom)+'" data-to="'+esc(F.timeTo)+'" title="Выбрать время суток">'+
+          '<span class="range-trigger-icon">🕐</span><span class="range-trigger-text">'+esc(timeRangeLabel())+'</span></button>'+
+        '</div><div class="dmg-suggest" id="timerange-pop" style="display:none"></div></div>'+
       '<div class="rangefield" style="position:relative">Урон<div class="rangefield-inputs">'+
         '<input type="number" id="f-dmgmin" min="0" max="20000" value="'+esc(F.dmgMin)+'" autocomplete="off">'+
         '<span class="dash">–</span>'+
         '<input type="number" id="f-dmgmax" min="0" max="20000" value="'+esc(F.dmgMax)+'" autocomplete="off">'+
         '</div><div class="dmg-suggest" id="dmg-pop" style="display:none"></div></div>'+
+    '</div>'+
+    '<div class="session-filter-box">'+
+      '<span class="session-filter-label">Сессия</span>'+
+      '<div style="position:relative;flex:1;min-width:180px">'+
+        '<input type="text" id="f-session-display" readonly autocomplete="off" style="cursor:pointer;width:100%" '+
+          'data-value="'+esc(F.session)+'" value="'+esc(sessionDisplayText(F.session))+'">'+
+        '<div class="dmg-suggest session-pop" id="session-pop" style="display:none"></div>'+
+      '</div>'+
     '</div>'+
     '<div class="filter-divider"></div>'+
     '<div class="chipgrid">'+
@@ -1405,10 +1440,6 @@ function bindFilters(rerender){
     el.addEventListener("focus",function(){showDmgSuggest(id);});
     el.addEventListener("click",function(e){e.stopPropagation();showDmgSuggest(id);});
   });
-  ["f-from","f-to","f-timefrom","f-timeto","f-dmgmin","f-dmgmax"].forEach(function(id){
-    var el=document.getElementById(id);
-    if(el)el.addEventListener("change",onFilterControlChanged);
-  });
   document.addEventListener("click",function(e){
     var pop=document.getElementById("dmg-pop");
     if(pop&&pop.style.display!=="none"&&!pop.contains(e.target)&&e.target.id!=="f-dmgmin"&&e.target.id!=="f-dmgmax")
@@ -1429,23 +1460,27 @@ function bindFilters(rerender){
     TANKQ=this.value;
     document.getElementById("f-tank-chips").innerHTML=tankChipsHtml(TANK_POOL,F.tanks,TANKQ);
   });
-  document.querySelectorAll(".cal-btn").forEach(function(btn){
-    btn.onclick=function(e){
-      e.stopPropagation();
-      var forId=btn.dataset.calFor;
-      var already=document.getElementById("cal-pop");
-      if(already.style.display!=="none"&&already.dataset.for===forId){already.style.display="none";return;}
-      CAL_MONTH=monthOfInput(forId);
-      var pop=openFloatingPopup("cal-pop",btn);
-      if(!pop)return;
-      pop.dataset.for=forId;
-      pop.innerHTML=calendarHtml(forId);
-      bindCalendar(pop,forId);
-    };
-  });
+  var drBtn=document.getElementById("f-daterange-btn");
+  if(drBtn)drBtn.onclick=function(e){
+    e.stopPropagation();
+    var pop=document.getElementById("daterange-pop");
+    if(pop&&pop.style.display!=="none"){pop.style.display="none";return;}
+    showDateRangePop(drBtn);
+  };
   document.addEventListener("click",function(e){
-    var pop=document.getElementById("cal-pop");
-    if(pop&&pop.style.display!=="none"&&!pop.contains(e.target)&&!e.target.closest(".cal-btn"))pop.style.display="none";
+    var pop=document.getElementById("daterange-pop");
+    if(pop&&pop.style.display!=="none"&&!pop.contains(e.target)&&!e.target.closest("#f-daterange-btn"))pop.style.display="none";
+  });
+  var trBtn=document.getElementById("f-timerange-btn");
+  if(trBtn)trBtn.onclick=function(e){
+    e.stopPropagation();
+    var pop=document.getElementById("timerange-pop");
+    if(pop&&pop.style.display!=="none"){pop.style.display="none";return;}
+    showTimeRangePop(trBtn);
+  };
+  document.addEventListener("click",function(e){
+    var pop=document.getElementById("timerange-pop");
+    if(pop&&pop.style.display!=="none"&&!pop.contains(e.target)&&!e.target.closest("#f-timerange-btn"))pop.style.display="none";
   });
   var a=document.getElementById("f-apply");if(a)a.onclick=function(){
     syncFiltersFromForm();
@@ -1460,14 +1495,19 @@ function bindFilters(rerender){
   };
 }
 
-// calendar popover for the Даты inputs: a real month grid with a dot on
-// every day that has at least one battle (count shown on hover), instead
-// of a bare <input type=date> giving no sense of where the data actually
-// is. Two small buttons (one per input) each open/close the same popover
-// targeting whichever input was clicked; picking a day writes straight into
-// that native date input's value; the existing Apply button still has to
-// be pressed to actually filter, same as every other filter control.
+// range calendar popover for the Даты control: a real month grid with a dot
+// on every day that has at least one battle (count shown on hover), picked
+// with a start-then-end two-click gesture (click a day to start the range,
+// click another to complete it; clicking the same day twice picks a single
+// day; clicking again after a range is already complete starts a new one).
+// Quick день/неделя/месяц/год presets sit above it for the common cases, and
+// two native date inputs below it for typing an exact date directly. Only
+// a *completed* pick (preset, matching manual input, or the second click of
+// a range) commits into F and closes the popup - same closes-on-commit
+// contract as dmg-suggest/session-pop, so it's safe for a render() to fire
+// while this popup sits open (see openFloatingPopup's own comment on this).
 var CAL_MONTH=null;
+var DR_PENDING_FROM=null, DR_PENDING_TO=null;
 function battleCountsByDay(){
   var counts={};
   IDX.forEach(function(e){
@@ -1478,20 +1518,47 @@ function battleCountsByDay(){
   });
   return counts;
 }
-function monthOfInput(inputId){
-  var v=document.getElementById(inputId).value;
-  var d=v?new Date(v+"T00:00:00"):new Date();
+function pad2(n){return n<10?"0"+n:""+n;}
+function toISODate(d){return d.getFullYear()+"-"+pad2(d.getMonth()+1)+"-"+pad2(d.getDate());}
+function addDays(d,n){var r=new Date(d);r.setDate(r.getDate()+n);return r;}
+function monthFromDateStr(ds){
+  var d=ds?new Date(ds+"T00:00:00"):new Date();
   return {y:d.getFullYear(),m:d.getMonth()};
 }
+function fmtDateShort(ds){
+  if(!ds)return "";
+  var p=ds.split("-");
+  return p[2]+"."+p[1]+"."+p[0].slice(2);
+}
+function dateRangeLabelFor(from,to){
+  if(from&&to)return from===to?fmtDateShort(from):fmtDateShort(from)+" - "+fmtDateShort(to);
+  if(from)return "с "+fmtDateShort(from);
+  if(to)return "по "+fmtDateShort(to);
+  return "Все даты";
+}
+function dateRangeLabel(){return dateRangeLabelFor(F.from,F.to);}
+// trailing N-day windows ending today, not calendar month/year boundaries -
+// simplest "за последние..." reading and avoids setMonth()'s day-overflow
+// edge cases (eg. Jan 31 minus one month) for a feature that's meant to be
+// a fast approximate shortcut, not a precise accounting period.
+var DATE_RANGE_PRESETS=[
+  {key:"day",label:"День"},{key:"week",label:"Неделя"},
+  {key:"month",label:"Месяц"},{key:"year",label:"Год"}
+];
+function dateRangePresetValue(key){
+  var t=new Date();t.setHours(0,0,0,0);
+  var days={day:0,week:6,month:29,year:364}[key]||0;
+  return [toISODate(addDays(t,-days)),toISODate(t)];
+}
 var CAL_MONTH_NAMES=["Январь","Февраль","Март","Апрель","Май","Июнь","Июль","Август","Сентябрь","Октябрь","Ноябрь","Декабрь"];
-function calendarHtml(forId){
+function dateRangeCalGrid(){
   var counts=battleCountsByDay();
   var y=CAL_MONTH.y,m=CAL_MONTH.m;
   var startDow=(new Date(y,m,1).getDay()+6)%7; // Monday-first
   var daysInMonth=new Date(y,m+1,0).getDate();
-  var curVal=document.getElementById(forId).value;
+  var from=DR_PENDING_FROM,to=DR_PENDING_TO;
   var now=new Date();
-  var todayStr=now.getFullYear()+"-"+(now.getMonth()+1<10?"0":"")+(now.getMonth()+1)+"-"+(now.getDate()<10?"0":"")+now.getDate();
+  var todayStr=toISODate(now);
   var cells='<div class="cal-cell cal-dow">Пн</div><div class="cal-cell cal-dow">Вт</div>'+
     '<div class="cal-cell cal-dow">Ср</div><div class="cal-cell cal-dow">Чт</div>'+
     '<div class="cal-cell cal-dow">Пт</div><div class="cal-cell cal-dow">Сб</div><div class="cal-cell cal-dow">Вс</div>';
@@ -1499,8 +1566,11 @@ function calendarHtml(forId){
   for(var day=1;day<=daysInMonth;day++){
     var key=y+"-"+(m+1)+"-"+day;
     var c=counts[key]||0;
-    var dateStr=y+"-"+(m+1<10?"0":"")+(m+1)+"-"+(day<10?"0":"")+day;
-    cells+='<div class="cal-cell'+(c?" cal-has":"")+(dateStr===curVal?" cal-sel":"")+(dateStr===todayStr?" cal-today":"")+
+    var dateStr=y+"-"+pad2(m+1)+"-"+pad2(day);
+    var isEndpoint=dateStr===from||dateStr===to;
+    var inRange=from&&to&&dateStr>from&&dateStr<to;
+    cells+='<div class="cal-cell'+(c?" cal-has":"")+(isEndpoint?" cal-sel":"")+(inRange?" cal-in-range":"")+
+      (dateStr===todayStr?" cal-today":"")+
       '" data-date="'+dateStr+'" title="'+dateStr+(dateStr===todayStr?" (сегодня)":"")+(c?": "+c+" бо"+(c===1?"й":c<5?"я":"ёв"):": нет боёв")+'">'+
       '<span class="cal-day">'+day+'</span>'+(c?'<span class="cal-dot"></span>':'')+'</div>';
   }
@@ -1510,26 +1580,160 @@ function calendarHtml(forId){
     '<button type="button" class="btn ghost" id="cal-next">›</button>'+
     '</div><div class="cal-grid">'+cells+'</div>';
 }
-function bindCalendar(pop,forId){
-  pop.querySelectorAll(".cal-cell[data-date]").forEach(function(cell){
-    cell.onclick=function(){
-      document.getElementById(forId).value=cell.dataset.date;
-      pop.style.display="none";
-      onFilterControlChanged();
+function dateRangeHint(){
+  if(!DR_PENDING_FROM)return "Выберите начальную дату";
+  if(!DR_PENDING_TO)return "Начало: "+fmtDateShort(DR_PENDING_FROM)+" - выберите конец";
+  return "";
+}
+function dateRangePopupHtml(){
+  var hint=dateRangeHint();
+  return '<div class="dmg-suggest-label">Быстрый выбор</div><div class="dmg-suggest-grid quick-presets-4">'+
+    DATE_RANGE_PRESETS.map(function(p){return '<button type="button" class="dmg-chip" data-preset="'+p.key+'">'+p.label+'</button>';}).join("")+
+    '</div>'+
+    (hint?'<div class="daterange-hint">'+esc(hint)+'</div>':'')+
+    '<div class="daterange-manual">'+
+      '<label>С<input type="date" id="dr-from" value="'+esc(DR_PENDING_FROM||"")+'"></label>'+
+      '<label>По<input type="date" id="dr-to" value="'+esc(DR_PENDING_TO||"")+'"></label>'+
+      (DR_PENDING_FROM||DR_PENDING_TO?'<button type="button" class="btn ghost" id="dr-clear" title="Сбросить даты">×</button>':'')+
+    '</div>'+
+    dateRangeCalGrid();
+}
+function updateDateRangeTrigger(from,to){
+  var b=document.getElementById("f-daterange-btn");
+  if(!b)return;
+  b.dataset.from=from||"";b.dataset.to=to||"";
+  var t=b.querySelector(".range-trigger-text");
+  if(t)t.textContent=dateRangeLabelFor(from,to);
+}
+function commitDateRange(from,to){
+  updateDateRangeTrigger(from,to);
+  var pop=document.getElementById("daterange-pop");
+  if(pop)pop.style.display="none";
+  onFilterControlChanged();
+}
+function renderDateRangePop(pop){
+  pop.innerHTML=dateRangePopupHtml();
+  bindDateRangePop(pop);
+}
+function showDateRangePop(anchorEl){
+  DR_PENDING_FROM=F.from||null;DR_PENDING_TO=F.to||null;
+  CAL_MONTH=monthFromDateStr(DR_PENDING_FROM||DR_PENDING_TO||"");
+  var pop=openFloatingPopup("daterange-pop",anchorEl);
+  if(!pop)return;
+  renderDateRangePop(pop);
+}
+function bindDateRangePop(pop){
+  pop.querySelectorAll("[data-preset]").forEach(function(b){
+    b.onclick=function(){
+      var v=dateRangePresetValue(b.dataset.preset);
+      commitDateRange(v[0],v[1]);
     };
   });
-  var prev=document.getElementById("cal-prev");
+  var fromInput=pop.querySelector("#dr-from"),toInput=pop.querySelector("#dr-to");
+  if(fromInput)fromInput.onchange=function(){commitDateRange(this.value,toInput.value);};
+  if(toInput)toInput.onchange=function(){commitDateRange(fromInput.value,this.value);};
+  var clear=pop.querySelector("#dr-clear");
+  if(clear)clear.onclick=function(e){e.stopPropagation();commitDateRange(null,null);};
+  pop.querySelectorAll(".cal-cell[data-date]").forEach(function(cell){
+    cell.onclick=function(e){
+      // must stop this from bubbling to the document-level "click outside
+      // closes the popup" listener: the pending (first-click) branch below
+      // replaces pop's innerHTML synchronously, which detaches this very
+      // cell from the DOM before the event finishes bubbling - at that
+      // point pop.contains(e.target) is false for a detached node, so
+      // without this the popup would read as "clicked outside itself" and
+      // close right after the click that was supposed to keep it open for
+      // the second (end-date) pick.
+      e.stopPropagation();
+      var d=cell.dataset.date;
+      if(!DR_PENDING_FROM||(DR_PENDING_FROM&&DR_PENDING_TO)){
+        DR_PENDING_FROM=d;DR_PENDING_TO=null;
+        renderDateRangePop(pop);
+      }else{
+        var from=DR_PENDING_FROM,to=d;
+        if(to<from){var tmp=from;from=to;to=tmp;}
+        commitDateRange(from,to);
+      }
+    };
+  });
+  var prev=pop.querySelector("#cal-prev");
   if(prev)prev.onclick=function(e){
     e.stopPropagation();
     CAL_MONTH.m--;if(CAL_MONTH.m<0){CAL_MONTH.m=11;CAL_MONTH.y--;}
-    pop.innerHTML=calendarHtml(forId);bindCalendar(pop,forId);
+    renderDateRangePop(pop);
   };
-  var next=document.getElementById("cal-next");
+  var next=pop.querySelector("#cal-next");
   if(next)next.onclick=function(e){
     e.stopPropagation();
     CAL_MONTH.m++;if(CAL_MONTH.m>11){CAL_MONTH.m=0;CAL_MONTH.y++;}
-    pop.innerHTML=calendarHtml(forId);bindCalendar(pop,forId);
+    renderDateRangePop(pop);
   };
+}
+
+// same compact icon+popup treatment for Время суток - quick parts-of-day
+// presets plus two native time inputs for an exact custom window. No range
+// wraps midnight (eg. a "night" preset wouldn't fit from<=to) since
+// applyFilters()'s timeFromMin/timeToMin comparison doesn't support
+// wrapping either - every preset here is a plain same-day from<=to span.
+var TIME_RANGE_PRESETS=[
+  {key:"morning",label:"Утро",from:"06:00",to:"12:00"},
+  {key:"day",label:"День",from:"12:00",to:"18:00"},
+  {key:"evening",label:"Вечер",from:"18:00",to:"23:59"},
+  {key:"night",label:"Ночь",from:"00:00",to:"06:00"}
+];
+function timeRangeLabelFor(from,to){
+  if(from&&to)return from+" - "+to;
+  if(from)return "с "+from;
+  if(to)return "по "+to;
+  return "Весь день";
+}
+function timeRangeLabel(){return timeRangeLabelFor(F.timeFrom,F.timeTo);}
+function timeRangePopupHtml(){
+  var b=document.getElementById("f-timerange-btn");
+  var curFrom=b?b.dataset.from:F.timeFrom, curTo=b?b.dataset.to:F.timeTo;
+  return '<div class="dmg-suggest-label">Быстрый выбор</div><div class="dmg-suggest-grid quick-presets-4">'+
+    TIME_RANGE_PRESETS.map(function(p){return '<button type="button" class="dmg-chip" data-preset="'+p.key+'">'+p.label+'</button>';}).join("")+
+    '</div>'+
+    '<div class="timerange-manual">'+
+      '<label>С<input type="time" id="tr-from" value="'+esc(curFrom||"")+'"></label>'+
+      '<label>До<input type="time" id="tr-to" value="'+esc(curTo||"")+'"></label>'+
+      (curFrom||curTo?'<button type="button" class="btn ghost" id="tr-clear" title="Сбросить время">×</button>':'')+
+    '</div>';
+}
+function updateTimeRangeTrigger(from,to){
+  var b=document.getElementById("f-timerange-btn");
+  if(!b)return;
+  b.dataset.from=from||"";b.dataset.to=to||"";
+  var t=b.querySelector(".range-trigger-text");
+  if(t)t.textContent=timeRangeLabelFor(from,to);
+}
+function commitTimeRange(from,to){
+  updateTimeRangeTrigger(from,to);
+  var pop=document.getElementById("timerange-pop");
+  if(pop)pop.style.display="none";
+  onFilterControlChanged();
+}
+function renderTimeRangePop(pop){
+  pop.innerHTML=timeRangePopupHtml();
+  bindTimeRangePop(pop);
+}
+function showTimeRangePop(anchorEl){
+  var pop=openFloatingPopup("timerange-pop",anchorEl);
+  if(!pop)return;
+  renderTimeRangePop(pop);
+}
+function bindTimeRangePop(pop){
+  pop.querySelectorAll("[data-preset]").forEach(function(b){
+    b.onclick=function(){
+      var p=TIME_RANGE_PRESETS.filter(function(x){return x.key===b.dataset.preset;})[0];
+      if(p)commitTimeRange(p.from,p.to);
+    };
+  });
+  var fromInput=pop.querySelector("#tr-from"),toInput=pop.querySelector("#tr-to");
+  if(fromInput)fromInput.onchange=function(){commitTimeRange(this.value,toInput.value);};
+  if(toInput)toInput.onchange=function(){commitTimeRange(fromInput.value,this.value);};
+  var clear=pop.querySelector("#tr-clear");
+  if(clear)clear.onclick=function(e){e.stopPropagation();commitTimeRange(null,null);};
 }
 
 // damage quick-picks used to be a permanently-visible row of chips; now a
