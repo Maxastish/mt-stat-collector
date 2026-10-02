@@ -2379,56 +2379,220 @@ function markerLayer(wrap,spots,color,label,size){
   });
 }
 
+/* ---------- Карты ---------- */
+// The Карты tab = the very same global filter block (filtersBar(), state F)
+// and battle list as the Бои tab, plus a heat map of ONE map. The map filter
+// is the leading one: the heat map is always drawn for a single map taken
+// from it -
+//   * exactly one map selected  -> that map;
+//   * several selected          -> chips to switch between them (default: the
+//                                  most played under the current filters);
+//   * none selected             -> the most played map under the current
+//                                  filters (chips offer the other top maps) +
+//                                  a hint to pick a map in the tiles above.
+// The battle list below always follows the full filter (all selected maps).
+// MAPSEL is only local view state (which candidate the chips picked), it is
+// never written into F.
+//
+// Data source of the heat map: D.heatmaps[geometry] is an all-time aggregate
+// of grid cells - it cannot be re-filtered by date/tank/result/spawn. It is
+// only used while the active filters are just "map (+ battle type)"; with any
+// other filter the same grids are rebuilt on the fly from the full battle
+// records in D.battles (only the last keep_full_battles of them), using the
+// same cell/normalisation formulas as storage._cell/_accumulate_bucket.
+var MAPSEL=null;
+var HM_LAYERS={route:true,death:true,kill:true,ally:false,enemy:false};
+
+function heatBlank(g){
+  function z(){var a=new Array(g*g);for(var i=0;i<a.length;i++)a[i]=0;return a;}
+  return {battles:0,route:z(),death:z(),kill:z(),ally:z(),enemySpot:z(),deathSpots:[],killSpots:[]};
+}
+// port of storage._cell: [flat grid index, u, v], u: left->right, v: top->bottom
+function heatCell(bounds,g,x,z){
+  var dx=(bounds[1][0]-bounds[0][0])||1, dz=(bounds[1][1]-bounds[0][1])||1;
+  var u=Math.min(0.999,Math.max(0,(x-bounds[0][0])/dx)), v=Math.min(0.999,Math.max(0,(z-bounds[0][1])/dz));
+  return [Math.floor(v*g)*g+Math.floor(u*g),Math.round(u*1e4)/1e4,Math.round(v*1e4)/1e4];
+}
+// port of storage._killer_name
+function heatKillerName(rec,acc){
+  if(!acc)return null;
+  var found=null;
+  Object.keys(rec.teams||{}).forEach(function(t){
+    ((rec.teams[t]||{}).players||[]).forEach(function(pl){if(String(pl.accountId)===String(acc))found=pl.name;});
+  });
+  return found||((rec.killedMeBy||{}).name)||null;
+}
+// port of storage._accumulate_bucket over a list of full battle records
+function heatFromBattles(recs,g){
+  var b=heatBlank(g);
+  recs.forEach(function(rec){
+    var st=rec.stream||{}, bounds=st.mapBounds;
+    if(!bounds)return;
+    b.battles++;
+    (st.route||[]).forEach(function(pt){if(pt.length<3)return;b.route[heatCell(bounds,g,pt[1],pt[2])[0]]++;});
+    Object.keys(st.allyRoutes||{}).forEach(function(k){
+      st.allyRoutes[k].forEach(function(pt){if(pt.length<3)return;b.ally[heatCell(bounds,g,pt[1],pt[2])[0]]++;});
+    });
+    Object.keys(st.enemySpots||{}).forEach(function(k){
+      st.enemySpots[k].forEach(function(pt){if(pt.length<3)return;b.enemySpot[heatCell(bounds,g,pt[1],pt[2])[0]]++;});
+    });
+    (st.kills||[]).forEach(function(k){
+      if(!k.victimPos)return;
+      var c=heatCell(bounds,g,k.victimPos[0],k.victimPos[1]);
+      if(k.iDied){b.death[c[0]]++;b.deathSpots.push([c[1],c[2],heatKillerName(rec,k.attackerAcc)]);}
+      else if(k.mine){b.kill[c[0]]++;b.killSpots.push([c[1],c[2]]);}
+    });
+  });
+  return b;
+}
+function heatMerge(parts,g){
+  if(parts.length===1)return parts[0];
+  var b=heatBlank(g);
+  parts.forEach(function(p){
+    b.battles+=p.battles||0;
+    ["route","death","kill","ally","enemySpot"].forEach(function(k){
+      var a=p[k]||[];for(var i=0;i<a.length&&i<b[k].length;i++)b[k][i]+=a[i];
+    });
+    b.deathSpots=b.deathSpots.concat(p.deathSpots||[]);b.killSpots=b.killSpots.concat(p.killSpots||[]);
+  });
+  return b;
+}
+// the all-time aggregate bucket that exactly matches the current filters, or
+// null when the filters go beyond "map (+ battle type)" and the grids have to
+// be rebuilt from full records. Battle-type filter values are the combined
+// "type (mode)" strings of combinedType() while byType is keyed by the plain
+// battleType, so a selection is only mapped onto byType when, on this map, it
+// covers all of a battleType's variants or none of them (otherwise the
+// aggregate would mix in battles the filter excludes).
+function heatFastBucket(hm,geo){
+  if(!hm)return null;
+  if(F.from||F.to||F.timeFrom||F.timeTo||F.session!==""||F.tanks.length||F.tiers.length||F.results.length||
+     F.classes.length||F.nations.length||(F.spawns&&F.spawns.length)||F.dmgMin!==""||F.dmgMax!=="")return null;
+  if(!F.types.length)return hm;
+  var variants={};
+  IDX.forEach(function(e){
+    if(e.map!==geo)return;
+    var t=e.battleType||"?";(variants[t]||(variants[t]={}))[combinedType(e)]=1;
+  });
+  var parts=[], ok=true;
+  Object.keys(variants).forEach(function(t){
+    var names=Object.keys(variants[t]);
+    var inSel=names.filter(function(n){return F.types.indexOf(n)>=0;}).length;
+    if(!inSel)return;
+    if(inSel<names.length||!hm.byType||!hm.byType[t]){ok=false;return;}
+    parts.push(hm.byType[t]);
+  });
+  if(!ok)return null;
+  var g=hm.grid||64;
+  return parts.length?heatMerge(parts,g):heatBlank(g);
+}
+
 function renderMaps(root){
   var hms=D.heatmaps||{};
-  var keys=Object.keys(hms).sort(function(a,b){return (hms[b].battles||0)-(hms[a].battles||0);});
-  if(!keys.length){
-    root.innerHTML='<div class="empty">Хитмапы появятся после боёв с включённым трекингом (v0.2+).<br>'+
-      'Собираются: твой маршрут, точки смерти, точки убийств - по каждой карте.</div>';return;
+  var list=battlesFilteredSorted();
+  var shown=battlesShownSlice(list);
+  var counts=mapCounts(); // battles per map under every filter except the map one
+  function byCount(a,b){
+    var d=(counts[b]||0)-(counts[a]||0);
+    return d?d:geoName(a).localeCompare(geoName(b),"ru");
   }
-  var cur=MAPSEL&&hms[MAPSEL]?MAPSEL:keys[0];MAPSEL=cur;
-  var hm=hms[cur];
-  var types=Object.keys(hm.byType||{});
-  var curType=MAPTYPESEL&&types.indexOf(MAPTYPESEL)>=0?MAPTYPESEL:"";
-  MAPTYPESEL=curType;
-  function bucket(){return curType&&hm.byType&&hm.byType[curType]?hm.byType[curType]:hm;}
-  var byMap=AGG.byMap||{};
-  function mapWinPct(k){
-    var b=byMap[k];
-    if(!b||!b.battles)return "";
-    return ", "+Math.round(100*(b.wins||0)/b.battles)+"% побед";
+  var selMaps=F.maps.slice().sort(byCount);
+  var anyMaps=Object.keys(counts).filter(function(g){return counts[g]>0;}).sort(byCount);
+  var cands=selMaps.length?selMaps:anyMaps;
+  var cur=cands.indexOf(MAPSEL)>=0?MAPSEL:cands[0];
+  MAPSEL=cur||null;
+
+  var h=filtersBar();
+  h+='<div class="card" id="hm-card">';
+  if(!cur){
+    h+='<div class="empty">Под текущие фильтры нет ни одного боя - тепловую карту строить не из чего.<br>'+
+      'Смягчи фильтры или нажми «Сбросить».</div></div>';
+    root.innerHTML=h+battlesListHtml(list,shown);
+    document.getElementById("f-count").textContent="В выборке: "+list.length+" из "+IDX.length;
+    bindFilters(render);bindBattlesList(shown);
+    return;
   }
-  var h='<div class="card"><div class="filters"><label>Карта<select id="mapsel">'+
-    keys.map(function(k){return '<option value="'+esc(k)+'"'+(k===cur?" selected":"")+'>'+
-      esc(geoName(k))+' ('+(hms[k].battles||0)+mapWinPct(k)+')</option>';}).join("")+'</select></label>'+
-    (types.length>1?'<label>Тип боя<select id="typesel"><option value="">Все ('+(hm.battles||0)+')</option>'+
-      types.map(function(t){return '<option value="'+esc(t)+'"'+(t===curType?" selected":"")+'>'+
-        esc(t)+' ('+((hm.byType[t]||{}).battles||0)+')</option>';}).join("")+'</select></label>':'')+
-    layerToggle("l-route","маршрут",true)+layerToggle("l-death","смерти",true)+
-    layerToggle("l-kill","убийства",true)+layerToggle("l-ally","союзники",false)+
-    layerToggle("l-enemy","противник светился",false)+
-    '</div><div class="muted" style="margin-top:6px" id="mapcount"></div></div>'+
+  var hm=hms[cur]||null;
+  var g=(hm&&hm.grid)||64;
+  var bucket=heatFastBucket(hm,cur), fast=!!bucket, total=0, used=0;
+  if(!bucket){
+    // rebuilt on the fly: every battle on this map that passes the other filters
+    var onMap=applyFilters(IDX,{skipMaps:true}).filter(function(e){return e.map===cur;});
+    total=onMap.length;
+    var recs=[];
+    onMap.forEach(function(e){
+      var r=(D.battles||{})[String(e.id)];
+      if(r&&r.stream&&r.stream.mapBounds)recs.push(r);
+    });
+    used=recs.length;
+    bucket=heatFromBattles(recs,g);
+  }
+  var fullKept=Object.keys(D.battles||{}).length;
+
+  h+='<div class="hm-head" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px">'+
+    '<b>Тепловая карта: '+esc(geoName(cur))+'</b>';
+  if(cands.length>1){
+    h+='<span class="muted" style="font-size:12px">'+(selMaps.length?"выбранные карты:":"самые частые карты:")+'</span>'+
+      cands.slice(0,selMaps.length?cands.length:8).map(function(k){
+        return '<button type="button" class="chip'+(k===cur?" on":"")+'" data-hm-map="'+esc(k)+'">'+
+          esc(geoName(k))+' ('+(counts[k]||0)+')</button>';
+      }).join("");
+  }
+  h+='</div>';
+  if(!selMaps.length){
+    h+='<div class="muted" style="margin-bottom:8px">Карта не выбрана - показана самая частая под фильтры. '+
+      'Выбери карту в плитках выше, чтобы тепловая карта и список боёв относились к ней.</div>';
+  }else if(selMaps.length>1){
+    h+='<div class="muted" style="margin-bottom:8px">Выбрано карт: '+selMaps.length+
+      ' - тепловая карта строится для одной (переключай кнопками), список боёв ниже - по всем выбранным.</div>';
+  }
+  h+='<div class="filters">'+
+    layerToggle("l-route","маршрут",HM_LAYERS.route)+layerToggle("l-death","смерти",HM_LAYERS.death)+
+    layerToggle("l-kill","убийства",HM_LAYERS.kill)+layerToggle("l-ally","союзники",HM_LAYERS.ally)+
+    layerToggle("l-enemy","противник светился",HM_LAYERS.enemy)+'</div>'+
+    '<div class="muted" style="margin-top:6px" id="mapcount"></div></div>'+
     '<div class="card" id="mapbox" style="display:flex;gap:20px;flex-wrap:wrap"></div>';
-  root.innerHTML=h;
+  root.innerHTML=h+battlesListHtml(list,shown);
+  document.getElementById("f-count").textContent="В выборке: "+list.length+" из "+IDX.length;
+  bindFilters(render);
+  bindBattlesList(shown);
+
   var box=document.getElementById("mapbox");
+  function note(){
+    var s;
+    if(fast){
+      s='боёв на карте: '+(bucket.battles||0)+' · агрегат по всей истории (фильтр только по карте'+
+        (F.types.length?' и типу боя':'')+'). При любом другом фильтре тепловая карта пересчитывается по последним боям с полной записью.';
+      if(hm&&!hm.bounds)s+=' · нет границ карты - координаты не нормализованы';
+    }else if(!total){
+      s='Под фильтры на этой карте нет боёв.';
+    }else if(!used){
+      s='Боёв на этой карте под фильтры: '+total+', но ни у одного нет полной записи с маршрутом (она хранится только у последних боёв, всего с записью: '+
+        fullKept+') - тепловая карта пуста.';
+    }else if(used===total){
+      s='Тепловая карта по всем боям под фильтр: '+used+' (маршруты берутся из полных записей боёв).';
+    }else{
+      s='Тепловая карта по боям с полной записью: '+used+' из '+total+' под фильтр. Маршруты хранятся только у последних боёв (всего с записью: '+
+        fullKept+'), остальные в тепловую карту не попадают.';
+    }
+    return s;
+  }
+  document.getElementById("mapcount").textContent=note();
   function redraw(){
-    var b=bucket();
-    document.getElementById("mapcount").textContent="боёв на карте: "+(b.battles||0)+
-      (hm.bounds?"":" · нет границ карты - координаты не нормализованы");
     box.innerHTML="";
-    var layers=[];
-    if(isOn("l-route"))layers.push("route");
-    if(isOn("l-kill"))layers.push("kill");
-    if(isOn("l-ally"))layers.push("ally");
-    if(isOn("l-enemy"))layers.push("enemySpot");
-    var w=heatCanvas({geometry:hm.geometry,grid:hm.grid,route:b.route,death:b.death,kill:b.kill,
+    var b=bucket, layers=[];
+    if(HM_LAYERS.route)layers.push("route");
+    if(HM_LAYERS.kill)layers.push("kill");
+    if(HM_LAYERS.ally)layers.push("ally");
+    if(HM_LAYERS.enemy)layers.push("enemySpot");
+    var w=heatCanvas({geometry:cur,grid:g,route:b.route,death:b.death,kill:b.kill,
       ally:b.ally,enemySpot:b.enemySpot},layers,460);
-    if(isOn("l-death"))markerLayer(w,b.deathSpots||[],"#e2604f","смерть");
-    if(isOn("l-kill"))markerLayer(w,b.killSpots||[],"#7ee0c0","убийство");
+    if(HM_LAYERS.death)markerLayer(w,b.deathSpots||[],"#e2604f","смерть");
+    if(HM_LAYERS.kill)markerLayer(w,b.killSpots||[],"#7ee0c0","убийство");
     box.appendChild(w);
     var leg=document.createElement("div");
     leg.style.cssText="font-size:13px;color:var(--muted);max-width:260px";
-    leg.innerHTML='<b style="color:var(--fg)">'+esc(geoName(cur))+(curType?' · '+esc(curType):'')+'</b><br><br>'+
+    leg.innerHTML='<b style="color:var(--fg)">'+esc(geoName(cur))+'</b><br><br>'+
       '<span style="color:#5aa9e6">▮</span> где ты ездишь (плотность)<br>'+
       '<span style="color:#e2604f">●</span> где тебя убивали ('+(b.deathSpots||[]).length+')<br>'+
       '<span style="color:#7ee0c0">▮</span> где убивал ты ('+(b.killSpots||[]).length+')<br>'+
@@ -2439,14 +2603,16 @@ function renderMaps(root){
       'Наведи на точку смерти - покажет, кто убил. Миникарта - с CDN Лесты.</span>';
     box.appendChild(leg);
   }
-  document.getElementById("mapsel").onchange=function(){MAPSEL=this.value;render();};
-  var ts=document.getElementById("typesel");if(ts)ts.onchange=function(){MAPTYPESEL=curType=this.value;redraw();};
-  ["l-route","l-death","l-kill","l-ally","l-enemy"].forEach(function(id){
-    document.getElementById(id).onclick=function(){this.classList.toggle("on");redraw();};
+  document.querySelectorAll("[data-hm-map]").forEach(function(btn){
+    btn.onclick=function(){MAPSEL=btn.dataset.hmMap;render();};
+  });
+  [["l-route","route"],["l-death","death"],["l-kill","kill"],["l-ally","ally"],["l-enemy","enemy"]].forEach(function(p){
+    document.getElementById(p[0]).onclick=function(){
+      this.classList.toggle("on");HM_LAYERS[p[1]]=this.classList.contains("on");redraw();
+    };
   });
   redraw();
 }
-var MAPSEL=null, MAPTYPESEL="";
 // used for both the Карты layer toggles and the "Все сразу" playback group
 // toggles - a proper button with an on/off state instead of a native
 // checkbox, matching the .chip look already used for filter toggles.
@@ -2735,28 +2901,45 @@ function bindBattlesLimitBar(){
     if(pop&&pop.style.display!=="none"&&!pop.contains(e.target)&&e.target!==input)pop.style.display="none";
   });
 }
-function renderBattles(root){
+// the filtered + sorted battle list shared by the Бои and Карты tabs (both
+// read the same global filter state F, so the same list shows in both).
+function battlesFilteredSorted(){
   var list=applyFilters(IDX.slice());
   var s=SORT.battles;
   list.sort(function(a,b){var x=a[s.k],y=b[s.k];if(x==null)x=-Infinity;if(y==null)y=-Infinity;return x>y?s.dir:x<y?-s.dir:0;});
-  // cap actual row rendering (a viewing preference, not a filter) - KPIs/
-  // count above still reflect every filtered battle, only the table itself
-  // is capped, since that's what was making the page scroll forever at a
-  // few hundred battles. Two modes: cap by raw battle count, or by how
-  // many most-recent sessions to include (all their battles, filtered/
-  // sorted as usual - session membership ignores the current sort).
-  var shown;
+  return list;
+}
+// cap actual row rendering (a viewing preference, not a filter) - KPIs/
+// count above still reflect every filtered battle, only the table itself
+// is capped, since that's what was making the page scroll forever at a
+// few hundred battles. Two modes: cap by raw battle count, or by how
+// many most-recent sessions to include (all their battles, filtered/
+// sorted as usual - session membership ignores the current sort).
+function battlesShownSlice(list){
   if(BATTLES_LIMIT_MODE==="sessions"){
     if(BATTLES_LIMIT_SESSIONS){
       var sessIds=idsInLastNSessions(BATTLES_LIMIT_SESSIONS);
-      shown=list.filter(function(e){return sessIds[e.id];});
-    }else shown=list;
-  }else{
-    shown=BATTLES_LIMIT?list.slice(0,BATTLES_LIMIT):list;
+      return list.filter(function(e){return sessIds[e.id];});
+    }
+    return list;
   }
-  root.innerHTML=filtersBar()+battlesSummaryKpis(list)+battlesLimitBar(list.length,shown.length)+'<div class="card scroll" id="bt"></div>';
+  return BATTLES_LIMIT?list.slice(0,BATTLES_LIMIT):list;
+}
+function renderBattles(root){
+  var list=battlesFilteredSorted();
+  var shown=battlesShownSlice(list);
+  root.innerHTML=filtersBar()+battlesSummaryKpis(list)+battlesListHtml(list,shown);
   document.getElementById("f-count").textContent="В выборке: "+list.length+" из "+IDX.length;
   bindFilters(render);
+  bindBattlesList(shown);
+}
+// "показывать N" bar + the (initially empty) table card - used verbatim by
+// the Бои and Карты tabs; bindBattlesList() fills the table in afterwards.
+function battlesListHtml(list,shown){
+  return battlesLimitBar(list.length,shown.length)+'<div class="card scroll" id="bt"></div>';
+}
+function bindBattlesList(shown){
+  var s=SORT.battles;
   bindBattlesLimitBar();
   var cols=[["seq","№"],["ts","Дата"],["mapName","Карта"],["spawnSide","Респ"],["battleType","Тип"],["result","Итог"],
     ["tier","Ур"],["nation","Нация"],["class","Класс"],["tankName","Танк"],["dmg","Урон"],["frags","Фраги"],
