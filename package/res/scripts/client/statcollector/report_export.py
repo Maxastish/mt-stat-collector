@@ -96,13 +96,15 @@ def build_data():
 
 
 def _account_overall(account_id):
-    ov = cache.overall(account_id)
+    entry = cache.read(account_id)  # one disk read per account, not two
+    if not entry:
+        return None
+    ov = entry.get("overall")
     if ov:
         ov = dict(ov)
         ov.setdefault("source", "lesta-api")
         return ov
-    entry = cache.read(account_id)
-    return (entry or {}).get("kttcOverall")
+    return entry.get("kttcOverall")
 
 
 def _gather_account_ids(rec, account_ids):

@@ -448,7 +448,8 @@ def _handle(payload):
         # write_report() is a local, side-effect-free file write, cheap
         # enough to run after every battle without gating it behind a config
         # flag the way the F9-triggered auto-*open* behaviour is.
-        report_export.write_report_async()
+        if config.get("auto_refresh_report", False):
+            report_export.write_report_async()
 
         m = record.get("map", {})
         res = {"win": u"победа", "lose": u"поражение", "draw": u"ничья"}.get(record.get("result"), u"?")

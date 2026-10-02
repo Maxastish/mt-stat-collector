@@ -55,6 +55,11 @@ DEFAULTS = {
     # battle) so the cap is purely a safety net against a runaway capture,
     # not something a normal battle would ever actually hit.
     "shots_max_points": 200,
+    # rebuild index.html after every battle so an open dashboard tab shows it on
+    # a plain F5. Off by default: that rebuild was the single heaviest thing the
+    # mod did (whole-history JSON, seconds of CPU with the GIL contended) and it
+    # ran exactly while the next battle was loading. F9 always rebuilds anyway.
+    "auto_refresh_report": False,
     "auto_backup": True,
     "keep_backups": 14,
     # off by default: this feature registers a resource-map entry with the

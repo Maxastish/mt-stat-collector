@@ -10,6 +10,7 @@ safe to swap data/ out from under a mod that might still be writing to it.
 """
 
 import os
+import threading
 import time
 import zipfile
 
@@ -35,10 +36,22 @@ def _marker_file():
     return os.path.join(_backups_dir(), ".last_backup")
 
 
+def _run_backup(marker, today):
+    try:
+        if create_backup():
+            with open(marker, "wb") as fh:
+                fh.write(today.encode("utf-8"))
+    except Exception:
+        logs.exception("backup: background run")
+
+
 def maybe_backup():
     """Zip data/ at most once per calendar day - called from the same
     once-per-garage-visit hook as everything else in main.py, so this is
-    just a cheap date-string check on every visit, not a timer."""
+    just a cheap date-string check on every visit, not a timer. The zip itself
+    runs on a background thread: done inline it froze the client for as long
+    as the data folder takes to compress (real report: slow return to the
+    garage after the first battle of the day)."""
     if not config.get("auto_backup", True):
         return
     try:
@@ -50,11 +63,17 @@ def maybe_backup():
         today = time.strftime("%Y-%m-%d")
         if last == today:
             return
-        if create_backup():
-            with open(marker, "wb") as fh:
-                fh.write(today.encode("utf-8"))
+        t = threading.Thread(target=_run_backup, args=(marker, today), name="StatCollectorBackup")
+        t.setDaemon(True)
+        t.start()
     except Exception:
         logs.exception("backup: maybe_backup")
+
+
+# bulky or regenerable: saved replay copies (hundreds of MB of already-compressed
+# .mtreplay - they were a big part of the compress time), the generated report,
+# and the re-fetchable per-player stats cache
+_SKIP_TOP = ("replays", "report", "cache")
 
 
 def create_backup():
@@ -73,7 +92,11 @@ def create_backup():
             for root, _dirs, files in os.walk(data_dir):
                 if os.path.abspath(root).startswith(out_dir_abs):
                     continue  # never zip the backups folder into itself
+                top = os.path.relpath(root, data_dir).replace("\\", "/").split("/")[0]
+                if top in _SKIP_TOP:
+                    continue
                 for name in files:
+                    time.sleep(0)  # yield the GIL to the game thread between files
                     full = os.path.join(root, name)
                     rel = os.path.relpath(full, data_dir)
                     zf.write(full, rel)
