@@ -42,6 +42,7 @@ rules.forEach(r => {
 check('no var() inside shorthands, no border-color shorthand', shorthandVar.length === 0, shorthandVar.slice(0, 3).join(' | '));
 check('light/dark variable sets collected (applied inline, data-theme selectors are not re-resolved)', Object.keys(GF.themeVars.light).length > 5 && GF.themeVars.light['--bg'] && GF.themeVars.dark['--bg'] && GF.themeVars.light['--bg'] !== GF.themeVars.dark['--bg'], JSON.stringify(Object.keys(GF.themeVars.light)));
 check('no data-theme selector left in the css', css.indexOf('data-theme') < 0);
+check('theme controls and donation links hidden in the game build', /#theme-gear,\.theme-drawer,\.theme-backdrop,\.donate-links\{display:none\}/.test(css));
 check('grid containers registered', ['kpis', 'grid2', 'grid3', 'medals', 'chipgrid'].every(k => GF.grids[k]), Object.keys(GF.grids).join());
 check('tile / cell heights replace aspect-ratio', /\.mt-img\{height:\d+px\}/.test(css) && /\.cal-cell\{height:\d+px\}/.test(css));
 

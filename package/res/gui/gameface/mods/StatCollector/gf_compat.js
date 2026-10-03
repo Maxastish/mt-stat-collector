@@ -451,10 +451,14 @@
     });
   };
   // theme background presets: the full-screen #bg-layer stays hidden; plain gradients go onto the view itself
-  GF.setBg = function (v) {
-    var dash = document.getElementById('sc-dash');
-    if (!dash) { return; }
-    dash.style.backgroundImage = (typeof v === 'string' && /^linear-gradient\(/.test(v)) ? v : 'none';
+  GF.setBg = function (v) { /* no theme backgrounds in the game: the view keeps its translucent dark panel */ };
+  // a theme saved by an earlier version / the drawer is dropped: the in-game page always runs the default dark one
+  GF.resetTheme = function () {
+    try {
+      var del = [], i, k;
+      for (i = 0; i < localStorage.length; i++) { k = localStorage.key(i); if (k && /theme/i.test(k)) { del.push(k); } }
+      del.forEach(function (key) { localStorage.removeItem(key); });
+    } catch (e) { /* storage may be unavailable */ }
   };
   // Wheel scrolling in Cohtml was inverted and tiny (bug report, 2026-10-03). The direction convention of its wheel
   // events is not known for sure, so it is LEARNED: the first notch is left to the native handler, the way the view
@@ -774,6 +778,8 @@
     '#bg-layer{display:none}',
     '.mt-img{height:96px}',
     // Cohtml leaves <button> / <input> as display:inline (padding and height are then ignored)
+    // no themes in the game (design decision): the gear, the drawer and the placeholder donation links (empty boxes: emoji) are hidden
+    '#theme-gear,.theme-drawer,.theme-backdrop,.donate-links{display:none}',
     '.chip{display:block}',
     '.gf-sym{display:block;flex:none;margin:0 3px}',
     '.gf-opt{display:none}',

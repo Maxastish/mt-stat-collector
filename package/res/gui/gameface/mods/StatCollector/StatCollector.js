@@ -126,6 +126,7 @@
     window.__SC_BASE = base;
     window.__SC_FETCH = function (url, okCb, failCb) { xhr(base + url, okCb, failCb); };
 
+    GF.resetTheme();
     var failed = 0;
     scripts.forEach(function (code, i) {
       try {

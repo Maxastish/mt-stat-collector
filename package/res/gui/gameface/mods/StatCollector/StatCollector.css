@@ -85,7 +85,8 @@
   width: 100vw;
   height: 88vh;
   overflow: auto;
-  background-color: var(--bg);   /* follows the light / dark theme */
+  /* translucent dark panel (no themes in the game): the hangar shows through a little, text stays readable */
+  background-color: rgba(8, 10, 14, 0.84);
 }
 
 .sc-boot {
