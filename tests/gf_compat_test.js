@@ -40,6 +40,8 @@ rules.forEach(r => {
   });
 });
 check('no var() inside shorthands, no border-color shorthand', shorthandVar.length === 0, shorthandVar.slice(0, 3).join(' | '));
+check('light/dark variable sets collected (applied inline, data-theme selectors are not re-resolved)', Object.keys(GF.themeVars.light).length > 5 && GF.themeVars.light['--bg'] && GF.themeVars.dark['--bg'] && GF.themeVars.light['--bg'] !== GF.themeVars.dark['--bg'], JSON.stringify(Object.keys(GF.themeVars.light)));
+check('no data-theme selector left in the css', css.indexOf('data-theme') < 0);
 check('grid containers registered', ['kpis', 'grid2', 'grid3', 'medals', 'chipgrid'].every(k => GF.grids[k]), Object.keys(GF.grids).join());
 check('tile / cell heights replace aspect-ratio', /\.mt-img\{height:\d+px\}/.test(css) && /\.cal-cell\{height:\d+px\}/.test(css));
 
@@ -51,6 +53,11 @@ check('inline box-shadow / inset:0 are neutralized in markup',
       GF.html('<i style="box-shadow:0 0 6px red">x</i><b style="inset:0">y</b>').indexOf('box-shadow') < 0 &&
       GF.html('<b style="inset:0">y</b>').indexOf('top:0;right:0;bottom:0;left:0') > 0);
 
+// glyphs the engine font lacks (every one measured as a "missing glyph" box)
+const gl = GF.html('<b>Дата ▼</b><i>▶ ⏸ ● ★</i><button>👍</button><button>👎</button><u>📅 🕐 🗺</u>');
+check('geometric symbols become SVG shapes', (gl.match(/<svg class="gf-sym"/g) || []).length === 4 && !/[\u25BC\u25B6\u23F8\u25CF]/.test(gl), gl.slice(0, 160));
+check('thumbs become + / -, decorative emoji are dropped', />\+<\/button>/.test(gl) && />-<\/button>/.test(gl) && !/\uD83D[\uDCC5\uDD50\uDDFA]/.test(gl), gl.slice(-120));
+check('plain-text assignments get ASCII fallbacks', GF.glyphText('Дата ▼ ⏸ 👍 📅') === 'Дата v || + ', JSON.stringify(GF.glyphText('Дата ▼ ⏸ 👍 📅')));
 // scripts
 const big = scripts[scripts.length - 1];
 const js = GF.js(big);

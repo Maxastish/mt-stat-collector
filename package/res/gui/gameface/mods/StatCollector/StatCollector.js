@@ -147,7 +147,9 @@
     var dashEl = el('sc-dash');
     dashEl.style.display = 'block';
     // Cohtml lays out a couple of frames late: grids / table column weights need the real widths
-    setTimeout(function () { GF.post(dashEl); }, 300);
+    GF.center(dashEl);
+    GF.installWheel(dashEl);
+    setTimeout(function () { GF.center(dashEl); GF.post(dashEl); }, 300);
     setTimeout(function () { GF.post(dashEl); }, 1200);
   }
 

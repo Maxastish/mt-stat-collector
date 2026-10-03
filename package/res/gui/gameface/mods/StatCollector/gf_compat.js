@@ -63,6 +63,14 @@
       });
     } catch (e) { /* not fatal */ }
   }
+  // clientWidth / clientHeight are undefined in Cohtml (the HP chart, the colour wheel and the value bar divide by
+  // them -> NaN); offsetWidth / offsetHeight exist
+  try {
+    if (document.createElement('div').clientWidth === undefined) {
+      Object.defineProperty(EP, 'clientWidth', { get: function () { return this.offsetWidth || 0; }, configurable: true });
+      Object.defineProperty(EP, 'clientHeight', { get: function () { return this.offsetHeight || 0; }, configurable: true });
+    }
+  } catch (e) { /* not fatal */ }
   if (!window.matchMedia) {
     window.matchMedia = function (q) {
       return { matches: false, media: q, addListener: function () {}, removeListener: function () {},
@@ -190,11 +198,54 @@
   // (also drops the "use strict" directive: inside an eval it would make every top-level var / function
   // local to that eval, while the dashboard is written as a plain global script)
   GF.js = function (code) {
-    return GF.sanitize(code.replace(/\.style\.filter\s*=/g, '.__gfNoFilter=').replace(/^\s*["']use strict["'];?/, ''));
+    return GF.sanitize(code.replace(/\.style\.filter\s*=/g, '.__gfNoFilter=')
+      .replace(/bgLayer\.style\.backgroundImage\s*=\s*([^;]+);/g, 'GF.setBg($1);').replace(/^\s*["']use strict["'];?/, ''));
+  };
+  // The engine font has NO emoji and no geometric symbols (measured: every one of them is as wide as the
+  // "missing glyph" box) - they show as empty squares. Markup: small SVG shapes / ASCII; plain text: ASCII.
+  function svgSym(w, h, shapes) {
+    return '<svg class="gf-sym" width="' + w + '" height="' + h + '" viewBox="0 0 ' + w + ' ' + h + '">' + shapes + '</svg>';
+  }
+  var SYM_COLOR = '#9aa2ad';
+  var GLYPH_HTML = {
+    '\u25BC': svgSym(8, 6, '<polygon points="0,0 8,0 4,6" fill="' + SYM_COLOR + '"/>'),
+    '\u25B2': svgSym(8, 6, '<polygon points="0,6 8,6 4,0" fill="' + SYM_COLOR + '"/>'),
+    '\u25B6': svgSym(8, 10, '<polygon points="0,0 8,5 0,10" fill="' + SYM_COLOR + '"/>'),
+    '\u23F8': svgSym(8, 10, '<rect x="0" y="0" width="3" height="10" fill="' + SYM_COLOR + '"/><rect x="5" y="0" width="3" height="10" fill="' + SYM_COLOR + '"/>'),
+    '\u25CF': svgSym(8, 8, '<circle cx="4" cy="4" r="4" fill="' + SYM_COLOR + '"/>'),
+    '\u25C9': svgSym(8, 8, '<circle cx="4" cy="4" r="4" fill="' + SYM_COLOR + '"/>'),
+    '\u25AE': svgSym(5, 10, '<rect x="0" y="0" width="5" height="10" fill="' + SYM_COLOR + '"/>'),
+    '\u2605': '*', '\u2606': '*', '\u2212': '-', '\u2715': 'x', '\u22EE': '...', '\u22EF': '...',
+    '\u2502': '|', '\u250A': '|', '\u2501': '-', '\u2504': '-',
+    '\uD83D\uDC4D': '+', '\uD83D\uDC4E': '-'
+  };
+  var EMOJI_DROP = /[\u2699\u2615\uFE0F\u200D]|\uD83D[\uDD75\uDDBC\uDDFA\uDC99\uDCC5\uDD50\uDC80\uDEE0]|\uD83E[\uDDE1]|\uD83C[\uDF81\uDFAC\uDFAF]/g;
+  var GLYPH_RE = /[\u25BC\u25B2\u25B6\u23F8\u25CF\u25C9\u25AE\u2605\u2606\u2212\u2715\u22EE\u22EF\u2502\u250A\u2501\u2504]|\uD83D[\uDC4D\uDC4E]/g;
+  GF.glyphs = function (str) {
+    return str.replace(GLYPH_RE, function (c) { return GLYPH_HTML[c]; }).replace(EMOJI_DROP, '');
+  };
+  var ASCII_RE = /[\u25BC\u25B2\u25B6\u23F8\u25CF\u25C9\u25AE\u2605\u2606\u2212\u2715\u22EE\u22EF\u2502\u250A\u2501\u2504\u2699\u2615\uFE0F\u200D]|\uD83D[\uDC4D\uDC4E\uDD75\uDDBC\uDDFA\uDC99\uDCC5\uDD50\uDC80]|\uD83E[\uDDE1]|\uD83C[\uDF81\uDFAC\uDFAF]/g;
+  var ASCII_MAP = { '\u25BC': 'v', '\u25B2': '^', '\u25B6': '>', '\u23F8': '||', '\u25CF': '*', '\u25C9': '*', '\u25AE': '|', '\u2605': '*', '\u2606': '*',
+                    '\u2212': '-', '\u2715': 'x', '\u22EE': '...', '\u22EF': '...', '\u2502': '|', '\u250A': '|', '\u2501': '-', '\u2504': '-',
+                    '\uD83D\uDC4D': '+', '\uD83D\uDC4E': '-' };
+  GF.glyphText = function (str) {
+    return str.replace(ASCII_RE, function (c) { return ASCII_MAP[c] !== undefined ? ASCII_MAP[c] : ''; });
   };
   GF.html = function (html) {
     if (typeof html !== 'string' || html.indexOf('<') < 0) { return html; }
-    html = GF.sanitize(html);
+    html = GF.glyphs(GF.sanitize(html));
+    // <select> is not a form control here (shows all options as a list, value is undefined): a click-to-cycle button
+    html = html.replace(/<select\b([^>]*)>([\s\S]*?)<\/select>/gi, function (all, a, inner) {
+      inner = inner.replace(/<option\b([^>]*)>([\s\S]*?)<\/option>/gi, function (m, oa, t) {
+        var v = /value\s*=\s*["']([^"']*)["']/i.exec(oa);
+        return '<span class="gf-opt" data-value="' + (v ? v[1] : t) + '"' + (/\bselected\b/i.test(oa) ? ' data-selected="1"' : '') + '>' + t + '</span>';
+      });
+      return '<div' + withClass(a, 'gf-select') + ' data-gf-select="1">' + inner + '</div>';
+    });
+    // <input type=range> renders as a text box here: own div-based slider, see initRange()
+    html = html.replace(/<input\b([^>]*?)\stype\s*=\s*["']range["']([^>]*)>/gi, function (all, a, b) {
+      return '<div class="gf-range" data-gf-range="1"' + a + b + '></div>';
+    });
     html = html.replace(TAG_RE, function (all, slash, tag, attrs) {
       tag = tag.toLowerCase();
       if (tag === 'caption' || tag === 'colgroup' || tag === 'col') { return ''; }
@@ -298,6 +349,148 @@
       if (root.classList && root.classList.contains(keys[i])) { layoutGrid(root, GRIDS[keys[i]]); }
     }
   }
+  function initSelect(el) {
+    if (el.__gfSelect) { return; }
+    var opts = el.querySelectorAll('.gf-opt');
+    if (!opts.length) { return; }
+    el.__gfSelect = true;
+    var idx = 0, i;
+    for (i = 0; i < opts.length; i++) { if (opts[i].getAttribute('data-selected')) { idx = i; } }
+    var label = document.createElement('span');
+    label.className = 'gf-sel-label';
+    el.appendChild(label);
+    function paint() { label.textContent = opts[idx].textContent; }
+    Object.defineProperty(el, 'value', {
+      get: function () { return opts[idx].getAttribute('data-value'); },
+      set: function (v) {
+        for (var k = 0; k < opts.length; k++) { if (opts[k].getAttribute('data-value') === String(v)) { idx = k; } }
+        paint();
+      },
+      configurable: true
+    });
+    Object.defineProperty(el, 'selectedIndex', { get: function () { return idx; }, set: function (v) { idx = v; paint(); }, configurable: true });
+    el.addEventListener('click', function () {
+      idx = (idx + 1) % opts.length;
+      paint();
+      var e = document.createEvent('Event'); e.initEvent('change', true, true); el.dispatchEvent(e);
+    }, false);
+    paint();
+  }
+  function initRange(el) {
+    if (el.__gfRange) { return; }
+    el.__gfRange = true;
+    var track = document.createElement('div'); track.className = 'gf-range-track';
+    var fill = document.createElement('div'); fill.className = 'gf-range-fill';
+    var thumb = document.createElement('div'); thumb.className = 'gf-range-thumb';
+    el.appendChild(track); el.appendChild(fill); el.appendChild(thumb);
+    var val = parseFloat(el.getAttribute('value'));
+    function num(name, dflt) { var v = parseFloat(el.getAttribute(name)); return isNaN(v) ? dflt : v; }
+    function paint() {
+      var mn = num('min', 0), mx = num('max', 100), v = isNaN(val) ? mn : val;
+      var f = mx > mn ? Math.max(0, Math.min(1, (v - mn) / (mx - mn))) : 0;
+      fill.style.width = (f * 100) + '%';
+      thumb.style.left = (f * 100) + '%';
+    }
+    function fire_(type) {
+      var e = document.createEvent('Event'); e.initEvent(type, true, true); el.dispatchEvent(e);
+    }
+    function setVal(v, fire) {
+      var mn = num('min', 0), mx = num('max', 100), st = num('step', 1);
+      v = Math.max(mn, Math.min(mx, v));
+      if (st > 0) { v = mn + Math.round((v - mn) / st) * st; }
+      v = Math.round(v * 1e6) / 1e6;
+      if (v === val) { return; }
+      val = v; paint();
+      if (fire) { fire_('input'); }
+    }
+    Object.defineProperty(el, 'value', {
+      get: function () { return String(isNaN(val) ? num('min', 0) : val); },
+      set: function (v) { val = parseFloat(v); paint(); },
+      configurable: true
+    });
+    ['min', 'max', 'step'].forEach(function (n) {
+      Object.defineProperty(el, n, {
+        get: function () { return el.getAttribute(n); },
+        set: function (v) { el.setAttribute(n, String(v)); paint(); },
+        configurable: true
+      });
+    });
+    function fromEvent(e) {
+      var r = el.getBoundingClientRect();
+      var w = r.width || el.offsetWidth || 1;
+      var x = e.clientX !== undefined ? e.clientX : e.pageX;
+      var f = Math.max(0, Math.min(1, (x - r.left) / w));
+      setVal(num('min', 0) + f * (num('max', 100) - num('min', 0)), true);
+    }
+    var down = false;
+    function onMove(e) { if (down) { fromEvent(e); } }
+    function onUp() {
+      if (!down) { return; }
+      down = false;
+      document.removeEventListener('mousemove', onMove, false);
+      document.removeEventListener('mouseup', onUp, false);
+      fire_('change');
+    }
+    el.addEventListener('mousedown', function (e) {
+      down = true; fromEvent(e);
+      document.addEventListener('mousemove', onMove, false);
+      document.addEventListener('mouseup', onUp, false);
+    }, false);
+    paint();
+  }
+  // margin:auto is ignored by Cohtml: centre the page column by hand
+  GF.center = function (dash) {
+    var W = dash.offsetWidth || dash.clientWidth || 0;
+    ['header', 'nav', 'main'].forEach(function (tag) {
+      var el = dash.querySelector(tag);
+      if (!el) { return; }
+      var max = 1320;
+      var m = W > max ? Math.floor((W - max) / 2) : 0;
+      el.style.marginLeft = m + 'px';
+      el.style.marginRight = '0px';
+    });
+  };
+  // theme background presets: the full-screen #bg-layer stays hidden; plain gradients go onto the view itself
+  GF.setBg = function (v) {
+    var dash = document.getElementById('sc-dash');
+    if (!dash) { return; }
+    dash.style.backgroundImage = (typeof v === 'string' && /^linear-gradient\(/.test(v)) ? v : 'none';
+  };
+  // Wheel scrolling in Cohtml was inverted and tiny (bug report, 2026-10-03). The direction convention of its wheel
+  // events is not known for sure, so it is LEARNED: the first notch is left to the native handler, the way the view
+  // actually moved is measured, and from then on the view is scrolled the OPPOSITE way by a normal step.
+  GF.installWheel = function (dash) {
+    if (dash.__gfWheel) { return; }
+    dash.__gfWheel = true;
+    var learned = null, measuring = false, STEP = 110, lastTs = 0;
+    GF.wheelInfo = { learned: null, events: 0 };
+    function sgn(x) { return x > 0 ? 1 : x < 0 ? -1 : 0; }
+    function onWheel(e) {
+      var now = Date.now();
+      if (now - lastTs < 4) { return; }    // 'wheel' and 'mousewheel' for the same notch
+      lastTs = now;
+      var dy = e.deltaY;
+      if (!dy) { dy = -(e.wheelDelta || 0); }
+      if (!dy) { return; }
+      GF.wheelInfo.events++;
+      if (learned === null) {
+        if (measuring) { return; }
+        measuring = true;
+        var top0 = dash.scrollTop, s = sgn(dy);
+        setTimeout(function () {
+          measuring = false;
+          var d = dash.scrollTop - top0;
+          if (d !== 0) { learned = -(sgn(d) * s); GF.wheelInfo.learned = learned; GF.wheelInfo.nativeDelta = d; GF.wheelInfo.dy = dy; }
+        }, 90);
+        return;
+      }
+      if (e.preventDefault) { e.preventDefault(); }
+      var max = Math.max(0, dash.scrollHeight - dash.offsetHeight);
+      dash.scrollTop = Math.max(0, Math.min(max, dash.scrollTop + learned * sgn(dy) * STEP));
+    }
+    dash.addEventListener('wheel', onWheel, false);
+    dash.addEventListener('mousewheel', onWheel, false);
+  };
   GF.post = function (root) {
     if (!root || root.nodeType !== 1) { return; }
     var all = root.querySelectorAll('*'), i;
@@ -305,6 +498,10 @@
     for (i = 0; i < all.length; i++) { flowify(all[i]); }
     var tbls = root.querySelectorAll('.gf-table');
     for (i = 0; i < tbls.length; i++) { tableWeights(tbls[i]); }
+    var rs = root.querySelectorAll('[data-gf-range]');
+    for (i = 0; i < rs.length; i++) { initRange(rs[i]); }
+    var ss = root.querySelectorAll('[data-gf-select]');
+    for (i = 0; i < ss.length; i++) { initSelect(ss[i]); }
     gridsIn(root);
     // layout runs a couple of frames late: grids need real widths
     setTimeout(function () { gridsIn(root); }, 160);
@@ -325,9 +522,19 @@
         }
       });
     }
+    try {
+      var tcDesc = Object.getOwnPropertyDescriptor(Node.prototype, 'textContent');
+      if (tcDesc && tcDesc.set && tcDesc.configurable) {
+        Object.defineProperty(Node.prototype, 'textContent', {
+          configurable: true, get: tcDesc.get,
+          set: function (v) { tcDesc.set.call(this, typeof v === 'string' ? GF.glyphText(v) : v); }
+        });
+      }
+    } catch (e) { /* not fatal */ }
     var origSetAttr = EP.setAttribute;
     EP.setAttribute = function (name, value) {
       if (name === 'data-style' && this === document.documentElement) { return; }   // see GF.css
+      if (name === 'data-theme' && this === document.documentElement) { GF.applyThemeVars(value); }
       return origSetAttr.apply(this, arguments);
     };
     // Cohtml's closest() starts at the PARENT: `button.closest('button')` is null (the dashboard's tab bar relies on it)
@@ -481,6 +688,28 @@
       if (mm) { GRIDS[mm[1]] = spec; }
     });
   }
+  GF.themeVars = { dark: {}, light: {} };
+  GF.applyThemeVars = function (mode) {
+    var set = mode === 'light' ? GF.themeVars.light : GF.themeVars.dark;
+    var rs = document.documentElement.style;
+    if (mode !== 'light') { /* dark = the :root defaults, written back over any light value */ }
+    var base = GF.themeVars.dark, k;
+    for (k in base) { rs.setProperty(k, (set[k] !== undefined ? set[k] : base[k])); }
+    GF.refreshStyles();
+  };
+  // Cohtml keeps the old resolved value of var() on nodes that were already styled when a custom property on <html>
+  // changes (new nodes get the new one): hiding and showing the view makes it restyle the whole subtree
+  var refreshTimer = null;
+  GF.refreshStyles = function () {
+    if (refreshTimer) { clearTimeout(refreshTimer); }
+    refreshTimer = setTimeout(function () {
+      refreshTimer = null;
+      var dash = document.getElementById('sc-dash');
+      if (!dash || dash.style.display === 'none') { return; }
+      dash.style.display = 'none';
+      setTimeout(function () { dash.style.display = 'block'; GF.post(dash); }, 60);
+    }, 120);
+  };
   GF.css = function (text) {
     text = text.replace(/\/\*[\s\S]*?\*\//g, '');
     var blocks = splitTop(text), out = '', extra = '', stats = { rules: 0, dropped: 0 }, i;
@@ -494,6 +723,16 @@
       if (/data-style=/.test(b.sel)) { stats.dropped++; continue; }
       var sel = selMap(b.sel);
       if (/:not\(|:empty|:has\(/.test(sel)) { stats.dropped++; continue; }
+      if (sel === ':root' || sel === ':root[data-theme="light"]') {
+        // Cohtml does not re-resolve var() for descendants when data-theme flips on <html>; the two variable sets are
+        // applied INLINE instead (inline custom properties do propagate - the accent colour proved it), see themeVars
+        var tv = sel === ':root' ? GF.themeVars.dark : GF.themeVars.light;
+        b.body.split(';').forEach(function (dd) {
+          var cc = dd.indexOf(':');
+          if (cc > 0 && dd.trim().slice(0, 2) === '--') { tv[dd.slice(0, cc).trim()] = dd.slice(cc + 1).trim(); }
+        });
+        if (sel !== ':root') { stats.dropped++; continue; }
+      }
       var ctx = {}, decls = b.body.split(';'), body = '', k;
       for (k = 0; k < decls.length; k++) {
         var d = decls[k], c = d.indexOf(':');
@@ -536,6 +775,13 @@
     '.mt-img{height:96px}',
     // Cohtml leaves <button> / <input> as display:inline (padding and height are then ignored)
     '.chip{display:block}',
+    '.gf-sym{display:block;flex:none;margin:0 3px}',
+    '.gf-opt{display:none}',
+    '.gf-select{display:block;cursor:pointer;min-width:44px;text-align:center}',
+    '.gf-range{position:relative;height:18px;min-width:80px;cursor:pointer}',
+    '.gf-range-track{position:absolute;left:0;top:7px;width:100%;height:4px;background-color:var(--line)}',
+    '.gf-range-fill{position:absolute;left:0;top:7px;width:0%;height:4px;background-color:var(--accent)}',
+    '.gf-range-thumb{position:absolute;top:2px;width:10px;height:14px;margin-left:-5px;background-color:var(--accent)}',
     'input,textarea{background-color:var(--panel2);color:var(--fg)}',
     '.cal-cell{height:28px}',
     ''

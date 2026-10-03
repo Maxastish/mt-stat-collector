@@ -85,7 +85,7 @@
   width: 100vw;
   height: 88vh;
   overflow: auto;
-  background-color: #0d0f1a;
+  background-color: var(--bg);   /* follows the light / dark theme */
 }
 
 .sc-boot {
