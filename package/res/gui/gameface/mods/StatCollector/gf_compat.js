@@ -509,6 +509,9 @@
     for (i = 0; i < all.length; i++) { flowify(all[i]); }
     var tbls = root.querySelectorAll('.gf-table');
     for (i = 0; i < tbls.length; i++) { tableWeights(tbls[i]); }
+    Object.keys(GF.areas || {}).forEach(function (k) {
+      try { if (GF.areas[k].post) { GF.areas[k].post(root); } } catch (e) { /* an area hook must never break the page */ }
+    });
     var rs = root.querySelectorAll('[data-gf-range]');
     for (i = 0; i < rs.length; i++) { initRange(rs[i]); }
     var ss = root.querySelectorAll('[data-gf-select]');
@@ -769,7 +772,9 @@
       stats.rules++;
     }
     GF.cssStats = stats;
-    return out + extra + GF.EXTRA_CSS;
+    var areaCss = '';
+    Object.keys(GF.areas || {}).forEach(function (k) { areaCss += '\n' + (GF.areas[k].css || ''); });
+    return out + extra + GF.EXTRA_CSS + areaCss;
   };
   GF.EXTRA_CSS = [
     '.gf-table{display:flex;flex-direction:column;width:100%}',

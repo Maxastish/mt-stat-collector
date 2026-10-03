@@ -8,6 +8,9 @@ global.document = { createElement: () => ({}), createDocumentFragment: () => ({}
 global.Document = function () {}; Document.prototype = {};
 global.Node = function () {};
 (0, eval)(fs.readFileSync(path.join(root, 'package/res/gui/gameface/mods/StatCollector/gf_compat.js'), 'utf-8'));
+for (const f of fs.readdirSync(path.join(root, 'package/res/gui/gameface/mods/StatCollector')).filter(n => /^gf_(?!compat)[a-z]+\.js$/.test(n))) {
+  (0, eval)(fs.readFileSync(path.join(root, 'package/res/gui/gameface/mods/StatCollector', f), 'utf-8'));
+}
 const html = fs.readFileSync(path.join(root, 'package/res/statcollector_data/dashboard.html'), 'utf-8');
 const styles = [], scripts = [];
 html.replace(/<style[^>]*>([\s\S]*?)<\/style>/g, (m, c) => { styles.push(c); return ''; });
