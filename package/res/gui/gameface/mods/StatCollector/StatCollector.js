@@ -15,6 +15,7 @@
   var T0 = Date.now();
 
   function L(msg) {
+    try { (window.__scLog = window.__scLog || []).push(String(msg)); } catch (e0) { /* debug mirror only */ }
     try {
       var m = window.model;
       if (m && typeof m.log === 'function') {
@@ -110,12 +111,17 @@
     L('page parsed: ' + styles.length + ' style, ' + scripts.length + ' script, ' + inner.length + ' chars of markup');
 
     var head = document.head || document.getElementsByTagName('head')[0];
-    styles.forEach(function (css) {
-      var s = document.createElement('style');
-      s.textContent = css;
-      head.appendChild(s);
-    });
+    L('stage 1: gf css transform');
+    GF.installHooks();
+    var css = GF.css(styles.join('\n'));
+    L('css transformed: ' + css.length + ' chars, ' + JSON.stringify(GF.cssStats));
+    L('stage 2: style element');
+    var st = document.createElement('style');
+    st.textContent = css;
+    head.appendChild(st);
+    L('stage 3: markup');
     el('sc-dash').innerHTML = inner;
+    L('stage 4: scripts');
 
     window.__SC_BASE = base;
     window.__SC_FETCH = function (url, okCb, failCb) { xhr(base + url, okCb, failCb); };
@@ -123,7 +129,7 @@
     var failed = 0;
     scripts.forEach(function (code, i) {
       try {
-        (0, eval)(code);
+        (0, eval)(GF.js(code));
       } catch (e) {
         failed++;
         L('script #' + i + ' failed: ' + e + (e && e.stack ? ' | ' + String(e.stack).slice(0, 400) : ''));
@@ -138,6 +144,11 @@
     }
     var boot = el('sc-boot');
     if (boot) { boot.style.display = 'none'; }
+    var dashEl = el('sc-dash');
+    dashEl.style.display = 'block';
+    // Cohtml lays out a couple of frames late: grids / table column weights need the real widths
+    setTimeout(function () { GF.post(dashEl); }, 300);
+    setTimeout(function () { GF.post(dashEl); }, 1200);
   }
 
   function features() {
@@ -161,7 +172,11 @@
     return f.join(' ');
   }
 
+  window.__scMount = mount;
+  window.__scFeatures = features;
+
   function start() {
+    if (window.__SC_NOAUTO) { return; }
     var m = window.model;
     L('loader start; ' + features());
     var base = m && m.dashUrl;

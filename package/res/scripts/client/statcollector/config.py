@@ -70,17 +70,19 @@ DEFAULTS = {
     # one-time game restart the first time it activates - not something an
     # existing install should hit unannounced on an ordinary update.
     "enable_gameface_widget": False,
-    # EXPERIMENTAL, off: mount the whole web dashboard inside that Gameface view. v0.3.78 did
-    # it unconditionally and the client crashed at once (real python.log 2026-10-03 01:04):
-    # this Gameface has no CSS grid / :not() / sticky / inline-block / var() in shorthands.
+    # EXPERIMENTAL, off: mount the whole web dashboard inside that Gameface view (also switched on by
+    # ingame_dashboard_mode = "gameface"). v0.3.78 did it unconditionally with the page as is and the client
+    # crashed at once; since v0.3.82 gui/gameface/.../gf_compat.js adapts the page to this Gameface (Cohtml:
+    # no tables / grid / :not / sticky / inline-block, var() only in longhands, crashes on border-image,
+    # box-shadow, filter, MutationObserver ...).
     "gameface_full_dashboard": False,
     # F10 in the garage: the whole dashboard inside the game (a Gameface view that runs
     # the same page as F9; falls back to the PC browser when Gameface is off).
     "ingame_dashboard": True,
     "ingame_dashboard_hotkey": "KEY_F10",
     # "app_window": the same page in a frameless Edge/Chrome app window on top of the game
-    # (needs the game in windowed / borderless mode); "gameface": the experimental view
-    # (see gameface_full_dashboard); anything else: the default browser like F9
+    # (needs the game in windowed / borderless mode); "gameface": the dashboard INSIDE the game
+    # (needs enable_gameface_widget; experimental); anything else: the default browser like F9
     "ingame_dashboard_mode": "app_window",
     # full path to msedge.exe / chrome.exe if neither is found automatically
     "ingame_dashboard_browser": "",

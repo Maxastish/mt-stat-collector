@@ -77,12 +77,15 @@
 
 /* ---- full dashboard mode ---- */
 .sc-dash {
+  /* left+right+top+bottom insets collapse the height in Cohtml: explicit sizes; the lobby header
+     (top bar) and the chat bar are drawn over this view, so keep clear of them */
   position: fixed;
   left: 0;
-  top: 0;
-  right: 0;
-  bottom: 0;
+  top: 5vh;
+  width: 100vw;
+  height: 88vh;
   overflow: auto;
+  background-color: #0d0f1a;
 }
 
 .sc-boot {

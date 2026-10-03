@@ -75,7 +75,8 @@ def _prepare_dashboard():
     is up - the page downloads index.html and the lazy files from it."""
     global _dash_url
     _dash_url = None
-    if not config.get("gameface_full_dashboard", False):
+    if not (config.get("gameface_full_dashboard", False)
+            or config.get("ingame_dashboard_mode", "app_window") == "gameface"):
         return  # the quick-stats panel only (see the config comment: the full page crashed the client)
     try:
         from statcollector import ingame_dashboard

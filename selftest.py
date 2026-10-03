@@ -11,6 +11,7 @@ import io
 import json
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import time
@@ -1871,6 +1872,29 @@ def main():
             check("ingame_dashboard: local server refuses " + why, code == 404, code)
     finally:
         ingame_dashboard.shutdown()
+
+    # ---- gameface_widget: the full dashboard inside the game (gf_compat.js) ----
+    orig_mode = config._cfg.get("ingame_dashboard_mode")
+    gameface_widget._dash_url = "stale"
+    config._cfg["ingame_dashboard_mode"] = "gameface"
+    try:
+        gameface_widget._prepare_dashboard()
+        check("gameface_widget: ingame_dashboard_mode=gameface serves the dashboard to the page",
+              str(gameface_widget._dash_url).startswith("http://127.0.0.1:"), gameface_widget._dash_url)
+    finally:
+        config._cfg["ingame_dashboard_mode"] = orig_mode
+        ingame_dashboard.shutdown()
+        gameface_widget._dash_url = None
+    import shutil as _sh
+    node = _sh.which("node") if hasattr(_sh, "which") else None
+    if node:
+        proc = subprocess.Popen([node, os.path.join(HERE, "tests", "gf_compat_test.js")],
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        out_text = proc.communicate()[0].decode("utf-8", "replace")
+        check("gf_compat.js: every crash/layout rule found in the live client holds against the real dashboard",
+              proc.returncode == 0, out_text.strip()[:600])
+    else:
+        print("  [skip] gf_compat.js checks need node on PATH")
 
     # ---- early exit: battle saved from the service-channel summary ---------
     # real case (2026-10-03 python.log): two battles left early; the full results
