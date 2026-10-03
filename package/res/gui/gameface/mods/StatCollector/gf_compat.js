@@ -197,9 +197,16 @@
   // dashboard script source (before eval)
   // (also drops the "use strict" directive: inside an eval it would make every top-level var / function
   // local to that eval, while the dashboard is written as a plain global script)
+  // CDN image roots -> the icon pack the loopback server cuts out of the client (game_icons.py)
+  var ICON_KIND = { ACH_ICON_CDN: 'ach', NATION_FLAG_CDN: 'nation', CLASS_ICON_CDN: 'class', MINIMAP_CDN: 'map',
+                    LOADING_ART_CDN: 'loading', MARKS_ICON_CDN: 'marks' };
+  GF.localIcons = function (code) {
+    return code.replace(/(var\s+(ACH_ICON_CDN|NATION_FLAG_CDN|CLASS_ICON_CDN|MINIMAP_CDN|LOADING_ART_CDN|MARKS_ICON_CDN)\s*=\s*)"[^"]*"/g,
+      function (m, head, name) { return head + '(window.__SC_BASE||"")+"gi/' + ICON_KIND[name] + '/"'; });
+  };
   GF.js = function (code) {
-    return GF.sanitize(code.replace(/\.style\.filter\s*=/g, '.__gfNoFilter=')
-      .replace(/bgLayer\.style\.backgroundImage\s*=\s*([^;]+);/g, 'GF.setBg($1);').replace(/^\s*["']use strict["'];?/, ''));
+    return GF.sanitize(GF.localIcons(code.replace(/\.style\.filter\s*=/g, '.__gfNoFilter=')
+      .replace(/bgLayer\.style\.backgroundImage\s*=\s*([^;]+);/g, 'GF.setBg($1);').replace(/^\s*["']use strict["'];?/, '')));
   };
   // The engine font has NO emoji and no geometric symbols (measured: every one of them is as wide as the
   // "missing glyph" box) - they show as empty squares. Markup: small SVG shapes / ASCII; plain text: ASCII.
@@ -780,6 +787,10 @@
     // Cohtml leaves <button> / <input> as display:inline (padding and height are then ignored)
     // no themes in the game (design decision): the gear, the drawer and the placeholder donation links (empty boxes: emoji) are hidden
     '#theme-gear,.theme-drawer,.theme-backdrop,.donate-links{display:none}',
+    // solid column: only the area around the blocks (outside the page column) stays transparent over the hangar
+    'header,nav,main{background-color:var(--bg)}',
+    // client flags are 26x16 (the CDN's dark 131x31 stripes were sampled into a 40x20 box before)
+    '.nation-flag{width:32px;height:20px}',
     '.chip{display:block}',
     '.gf-sym{display:block;flex:none;margin:0 3px}',
     '.gf-opt{display:none}',

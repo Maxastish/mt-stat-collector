@@ -85,8 +85,9 @@
   width: 100vw;
   height: 88vh;
   overflow: auto;
-  /* translucent dark panel (no themes in the game): the hangar shows through a little, text stays readable */
-  background-color: rgba(8, 10, 14, 0.84);
+  /* transparent: only the free space around the page column shows the hangar (the column itself is solid,
+     see header/nav/main in gf_compat.js) */
+  background-color: rgba(0, 0, 0, 0);
 }
 
 .sc-boot {

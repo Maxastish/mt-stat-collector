@@ -1896,6 +1896,56 @@ def main():
     else:
         print("  [skip] gf_compat.js checks need node on PATH")
 
+    # ---- icon pack cut out of the client for the in-game page (game_icons.read_icon + loopback route gi/) ----
+    import zipfile as _zip
+    fake_game = os.path.join(work, "fake_game")
+    pkgdir = os.path.join(fake_game, "res", "packages")
+    os.makedirs(pkgdir)
+    png = b"\x89PNG\r\n\x1a\nfake"
+    with _zip.ZipFile(os.path.join(pkgdir, "gui-part1.pkg"), "w") as zf:
+        zf.writestr("gui/maps/icons/filters/nations/ussr.png", png + b"-flag")
+        zf.writestr("gui/maps/icons/vehicleTypes/24x24/heavyTank.png", png + b"-class")
+        zf.writestr("gui/maps/icons/achievement/big/fighter.png", png + b"-ach-big")
+        zf.writestr("gui/maps/icons/achievement/fighter.png", png + b"-ach")
+    with _zip.ZipFile(os.path.join(pkgdir, "gui-part2.pkg"), "w") as zf:
+        zf.writestr("gui/maps/icons/map/01_karelia.png", png + b"-map")
+    from statcollector import game_icons as gi_mod
+    cache_root = os.path.join(work, "gi_cache")
+    check("icon pack: nation stripe request returns the client's bright flag",
+          gi_mod.read_icon("nation", "ussr_131x31.png", cache_root, [fake_game]) == png + b"-flag")
+    check("icon pack: class icon", gi_mod.read_icon("class", "heavyTank.png", cache_root, [fake_game]) == png + b"-class")
+    check("icon pack: big achievement is preferred for big/<name>", gi_mod.read_icon("ach", "big/fighter.png", cache_root, [fake_game]) == png + b"-ach-big")
+    check("icon pack: plain achievement name prefers the plain file", gi_mod.read_icon("ach", "fighter.png", cache_root, [fake_game]) == png + b"-ach")
+    check("icon pack: found in a second package", gi_mod.read_icon("map", "01_karelia.png", cache_root, [fake_game]) == png + b"-map")
+    check("icon pack: unknown icon / unknown kind -> None",
+          gi_mod.read_icon("nation", "nowhere.png", cache_root, [fake_game]) is None and gi_mod.read_icon("zzz", "a.png", cache_root, [fake_game]) is None)
+    check("icon pack: path traversal / odd names refused",
+          gi_mod.candidates("map", "../../etc/passwd") == [] and gi_mod.candidates("map", "a b.png") == [] and gi_mod.candidates("map", "") == [])
+    os.remove(os.path.join(pkgdir, "gui-part1.pkg"))
+    check("icon pack: served from the cache once cut out (client files no longer needed)",
+          gi_mod.read_icon("nation", "ussr_131x31.png", cache_root, [fake_game]) == png + b"-flag")
+    # the loopback route
+    os.environ["STATCOLLECTOR_GAME_DIR"] = fake_game
+    gi_mod._index.clear()
+    try:
+        from urllib.request import urlopen as _uo
+        from urllib.error import HTTPError as _he
+    except ImportError:
+        from urllib2 import urlopen as _uo, HTTPError as _he
+    try:
+        base_url = ingame_dashboard.local_url_base()
+        r = _uo(base_url + "gi/map/01_karelia.png", timeout=5)
+        check("icon pack: loopback route gi/<kind>/<name> serves image/png",
+              r.getcode() == 200 and r.read() == png + b"-map" and "image/png" in r.headers.get("Content-Type", ""))
+        try:
+            code = _uo(base_url + "gi/map/none.png", timeout=5).getcode()
+        except _he as he:
+            code = he.code
+        check("icon pack: unknown icon over the route -> 404", code == 404, code)
+    finally:
+        os.environ.pop("STATCOLLECTOR_GAME_DIR", None)
+        ingame_dashboard.shutdown()
+
     # ---- early exit: battle saved from the service-channel summary ---------
     # real case (2026-10-03 python.log): two battles left early; the full results
     # never came, only the service-channel summary (xp/credits/isWinner/...) minutes

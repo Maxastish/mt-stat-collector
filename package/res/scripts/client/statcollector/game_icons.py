@@ -11,6 +11,8 @@ a failure here is always harmless.
 """
 
 import os
+import re
+import threading
 
 from statcollector import logs
 
@@ -95,3 +97,120 @@ def ensure_icons(dest_dir, game_dirs=()):
         except Exception:
             logs.exception("game_icons: cannot write {0}", out)
     return present
+
+# ---------------------------------------------------------------------------
+# on-demand icon pack for the in-game dashboard
+#
+# The in-game page (Gameface) used to pull medals / flags / class icons / minimaps from the Lesta CDN. The client
+# already has all of them, in the game's own style (the CDN's 131x31 nation stripes are the dark tech-tree ones - they
+# showed as dark bars; the client's filters/nations flags are bright 26x16 ones). The loopback server asks read_icon()
+# for ``gi/<kind>/<name>`` and the file is cut out of res/packages/gui-part*.pkg on first use (a plain zip read: safe
+# on the server's background thread, unlike ResMgr) and cached under <report>/gi/.
+# ---------------------------------------------------------------------------
+
+_SAFE = re.compile(r"^[A-Za-z0-9_.\-]+(/[A-Za-z0-9_.\-]+)*$")
+_index = {}          # tuple(game_dirs) -> {vfs path: pkg path}
+_index_lock = threading.Lock()
+
+
+def game_dirs():
+    """Candidate client roots (the running client, plus a dev override)."""
+    from statcollector import paths
+    out = []
+    try:
+        out.append(paths.game_dir())
+    except Exception:
+        pass
+    extra = os.environ.get("STATCOLLECTOR_GAME_DIR")
+    if extra:
+        out.append(extra)
+    return [d for d in out if d]
+
+
+def _pkg_index(dirs):
+    key = tuple(dirs)
+    with _index_lock:
+        idx = _index.get(key)
+        if idx is not None:
+            return idx
+        import glob
+        import zipfile
+        idx = {}
+        for root in dirs:
+            for pkg in sorted(glob.glob(os.path.join(root, "res", "packages", "gui-part*.pkg"))):
+                try:
+                    zf = zipfile.ZipFile(pkg)
+                    try:
+                        for name in zf.namelist():
+                            if name.startswith("gui/maps/icons/") and name.lower().endswith(".png"):
+                                idx.setdefault(name, pkg)
+                    finally:
+                        zf.close()
+                except Exception:
+                    continue
+        _index[key] = idx
+        return idx
+
+
+def candidates(kind, rest):
+    """vfs paths to try, best first, for ``gi/<kind>/<rest>``; [] if the request is not allowed."""
+    if not rest or ".." in rest or not _SAFE.match(rest):
+        return []
+    base = rest.split("/")[-1]
+    stem = base[:-4] if base.lower().endswith(".png") else base
+    if kind == "ach":
+        big = rest.startswith("big/")
+        dirs = ["big", "", "110x110", "80x80"] if big else ["", "big", "110x110", "80x80"]
+        return ["gui/maps/icons/achievement/%s%s.png" % (d + "/" if d else "", stem) for d in dirs]
+    if kind == "nation":
+        nation = stem.split("_")[0]          # ussr_131x31 -> ussr
+        return ["gui/maps/icons/filters/nations/%s.png" % nation, "gui/maps/icons/nations/%s_131x31.png" % nation]
+    if kind == "class":
+        return ["gui/maps/icons/vehicleTypes/24x24/%s.png" % stem, "gui/maps/icons/filters/tanks/%s.png" % stem]
+    if kind == "map":
+        return ["gui/maps/icons/map/%s.png" % stem, "gui/maps/icons/map/small/%s.png" % stem]
+    if kind == "loading":
+        return ["gui/maps/icons/map/battleLoading/%s.png" % stem]
+    if kind == "marks":
+        return ["gui/maps/icons/marksOnGun/180x180/%s.png" % stem, "gui/maps/icons/marksOnGun/95x85/%s.png" % stem]
+    return []
+
+
+def read_icon(kind, rest, cache_root, dirs=None):
+    """PNG bytes of one icon of the pack, or None. Cached under ``cache_root/<kind>/<rest>``."""
+    cands = candidates(kind, rest)
+    if not cands:
+        return None
+    cache = os.path.join(cache_root, kind, *rest.split("/"))
+    try:
+        if os.path.isfile(cache) and os.path.getsize(cache) > 0:
+            with open(cache, "rb") as fh:
+                return fh.read()
+    except Exception:
+        pass
+    dirs = dirs if dirs is not None else game_dirs()
+    idx = _pkg_index(dirs)
+    import zipfile
+    for vfs in cands:
+        pkg = idx.get(vfs)
+        if not pkg:
+            continue
+        try:
+            zf = zipfile.ZipFile(pkg)
+            try:
+                data = zf.read(vfs)
+            finally:
+                zf.close()
+        except Exception:
+            continue
+        try:
+            folder = os.path.dirname(cache)
+            if not os.path.isdir(folder):
+                os.makedirs(folder)
+            with open(cache, "wb") as fh:
+                fh.write(data)
+        except Exception:
+            pass
+        return data
+    return None
+

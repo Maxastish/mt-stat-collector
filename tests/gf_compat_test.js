@@ -59,6 +59,13 @@ const gl = GF.html('<b>Дата ▼</b><i>▶ ⏸ ● ★</i><button>👍</butto
 check('geometric symbols become SVG shapes', (gl.match(/<svg class="gf-sym"/g) || []).length === 4 && !/[\u25BC\u25B6\u23F8\u25CF]/.test(gl), gl.slice(0, 160));
 check('thumbs become + / -, decorative emoji are dropped', />\+<\/button>/.test(gl) && />-<\/button>/.test(gl) && !/\uD83D[\uDCC5\uDD50\uDDFA]/.test(gl), gl.slice(-120));
 check('plain-text assignments get ASCII fallbacks', GF.glyphText('Дата ▼ ⏸ 👍 📅') === 'Дата v || + ', JSON.stringify(GF.glyphText('Дата ▼ ⏸ 👍 📅')));
+// CDN images -> the client's icon pack
+global.window.__SC_BASE = 'http://127.0.0.1:1/t/';
+const li = GF.js(scripts[scripts.length - 1]);
+check('script: the six CDN image roots are rewritten to the local icon pack',
+      ['ach', 'nation', 'class', 'map', 'loading', 'marks'].every(k => li.indexOf('"gi/' + k + '/"') > 0));
+check('script: no CDN image root constant is left',
+      !/var\s+(ACH_ICON_CDN|NATION_FLAG_CDN|CLASS_ICON_CDN|MINIMAP_CDN|LOADING_ART_CDN|MARKS_ICON_CDN)\s*=\s*"http/.test(li));
 // scripts
 const big = scripts[scripts.length - 1];
 const js = GF.js(big);

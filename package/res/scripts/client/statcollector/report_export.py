@@ -335,11 +335,7 @@ def _safe_str(fn):
 def _copy_game_icons():
     """Copy the game's stat icons beside index.html (see game_icons.py); the
     dashboard falls back to built-in glyphs for anything missing."""
-    dirs = [paths.game_dir()]
-    extra = os.environ.get("STATCOLLECTOR_GAME_DIR")
-    if extra:
-        dirs.append(extra)
-    game_icons.ensure_icons(os.path.join(paths.report_dir(), "game_icons"), dirs)
+    game_icons.ensure_icons(os.path.join(paths.report_dir(), "game_icons"), game_icons.game_dirs())
 
 
 # ---------------------------------------------------------------------------

@@ -85,6 +85,8 @@ class _Handler(BaseHTTPRequestHandler):
             except ImportError:
                 from urllib.parse import unquote
             rel = unquote(rel)
+            if rel.startswith("gi/"):
+                return self._send_icon(rel[3:])
             base = os.path.realpath(paths.report_dir())
             full = os.path.realpath(os.path.join(base, rel.replace("/", os.sep)))
             if not (full == base or full.startswith(base + os.sep)) or not os.path.isfile(full):
@@ -100,6 +102,18 @@ class _Handler(BaseHTTPRequestHandler):
                 self._send(500, b"error")
             except Exception:
                 pass
+
+    def _send_icon(self, spec):
+        # the icon pack cut out of the client (game_icons.read_icon): gi/<kind>/<name>.png
+        try:
+            from statcollector import game_icons
+            kind, _, rest = spec.partition("/")
+            data = game_icons.read_icon(kind, rest, os.path.join(paths.report_dir(), "gi"))
+        except Exception:
+            data = None
+        if not data:
+            return self._send(404, b"not found")
+        self._send(200, data, "image/png")
 
     def _send(self, code, body, ctype="text/plain"):
         self.send_response(code)
