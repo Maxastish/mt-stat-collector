@@ -44,12 +44,28 @@
   function setHtml(node, html) { node.setAttribute('data-gfb', '1'); node.innerHTML = html; }
 
   // ------------------------------------------------------------------ roster fit (task 4)
-  // columns of teamTable(): Игрок, Танк, Урон, Фр, WN8, % побед, Награды, Смерть, Оценка, (actions).
+  // columns of teamTable(): the player (always first), then the columns the user's gear (place "roster") shows, in the
+  // user's order - by default Танк, Урон, Фр, WN8, % побед, Награды, Смерть, Оценка - and the actions column (always last).
+  // The dashboard owns the list (rosterVisibleCols(): objects with an id); this file only knows the width of each id:
   // w = fixed px (padding included), f = flex weight of the shared rest. Medals: .mini-medals is max-width:150px.
-  var COLS = [{ f: 11 }, { f: 9 }, { w: 80 }, { w: 58 }, { w: 62 }, { w: 80 }, { w: 166 }, { w: 70 }, { w: 100 }, { w: 50 }];
-  var AWARDS = 6;
+  var WIDTH = {
+    player: { f: 11 }, tank: { f: 9 }, damage: { w: 80 }, frags: { w: 58 }, wn8: { w: 62 }, winrate: { w: 80 },
+    awards: { w: 166 }, death: { w: 70 }, rating: { w: 100 }, actions: { w: 50 }
+  };
+  var DEFAULT_IDS = ['tank', 'damage', 'frags', 'wn8', 'winrate', 'awards', 'death', 'rating'];
+  function visibleIds() {
+    var ids = null, i, list;
+    try {
+      list = (typeof window.rosterVisibleCols === 'function') ? window.rosterVisibleCols() : null;
+      if (list && list.length) { ids = []; for (i = 0; i < list.length; i++) { ids.push(list[i].id); } }
+    } catch (e) { ids = null; }
+    return ['player'].concat(ids || DEFAULT_IDS, ['actions']);
+  }
   function colWidths(awardsW) {
-    return COLS.map(function (c, i) { return (i === AWARDS && awardsW) ? { w: awardsW } : c; });
+    return visibleIds().map(function (id) {
+      if (id === 'awards' && awardsW) { return { w: awardsW }; }
+      return WIDTH[id] || { w: 80 };
+    });
   }
   function applyCols(tbl, cols, pad) {
     var rows = tbl.querySelectorAll('.gf-tr'), r, c, cells;

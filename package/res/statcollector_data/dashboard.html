@@ -421,6 +421,10 @@
   /* roster (task 4): the "⋮" button used the full .btn padding (7px 14px) and made the last column the widest of the
      narrow ones - the cause of the in-game horizontal scrollbar */
   .roster .roster-actions-btn{padding:2px 8px;line-height:1.4}
+  /* the heading line: title on the left, the shared column gear on the right (always visible, no hover) */
+  .roster-head{display:flex;align-items:flex-start}
+  .roster-head h3{flex:1 1 0;min-width:0}
+  .roster-gear{flex:0 0 auto;margin-left:10px}
   .plt-sum{margin-top:6px}
   .plt-sum .plt{margin-left:2px;margin-right:3px}
   .plt-sum .plt-team{margin-left:10px;margin-right:4px;color:var(--fg)}
@@ -3812,8 +3816,12 @@ function renderBattleView(id,highlightAid){
   // to the enemy roster. Stacked full-width instead of side-by-side: each
   // table now gets the full card width (~1200px+ on a normal window),
   // comfortably fitting every column with no horizontal scroll needed.
-  h+=teamTable("Моя команда",rec.teams[myTeam],p.accountId,killedIds,killerId,pinfo,myTeam)+
-     teamTable("Противник",rec.teams[enemyTeam],p.accountId,killedIds,killerId,pinfo,enemyTeam)+
+  // both tables live in #rosters so the shared column gear (place "roster") can redraw them together
+  function rostersHtml(){
+    return teamTable("Моя команда",rec.teams[myTeam],p.accountId,killedIds,killerId,pinfo,myTeam)+
+           teamTable("Противник",rec.teams[enemyTeam],p.accountId,killedIds,killerId,pinfo,enemyTeam);
+  }
+  h+='<div id="rosters">'+rostersHtml()+'</div>'+
      '<div class="dmg-suggest" id="roster-actions-pop" style="display:none"></div>';
 
   var st=rec.stream||{};
@@ -3830,30 +3838,42 @@ function renderBattleView(id,highlightAid){
   // "which battle is open" - back/forward still works, it just won't
   // restore the highlight, same as it doesn't restore which row the map/
   // timeline selection (tr.selected) had either.
-  if(highlightAid){
-    var hlRows=root.querySelectorAll('tr[data-pid]');
-    var hlMatch=null;
-    hlRows.forEach(function(tr){
-      if(tr.dataset.pid===String(highlightAid)){tr.classList.add("hl-player");if(!hlMatch)hlMatch=tr;}
-    });
-    if(hlMatch)hlMatch.scrollIntoView({block:"center"});
+  // (the highlight and the map / timeline selection live on the row elements: applyRosterMarks() puts both back
+  // after the column gear redraws the tables)
+  var selPid=null;
+  function applyRosterMarks(scroll){
+    if(highlightAid){
+      var hlMatch=null;
+      root.querySelectorAll('tr[data-pid]').forEach(function(tr){
+        if(tr.dataset.pid===String(highlightAid)){tr.classList.add("hl-player");if(!hlMatch)hlMatch=tr;}
+      });
+      if(scroll&&hlMatch)hlMatch.scrollIntoView({block:"center"});
+    }
+    if(selPid!=null)highlightRoster(selPid);
   }
-  bindRepButtons(root);
-  root.querySelectorAll(".roster-actions-btn").forEach(function(b){b.onclick=function(e){
-    e.stopPropagation();
-    var aid=this.dataset.aid, name=this.dataset.name;
-    var pop=openFloatingPopup("roster-actions-pop",this);
-    if(!pop)return;
-    pop.innerHTML=profileActionsHtml(false);
-    pop.querySelector('[data-act="kttc"]').onclick=function(){
-      window.open(kttcProfileUrl(name),"_blank","noopener");
-      pop.style.display="none";
-    };
-    pop.querySelector('[data-act="tankisu"]').onclick=function(){
-      window.open(tankiSuProfileUrl(aid,name),"_blank","noopener");
-      pop.style.display="none";
-    };
-  };});
+  // handlers of everything inside #rosters (rows, reputation buttons, the "⋮" menu); runs again after every redraw
+  function bindRosters(){
+    var box=document.getElementById("rosters")||root;
+    bindRepButtons(box);
+    box.querySelectorAll(".roster-actions-btn").forEach(function(b){b.onclick=function(e){
+      e.stopPropagation();
+      var aid=this.dataset.aid, name=this.dataset.name;
+      var pop=openFloatingPopup("roster-actions-pop",this);
+      if(!pop)return;
+      pop.innerHTML=profileActionsHtml(false);
+      pop.querySelector('[data-act="kttc"]').onclick=function(){
+        window.open(kttcProfileUrl(name),"_blank","noopener");
+        pop.style.display="none";
+      };
+      pop.querySelector('[data-act="tankisu"]').onclick=function(){
+        window.open(tankiSuProfileUrl(aid,name),"_blank","noopener");
+        pop.style.display="none";
+      };
+    };});
+    box.querySelectorAll("tr[data-pid]").forEach(function(tr){
+      tr.onclick=function(){selectPlayer(tr.dataset.pid);};
+    });
+  }
   document.addEventListener("click",function(e){
     var pop=document.getElementById("roster-actions-pop");
     if(pop&&pop.style.display!=="none"&&!pop.contains(e.target)&&!e.target.closest(".roster-actions-btn"))
@@ -3863,6 +3883,7 @@ function renderBattleView(id,highlightAid){
   var stream=null;
 
   function highlightRoster(pid){
+    selPid=pid;
     root.querySelectorAll("tr[data-pid]").forEach(function(tr){
       tr.classList.toggle("selected",tr.dataset.pid===pid);
     });
@@ -3871,9 +3892,18 @@ function renderBattleView(id,highlightAid){
     highlightRoster(pid);
     if(stream)stream.select(pid);
   }
-  root.querySelectorAll("tr[data-pid]").forEach(function(tr){
-    tr.onclick=function(){selectPlayer(tr.dataset.pid);};
-  });
+  // the column gear (shared place "roster") changed: both tables are rebuilt from the same visible list
+  ROSTER_REDRAW=function(){
+    var box=document.getElementById("rosters");
+    if(!box)return;
+    var pop=document.getElementById("roster-actions-pop");
+    if(pop)pop.style.display="none";
+    box.innerHTML=rostersHtml();
+    bindRosters();
+    applyRosterMarks(false);
+  };
+  applyRosterMarks(true);
+  bindRosters();
   if(document.getElementById("battle-stream"))stream=drawBattleStream(document.getElementById("battle-stream"),rec,highlightRoster);
   if(stream)selectPlayer(String(p.accountId));
 }
@@ -4741,10 +4771,40 @@ function platoonSummaryHtml(info){
   return '<div class="muted plt-sum">Взводы: <span class="plt-team">наши</span> '+side(true)+
     ' · <span class="plt-team">противник</span> '+side(false)+'</div>';
 }
+// The roster columns (both team tables share ONE configuration, place id "roster", see the gear block above). The player
+// column (always first) and the "⋮" actions column (always last, it opens the player menu) are NOT in the list: they are
+// pinned, so the gear only offers the columns in between. th = header html, cell(pl,me) = cell html (default order =
+// the order of the table before the gear existed).
+var ROSTER_COLS=[
+  {id:"tank",title:"Танк",th:function(){return "Танк";},cell:function(pl){return roman(pl.tier)+' '+esc(pl.vehicleName||pl.vehicle||"");}},
+  {id:"damage",title:"Урон",th:function(){return statIcon("damage")+"Урон";},cell:function(pl){return tankValCell(pl.damage,pl.wn8);}},
+  {id:"frags",title:"Фр",name:"Фраги",th:function(){return statIcon("frags")+"Фр";},cell:function(pl){return num(pl.frags);}},
+  // Рейтинг (globalRating) and Боёв (battles) columns removed (2026-10-01): same dead-field cleanup as the Сводка
+  // "Аккаунт целиком" tile below - kttc_api.py (the free fallback used whenever the Lesta API isn't configured)
+  // deliberately never returns either field for roster/opponent accounts (see its _extract() docstring), and nothing
+  // else populates cache.overall() for arbitrary accounts since lesta_api.py was archived in v0.3.60 - so both were
+  // unconditionally "-" for every player, every battle, with no path to ever show a real value. WN8 and % побед stay -
+  // kttc does supply those.
+  {id:"wn8",title:"WN8",th:function(){return "WN8";},cell:function(pl){return wn8Cell((pl.stats||{}).wn8);}},
+  {id:"winrate",title:"% побед",th:function(){return "%&nbsp;побед";},cell:function(pl){return wrCell((pl.stats||{}).winRate);}},
+  {id:"awards",title:"Награды",th:function(){return "Награды";},cell:function(pl){return miniMedals(pl.achievements);}},
+  {id:"death",title:"Смерть",th:function(){return "Смерть";},cell:function(pl){return deathCell(pl);}},
+  {id:"rating",title:"Оценка",nosort:true,th:function(){return "Оценка";},cell:function(pl,me){return me?'':reputationCell(pl.accountId);}}
+];
+ccRegister("roster",ROSTER_COLS.map(function(c){return {id:c.id,title:c.title,name:c.name};}),rosterColsChanged);
+// the roster columns currently shown, in the user's order
+function rosterVisibleCols(){
+  var by={};
+  ROSTER_COLS.forEach(function(c){by[c.id]=c;});
+  return ccVisible("roster").map(function(id){return by[id];}).filter(function(c){return !!c;});
+}
+// the battle page sets this to a function that redraws both tables (and rebinds their handlers); a no-op elsewhere
+var ROSTER_REDRAW=null;
+function rosterColsChanged(){if(ROSTER_REDRAW)ROSTER_REDRAW();}
 function teamTable(title,team,meId,killedIds,killerId,pinfo,tk){
   team=team||{players:[]};
+  var cols=rosterVisibleCols();
   var rows=(team.players||[]).map(function(pl){
-    var st=pl.stats||{};
     var me=pl.accountId&&pl.accountId===meId;
     // kill/death badges go BEFORE the name as emoji-only, text on hover -
     // "убил"/"убил меня" spelled out was part of why this table didn't fit
@@ -4759,27 +4819,15 @@ function teamTable(title,team,meId,killedIds,killerId,pinfo,tk){
     var pchip=(pinfo&&pl.prebattleId)?platoonChip(pinfo.byKey[tk+"|"+pl.prebattleId]):"";
     return '<tr class="clickable'+(me?" me":"")+'" data-pid="'+esc(pl.accountId)+'" title="Показать на карте и таймлайне">'+
       '<td>'+kb+pchip+esc(displayName)+(pl.clan?' <span class="muted">['+esc(pl.clan)+']</span>':'')+(pl.realName?anonBadge(pl.name):'')+'</td>'+
-      '<td>'+roman(pl.tier)+' '+esc(pl.vehicleName||pl.vehicle||"")+'</td>'+
-      '<td>'+tankValCell(pl.damage,pl.wn8)+'</td><td>'+num(pl.frags)+'</td>'+
-      // Рейтинг (globalRating) and Боёв (battles) columns removed (2026-10-01):
-      // same dead-field cleanup as the Сводка "Аккаунт целиком" tile below -
-      // kttc_api.py (the free fallback used whenever the Lesta API isn't
-      // configured) deliberately never returns either field for roster/
-      // opponent accounts (see its _extract() docstring), and nothing else
-      // populates cache.overall() for arbitrary accounts since lesta_api.py
-      // was archived in v0.3.60 - so both were unconditionally "-" for every
-      // player, every battle, with no path to ever show a real value. WN8
-      // and % побед stay - kttc does supply those.
-      '<td>'+wn8Cell(st.wn8)+'</td><td>'+wrCell(st.winRate)+'</td>'+
-      '<td>'+miniMedals(pl.achievements)+'</td>'+
-      '<td>'+deathCell(pl)+'</td>'+
-      (me?'<td></td>':'<td>'+reputationCell(pl.accountId)+'</td>')+
+      cols.map(function(c){return '<td>'+c.cell(pl,me)+'</td>';}).join("")+
       '<td style="position:relative"><button type="button" class="btn ghost roster-actions-btn" '+
         'data-aid="'+esc(pl.accountId)+'" data-name="'+esc(displayName)+'" title="Действия">⋮</button></td></tr>';
   }).join("");
-  return '<div class="card scroll roster"><h3>'+esc(title)+'</h3><table><thead><tr>'+
-    '<th>Игрок</th><th>Танк</th><th>'+statIcon("damage")+'Урон</th><th>'+statIcon("frags")+'Фр</th><th>WN8</th><th>%&nbsp;побед</th><th>Награды</th><th>Смерть</th><th class="nosort">Оценка</th><th class="nosort"></th>'+
-    '</tr></thead><tbody>'+(rows||'<tr><td colspan="10" class="empty">нет данных</td></tr>')+'</tbody></table></div>';
+  // the gear sits in the heading line (visible without hover); both tables open the same shared "roster" configuration
+  return '<div class="card scroll roster"><div class="roster-head"><h3>'+esc(title)+'</h3>'+
+    '<div class="roster-gear">'+ccGearHtml("roster","Колонки")+'</div></div><table><thead><tr>'+
+    '<th>Игрок</th>'+cols.map(function(c){return '<th'+(c.nosort?' class="nosort"':'')+'>'+c.th()+'</th>';}).join("")+'<th class="nosort"></th>'+
+    '</tr></thead><tbody>'+(rows||'<tr><td colspan="'+(cols.length+2)+'" class="empty">нет данных</td></tr>')+'</tbody></table></div>';
 }
 
 /* ---------- Сводка ---------- */

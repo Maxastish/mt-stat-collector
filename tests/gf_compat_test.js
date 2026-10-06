@@ -176,6 +176,62 @@ check('class icon size is ONE variable used in longhands', /\.cls-icon\{[^}]*wid
   check('cc: works with a broken localStorage (state kept in memory)', J(C4.ccVisible('p')) === '["a","d"]', J(C4.ccVisible('p')));
   check('cc: gear markup has the label, an inline onclick and no emoji', /cc-gear/.test(C.ccGearHtml('p', 'Колонки')) && /onclick="ccGearClick\('p',this\)"/.test(C.ccGearHtml('p')) && !/[\u{1F300}-\u{1FAFF}⚙]/u.test(C.ccGearHtml('p')));
 }
+// roster gear (task 11, rosters): both team tables follow ONE shared column list; the player column (first) and the
+// actions column (last) are pinned; gf_battle.js fits the cells to the visible list, not to fixed positions
+{
+  const ca = big.indexOf('// ---- configurable columns (gear)'), cb = big.indexOf('// ---- end configurable columns ----');
+  const ra = big.indexOf('// The roster columns (both team tables'), rb = big.indexOf('/* ---------- Сводка ---------- */');
+  check('roster column block found in the dashboard script', ca > 0 && cb > ca && ra > cb && rb > ra);
+  const store = { m: {}, getItem(k) { return k in this.m ? this.m[k] : null; }, setItem(k, v) { this.m[k] = String(v); }, removeItem(k) { delete this.m[k]; } };
+  let redraws = 0;
+  const sb = { esc: s => String(s), localStorage: store, roman: s => 'T' + s, statIcon: n => '[i:' + n + ']', tankValCell: d => '[dmg ' + d + ']', num: n => String(n),
+    wn8Cell: v => '[wn8 ' + v + ']', wrCell: v => '[wr ' + v + ']', miniMedals: () => '[medals]', deathCell: () => '[death]', reputationCell: id => '[rep ' + id + ']',
+    anonBadge: () => '', platoonChip: () => '' };
+  vm.createContext(sb);
+  vm.runInContext(big.slice(ca, cb) + big.slice(ra, rb) + '\nthis.__r={ROSTER_COLS,rosterVisibleCols,teamTable,ccSetShown,ccMove,ccReset,ccVisible,setRedraw:function(f){ROSTER_REDRAW=f;}};', sb);
+  const R = sb.__r, J = JSON.stringify;
+  R.setRedraw(() => { redraws++; });
+  const team = { players: [{ accountId: 1, name: 'me', tier: 8, vehicle: 'tank1', damage: 100, frags: 2, stats: { wn8: 900, winRate: 50 } },
+    { accountId: 2, name: 'b', tier: 9, vehicle: 'tank2', damage: 200, frags: 1, stats: {} }] };
+  const tt = () => R.teamTable('Моя команда', team, 1, {}, null, null, '1');
+  const heads = h => (h.match(/<th[^>]*>[\s\S]*?<\/th>/g) || []).map(x => x.replace(/<[^>]+>/g, '').replace(/\[i:\w+\]/g, '').replace(/&nbsp;/g, ' '));
+  const cellsOf = h => (h.match(/<tr class="clickable[\s\S]*?<\/tr>/g) || []).map(r => (r.match(/<td[\s>]/g) || []).length);
+  const DEF = ['Игрок', 'Танк', 'Урон', 'Фр', 'WN8', '% побед', 'Награды', 'Смерть', 'Оценка', ''];
+  check('roster: default header = the 10 columns of the old table, in the old order', J(heads(tt())) === J(DEF), J(heads(tt())));
+  check('roster: default ids / pinned columns are not in the gear list', J(R.ccVisible('roster')) === '["tank","damage","frags","wn8","winrate","awards","death","rating"]');
+  check('roster: heading line carries the gear button (visible, labelled), no hover needed', /class="roster-head"><h3>Моя команда<\/h3><div class="roster-gear"><button[^>]*cc-gear[^>]*data-cc-gear="roster"/.test(tt()) && /Колонки/.test(tt()));
+  check('roster: every row has one cell per header', J(cellsOf(tt())) === '[10,10]', J(cellsOf(tt())));
+  check('roster: my own row has an empty "Оценка" cell, the others a reputation cell', /<td><\/td><td style="position:relative">/.test(tt().split('data-pid="2"')[0]) && /\[rep 2\]/.test(tt()));
+  R.ccSetShown('roster', 'frags', false); R.ccSetShown('roster', 'death', false); R.ccMove('roster', 'wn8', -1); R.ccMove('roster', 'wn8', -1);
+  const h2 = tt();
+  check('roster: hide + reorder -> header and cells follow (player first, actions last)', J(heads(h2)) === J(['Игрок', 'Танк', 'WN8', 'Урон', '% побед', 'Награды', 'Оценка', '']) && J(cellsOf(h2)) === '[8,8]', J(heads(h2)) + J(cellsOf(h2)));
+  check('roster: cell order matches the header order', h2.indexOf('[wn8 900]') < h2.indexOf('[dmg 100]') && !/\[death\]/.test(h2));
+  check('roster: the gear calls the page redraw on every change', redraws === 4, String(redraws));
+  check('roster: empty team -> one "нет данных" cell spanning every visible column + 2', /colspan="8" class="empty"/.test(R.teamTable('X', null, 1, {}, null, null, '1')), R.teamTable('X', null, 1, {}, null, null, '1').slice(-120));
+  const savedKey = Object.keys(store.m).filter(k => /roster/.test(k));
+  check('roster: saved under ONE key (shared by both tables)', J(savedKey) === '["sc_cols_roster"]', J(savedKey));
+  // gf_battle.js: the fixed widths follow the visible list (rosterVisibleCols), the player flexes first, actions last
+  global.rosterVisibleCols = R.rosterVisibleCols;
+  const mkRow = n => { const cells = []; for (let i = 0; i < n; i++) cells.push({ style: {}, getAttribute: () => null }); return { children: cells }; };
+  const fit = ids => {
+    const n = ids.length + 2, rows = [mkRow(n), mkRow(n)], empty = { children: [{ style: {}, getAttribute: () => null }] };
+    const tbl = { querySelectorAll: () => rows.concat([empty]) };
+    const card = { querySelector: q => q === '.gf-table' ? tbl : { children: [{ getBoundingClientRect: () => ({ right: 0 }) }] }, getBoundingClientRect: () => ({ right: 1000 }), offsetWidth: 900 };
+    const saveDoc = global.document;
+    global.document = { getElementById: id => id === 'roster-actions-pop' ? {} : null, querySelectorAll: q => q === '.roster' ? [card] : [], createElement: saveDoc.createElement };
+    try { GF.areas.battle.post({}); } finally { global.document = { createElement: saveDoc.createElement, createDocumentFragment: saveDoc.createDocumentFragment, getElementById: () => null, querySelectorAll: () => [] }; }  // (late measure timers of gf_battle must find an empty page)
+    return { rows, empty };
+  };
+  const fw = (row) => row.children.map(c => c.style.width || c.style.flex);
+  let fr = fit(R.rosterVisibleCols().map(c => c.id));
+  check('gf_battle: widths follow a hidden / reordered list (wn8 before damage, no frags / death)',
+    J(fw(fr.rows[0])) === J(['11 1 0', '9 1 0', '62px', '80px', '80px', '166px', '100px', '50px']), J(fw(fr.rows[0])));
+  check('gf_battle: the "нет данных" row keeps its single cell untouched', fr.empty.children[0].style.flex === undefined);
+  R.ccReset('roster');
+  fr = fit(R.rosterVisibleCols().map(c => c.id));
+  check('gf_battle: default list -> the same widths as before the gear existed', J(fw(fr.rows[0])) === J(['11 1 0', '9 1 0', '80px', '58px', '62px', '80px', '166px', '70px', '100px', '50px']), J(fw(fr.rows[0])));
+  delete global.rosterVisibleCols;
+}
 // battle page: platoon grouping (task 14) is a pure function of the record - run the dashboard's own source
 {
   const grab = (name) => { const m = new RegExp('function ' + name + '\\([\\s\\S]*?\\n\\}\\n').exec(big); return m ? m[0] : ''; };
