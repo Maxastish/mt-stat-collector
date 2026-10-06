@@ -1914,6 +1914,11 @@ def main():
         out_text = proc.communicate()[0].decode("utf-8", "replace")
         check("gf_compat.js: every crash/layout rule found in the live client holds against the real dashboard",
               proc.returncode == 0, out_text.strip()[:600])
+        proc = subprocess.Popen([node, os.path.join(HERE, "tests", "gf_scroll_test.js")],
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        out_text = proc.communicate()[0].decode("utf-8", "replace")
+        check("gf_scroll.js: in-game scrollbars (thumb geometry, drag, re-sync, scrollLeft fallback) with fake elements",
+              proc.returncode == 0, out_text.strip()[:600])
     else:
         print("  [skip] gf_compat.js checks need node on PATH")
 
