@@ -83,5 +83,37 @@ check('number format ru-RU', (1234567.891).toLocaleString('ru-RU', { maximumFrac
 check('number format keeps decimals', (0.456).toLocaleString('ru-RU', { maximumFractionDigits: 1 }) === '0,5');
 check('date format ru-RU', new Date(2026, 9, 2, 1, 38).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' }) === '02.10.26, 01:38');
 
+// battle list (Бои tab): compact cells, mark-of-excellence column, one column list, class icon size variable
+check('class icon size is ONE variable used in longhands', /\.cls-icon\{[^}]*width:var\(--cls-icon-size\)/.test(css) && /\.chip-ico\{[^}]*height:var\(--cls-icon-size\)/.test(css) && /--cls-icon-size:\d+px/.test(css), '');
+{
+  const a = big.indexOf('// ---- battle-list cells'), b = big.indexOf('function bindBattlesList');
+  check('battle-list cell helpers found in the dashboard script', a > 0 && b > a);
+  const sb = { D: { moeSnapshots: [{ tank: 't', ts: 100, damageRating: 50 }, { tank: 't', ts: 300, damageRating: 51.5 }] },
+    IDX: [{ id: 'a', tank: 't', ts: 150 }, { id: 'b', tank: 't', ts: 200 }, { id: 'c', tank: 't', ts: 400, battleType: 'Случайный бой' }],
+    num: n => String(n), esc: s => String(s), roman: s => s, classBadge: s => '', nationFlag: s => '', masteryBadge: s => '', wn8Cell: s => '', tankValCell: s => s,
+    partialMark: () => '', battleTypeSuffix: () => '', statIcon: () => '', CLASS_COLOR: {}, classFill: () => '',
+    marksFromPct: x => x >= 95 ? 3 : x >= 85 ? 2 : x >= 65 ? 1 : 0, gunMarksIcon: (n, nat) => '[gm' + n + ']', prevGunMarks: () => 1 };
+  sb.IDX[0].battleType = sb.IDX[1].battleType = 'Случайный бой';
+  vm.createContext(sb);
+  vm.runInContext(big.slice(a, b) + '\nthis.__t={btDate,btResult,btMarkInfo,btMarkCell,BT_COLS,btVisibleCols};', sb);
+  const T = sb.__t, y = new Date().getFullYear();
+  check('battle list date: dd.mm hh:mm, year only when not the current one',
+    T.btDate(new Date(y, 9, 6, 12, 13).getTime() / 1000) === '06.10 12:13' && T.btDate(new Date(2020, 0, 2, 3, 4).getTime() / 1000) === '02.01.20 03:04');
+  check('battle list result: W / L / D, anything else a dash', /^<span class="tag pill-win"[^>]*>W</.test(T.btResult('win')) && />L</.test(T.btResult('lose')) && />D</.test(T.btResult('draw')) && />—</.test(T.btResult(null)));
+  const m1 = T.btMarkInfo(sb.IDX[0]), m2 = T.btMarkInfo(sb.IDX[2]);
+  check('mark info: snapshots before/after bracket the battle, the delta covers both battles in between', m1.pct === 51.5 && !m1.approx && Math.abs(m1.delta - 1.5) < 1e-9 && m1.span === 2, JSON.stringify(m1));
+  check('mark info: only an earlier snapshot -> approximate %, no delta', m2.pct === 51.5 && m2.approx && m2.delta === null, JSON.stringify(m2));
+  check('mark cell: pct, delta and the span hint', /51\.5/.test(T.btMarkCell(sb.IDX[0])) && /\+1\.5/.test(T.btMarkCell(sb.IDX[0])) && /x2/.test(T.btMarkCell(sb.IDX[0])) && /~51\.5/.test(T.btMarkCell(sb.IDX[2])));
+  check('column list: unique ids, every column has a width / title / cell fn', new Set(T.BT_COLS.map(c => c.id)).size === T.BT_COLS.length && T.BT_COLS.every(c => c.w > 0 && c.title && typeof c.cell === 'function') && T.btVisibleCols().length === T.BT_COLS.length);
+  // in the game: the area hook hands the table cells flex weights from the column list (a divider row = one colspan cell)
+  global.btVisibleCols = T.btVisibleCols;
+  const mk = n => { const cells = []; for (let i = 0; i < n; i++) cells.push({ style: {}, getAttribute: () => null }); return cells; };
+  const full = { children: mk(T.BT_COLS.length) }, span = { children: [{ style: {}, getAttribute: k => k === 'colspan' ? String(T.BT_COLS.length) : null }] };
+  const tbl = { querySelectorAll: () => [full, span] };
+  GF.areas.battles.post({ querySelectorAll: () => [tbl], classList: { contains: () => false } });
+  const total = T.BT_COLS.reduce((s, c) => s + c.w, 0);
+  check('game build: battle-list cells get their column weights', full.children.every((c, i) => c.style.flex === T.BT_COLS[i].w + ' 1 0') && span.children[0].style.flex === total + ' 1 0', full.children[0].style.flex + ' / ' + span.children[0].style.flex);
+}
+
 if (fails.length) { console.log('FAIL\n  ' + fails.join('\n  ')); process.exit(1); }
 console.log('OK ' + rules.length + ' css rules, ' + Object.keys(GF.grids).length + ' grids');

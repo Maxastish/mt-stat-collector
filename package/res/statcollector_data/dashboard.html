@@ -15,6 +15,9 @@
     --font-head:"Consolas","Cascadia Mono","SF Mono",monospace;
     --font-body:"Segoe UI",Roboto,system-ui,sans-serif;
     --card-bg:rgba(255,255,255,.035);
+    /* ONE size for every tank-class icon (battle list .cls-icon, class filter chips .chip-ico). The game's own class
+       icons are 24x24. Only ever used in LONGHAND width/height (the game's CSS engine rejects var() in shorthands). */
+    --cls-icon-size:24px;
   }
   /* light theme (default is dark - see :root above) - only surface/text
      colors change; semantic win/lose/draw and the accent2 "kill" tint stay
@@ -216,7 +219,7 @@
   .chip-class.on{background:var(--cc-fill,var(--cc));border-color:var(--accent);color:var(--fg);box-shadow:0 0 0 1px var(--accent) inset}
   .chip-class.on:hover{color:var(--fg)}
   .chip.dim{opacity:.4}
-  .chip-ico{width:14px;height:14px;object-fit:contain}
+  .chip-ico{width:var(--cls-icon-size);height:var(--cls-icon-size);object-fit:contain}
   /* nation chips: the flag fills the chip's background, anchored left and faded
      into the chip colour so text on the right stays readable at any chip width */
   .chip-nation.has-flag{padding-left:24px;background-repeat:no-repeat;background-position:left,left center;
@@ -251,6 +254,15 @@
   tr.session-note td{padding:4px 9px;border-bottom:none;text-align:left}
   tr.session-note:hover{background:transparent}
   .session-note-tag{background:var(--panel2);color:var(--muted);font-weight:400}
+  /* the all-battles table (Бои / Карты tabs): compact cells so every column fits the in-game panel (~1230 px wide
+     wrapper) without a horizontal scrollbar. Plain longhand-friendly rules only: this CSS also runs in the game. */
+  .bt-table th,.bt-table td{padding:4px 5px}
+  .bt-table th{font-size:10px;letter-spacing:.02em}
+  .bt-table .bt-l{text-align:left}
+  .bt-table .pill-win,.bt-table .pill-lose,.bt-table .pill-draw{padding:1px 6px;font-weight:700}
+  .bt-table .nation-flag{width:30px;height:18px}
+  .bt-table .gm-icon{height:24px;margin-right:3px}
+  .bt-legend{margin-top:8px;font-size:11px;color:var(--muted);line-height:1.5;white-space:normal}
   /* real bug (2026-10-01, "навожу на команду/список боёв и страница не
      листается"): overflow-x:auto with overflow-y left at its default
      forces the UA to *compute* overflow-y as auto too (CSS spec: if one
@@ -284,7 +296,7 @@
   .scroll.can-scroll-left.can-scroll-right{box-shadow:inset 10px 0 8px -8px rgba(0,0,0,.5),inset -10px 0 8px -8px rgba(0,0,0,.5)}
   .tag{display:inline-block;padding:2px 8px;font-size:11px;font-weight:600}
   .cls-badge{display:inline-block;vertical-align:middle}
-  .cls-icon{height:16px;width:16px;object-fit:contain;vertical-align:middle;filter:drop-shadow(0 0 1px rgba(0,0,0,.6))}
+  .cls-icon{height:var(--cls-icon-size);width:var(--cls-icon-size);object-fit:contain;vertical-align:middle;filter:drop-shadow(0 0 1px rgba(0,0,0,.6))}
   /* the real flag asset (see nationFlag() below) is a wide emblem+ribbon
      banner - confirmed via the actual CDN PNGs (nations/<nation>_131x31.png)
      at real pixel size 131x31, i.e. ~4.23:1, not square and not ~2:1 either.
@@ -3088,7 +3100,7 @@ function bindBattlesLimitBar(){
 function battlesFilteredSorted(){
   var list=applyFilters(IDX.slice());
   var s=SORT.battles;
-  list.sort(function(a,b){var x=a[s.k],y=b[s.k];if(x==null)x=-Infinity;if(y==null)y=-Infinity;return x>y?s.dir:x<y?-s.dir:0;});
+  list.sort(function(a,b){var x=btSortVal(a,s.k),y=btSortVal(b,s.k);if(x==null)x=-Infinity;if(y==null)y=-Infinity;return x>y?s.dir:x<y?-s.dir:0;});
   return list;
 }
 // cap actual row rendering (a viewing preference, not a filter) - KPIs/
@@ -3120,48 +3132,153 @@ function renderBattles(root){
 function battlesListHtml(list,shown){
   return battlesLimitBar(list.length,shown.length)+'<div class="card scroll" id="bt"></div>';
 }
+// ---- battle-list cells -------------------------------------------------------------------------------------
+// Date: "06.10 12:13"; the year only when it is not the current one ("06.10.25 12:13"), so every row stays
+// complete without spending width on "26" on all of them (the full date is also the row's title).
+function btDate(ts){
+  if(!ts)return "—";
+  var d=new Date(ts*1000);
+  function p2(n){return (n<10?"0":"")+n;}
+  var y=d.getFullYear();
+  return p2(d.getDate())+"."+p2(d.getMonth()+1)+(y!==new Date().getFullYear()?"."+String(y).slice(-2):"")+" "+p2(d.getHours())+":"+p2(d.getMinutes());
+}
+// Result: W / L / D in the same coloured pill as before (the full word is the title); anything else stays a dash.
+// A partial battle (left early) keeps its "≈" after the letter (partialMark).
+function btResult(r){
+  var m={win:["pill-win","W","Победа"],lose:["pill-lose","L","Поражение"],draw:["pill-draw","D","Ничья"]}[r];
+  return m?'<span class="tag '+m[0]+'" title="'+m[2]+'">'+m[1]+'</span>':'<span class="muted">—</span>';
+}
+// Mark of excellence per battle - the same sources as the battle page: the garage dossier snapshots
+// (D.moeSnapshots: real damageRating %) bracket the battle's start; the number of marks comes from that %
+// (marksFromPct); without any snapshot the index's own marksOnGun + prevGunMarks() give a discrete delta.
+// Only random battles get a real % (as on the battle page). The page's moeBracket() is a linear scan per
+// call; here every tank's snapshots / battles are sorted once and searched by bisection, so a long list stays cheap.
+var BT_MOE=null;
+function btMoeIndex(){
+  var src=D.moeSnapshots||[];
+  if(BT_MOE&&BT_MOE.src===src&&BT_MOE.ns===src.length&&BT_MOE.ni===IDX.length)return BT_MOE;
+  var snaps={},battles={};
+  src.forEach(function(s){(snaps[s.tank]=snaps[s.tank]||[]).push(s);});
+  Object.keys(snaps).forEach(function(k){snaps[k].sort(function(a,b){return a.ts-b.ts;});});
+  IDX.forEach(function(e){(battles[e.tank]=battles[e.tank]||[]).push(e.ts);});
+  Object.keys(battles).forEach(function(k){battles[k].sort(function(a,b){return a-b;});});
+  BT_MOE={src:src,ns:src.length,ni:IDX.length,snaps:snaps,battles:battles,cache:{}};
+  return BT_MOE;
+}
+// first index in the ascending array whose key(item) > ts
+function btUpper(arr,ts,key){
+  var lo=0,hi=arr.length;
+  while(lo<hi){var mid=(lo+hi)>>1;if(key(arr[mid])<=ts)lo=mid+1;else hi=mid;}
+  return lo;
+}
+function btIdent(x){return x;}
+function btMarkInfo(e){
+  var ix=btMoeIndex(),hit=ix.cache[e.id];
+  if(hit)return hit;
+  var r={pct:null,approx:false,delta:null,span:1,marks:null,mdelta:null,sortV:null};
+  if(e.battleType==="Случайный бой"){
+    var arr=ix.snaps[e.tank]||[];
+    var i=btUpper(arr,e.ts,function(s){return s.ts;});
+    var before=i>0?arr[i-1]:null,after=i<arr.length?arr[i]:null;
+    var now=after||before;
+    if(now){
+      r.pct=now.damageRating;r.approx=!after;r.marks=marksFromPct(now.damageRating);r.sortV=now.damageRating;
+      if(before&&after){
+        r.delta=after.damageRating-before.damageRating;
+        var bs=ix.battles[e.tank]||[];
+        r.span=Math.max(1,btUpper(bs,after.ts-1,btIdent)-btUpper(bs,before.ts,btIdent));
+      }
+    }else if(e.marksOnGun!=null){
+      r.marks=e.marksOnGun;r.sortV=e.marksOnGun;
+      var pm=prevGunMarks({personal:{vehicle:{name:e.tank}},startedAt:e.ts});
+      if(pm!=null&&e.marksOnGun!==pm)r.mdelta=e.marksOnGun-pm;
+    }
+  }
+  ix.cache[e.id]=r;
+  return r;
+}
+function btDeltaColor(d){return d>0?"#4caf7d":d<0?"#e2604f":"var(--muted)";}
+function btMarkCell(e){
+  var m=btMarkInfo(e);
+  if(m.pct==null&&!m.marks)return '<span class="muted">—</span>';
+  var h=m.marks?gunMarksIcon(m.marks,e.nation):"";
+  if(m.pct!=null){
+    h+='<span>'+(m.approx?"~":"")+m.pct.toFixed(1)+'</span>';
+    if(m.delta!=null){
+      var d=m.delta,t=d.toFixed(1);
+      if(Number(t)===0&&d!==0)t=d.toFixed(2);
+      h+=' <span style="color:'+btDeltaColor(d)+'">'+(d>0?"+":"")+t+'</span>';
+      if(m.span>1)h+=' <span class="muted">x'+m.span+'</span>';
+    }
+  }else if(m.mdelta!=null){
+    h+=' <span style="color:'+btDeltaColor(m.mdelta)+'">'+(m.mdelta>0?"+":"")+m.mdelta+'</span>';
+  }
+  return h;
+}
+function btSortVal(e,k){return k==="moe"?btMarkInfo(e).sortV:e[k];}
+// ---- the column definitions: ONE list drives header, cells, sorting, colspans and (in the game) the flex weights.
+//   id    stable key (a column picker can hide / reorder by it)       k      sort key of the data field
+//   title header text                                                  icon   statIcon() name in the header
+//   w     weight / min pixel width: in the browser the table sizes itself, in the game gf_battles.js hands the
+//         cells flex weights proportional to w (a Cohtml table is a row of flex cells)
+//   left  left-aligned text column (the rest are right-aligned)        cell   (index entry) -> html
+//   style optional (index entry) -> inline css of the cell
+var BT_COLS=[
+  {id:"seq",k:"seq",title:"№",w:34,left:true,cell:function(e){return '<span class="muted">'+num(e.seq)+'</span>';}},
+  {id:"date",k:"ts",title:"Дата",w:84,left:true,cell:function(e){return btDate(e.ts);}},
+  {id:"map",k:"mapName",title:"Карта",w:128,left:true,cell:function(e){return esc(e.mapName||e.map||"?");}},
+  {id:"spawn",k:"spawnSide",title:"Респ",w:52,left:true,cell:function(e){return e.spawnSide?esc(e.spawnSide):'';}},
+  {id:"type",k:"battleType",title:"Тип",w:118,left:true,cell:function(e){return esc(e.battleType||"")+battleTypeSuffix(e);}},
+  {id:"result",k:"result",title:"Итог",w:42,cell:function(e){return btResult(e.result)+partialMark(e);}},
+  {id:"tier",k:"tier",title:"Ур",w:32,cell:function(e){return roman(e.tier);}},
+  {id:"nation",k:"nation",title:"Нация",w:44,cell:function(e){return nationFlag(e.nation);}},
+  {id:"class",k:"class",title:"Класс",w:38,cell:function(e){return classBadge(e["class"]);}},
+  {id:"tank",k:"tankName",title:"Танк",w:112,left:true,
+    style:function(e){return CLASS_COLOR[e["class"]]?'background:'+classFill(e["class"]):'';},
+    cell:function(e){return esc(e.tankName||e.tank||"?");}},
+  {id:"dmg",k:"dmg",title:"Урон",icon:"damage",w:54,cell:function(e){return tankValCell(e.dmg,e.wn8);}},
+  {id:"frags",k:"frags",title:"Фраги",icon:"frags",w:46,cell:function(e){return num(e.frags);}},
+  {id:"assist",k:"assist",title:"Ассист",icon:"assist",w:54,cell:function(e){return num(e.assist);}},
+  {id:"blocked",k:"blocked",title:"Заблок.",icon:"blocked",w:56,cell:function(e){return num(e.blocked);}},
+  {id:"xp",k:"xp",title:"Опыт",icon:"xp",w:50,cell:function(e){return tankValCell(e.xp,e.wn8);}},
+  {id:"wn8",k:"wn8",title:"WN8",w:46,cell:function(e){return wn8Cell(e.wn8);}},
+  {id:"credits",k:"credits",title:"Серебро",icon:"credits",w:70,cell:function(e){return num(e.credits);}},
+  {id:"mastery",k:"mastery",title:"Знак",w:40,cell:function(e){return masteryBadge(e.mastery,true);}},
+  {id:"moe",k:"moe",title:"Отметка",w:120,cell:btMarkCell}
+];
+// the columns currently shown (all of them for now; a column picker filters / reorders this list)
+function btVisibleCols(){return BT_COLS;}
 function bindBattlesList(shown){
   var s=SORT.battles;
   bindBattlesLimitBar();
-  var cols=[["seq","№"],["ts","Дата"],["mapName","Карта"],["spawnSide","Респ"],["battleType","Тип"],["result","Итог"],
-    ["tier","Ур"],["nation","Нация"],["class","Класс"],["tankName","Танк"],["dmg","Урон"],["frags","Фраги"],
-    ["assist","Ассист"],["blocked","Заблок."],["xp","Опыт"],["wn8","WN8"],["credits","Серебро"],["mastery","Знак"]];
-  var COL_ICON={dmg:"damage",frags:"frags",assist:"assist",blocked:"blocked",xp:"xp",credits:"credits"};
-  var html='<table><thead><tr>'+cols.map(function(c){
-    return '<th data-k="'+c[0]+'">'+(COL_ICON[c[0]]?statIcon(COL_ICON[c[0]]):"")+c[1]+(s.k===c[0]?(s.dir<0?" ▼":" ▲"):"")+'</th>';}).join("")+'</tr></thead><tbody>';
-  if(!shown.length)html+='<tr><td colspan="18" class="empty">Нет боёв под фильтр</td></tr>';
+  var cols=btVisibleCols(),nc=cols.length;
+  var html='<table class="bt-table"><thead><tr>'+cols.map(function(c){
+    return '<th data-k="'+c.k+'"'+(c.left?' class="bt-l"':'')+'>'+(c.icon?statIcon(c.icon):"")+c.title+(s.k===c.k?(s.dir<0?" ▼":" ▲"):"")+'</th>';}).join("")+'</tr></thead><tbody>';
+  if(!shown.length)html+='<tr><td colspan="'+nc+'" class="empty">Нет боёв под фильтр</td></tr>';
   var sd=s.k==="ts"?sessionData():null;
   shown.forEach(function(e,i){
     if(sd&&i>0){
       var div=sessionDividerBetween(sd,shown[i-1].id,e.id);
       if(div){
         if(div.big){
-          html+='<tr class="session-break"><td colspan="18"><div class="session-break-line">'+
+          html+='<tr class="session-break"><td colspan="'+nc+'"><div class="session-break-line">'+
             '<span>Сессия · '+fmtSessionDur(div.session.end-div.session.start)+' · '+
             div.session.battles.length+' '+ruBattlesWord(div.session.battles.length)+
             ' · '+sessionStatsText(div.session)+'</span></div></td></tr>';
         }else{
-          html+='<tr class="session-note"><td colspan="18"><span class="tag session-note-tag">'+
+          html+='<tr class="session-note"><td colspan="'+nc+'"><span class="tag session-note-tag">'+
             '⋯ была сессия в другом режиме: '+esc(div.modes.join(", "))+'</span></td></tr>';
         }
       }
     }
-    html+='<tr class="clickable" data-id="'+esc(e.id)+'">'+
-      '<td class="muted">'+num(e.seq)+'</td>'+
-      '<td>'+fmtDate(e.ts)+'</td>'+
-      '<td>'+esc(e.mapName||e.map||"?")+'</td>'+
-      '<td>'+(e.spawnSide?esc(e.spawnSide):'')+'</td>'+
-      '<td>'+esc(e.battleType||"")+battleTypeSuffix(e)+'</td>'+
-      '<td>'+resultCell(e.result)+partialMark(e)+'</td>'+
-      '<td>'+roman(e.tier)+'</td>'+
-      '<td>'+nationFlag(e.nation)+'</td>'+
-      '<td>'+classBadge(e["class"])+'</td>'+
-      '<td'+(CLASS_COLOR[e["class"]]?' style="background:'+classFill(e["class"])+'"':'')+'>'+esc(e.tankName||e.tank||"?")+'</td>'+
-      '<td>'+tankValCell(e.dmg,e.wn8)+'</td><td>'+num(e.frags)+'</td><td>'+num(e.assist)+'</td><td>'+num(e.blocked)+'</td>'+
-      '<td>'+tankValCell(e.xp,e.wn8)+'</td><td>'+wn8Cell(e.wn8)+'</td><td>'+num(e.credits)+'</td>'+
-      '<td>'+masteryBadge(e.mastery,true)+'</td></tr>';
+    html+='<tr class="clickable" data-id="'+esc(e.id)+'" title="'+esc(fmtDate(e.ts))+'">'+cols.map(function(c){
+      var st=c.style?c.style(e):"";
+      return '<td'+(c.left?' class="bt-l"':'')+(st?' style="'+st+'"':'')+'>'+c.cell(e)+'</td>';}).join("")+'</tr>';
   });
-  html+='</tbody></table>';
+  html+='</tbody></table>'+
+    '<div class="bt-legend">W - победа, L - поражение, D - ничья, ≈ - вышли до конца боя (сохранён только итог). '+
+    'Отметка: % урона по танку после боя и его изменение; ~ - по снимку гаража до боя (после боя снимка нет); '+
+    'xN - изменение за N боёв подряд; без % - число отметок и его изменение. Год показан только у боёв не этого года.</div>';
   var box=document.getElementById("bt");box.innerHTML=html;
   box.querySelectorAll("th[data-k]").forEach(function(th){th.onclick=function(){
     var k=th.dataset.k;if(s.k===k)s.dir=-s.dir;else{s.k=k;s.dir=-1;}render();};});
