@@ -630,10 +630,16 @@
       // cells are flex rows (see .gf-td): text-align alone would not move the text
       return 'text-align:' + low + ';justify-content:' + (low === 'right' ? 'flex-end' : 'center') + ';';
     }
+    if (prop === 'text-align' && low === 'left') {
+      // td:first-child{text-align:left} must undo the right-aligned default of the other cells (justify-content too)
+      return 'text-align:left;justify-content:flex-start;';
+    }
     if (prop === 'inset') {   // unsupported shorthand ( #bg-layer{position:fixed;inset:0} was never laid out )
       var iv = splitValue(val);
       if (iv.length === 1) { return 'top:' + iv[0] + ';right:' + iv[0] + ';bottom:' + iv[0] + ';left:' + iv[0] + ';'; }
     }
+    if (prop === 'flex-wrap' && low === 'wrap') { ctx.wrap = true; }
+    if (prop === 'flex-direction' && /^column/.test(low)) { ctx.column = true; }
     if (prop === 'grid-template-columns') { ctx.cols = val; return ''; }
     if (prop === 'gap') { ctx.gap = val; return ''; }
     if (prop === 'row-gap') { ctx.rowGap = val; return ''; }
@@ -684,7 +690,12 @@
     if (g) { var p = splitValue(g); rg = p[0]; cg = p.length > 1 ? p[1] : p[0]; }
     if (!rg && !cg) { return ''; }
     var sels = selector.split(',').map(function (s) { return s.trim() + ' > *'; }).join(',');
-    return sels + '{margin-right:' + (cg || '0px') + ';margin-bottom:' + (rg || '0px') + '}\n';
+    // the gap only separates along the axis the children are laid out on: a single-line row needs the column gap only,
+    // a column the row gap only (a margin on the cross axis made every row 4-21px taller than in the browser)
+    var both = ctx.wrap || ctx.grid;
+    var mr = (!ctx.column || both) ? (cg || '0px') : '0px';
+    var mb = (ctx.column || both) ? (rg || '0px') : '0px';
+    return sels + '{margin-right:' + mr + ';margin-bottom:' + mb + '}\n';
   }
   function gridSpec(selector, ctx) {
     var cols = (ctx.cols || '').trim(), gx = 0, gy = 0, g = (ctx.gap || '').trim();
