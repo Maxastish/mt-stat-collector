@@ -24,9 +24,11 @@ import uuid
 
 try:
     from BaseHTTPServer import BaseHTTPRequestHandler, HTTPServer  # Python 2 (the client)
+    from SocketServer import ThreadingMixIn
     from urllib import quote as _quote
 except ImportError:  # Python 3 (dev selftest)
     from http.server import BaseHTTPRequestHandler, HTTPServer
+    from socketserver import ThreadingMixIn
     from urllib.parse import quote as _quote
 
 from statcollector import config
@@ -67,13 +69,77 @@ _server_port = None
 _token = None
 
 
+class _Server(ThreadingMixIn, HTTPServer):
+    """One thread per request. The first version was a plain single-threaded HTTPServer: the Gameface page asks
+    for ~50 icons at once, each one a zip read out of a 2 GB client package, and the page's own XHRs queued
+    behind them (and a listen backlog of 5 refused the overflow: "Failed loading resource" in python.log). The
+    real log of 2026-10-06 shows the whole client frozen ~30 s right after F10 while the icons were being cut
+    out; so no request may wait for another one, and the icon work is serialised and throttled below."""
+    daemon_threads = True
+    request_queue_size = 128
+    allow_reuse_address = True
+
+
+_icon_lock = threading.Lock()
+_stats = {"requests": 0, "slow": 0, "icons": 0, "icon_s": 0.0}
+_SLOW_S = 1.0
+_SLOW_LOG_MAX = 12
+
+
+def _note_slow(what, seconds):
+    _stats["slow"] += 1
+    if _stats["slow"] <= _SLOW_LOG_MAX:
+        try:
+            logs.note("ingame_dashboard: slow request {0} took {1:.2f}s", what, seconds)
+        except Exception:
+            pass
+
+
+def _replays_dir():
+    return paths.sub("replays")
+
+
+def reveal_replay(arena_id):
+    """Open Explorer on the saved replay of one battle with the file selected. Only
+    ``<replays>/<digits>.mtreplay`` can be named, nothing else is reachable."""
+    arena_id = str(arena_id or "")
+    if not arena_id.isdigit():
+        return False
+    path = os.path.join(_replays_dir(), arena_id + ".mtreplay")
+    if not os.path.isfile(path):
+        return False
+    try:
+        import subprocess
+        # explorer /select,"<path>" wants the whole argument in one piece with backslashes
+        cmd = u'explorer /select,"%s"' % os.path.normpath(path)
+        if not isinstance(cmd, str):  # Python 2: the Windows ANSI API wants bytes in the filesystem encoding
+            cmd = cmd.encode(sys.getfilesystemencoding() or "mbcs", "replace")
+        subprocess.Popen(cmd, close_fds=True)
+        logs.note("ingame_dashboard: revealed replay {0}", path)
+        return True
+    except Exception:
+        logs.exception("ingame_dashboard: reveal replay failed")
+        return False
+
+
 class _Handler(BaseHTTPRequestHandler):
     server_version = "StatCollector"
+    timeout = 20  # an idle / half-open connection must not keep a thread forever
 
     def log_message(self, *args):
         pass
 
     def do_GET(self):
+        t0 = time.time()
+        _stats["requests"] += 1
+        try:
+            self._do_get()
+        finally:
+            dt = time.time() - t0
+            if dt > _SLOW_S:
+                _note_slow(self.path.split("?", 1)[0][-60:], dt)
+
+    def _do_get(self):
         try:
             path = self.path.split("?", 1)[0].split("#", 1)[0]
             prefix = "/" + (_token or "-") + "/"
@@ -87,6 +153,14 @@ class _Handler(BaseHTTPRequestHandler):
             rel = unquote(rel)
             if rel.startswith("gi/"):
                 return self._send_icon(rel[3:])
+            if rel == "reveal":
+                query = self.path.split("?", 1)[1] if "?" in self.path else ""
+                arena = ""
+                for part in query.split("&"):
+                    if part.startswith("f="):
+                        arena = part[2:]
+                ok = reveal_replay(arena)
+                return self._send(200 if ok else 404, b"ok" if ok else b"no such replay")
             base = os.path.realpath(paths.report_dir())
             full = os.path.realpath(os.path.join(base, rel.replace("/", os.sep)))
             if not (full == base or full.startswith(base + os.sep)) or not os.path.isfile(full):
@@ -108,7 +182,12 @@ class _Handler(BaseHTTPRequestHandler):
         try:
             from statcollector import game_icons
             kind, _, rest = spec.partition("/")
-            data = game_icons.read_icon(kind, rest, os.path.join(paths.report_dir(), "gi"))
+            t0 = time.time()
+            with _icon_lock:
+                data = game_icons.read_icon(kind, rest, os.path.join(paths.report_dir(), "gi"))
+                time.sleep(0.003)  # leave the GIL to the game's own thread between two icons
+            _stats["icons"] += 1
+            _stats["icon_s"] += time.time() - t0
         except Exception:
             data = None
         if not data:
@@ -131,7 +210,7 @@ def _ensure_server():
     global _server, _server_port, _token
     if _server is not None:
         return _server_port
-    srv = HTTPServer(("127.0.0.1", 0), _Handler)
+    srv = _Server(("127.0.0.1", 0), _Handler)
     _token = uuid.uuid4().hex[:16]
     _server = srv
     _server_port = srv.server_address[1]

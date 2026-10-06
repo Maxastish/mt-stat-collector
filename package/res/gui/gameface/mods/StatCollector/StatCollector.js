@@ -93,6 +93,41 @@
     try { x.send(); } catch (e2) { if (!done) { done = true; fail('XHR send: ' + e2); } }
   }
 
+  // ---- diagnostics: where does the page thread get stuck? (real log 2026-10-06: ~30 s of silence after F10) ----
+  // The timer should tick every second; a late tick means the page thread was blocked, and the line says for how long
+  // and how long after the start - the 'lazy ...' / 'post ...' lines around it say what ran.
+  var stallWatch = false;
+  function watchStalls() {
+    if (stallWatch) { return; }
+    stallWatch = true;
+    var last = Date.now();
+    var reported = 0;
+    setInterval(function () {
+      var now = Date.now();
+      if (now - last > 2500 && reported < 10) {
+        reported++;
+        L('STALL: the page thread was blocked for ' + (now - last - 1000) + ' ms (now at +' + (now - T0) + ' ms)');
+      }
+      last = now;
+    }, 1000);
+  }
+
+  var postsTimed = false;
+  function timePosts() {
+    if (postsTimed || !window.GF || !GF.post) { return; }
+    postsTimed = true;
+    var orig = GF.post;
+    var begun = 0;
+    GF.post = function () {
+      var t = Date.now();
+      if (begun < 6) { begun++; L('post #' + begun + ' begins at +' + (t - T0) + ' ms'); }
+      var out = orig.apply(this, arguments);
+      var d = Date.now() - t;
+      if (d > 150) { L('GF.post took ' + d + ' ms'); }
+      return out;
+    };
+  }
+
   // ---- mount the dashboard page ----
   function mount(text, base) {
     var styles = [];
@@ -124,7 +159,25 @@
     L('stage 4: scripts');
 
     window.__SC_BASE = base;
-    window.__SC_FETCH = function (url, okCb, failCb) { xhr(base + url, okCb, failCb); };
+    // every lazy data file goes through here: timed, so a stall shows up in python.log next to its cause
+    window.__SC_FETCH = function (url, okCb, failCb) {
+      var t = Date.now();
+      var shortName = String(url).split('?')[0].split('/').pop();
+      xhr(base + url, function (text) {
+        L('lazy ' + shortName + ': ' + text.length + ' chars downloaded in ' + (Date.now() - t) + ' ms');
+        var t2 = Date.now();
+        okCb(text);
+        L('lazy ' + shortName + ': evaluated in ' + (Date.now() - t2) + ' ms');
+      }, failCb);
+    };
+    // "show the replay in Explorer": the mod does it (loopback GET /reveal, replays folder only)
+    window.__SC_REVEAL = function (id, done) {
+      xhr(base + 'reveal?f=' + encodeURIComponent(String(id)),
+        function () { if (done) { done(true); } },
+        function () { if (done) { done(false); } });
+    };
+    watchStalls();
+    timePosts();
 
     GF.resetTheme();
     var failed = 0;

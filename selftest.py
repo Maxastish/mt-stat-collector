@@ -1870,6 +1870,27 @@ def main():
             except HTTPError as he:
                 code = he.code
             check("ingame_dashboard: local server refuses " + why, code == 404, code)
+        # one stalled connection (a half-open request) must not hold up the others: the server is threaded
+        import socket as _sock
+        stuck = _sock.create_connection(("127.0.0.1", int(url.split(":")[2].split("/")[0])), timeout=5)
+        try:
+            stuck.sendall(b"GET /")  # never finished
+            t0 = time.time()
+            check("ingame_dashboard: a stalled connection does not block other requests",
+                  urlopen(url, timeout=5).getcode() == 200 and time.time() - t0 < 3)
+        finally:
+            stuck.close()
+        # reveal: only <digits>.mtreplay inside the replays folder can be named
+        check("ingame_dashboard: reveal refuses a non-numeric / traversal id",
+              not ingame_dashboard.reveal_replay("..\\..\\config") and not ingame_dashboard.reveal_replay("12a")
+              and not ingame_dashboard.reveal_replay("") and not ingame_dashboard.reveal_replay(None))
+        check("ingame_dashboard: reveal of a replay that does not exist is a no-op",
+              not ingame_dashboard.reveal_replay("987654321"))
+        try:
+            code = urlopen(base + "/reveal?f=987654321", timeout=5).getcode()
+        except HTTPError as he:
+            code = he.code
+        check("ingame_dashboard: GET /reveal for a missing replay is 404", code == 404, code)
     finally:
         ingame_dashboard.shutdown()
 
