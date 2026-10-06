@@ -740,7 +740,8 @@
     var blocks = splitTop(text), out = '', extra = '', stats = { rules: 0, dropped: 0 }, i;
     for (i = 0; i < blocks.length; i++) {
       var b = blocks[i];
-      if (/^@media/i.test(b.sel)) { stats.dropped++; continue; }       // not needed in a fixed-size view
+      // @media: not needed in a fixed-size view; @supports: only used for the Firefox scrollbar fallback (nested braces)
+      if (/^@(media|supports)/i.test(b.sel)) { stats.dropped++; continue; }
       if (/^@(keyframes|font-face|import|charset)/i.test(b.sel)) { continue; }
       if (/::-?(webkit|moz)|::?(before|after)|::-/i.test(b.sel)) { stats.dropped++; continue; }
       // Changing data-style on <html> (applyTheme) while rules like `html[data-style=x] .card` exist crashed the

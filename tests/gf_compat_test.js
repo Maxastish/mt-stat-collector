@@ -49,6 +49,15 @@ check('theme controls and donation links hidden in the game build', /#theme-gear
 check('grid containers registered', ['kpis', 'grid2', 'grid3', 'medals', 'chipgrid'].every(k => GF.grids[k]), Object.keys(GF.grids).join());
 check('tile / cell heights replace aspect-ratio', /\.mt-img\{height:\d+px\}/.test(css) && /\.cal-cell\{height:\d+px\}/.test(css));
 
+// scrollbars: the page's ::-webkit-scrollbar / scrollbar-* / @supports rules are dropped (the engine draws its own bar),
+// gf_scroll.js replaces it: its css has to be merged and the page has to load every gf_<area>.js
+check('no scrollbar rule / @supports reaches the engine from dashboard.html', !/scrollbar|@supports/.test(css));
+check('in-game scrollbar css (gf_scroll.js) is part of the stylesheet', /\.gf-vtrack\{[^}]*position:fixed/.test(css) && /\.gf-hbar\{[^}]*position:absolute/.test(css));
+const pageHtml = fs.readFileSync(path.join(root, 'package/res/gui/gameface/mods/StatCollector/StatCollector.html'), 'utf-8');
+for (const f of fs.readdirSync(path.join(root, 'package/res/gui/gameface/mods/StatCollector')).filter(n => /^gf_[a-z]+\.js$/.test(n))) {
+  check('StatCollector.html loads ' + f, pageHtml.indexOf('mods/StatCollector/' + f + '"') > 0);
+}
+
 // markup / selectors
 const t = GF.html('<table class="x"><thead><tr><th data-k="a">A</th></tr></thead><tbody><tr><td colspan="2">b<br>c</td></tr></tbody></table>');
 check('table markup becomes flex divs', !/<(table|thead|tbody|tr|td|th)\b/i.test(t) && /gf-table/.test(t) && /gf-td/.test(t) && /gf-br/.test(t), t);

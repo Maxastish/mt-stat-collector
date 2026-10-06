@@ -33,20 +33,27 @@
   #bg-layer{position:fixed;inset:0;z-index:-1;background-size:cover;background-position:center;
     background-repeat:no-repeat;transition:filter .15s}
   *{box-sizing:border-box}
-  /* scroll still works everywhere, the visual bar just doesn't show by
-     default - the default OS/browser scrollbar clashed with the rest of
-     the design. Real feedback (2026-10-01): on a page this long, having
-     *zero* indicator of scroll position/length on the right edge is its
-     own problem - the page-level scrollbar gets its own thin, theme-
-     colored bar below (same treatment .chipscroll already used), every
-     other incidental overflow stays fully hidden. */
-  html{scrollbar-width:none;-ms-overflow-style:none}
-  ::-webkit-scrollbar{width:0;height:0;display:none}
-  html{scrollbar-width:thin;scrollbar-color:var(--line) transparent}
-  html::-webkit-scrollbar{width:8px;height:8px;display:block}
-  html::-webkit-scrollbar-track{background:transparent}
-  html::-webkit-scrollbar-thumb{background:var(--line);border-radius:4px}
-  html::-webkit-scrollbar-thumb:hover{background:var(--accent)}
+  /* thin, theme-coloured scrollbars everywhere (the page on the right edge,
+     the horizontal bars of the wide tables .scroll, the chip lists): the
+     default OS/browser bar clashed with the design (feedback 2026-10-01:
+     keep an indicator of position/length on a page this long; 2026-10-06:
+     it still did not match, and the table bars were hidden outright, so a
+     clipped table gave no hint). Thumb = --muted dimmed towards --bg, hover = --accent,
+     the track is transparent, so every theme works (all colours are the
+     theme variables). Chrome/Edge/Safari: the ::-webkit-scrollbar set (it
+     also gives the hover colour and the style's corner radius --r); Firefox
+     (no ::-webkit-scrollbar): the standard scrollbar-width/-color, behind
+     @supports so that Chrome >= 121 does not let them override the set.
+     The in-game view ignores all of this (gf_compat.js drops it): the
+     Gameface engine draws its own bar there, replaced by gf_scroll.js. */
+  *::-webkit-scrollbar{width:8px;height:8px}
+  *::-webkit-scrollbar-track{background:transparent}
+  *::-webkit-scrollbar-thumb{background:var(--muted);background:color-mix(in srgb,var(--muted) 55%,var(--bg));border-radius:var(--r,0px)}
+  *::-webkit-scrollbar-thumb:hover{background:var(--accent)}
+  *::-webkit-scrollbar-corner{background:transparent}
+  @supports not selector(::-webkit-scrollbar){
+    *{scrollbar-width:thin;scrollbar-color:var(--muted) transparent}
+  }
   /* the default gradient (indigo-leaning, heavily darkened) now lives on
      #bg-layer as the default THEME.bg option (see applyTheme()) instead of
      directly on body, so a custom background image can take its place the
@@ -231,7 +238,6 @@
     border:1px solid var(--line);padding:4px 8px;font-size:11px;margin-bottom:5px}
   .chipscroll{max-height:84px;overflow-y:auto;padding-right:2px}
   .chipscroll::-webkit-scrollbar{width:6px}
-  .chipscroll::-webkit-scrollbar-thumb{background:var(--line)}
   .notefield{display:block;width:100%;max-width:640px;background:var(--panel2);color:var(--fg);
     border:1px solid var(--line);padding:7px 9px;font:inherit;font-size:13px;resize:vertical;box-sizing:border-box}
   .notefield:focus{border-color:var(--accent);outline:none}
