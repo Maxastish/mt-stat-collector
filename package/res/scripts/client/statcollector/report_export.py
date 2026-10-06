@@ -749,6 +749,42 @@ def write_report(background=True):
     return out
 
 
+_delayed = [None]
+
+
+def write_report_delayed(seconds=12.0):
+    """Rebuild the report ``seconds`` from now on a background thread; calls within that time collapse into one. The
+    report file is what a browser opened outside the game shows, so it is brought up to date after every battle (a bit
+    later, so it never competes with the results screen / the next load) and at game exit (flush_report)."""
+    try:
+        old = _delayed[0]
+        if old is not None:
+            old.cancel()
+        t = threading.Timer(seconds, write_report)
+        t.setDaemon(True)
+        _delayed[0] = t
+        t.start()
+    except Exception:
+        logs.exception("report_export: could not schedule the report refresh")
+
+
+def flush_report():
+    """Synchronously bring the report up to date (game exit / logout): cancels a pending delayed rebuild and writes the
+    first-screen file plus every stale lazy file before returning. Never raises."""
+    t0 = time.time()
+    try:
+        old = _delayed[0]
+        if old is not None:
+            old.cancel()
+            _delayed[0] = None
+        path = write_report(background=False)
+        logs.note("report_export: report flushed at exit in {0}s ({1})", "%.2f" % (time.time() - t0), "ok" if path else "failed")
+        return path
+    except Exception:
+        logs.exception("report_export: flush_report failed")
+        return None
+
+
 def write_report_async():
     """Regenerate the report on a background thread, without opening a browser
     or notifying - keeps an already-open dashboard tab current on a plain

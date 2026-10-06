@@ -1750,6 +1750,18 @@ def main():
 
     out = report_export.write_report(background=False)
     check("report: index.html written", out and os.path.isfile(out))
+    # the report file must be current for a browser opened outside the game: refreshed after a battle (delayed, collapsed)
+    # and flushed synchronously at game exit
+    m0 = os.path.getmtime(out)
+    time.sleep(0.05)
+    report_export.write_report_delayed(0.05)
+    report_export.write_report_delayed(0.05)   # the second call replaces the first one
+    time.sleep(1.5)
+    check("report: a delayed refresh rewrites index.html", os.path.getmtime(out) > m0)
+    m1 = os.path.getmtime(out)
+    time.sleep(0.05)
+    check("report: flush_report writes it synchronously", report_export.flush_report() == out and os.path.getmtime(out) > m1)
+    check("report: the post-battle refresh is on by default", config_mod.get("report_after_battle", None) is True)
     html = io.open(out, "r", encoding="utf-8").read()
     check("report: data injected", "window.__DATA__=" in html)
     check("report: placeholder consumed", "/*__STATCOLLECTOR_DATA__*/" not in html)

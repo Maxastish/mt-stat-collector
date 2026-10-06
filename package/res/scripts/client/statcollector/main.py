@@ -93,6 +93,8 @@ def stop():
     _started = False
     try:
         missing.on_shutdown()
+        if config.get("report_after_battle", True):
+            report_export.flush_report()   # whoever opens the page in a browser after the game is closed sees every battle
         _unsubscribe_results()
         _unsubscribe_battle_start()
         battle_capture.remove()
@@ -230,6 +232,7 @@ def _save_from_service(uid, data):
         m.get("name") or u"?", res, p.get("xp") or 0))
     kttc_api.enrich_accounts(_collect_account_ids(record))
     battle_capture.forget(uid)
+    _refresh_report_soon()
 
 
 def _unsubscribe_results():
@@ -346,6 +349,7 @@ def _on_account_show_gui(*args):
         if config.get("snapshot_daily", True) and _my_account_id:
             snapshot.ensure_baseline(_my_account_id)   # per account: one KTTC pull each, ever
         backup.maybe_backup()
+        _refresh_report_soon(30.0)   # bring the report file up to date after a start (also after a crash)
     except Exception:
         logs.exception("main: _on_account_show_gui")
 
@@ -604,13 +608,8 @@ def _handle(payload):
             logs.error("main: battle {0} could not be saved - will retry on the next delivery", uid)
             return
         _remember_moe_tank(record)
-        # regenerate index.html now (not just on F9) so a dashboard tab left
-        # open in a browser shows this battle on a plain page reload -
-        # write_report() is a local, side-effect-free file write, cheap
-        # enough to run after every battle without gating it behind a config
-        # flag the way the F9-triggered auto-*open* behaviour is.
-        if config.get("auto_refresh_report", False):
-            report_export.write_report_async()
+        # keep the report file current for a browser opened outside the game (a few seconds later, incremental)
+        _refresh_report_soon()
 
         m = record.get("map", {})
         res = {"win": u"победа", "lose": u"поражение", "draw": u"ничья"}.get(record.get("result"), u"?")
@@ -634,6 +633,14 @@ def _notify(text, good=True):
         notify.garage_message(u"Stat Collector: " + text, good=good)
     except Exception:
         pass
+
+
+def _refresh_report_soon(seconds=12.0):
+    try:
+        if config.get("report_after_battle", True) or config.get("auto_refresh_report", False):
+            report_export.write_report_delayed(seconds)
+    except Exception:
+        logs.exception("main: _refresh_report_soon")
 
 
 def _remember_moe_tank(record):

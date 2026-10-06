@@ -60,6 +60,10 @@ DEFAULTS = {
     # mod did (whole-history JSON, seconds of CPU with the GIL contended) and it
     # ran exactly while the next battle was loading. F9 always rebuilds anyway.
     "auto_refresh_report": False,
+    # since the incremental report (only stale day files are rewritten, ~0.2 s in the background) the report is refreshed ~12 s
+    # after every saved battle and flushed at game exit, so the page opened in a browser OUTSIDE the game is current
+    # ("auto_refresh_report" above is the old immediate/heavy variant and is ignored for this)
+    "report_after_battle": True,
     # a battle left early never gets its full results delivered; the service-channel
     # summary (xp/credits/result/mark) is saved instead, flagged "неполные данные"
     "save_early_exit_battles": True,

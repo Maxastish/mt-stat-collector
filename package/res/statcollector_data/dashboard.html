@@ -639,6 +639,7 @@
 <header>
   <span class="title">Stat Collector</span>
   <span class="meta" id="meta"></span>
+  <button type="button" class="btn ghost" id="sync-btn" style="display:none;margin-right:10px" onclick="syncReport()">Обновить данные</button>
   <div class="acc-switch" id="acc-switch"></div>
   <div class="donate-links">
     <span class="muted" style="font-size:11px">Поддержать:</span>
@@ -3299,11 +3300,43 @@ document.getElementById("nav").addEventListener("click",function(e){
   render();pushNavState();restoreListScroll(y);
 });
 
+// How old the data of this page is. The report file is rewritten by the mod ~12 s after every saved battle and flushed when
+// the game exits, so a page opened in a browser after playing is current; "Обновить данные" re-reads the files.
+function ageText(ts){
+  if(!ts)return "";
+  var s=Math.max(0,Math.round(Date.now()/1000-ts));
+  if(s<90)return "только что";
+  if(s<5400)return Math.round(s/60)+" мин назад";
+  if(s<172800)return Math.round(s/3600)+" ч назад";
+  return Math.round(s/86400)+" дн назад";
+}
+var SYNC_NOTE="";
+function syncReport(){
+  // a plain browser cannot rebuild the report itself (only the mod, running inside the game, can): reload the files, keep
+  // the tab, and remember which version we had to say whether anything new arrived
+  try{sessionStorage.setItem("sc_reload",JSON.stringify({tab:TAB,gen:D.generatedAt||0}));}catch(e){}
+  location.reload();
+}
+(function(){
+  var btn=document.getElementById("sync-btn");
+  if(btn&&!window.__SC_FETCH)btn.style.display="";   // inside the game F10 closes / reopens = a fresh report
+  var raw=null;
+  try{raw=sessionStorage.getItem("sc_reload");sessionStorage.removeItem("sc_reload");}catch(e){}
+  if(raw){
+    try{
+      var st=JSON.parse(raw);
+      if(st.tab&&{battles:1,summary:1,maps:1,players:1}[st.tab])TAB=st.tab;
+      if(st.gen&&st.gen===(D.generatedAt||0))SYNC_NOTE=" · новых данных нет: отчёт обновляет мод после каждого боя и при выходе из игры";
+      else if(st.gen)SYNC_NOTE=" · данные обновлены";
+    }catch(e){}
+  }
+})();
+
 function render(){
   NAV_EPOCH++;
   document.getElementById("meta").textContent =
-    "v"+(D.version||"?")+" · сформировано "+fmtDate(D.generatedAt)+" · боёв: "+IDX.length+
-    (D.apiEnabled?"":" · API Lesta выключен");
+    "v"+(D.version||"?")+" · сформировано "+fmtDate(D.generatedAt)+" ("+ageText(D.generatedAt)+") · боёв: "+IDX.length+
+    (D.apiEnabled?"":" · API Lesta выключен")+SYNC_NOTE;
   var m=document.getElementById("main");
   if(TAB==="battles")renderBattles(m);
   else if(TAB==="summary")renderSummary(m);
