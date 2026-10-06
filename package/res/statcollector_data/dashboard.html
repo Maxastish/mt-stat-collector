@@ -270,6 +270,30 @@
   .bt-table .nation-flag{width:30px;height:18px}
   .bt-table .gm-icon{height:24px;margin-right:3px}
   .bt-legend{margin-top:8px;font-size:11px;color:var(--muted);line-height:1.5;white-space:normal}
+  /* configurable columns (gear): the button sits in a card header line, the popover is a direct child of <body> */
+  .cc-gear{display:flex;align-items:center;background:var(--panel2);color:var(--muted);border:1px solid var(--line);
+    font:inherit;font-size:11px;padding:3px 9px;cursor:pointer;line-height:1.3}
+  .cc-gear:hover{color:var(--fg);border-color:var(--accent)}
+  .cc-gear svg{margin-right:6px}
+  .cc-pop{display:none;position:fixed;z-index:60;width:300px;padding:10px;overflow-y:auto;background-color:var(--panel);
+    border:1px solid var(--line);font-size:12px;color:var(--fg)}
+  .cc-head{display:flex;align-items:center;margin-bottom:8px}
+  .cc-title{flex:1 1 0;font-size:10px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);
+    font-family:var(--font-head)}
+  .cc-row{display:flex;align-items:center;padding:2px 0;border-bottom:1px solid var(--line)}
+  .cc-name{flex:1 1 0;min-width:0;padding-right:6px}
+  .cc-hidden .cc-name{color:var(--muted)}
+  .cc-fixed{width:44px;margin-right:4px;text-align:center;font-size:10px;color:var(--muted)}
+  .cc-btn{background:var(--panel2);color:var(--fg);border:1px solid var(--line);font:inherit;font-size:11px;
+    padding:2px 0;margin-left:4px;width:44px;text-align:center;cursor:pointer;line-height:1.3}
+  .cc-btn:hover{border-color:var(--accent)}
+  .cc-tog{margin-left:0;color:var(--muted)}
+  .cc-tog.on{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
+  .cc-head .cc-btn{width:auto;padding:2px 8px}
+  .cc-dis{opacity:.4}
+  .cc-reset{display:block;width:100%;margin-top:10px;padding:5px 0;background:var(--panel2);color:var(--fg);
+    border:1px solid var(--line);font:inherit;font-size:12px;text-align:center;cursor:pointer}
+  .cc-reset:hover{border-color:var(--accent)}
   /* real bug (2026-10-01, "навожу на команду/список боёв и страница не
      листается"): overflow-x:auto with overflow-y left at its default
      forces the UA to *compute* overflow-y as auto too (CSS spec: if one
@@ -1265,6 +1289,240 @@ function openFloatingPopup(id,anchorEl){
   // outside-click already closes it correctly.)
   return pop;
 }
+// ---- configurable columns (gear) ----------------------------------------------------------------------------
+// ONE shared "show / hide + reorder" machinery for every place that lists fields (a table's columns, a block row's
+// tiles ...). A place is described once by a list of defs; the gear button + the settings popover, the per-place
+// persistence and the "reset to default" are all here and know nothing about the place being a table.
+//
+//   ccRegister(placeId, defs, onChange)   once, at load time (a later call replaces the defs, keeps the saved state)
+//       placeId  short id, only [a-z0-9_-]; the localStorage key is "sc_cols_"+placeId
+//       defs     [{id, title, def, fixed, name}] in the DEFAULT order
+//                  id     stable key, never reuse a retired one for another meaning
+//                  title  what the place itself shows (column header ...)
+//                  name   optional longer name for the popover list (falls back to title)
+//                  def    false = hidden by default (default / undefined = shown)
+//                  fixed  true = cannot be hidden (it can still be moved); use it for the column that opens a row
+//       onChange called (no arguments) after EVERY change (toggle / move / reset): re-render the place, read the
+//                new state with ccVisible()
+//   ccVisible(placeId) -> ordered array of the ids to show NOW. Saved order / hidden state is applied; ids added in
+//       a later version are put after their default predecessor (shown unless def:false); ids that no longer exist
+//       are dropped; never empty (falls back to the default list).
+//   ccGearHtml(placeId, label) -> markup of the gear button (label = button text and popover title, default
+//       "Колонки"). It carries an inline onclick, so just put it into the place's header line; no bind step.
+//       The popover itself is built on <body> (position:fixed), so no scroll wrapper / card can clip it; it closes
+//       on a click outside, on the gear again, on "закрыть" and on Escape.
+//   ccReset(placeId) / ccMove(placeId, id, -1|1) / ccSetShown(placeId, id, bool) / ccIsDefault(placeId)
+//       the same actions without UI
+//
+// Usage for a table (see BT_COLS in the Бои table):
+//   var COLS=[{id:"a",title:"A",cell:...},{id:"b",title:"B",cell:...}];
+//   ccRegister("mytable", COLS.map(function(c){return {id:c.id,title:c.title,fixed:c.id==="a"};}), rerenderMyTable);
+//   function myVisibleCols(){return ccVisible("mytable").map(function(id){return BY_ID[id];});}   // header, cells, colspans
+//   ... in the header line html: ccGearHtml("mytable")
+// Cohtml-safe: click handlers only, flex layout, margins, no drag / select / checkbox / prompt / title tooltips.
+var CC={};            // placeId -> {defs, onChange, label, saved}
+var CC_OPEN=null;     // placeId whose popover is open
+var CC_POS=null;      // {right, bottom} of the gear that opened it (the gear node itself is replaced by re-renders)
+var CC_READY=false;   // document listeners installed (lazily, on the first open)
+function ccKey(placeId){return "sc_cols_"+placeId;}
+function ccLoad(placeId){
+  try{
+    var raw=localStorage.getItem(ccKey(placeId));
+    if(!raw)return null;
+    var o=JSON.parse(raw);
+    return (o&&typeof o==="object")?o:null;
+  }catch(e){return null;}
+}
+function ccStore(placeId,saved){
+  try{
+    if(saved)localStorage.setItem(ccKey(placeId),JSON.stringify(saved));
+    else localStorage.removeItem(ccKey(placeId));
+  }catch(e){}
+}
+function ccIsArr(a){return Object.prototype.toString.call(a)==="[object Array]";}
+// pure: defs + saved state ({order:[ids], hidden:[ids]} or null) -> {order:[ids, ALL known ids], hidden:{id:true}}
+function ccResolve(defs,saved){
+  var byId={},i,j;
+  for(i=0;i<defs.length;i++)byId[defs[i].id]=defs[i];
+  var order=[],seen={},isNew={};
+  var so=(saved&&ccIsArr(saved.order))?saved.order:[];
+  for(i=0;i<so.length;i++){
+    if(byId[so[i]]&&!seen[so[i]]){seen[so[i]]=true;order.push(so[i]);}
+  }
+  for(i=0;i<defs.length;i++){          // ids unknown to the saved state: right after their default predecessor
+    var id=defs[i].id;
+    if(seen[id])continue;
+    var at=0;
+    for(j=i-1;j>=0;j--){var p=order.indexOf(defs[j].id);if(p>=0){at=p+1;break;}}
+    order.splice(at,0,id);seen[id]=true;isNew[id]=true;
+  }
+  var hidden={};
+  var sh=(saved&&ccIsArr(saved.hidden))?saved.hidden:[];
+  for(i=0;i<sh.length;i++){if(byId[sh[i]])hidden[sh[i]]=true;}
+  for(i=0;i<defs.length;i++){
+    if(isNew[defs[i].id]&&defs[i].def===false)hidden[defs[i].id]=true;
+    if(defs[i].fixed)delete hidden[defs[i].id];
+  }
+  return {order:order,hidden:hidden};
+}
+function ccRegister(placeId,defs,onChange){
+  var old=CC[placeId];
+  CC[placeId]={defs:defs.slice(),onChange:onChange||null,label:old?old.label:"Колонки",saved:old?old.saved:ccLoad(placeId)};
+}
+function ccVisible(placeId){
+  var c=CC[placeId];
+  if(!c)return [];
+  var r=ccResolve(c.defs,c.saved),out=[],i;
+  for(i=0;i<r.order.length;i++){if(!r.hidden[r.order[i]])out.push(r.order[i]);}
+  if(!out.length)out=c.defs.map(function(d){return d.id;});
+  return out;
+}
+function ccIsDefault(placeId){
+  var c=CC[placeId];
+  if(!c)return true;
+  var r=ccResolve(c.defs,c.saved),def=ccResolve(c.defs,null),i;
+  for(i=0;i<def.order.length;i++){
+    if(r.order[i]!==def.order[i]||!!r.hidden[def.order[i]]!==!!def.hidden[def.order[i]])return false;
+  }
+  return true;
+}
+// apply a change to the resolved state, save it (memory + storage), tell the place and refresh the popover
+function ccChange(placeId,fn){
+  var c=CC[placeId];
+  if(!c)return;
+  var r=ccResolve(c.defs,c.saved);
+  fn(r);
+  c.saved={order:r.order,hidden:Object.keys(r.hidden)};
+  ccStore(placeId,c.saved);
+  ccNotify(placeId);
+}
+function ccNotify(placeId){
+  var c=CC[placeId];
+  if(c&&c.onChange)c.onChange();
+  if(CC_OPEN===placeId)ccRenderPop();
+}
+function ccSetShown(placeId,id,on){
+  ccChange(placeId,function(r){
+    var c=CC[placeId],i,fixed=false;
+    for(i=0;i<c.defs.length;i++){if(c.defs[i].id===id&&c.defs[i].fixed)fixed=true;}
+    if(on||fixed)delete r.hidden[id];else r.hidden[id]=true;
+  });
+}
+// one step in the full list (hidden columns included, so the popover order is the table order); a no-op at the ends
+function ccMove(placeId,id,dir){
+  ccChange(placeId,function(r){
+    var i=r.order.indexOf(id),j=i+(dir<0?-1:1);
+    if(i<0||j<0||j>=r.order.length)return;
+    var t=r.order[i];r.order[i]=r.order[j];r.order[j]=t;
+  });
+}
+function ccReset(placeId){
+  var c=CC[placeId];
+  if(!c)return;
+  c.saved=null;
+  ccStore(placeId,null);
+  ccNotify(placeId);
+}
+function ccGearHtml(placeId,label){
+  var c=CC[placeId];
+  label=label||"Колонки";
+  if(c)c.label=label;
+  return '<button type="button" class="cc-gear" data-cc-gear="'+esc(placeId)+'" onclick="ccGearClick(\''+esc(placeId)+'\',this)">'+
+    '<svg viewBox="0 0 16 16" width="14" height="14"><circle cx="8" cy="8" r="3.2" fill="none" stroke="currentColor" stroke-width="1.5"/>'+
+    '<circle cx="8" cy="8" r="5.6" fill="none" stroke="currentColor" stroke-width="1.5"/>'+
+    '<g stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M8 0.8V2.4M8 13.6V15.2M0.8 8H2.4M13.6 8H15.2"/></g></svg>'+
+    '<span class="cc-gear-t">'+esc(label)+'</span></button>';
+}
+function ccPopHtml(placeId){
+  var c=CC[placeId],r=ccResolve(c.defs,c.saved),byId={},last=r.order.length-1;
+  c.defs.forEach(function(d){byId[d.id]=d;});
+  var rows=r.order.map(function(id,i){
+    var d=byId[id],on=!r.hidden[id],q=esc(id);
+    return '<div class="cc-row'+(on?'':' cc-hidden')+'"><span class="cc-name">'+esc(d.name||d.title)+'</span>'+
+      (d.fixed?'<span class="cc-fixed">всегда</span>'
+        :'<button type="button" class="cc-btn cc-tog'+(on?' on':'')+'" data-cc-act="tog" data-cc-id="'+q+'">'+(on?'вкл':'выкл')+'</button>')+
+      '<button type="button" class="cc-btn'+(i===0?' cc-dis':'')+'" data-cc-act="up" data-cc-id="'+q+'">вверх</button>'+
+      '<button type="button" class="cc-btn'+(i===last?' cc-dis':'')+'" data-cc-act="down" data-cc-id="'+q+'">вниз</button></div>';
+  }).join("");
+  return '<div class="cc-head"><span class="cc-title">'+esc(c.label)+'</span>'+
+    '<button type="button" class="cc-btn" data-cc-act="close">закрыть</button></div>'+rows+
+    '<button type="button" class="cc-reset'+(ccIsDefault(placeId)?' cc-dis':'')+'" data-cc-act="reset">Вернуть к исходному виду</button>';
+}
+function ccRenderPop(){
+  var pop=document.getElementById("cc-pop");
+  if(!pop||!CC_OPEN||!CC[CC_OPEN])return;
+  var keep=pop.scrollTop||0,placeId=CC_OPEN;
+  pop.innerHTML=ccPopHtml(placeId);
+  pop.querySelectorAll("[data-cc-act]").forEach(function(b){
+    b.onclick=function(e){
+      if(e&&e.stopPropagation)e.stopPropagation();
+      var act=b.getAttribute("data-cc-act"),id=b.getAttribute("data-cc-id");
+      if(act==="close")ccClose();
+      else if(act==="reset")ccReset(placeId);
+      else if(act==="tog"){
+        var r=ccResolve(CC[placeId].defs,CC[placeId].saved);
+        ccSetShown(placeId,id,!!r.hidden[id]);
+      }
+      else if(act==="up")ccMove(placeId,id,-1);
+      else if(act==="down")ccMove(placeId,id,1);
+    };
+  });
+  pop.scrollTop=keep;
+}
+function ccClose(){
+  CC_OPEN=null;
+  var pop=document.getElementById("cc-pop");
+  if(pop)pop.style.display="none";
+}
+// the popover hangs under the gear's right edge; clamped into the window (the layout may settle a frame or two
+// later in the game, so the clamp runs again after a short delay)
+function ccPlace(){
+  var pop=document.getElementById("cc-pop");
+  if(!pop)return;
+  var W=300,vw=window.innerWidth||0,vh=window.innerHeight||0,left=8,top=8;
+  if(CC_POS){left=Math.round(CC_POS.right-W);top=Math.round(CC_POS.bottom+4);}
+  if(vw&&left+W>vw-8)left=vw-8-W;
+  if(left<8)left=8;
+  if(vh){
+    pop.style.maxHeight=Math.max(160,vh-16)+"px";
+    var h=pop.offsetHeight||0;
+    if(h&&top+h>vh-8)top=vh-8-h;
+  }
+  if(top<8)top=8;
+  pop.style.left=left+"px";pop.style.top=top+"px";
+}
+function ccGearClick(placeId,anchor){
+  if(CC_OPEN===placeId){ccClose();return;}
+  if(!CC[placeId])return;
+  if(!CC_READY){
+    CC_READY=true;
+    document.addEventListener("click",function(e){
+      if(!CC_OPEN)return;
+      var el=e.target;
+      if(!el||!document.body.contains(el))return;      // the click came from a node a re-render just replaced
+      while(el){
+        if(el.id==="cc-pop"||(el.getAttribute&&el.getAttribute("data-cc-gear")))return;
+        el=el.parentNode;
+      }
+      ccClose();
+    });
+    document.addEventListener("keydown",function(e){if(CC_OPEN&&(e.key==="Escape"||e.key==="Esc"))ccClose();});
+  }
+  var pop=document.getElementById("cc-pop");
+  if(!pop){
+    pop=document.createElement("div");pop.id="cc-pop";pop.className="cc-pop";
+    document.body.appendChild(pop);
+  }
+  pop.onclick=function(e){if(e&&e.stopPropagation)e.stopPropagation();};
+  var r=anchor&&anchor.getBoundingClientRect?anchor.getBoundingClientRect():null;
+  CC_POS=r?{right:r.right,bottom:r.bottom}:null;
+  CC_OPEN=placeId;
+  pop.style.display="block";
+  ccRenderPop();
+  ccPlace();
+  setTimeout(function(){if(CC_OPEN===placeId)ccPlace();},80);
+}
+// ---- end configurable columns ----
 // KTTC lookup is by nickname (see kttc_api.py's own docstring on why the
 // roster/Игроки enrichment path uses account_id instead) - both of these
 // just open a new tab, this page never has write access back into the mod
@@ -3159,6 +3417,7 @@ function battlesLimitBar(totalCount,shownCount){
         'value="'+(curVal!=null?curVal:"")+'">'+
     '</div><div class="dmg-suggest" id="bt-limit-pop" style="display:none"></div></div>'+
     '<span class="muted">показано '+shownCount+' из '+totalCount+'</span>'+
+    '<div style="margin-left:auto">'+ccGearHtml("battles","Колонки")+'</div>'+
   '</div></div>';
 }
 function battlesLimitSuggestHtml(){
@@ -3212,9 +3471,16 @@ function bindBattlesLimitBar(){
 }
 // the filtered + sorted battle list shared by the Бои and Карты tabs (both
 // read the same global filter state F, so the same list shows in both).
+// the sort in effect: the user's choice, or the default (date, newest first) while the sorted column is hidden
+// (SORT.battles itself is kept, so showing the column again brings the sort back)
+function btSort(){
+  var s=SORT.battles,ok=false;
+  btVisibleCols().forEach(function(c){if(c.k===s.k)ok=true;});
+  return ok?s:{k:"ts",dir:-1};
+}
 function battlesFilteredSorted(){
   var list=applyFilters(IDX.slice());
-  var s=SORT.battles;
+  var s=btSort();
   list.sort(function(a,b){var x=btSortVal(a,s.k),y=btSortVal(b,s.k);if(x==null)x=-Infinity;if(y==null)y=-Infinity;return x>y?s.dir:x<y?-s.dir:0;});
   return list;
 }
@@ -3332,40 +3598,57 @@ function btMarkCell(e){
 }
 function btSortVal(e,k){return k==="moe"?btMarkInfo(e).sortV:e[k];}
 // ---- the column definitions: ONE list drives header, cells, sorting, colspans and (in the game) the flex weights.
-//   id    stable key (a column picker can hide / reorder by it)       k      sort key of the data field
+//   id    stable key (the gear picker hides / reorders by it)         k      sort key of the data field
 //   title header text                                                  icon   statIcon() name in the header
 //   w     weight / min pixel width: in the browser the table sizes itself, in the game gf_battles.js hands the
 //         cells flex weights proportional to w (a Cohtml table is a row of flex cells)
 //   left  left-aligned text column (the rest are right-aligned)        cell   (index entry) -> html
-//   style optional (index entry) -> inline css of the cell
+//   style optional (index entry) -> inline css of the cell                name   optional long name in the gear popover
 var BT_COLS=[
-  {id:"seq",k:"seq",title:"№",w:34,left:true,cell:function(e){return '<span class="muted">'+num(e.seq)+'</span>';}},
-  {id:"date",k:"ts",title:"Дата",w:84,left:true,cell:function(e){return btDate(e.ts);}},
+  {id:"seq",k:"seq",title:"№",name:"Номер боя",w:34,left:true,cell:function(e){return '<span class="muted">'+num(e.seq)+'</span>';}},
+  {id:"date",k:"ts",title:"Дата",name:"Дата и время",w:84,left:true,cell:function(e){return btDate(e.ts);}},
   {id:"map",k:"mapName",title:"Карта",w:128,left:true,cell:function(e){return esc(e.mapName||e.map||"?");}},
-  {id:"spawn",k:"spawnSide",title:"Респ",w:52,left:true,cell:function(e){return e.spawnSide?esc(e.spawnSide):'';}},
-  {id:"type",k:"battleType",title:"Тип",w:118,left:true,cell:function(e){return esc(e.battleType||"")+battleTypeSuffix(e);}},
+  {id:"spawn",k:"spawnSide",title:"Респ",name:"Сторона респауна",w:52,left:true,cell:function(e){return e.spawnSide?esc(e.spawnSide):'';}},
+  {id:"type",k:"battleType",title:"Тип",name:"Тип боя",w:118,left:true,cell:function(e){return esc(e.battleType||"")+battleTypeSuffix(e);}},
   {id:"result",k:"result",title:"Итог",w:42,cell:function(e){return btResult(e.result)+partialMark(e);}},
-  {id:"tier",k:"tier",title:"Ур",w:32,cell:function(e){return roman(e.tier);}},
+  {id:"tier",k:"tier",title:"Ур",name:"Уровень танка",w:32,cell:function(e){return roman(e.tier);}},
   {id:"nation",k:"nation",title:"Нация",w:44,cell:function(e){return nationFlag(e.nation);}},
-  {id:"class",k:"class",title:"Класс",w:38,cell:function(e){return classBadge(e["class"]);}},
+  {id:"class",k:"class",title:"Класс",name:"Класс танка",w:38,cell:function(e){return classBadge(e["class"]);}},
   {id:"tank",k:"tankName",title:"Танк",w:112,left:true,
     style:function(e){return CLASS_COLOR[e["class"]]?'background:'+classFill(e["class"]):'';},
     cell:function(e){return esc(e.tankName||e.tank||"?");}},
   {id:"dmg",k:"dmg",title:"Урон",icon:"damage",w:54,cell:function(e){return tankValCell(e.dmg,e.wn8);}},
   {id:"frags",k:"frags",title:"Фраги",icon:"frags",w:46,cell:function(e){return num(e.frags);}},
   {id:"assist",k:"assist",title:"Ассист",icon:"assist",w:54,cell:function(e){return num(e.assist);}},
-  {id:"blocked",k:"blocked",title:"Заблок.",icon:"blocked",w:56,cell:function(e){return num(e.blocked);}},
+  {id:"blocked",k:"blocked",title:"Заблок.",name:"Заблокировано",icon:"blocked",w:56,cell:function(e){return num(e.blocked);}},
   {id:"xp",k:"xp",title:"Опыт",icon:"xp",w:50,cell:function(e){return tankValCell(e.xp,e.wn8);}},
   {id:"wn8",k:"wn8",title:"WN8",w:46,cell:function(e){return wn8Cell(e.wn8);}},
   {id:"credits",k:"credits",title:"Серебро",icon:"credits",w:70,cell:function(e){return num(e.credits);}},
-  {id:"mastery",k:"mastery",title:"Знак",w:40,cell:function(e){return masteryBadge(e.mastery,true);}},
-  {id:"moe",k:"moe",title:"Отметка",w:120,cell:btMarkCell}
+  {id:"mastery",k:"mastery",title:"Знак",name:"Знак мастерства",w:40,cell:function(e){return masteryBadge(e.mastery,true);}},
+  {id:"moe",k:"moe",title:"Отметка",name:"Отметка на орудии",w:120,cell:btMarkCell}
 ];
-// the columns currently shown (all of them for now; a column picker filters / reorders this list)
-function btVisibleCols(){return BT_COLS;}
+// the gear (shared helper above): every column is configurable, the date column (the row's identity) cannot be hidden
+ccRegister("battles",BT_COLS.map(function(c){return {id:c.id,title:c.title,name:c.name,def:true,fixed:c.id==="date"};}),btColsChanged);
+// the columns currently shown, in the user's order (ccVisible: saved order / hidden state on top of the BT_COLS defaults)
+function btVisibleCols(){
+  var by={};
+  BT_COLS.forEach(function(c){by[c.id]=c;});
+  return ccVisible("battles").map(function(id){return by[id];});
+}
 function bindBattlesList(shown){
-  var s=SORT.battles;
   bindBattlesLimitBar();
+  renderBattlesTable(shown);
+}
+// the gear changed the columns: only the table is redrawn (no scroll jump, no heat-map rebuild on the Карты tab);
+// the whole tab when the order of the list changes because the sorted column appeared / disappeared
+var BT_SHOWN=null,BT_SORT_K=null;
+function btColsChanged(){
+  if(BT_SHOWN&&btSort().k===BT_SORT_K&&document.getElementById("bt"))renderBattlesTable(BT_SHOWN);
+  else render();
+}
+function renderBattlesTable(shown){
+  BT_SHOWN=shown;
+  var s=btSort();BT_SORT_K=s.k;
   var cols=btVisibleCols(),nc=cols.length;
   var html='<table class="bt-table"><thead><tr>'+cols.map(function(c){
     return '<th data-k="'+c.k+'"'+(c.left?' class="bt-l"':'')+'>'+(c.icon?statIcon(c.icon):"")+c.title+(s.k===c.k?(s.dir<0?" ▼":" ▲"):"")+'</th>';}).join("")+'</tr></thead><tbody>';
@@ -3396,7 +3679,9 @@ function bindBattlesList(shown){
     'xN - изменение за N боёв подряд; без % - число отметок и его изменение. Год показан только у боёв не этого года.</div>';
   var box=document.getElementById("bt");box.innerHTML=html;
   box.querySelectorAll("th[data-k]").forEach(function(th){th.onclick=function(){
-    var k=th.dataset.k;if(s.k===k)s.dir=-s.dir;else{s.k=k;s.dir=-1;}render();};});
+    var k=th.dataset.k;
+    if(s.k===k)SORT.battles={k:k,dir:-s.dir};else SORT.battles={k:k,dir:-1};
+    render();};});
   box.querySelectorAll("tr[data-id]").forEach(function(tr){tr.onclick=function(){openBattle(tr.dataset.id);};});
 }
 
