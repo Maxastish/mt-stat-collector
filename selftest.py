@@ -2108,6 +2108,386 @@ def main():
         else:
             sys.modules["BigWorld"] = had_bw
 
+    # ---- #13 / #15: style gun-mark art (game_icons insignia) + markBefore at battle start -----------------------
+    import struct as _st
+    import zlib as _zl
+    import copy as _copy
+
+    def _mk_dds(w, h, fourcc, blocks):
+        hdr = bytearray(128)
+        hdr[0:4] = b"DDS "
+        _st.pack_into("<I", hdr, 4, 124)
+        _st.pack_into("<I", hdr, 12, h)
+        _st.pack_into("<I", hdr, 16, w)
+        _st.pack_into("<I", hdr, 76, 32)
+        _st.pack_into("<I", hdr, 80, 4)
+        hdr[84:88] = fourcc
+        return bytes(hdr) + b"".join(blocks)
+
+    def _dxt5_block(a0, a1, abits, c0, c1, cbits):
+        return _st.pack("<BBHI", a0, a1, abits & 0xffff, abits >> 16) + _st.pack("<HHI", c0, c1, cbits)
+
+    # red, opaque everywhere (alpha idx 0 = a0=255, color idx 0 = c0 = 0xF800); and a block whose pixel 0 uses
+    # alpha index 1 (= a1 = 0) and colour index 1 (= c1 = black), pixel 1 colour index 2 (2/3 c0 + 1/3 c1)
+    blk_red = _dxt5_block(255, 0, 0, 0xF800, 0x0000, 0)
+    blk_mix = _dxt5_block(255, 0, 1, 0xF800, 0x0000, 1 | (2 << 2))
+    w, h, rgba = game_icons.decode_dds(_mk_dds(8, 4, b"DXT5", [blk_red, blk_mix]))
+    rgba = bytearray(rgba)
+    check("insignia: DXT5 decode size", (w, h, len(rgba)) == (8, 4, 8 * 4 * 4), (w, h, len(rgba)))
+    check("insignia: DXT5 solid block decodes to opaque red", tuple(rgba[0:4]) == (255, 0, 0, 255), tuple(rgba[0:4]))
+    check("insignia: DXT5 alpha + colour index 1 -> transparent black", tuple(rgba[16:20]) == (0, 0, 0, 0), tuple(rgba[16:20]))
+    check("insignia: DXT5 colour index 2 is the 2/3 - 1/3 mix",
+          tuple(rgba[20:24]) == ((2 * 255 + 0) // 3, 0, 0, 255), tuple(rgba[20:24]))
+    # DXT1 with c0 <= c1: index 3 is transparent black; c0 > c1: index 3 is the 1/3 - 2/3 mix
+    w1, h1, px1 = game_icons.decode_dds(_mk_dds(4, 4, b"DXT1", [_st.pack("<HHI", 0x001F, 0xF800, 3)]))
+    check("insignia: DXT1 3-colour mode index 3 is transparent", tuple(bytearray(px1)[0:4]) == (0, 0, 0, 0))
+    bad = False
+    for broken in (b"", b"DDS " + b"\0" * 20, _mk_dds(4, 4, b"ATI2", [b"\0" * 16]), _mk_dds(8, 8, b"DXT5", [blk_red])):
+        try:
+            game_icons.decode_dds(broken)
+        except ValueError:
+            continue
+        bad = True
+    check("insignia: unsupported / truncated dds raises ValueError only", not bad)
+
+    def _png_pixels(png):
+        assert png[:8] == b"\x89PNG\r\n\x1a\n"
+        pos, idat, ihdr = 8, b"", None
+        while pos < len(png):
+            ln, tag = _st.unpack(">I4s", png[pos:pos + 8])
+            body = png[pos + 8:pos + 8 + ln]
+            crc = _st.unpack(">I", png[pos + 8 + ln:pos + 12 + ln])[0]
+            assert crc == (_zl.crc32(tag + body) & 0xffffffff), "bad crc"
+            if tag == b"IHDR":
+                ihdr = _st.unpack(">IIBBBBB", body)
+            elif tag == b"IDAT":
+                idat += body
+            pos += 12 + ln
+        raw = _zl.decompress(idat)
+        wd, ht = ihdr[0], ihdr[1]
+        rows = [raw[y * (wd * 4 + 1) + 1:(y + 1) * (wd * 4 + 1)] for y in range(ht)]
+        return wd, ht, ihdr[2:], b"".join(rows)
+
+    pw, ph, pmeta, pbytes = _png_pixels(game_icons.encode_png(w, h, bytes(rgba)))
+    check("insignia: encode_png round-trips (RGBA8, valid crc)",
+          (pw, ph, pmeta[:2]) == (8, 4, (8, 6)) and pbytes == bytes(rgba), (pw, ph, pmeta))
+    one = bytearray(4 * 4 * 4)
+    one[(2 * 4 + 1) * 4 + 3] = 200           # a single visible pixel at x=1, y=2
+    cw, ch, cpx = game_icons.crop_alpha(4, 4, bytes(one), pad=1)
+    check("insignia: crop_alpha cuts to the visible box + 1px", (cw, ch) == (3, 3) and len(cpx) == 3 * 3 * 4, (cw, ch))
+    check("insignia: crop_alpha of an empty picture keeps it", game_icons.crop_alpha(4, 4, bytes(bytearray(4 * 4 * 4)))[:2] == (4, 4))
+
+    # packed xml (BigWorld "EN\xa1b"): a tiny writer here, parsed back by the client-free reader
+    def _pk(root):
+        names = []
+
+        def nid(n):
+            if n not in names:
+                names.append(n)
+            return names.index(n)
+
+        def enc(node):
+            val, kids = node
+            selfb = b""
+            kid_meta, kid_data = [], b""
+            end = 0
+            for name, child in kids:
+                if isinstance(child, tuple):
+                    t, data = 0, enc(child)
+                elif isinstance(child, int):
+                    t, data = 2, _st.pack("<i", child)
+                else:
+                    t, data = 1, child.encode("utf-8")
+                end += len(data)
+                kid_meta.append(_st.pack("<HI", nid(name), end | (t << 28)))
+                kid_data += data
+            return _st.pack("<HI", len(kids), len(selfb) | 0) + b"".join(kid_meta) + selfb + kid_data
+        body = enc(root)
+        table = b"".join(n.encode("utf-8") + b"\0" for n in names) + b"\0"
+        return b"EN\xa1b\0" + table + body
+
+    px_tree = (None, [("itemGroup", (None, [("tags", "lockedOnVehicle x"), ("style", (None, [("id", 77)]))]))])
+    parsed = game_icons.parse_packed_xml(_pk(px_tree))
+    grp = game_icons._kids(parsed, "itemGroup")[0]
+    check("insignia: packed xml reader gets strings, ints and nesting",
+          game_icons._kid_value(grp, "tags") == "lockedOnVehicle x"
+          and game_icons._kid_value(game_icons._kids(grp, "style")[0], "id") == 77)
+    try:
+        game_icons.parse_packed_xml(b"<xml/>")
+        check("insignia: non-packed xml is rejected", False)
+    except ValueError:
+        check("insignia: non-packed xml is rejected", True)
+
+    # a fake client: scripts.pkg (insignia list + one style locked to a tank + one without insignias) and
+    # gui-part1.pkg with the _1/_2/_3 textures of that insignia
+    ins_tmp = tempfile.mkdtemp()
+    try:
+        pk_dir = os.path.join(ins_tmp, "game", "res", "packages")
+        os.makedirs(pk_dir)
+        tex = "gui/maps/vehicles/decals/insignia/custom/Fake_Insignia_9_%d.dds"
+        ins_xml = (None, [("itemGroup", (None, [("insignia", (None, [("id", 5), ("texture", tex % 3)]))]))])
+        style_xml = (None, [("itemGroup", (None, [
+            ("tags", "progression_required lockedOnVehicle"),
+            ("vehicleFilter", (None, [("include", (None, [("vehicles", "france:F68_Fake_Tank")]))])),
+            ("style", (None, [("id", 77), ("outfits", (None, [("outfit", (None, [
+                ("insignias", (None, [("item", (None, [("id", 5)]))]))]))]))]))]))])
+        plain_xml = (None, [("itemGroup", (None, [("style", (None, [("id", 78)]))]))])
+        zf = zipfile.ZipFile(os.path.join(pk_dir, "scripts.pkg"), "w")
+        zf.writestr("scripts/item_defs/customization/insignias/custom_insignias.xml", _pk(ins_xml))
+        zf.writestr("scripts/item_defs/customization/styles/unified/Fake_Style_9_name.xml", _pk(style_xml))
+        zf.writestr("scripts/item_defs/customization/styles/unified/Plain_name.xml", _pk(plain_xml))
+        zf.close()
+        zf = zipfile.ZipFile(os.path.join(pk_dir, "gui-part1.pkg"), "w")
+        for n_ in (1, 2, 3):
+            # an 8x8 picture: opaque red only in the top-left 4x4 block (n marks -> alpha index n-1... just distinct)
+            blocks = [_dxt5_block(255, 0, 0, 0xF800 if n_ == 1 else 0x07E0 if n_ == 2 else 0x001F, 0, 0),
+                      _dxt5_block(0, 0, 0, 0, 0, 0), _dxt5_block(0, 0, 0, 0, 0, 0), _dxt5_block(0, 0, 0, 0, 0, 0)]
+            zf.writestr(tex % n_, _mk_dds(8, 8, b"DXT5", blocks))
+        zf.close()
+        fake_dirs = [os.path.join(ins_tmp, "game")]
+        table = game_icons.build_insignia_table(fake_dirs)
+        check("insignia: style table has the style that carries insignias, not the plain one",
+              list(table["styles"].keys()) == ["77"] and table["styles"]["77"]["tex"] == tex % 3, table)
+        check("insignia: a style locked to exactly one tank is found by that tank",
+              table["byTank"] == {"F68_Fake_Tank": "77"}, table["byTank"])
+        check("insignia: candidates for a style id name (n picks the _1/_2/_3 sibling)",
+              game_icons.candidates("insignia", "s77_2.png", table) == [tex % 2])
+        check("insignia: candidates for a tank name", game_icons.candidates("insignia", "t_F68_Fake_Tank_1", table) == [tex % 1])
+        check("insignia: unknown style / tank / path tricks resolve to nothing",
+              game_icons.candidates("insignia", "s5_1", table) == [] and game_icons.candidates("insignia", "t_Nope_1", table) == []
+              and game_icons.candidates("insignia", "../x", table) == [] and game_icons.candidates("insignia", "a/b", table) == []
+              and game_icons.candidates("insignia", "s77_4", table)[0].endswith("s77_4.dds"))
+        cache_root = os.path.join(ins_tmp, "gi")
+        png = game_icons.read_icon("insignia", "s77_2.png", cache_root, fake_dirs)
+        ok_png = bool(png) and png[:4] == b"\x89PNG"
+        if ok_png:
+            iw, ih, _, ipx = _png_pixels(png)
+            # cropped to the art (the 4x4 red/green/blue block + 1px that stays inside the 8x8 picture)
+            ok_png = (iw, ih) == (5, 5)
+        check("insignia: read_icon cuts the dds out of gui-part*.pkg, decodes + crops it to a PNG", ok_png, (png or b"")[:8])
+        check("insignia: the decoded PNG is cached under <cache>/insignia/",
+              os.path.isfile(os.path.join(cache_root, "insignia", "s77_2.png")))
+        check("insignia: the style table is cached on disk too", os.path.isfile(os.path.join(cache_root, "insignia", "_styles.json")))
+        check("insignia: tank form and texture-name form decode as well",
+              bool(game_icons.read_icon("insignia", "t_F68_Fake_Tank_3", cache_root, fake_dirs))
+              and bool(game_icons.read_icon("insignia", "Fake_Insignia_9_1", cache_root, fake_dirs)))
+        check("insignia: unknown names give None (-> 404)",
+              game_icons.read_icon("insignia", "s999_1", cache_root, fake_dirs) is None
+              and game_icons.read_icon("insignia", "s77_1/../x", cache_root, fake_dirs) is None)
+        check("insignia: no client at all gives None and no crash",
+              game_icons.read_icon("insignia", "s77_1", os.path.join(ins_tmp, "gi2"), [os.path.join(ins_tmp, "nogame")]) is None)
+        names = game_icons.insignia_names_in_use(fake_dirs, [
+            {"tank": "france:F68_Fake_Tank", "markBefore": {"style": 77}},
+            {"tank": "ussr:R1_Other", "markBefore": {"style": 999}}, {"tank": "ussr:R1_Other"}])
+        check("insignia: names in use = recorded styles + tanks with a locked style",
+              sorted(names) == sorted(["s77_1", "s77_2", "s77_3", "t_F68_Fake_Tank_1", "t_F68_Fake_Tank_2", "t_F68_Fake_Tank_3"]), names)
+        wrote = game_icons.ensure_insignia(os.path.join(ins_tmp, "report_icons"), names, fake_dirs)
+        check("insignia: ensure_insignia writes insignia_<name>.png beside the report",
+              sorted(wrote) == sorted(names)
+              and os.path.getsize(os.path.join(ins_tmp, "report_icons", "insignia_s77_3.png")) > 0, wrote)
+    finally:
+        shutil.rmtree(ins_tmp, ignore_errors=True)
+
+    # real client files (skipped where there is no installed game): pixel-exact against Pillow when it is around
+    real_game = os.environ.get("STATCOLLECTOR_GAME_DIR") or r"D:\Games\Tanki"
+    real_pkg = os.path.join(real_game, "res", "packages", "gui-part2.pkg")
+    if os.path.isfile(real_pkg):
+        zf = zipfile.ZipFile(real_pkg)
+        try:
+            raw = zf.read("gui/maps/vehicles/decals/insignia/custom/ClanSeason_Insignia_140_3.dds")
+        except KeyError:
+            raw = None
+        zf.close()
+        if raw:
+            rw, rh, rpx = game_icons.decode_dds(raw)
+            try:
+                from PIL import Image
+                import io as _io
+                ref = Image.open(_io.BytesIO(raw)).convert("RGBA")
+                check("insignia: real ClanSeason_Insignia_140_3.dds is pixel-exact vs Pillow",
+                      ref.size == (rw, rh) and ref.tobytes() == rpx)
+            except ImportError:
+                check("insignia: real ClanSeason_Insignia_140_3.dds decodes (no Pillow to compare)", (rw, rh) == (128, 128))
+            real_table = game_icons.build_insignia_table([real_game])
+            check("insignia: real client: R. Mortelle's style 31479 -> ClanSeason_Insignia_140",
+                  real_table["styles"].get("31479", {}).get("tex", "").endswith("ClanSeason_Insignia_140_3.dds")
+                  and real_table["byTank"].get("F68_AMX_Chasseur_de_char_46_02") == "31479")
+
+    # --- mark_state: the tank's gun-mark state read at battle start (all client objects faked) ---
+    from statcollector import mark_state
+
+    class _FakeDossier(object):
+        def __init__(self, rec):
+            self.rec = rec
+
+        def getRecordValue(self, block, key):
+            if block != "achievements":
+                raise KeyError(block)
+            return self.rec[key]
+
+    class _FakeOutfitComp(object):
+        def __init__(self, sid):
+            self.styleId = sid
+
+    class _FakeVeh(object):
+        def __init__(self, styles):
+            self.styles = styles
+
+        def getOutfitComponent(self, season):
+            return _FakeOutfitComp(self.styles[season])
+
+    class _FakeItems(object):
+        def __init__(self, dossiers, vehicles):
+            self.dossiers, self.vehicles = dossiers, vehicles
+
+        def getVehicleDossier(self, tcd):
+            return self.dossiers.get(tcd)
+
+        def getItemByCD(self, tcd):
+            if tcd not in self.vehicles:
+                raise KeyError(tcd)
+            return self.vehicles[tcd]
+
+    class _FakeCache(object):
+        def __init__(self, items):
+            self.items = items
+
+    saved_mods = dict((k, sys.modules.get(k)) for k in ("dossiers2", "dossiers2.ui", "dossiers2.ui.achievements"))
+    fake_ach = type("M", (), {})()
+    fake_ach.ACHIEVEMENT_BLOCK = type("B", (), {"TOTAL": "achievements"})
+    sys.modules["dossiers2"] = type("M", (), {})()
+    sys.modules["dossiers2.ui"] = type("M", (), {})()
+    sys.modules["dossiers2.ui.achievements"] = fake_ach
+    try:
+        cache = _FakeCache(_FakeItems(
+            {1001: _FakeDossier({"marksOnGun": 2, "damageRating": 8745, "movingAvgDamage": 2400.5}),
+             1002: _FakeDossier({"marksOnGun": 0, "damageRating": 0, "movingAvgDamage": 0}),
+             1003: _FakeDossier({"marksOnGun": 1, "damageRating": 6500, "movingAvgDamage": 1000})},
+            {1001: _FakeVeh({1: 0, 2: 31479, 4: 0}), 1002: _FakeVeh({1: 0, 2: 0, 4: 0}), 1003: _FakeVeh({1: 5, 2: 5, 4: 5})}))
+        mb = mark_state.read_before(1001, items_cache=cache)
+        check("mark_state: marks, percent (hundredths -> %), moving average and the installed style",
+              mb and mb["marks"] == 2 and mb["pct"] == 87.45 and mb["avg"] == 2400.5 and mb["style"] == 31479
+              and mb["src"] == "dossier" and mb["at"] > 0, mb)
+        mb = mark_state.read_before(1002, items_cache=cache)
+        check("mark_state: no movingAvgDamage -> no percent (WG computes it for random battles only); style 0 = none",
+              mb and mb["marks"] == 0 and mb["pct"] is None and mb["style"] == 0, mb)
+        mb = mark_state.read_before(1003, items_cache=cache)
+        check("mark_state: a style found on any season wins", mb and mb["style"] == 5 and mb["pct"] == 65.0, mb)
+        mb = mark_state.read_before(4004, items_cache=cache)
+        check("mark_state: tank unknown to the client -> None, no exception", mb is None, mb)
+        moe_snapshot._last_values["fake:Tank_Snap"] = (55.5, 1800.0)
+        mb = mark_state.read_before(4004, tank_name="fake:Tank_Snap", items_cache=cache)
+        check("mark_state: no dossier percent -> the garage snapshot of this session fills it (src=snapshot)",
+              mb and mb["pct"] == 55.5 and mb["src"] == "snapshot" and mb["marks"] is None and mb["style"] is None, mb)
+        moe_snapshot._last_values.pop("fake:Tank_Snap", None)
+
+        class _Boom(object):
+            @property
+            def items(self):
+                raise RuntimeError("client not ready")
+        check("mark_state: a client that raises everywhere gives None, never an exception",
+              mark_state.read_before(1001, items_cache=_Boom()) is None)
+        check("mark_state: no tank id -> None", mark_state.read_before(None, items_cache=cache) is None)
+    finally:
+        for k, v in saved_mods.items():
+            if v is None:
+                sys.modules.pop(k, None)
+            else:
+                sys.modules[k] = v
+
+    # --- battle_capture: markBefore taken at battle start, one retry, never raises ---
+    from statcollector import battle_capture as bc2
+    had_bw2 = sys.modules.get("BigWorld")
+    cbs = []
+    fake_bw = type("BW", (), {})()
+    fake_bw.callback = lambda delay, fn: cbs.append((delay, fn))
+    fake_bw.player = lambda: None
+    sys.modules["BigWorld"] = fake_bw
+    orig_read = mark_state.read_before
+    old_cur, old_caps = bc2._current_uid, dict(bc2._captures)
+    try:
+        class _VT(object):
+            class type(object):
+                compactDescr = 1234
+        calls = []
+        answers = [None, {"marks": 1, "pct": 70.0, "avg": 1500.0, "style": 0, "src": "dossier", "at": 1}]
+
+        def fake_read(tcd, tank_name=None, items_cache=None):
+            calls.append(tcd)
+            return answers.pop(0) if answers else None
+        mark_state.read_before = fake_read
+        cap = bc2._new_capture()
+        cap["playerVehicleID"] = 5
+        bc2._captures[9001] = cap
+        bc2._current_uid = 9001
+        bc2._capture_mark_before(cap, {5: {"vehicleType": _VT()}}, 0)
+        check("battle_capture: markBefore reads the tank I am playing (roster entry of my vehicle)", calls == [1234], calls)
+        check("battle_capture: nothing read yet -> a single retry is scheduled, markBefore stays empty",
+              cap["markBefore"] is None and len(cbs) == 1 and cbs[0][0] >= 3, (cap["markBefore"], len(cbs)))
+        cbs[0][1]()      # the retry: BigWorld.player() is None here -> still reads (tcd from the capture's own roster)
+        check("battle_capture: the retry never raises and gives up after one try",
+              len(cbs) <= 2 and (cap["markBefore"] is None or cap["markBefore"].get("marks") == 1), (cap["markBefore"], len(cbs)))
+        cbs[:] = []
+        cap2 = bc2._new_capture()
+        cap2["playerVehicleID"] = "7"
+        answers[:] = [{"marks": 3, "pct": 96.5, "avg": 3000.0, "style": 31479, "src": "dossier", "at": 2}]
+        bc2._capture_mark_before(cap2, {7: {"vehicleType": _VT()}}, 0)        # key type differs from the stored id
+        check("battle_capture: vehicle id compared as text (roster keys vs playerVehicleID)",
+              cap2["markBefore"] and cap2["markBefore"]["style"] == 31479 and not cbs, cap2["markBefore"])
+        bc2._capture_mark_before(cap2, {7: {"vehicleType": _VT()}}, 0)
+        check("battle_capture: a usable markBefore is read once, not overwritten", len(calls) >= 2 and cap2["markBefore"]["marks"] == 3)
+        cap3 = bc2._new_capture()
+        cap3["playerVehicleID"] = 1
+        cap3["accountToTcd"] = {"100": 555}
+        main_mod_ = sys.modules.get("statcollector.main")
+        old_acc = getattr(main_mod_, "_my_account_id", None) if main_mod_ else None
+        if main_mod_:
+            main_mod_._my_account_id = 100
+        try:
+            check("battle_capture: my tank falls back to the account -> tcd map", bc2._my_tcd(cap3, {}) == 555, bc2._my_tcd(cap3, {}))
+        finally:
+            if main_mod_:
+                main_mod_._my_account_id = old_acc
+
+        def boom(*a, **k):
+            raise RuntimeError("client internals changed")
+        mark_state.read_before = boom
+        cap4 = bc2._new_capture()
+        cap4["playerVehicleID"] = 5
+        try:
+            bc2._capture_mark_before(cap4, {5: {"vehicleType": _VT()}}, 0)
+            check("battle_capture: a failing read never reaches the battle start", cap4["markBefore"] is None)
+        except Exception as e:
+            check("battle_capture: a failing read never reaches the battle start", False, e)
+        cbs[:] = []
+        stale = bc2._new_capture()
+        retry = bc2._make_mark_retry(stale)
+        retry()
+        check("battle_capture: the retry of an older battle does nothing (another one is current)", not cbs and stale["markBefore"] is None)
+    finally:
+        mark_state.read_before = orig_read
+        bc2._current_uid = old_cur
+        bc2._captures.clear()
+        bc2._captures.update(old_caps)
+        if had_bw2 is None:
+            sys.modules.pop("BigWorld", None)
+        else:
+            sys.modules["BigWorld"] = had_bw2
+
+    # --- the record + the index carry it ---
+    mb_val = {"marks": 2, "pct": 88.1, "avg": 2500.0, "style": 31479, "src": "dossier", "at": 3}
+    rec_mb = results_mod.parse(_copy.deepcopy(payload), seed, capture=dict(capture, markBefore=mb_val), my_account_id=100)
+    check("results: markBefore from the capture lands in the record", rec_mb.get("markBefore") == mb_val, rec_mb.get("markBefore"))
+    rec_nomb = results_mod.parse(_copy.deepcopy(payload), seed, capture=dict(capture, markBefore=None), my_account_id=100)
+    check("results: no markBefore in the capture -> no key", "markBefore" not in rec_nomb)
+    ent = storage._index_entry(rec_mb, "x.json")
+    check("storage: the index entry keeps marks / pct / style of markBefore",
+          ent.get("markBefore") == {"marks": 2, "pct": 88.1, "style": 31479}, ent.get("markBefore"))
+    check("storage: no markBefore -> not in the index entry", "markBefore" not in storage._index_entry(rec_nomb, "x.json"))
+    prec_mb = results_mod.parse_service_channel(svc, seed, capture=dict(svc_cap, markBefore=mb_val), my_account_id=100)
+    check("results: an early exit (service-channel summary) keeps markBefore too",
+          prec_mb and prec_mb.get("partial") and prec_mb.get("markBefore") == mb_val)
+
     lazy_incremental_checks(**LAZY_ARGS)
 
     print("")

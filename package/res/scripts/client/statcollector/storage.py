@@ -146,6 +146,11 @@ def _index_entry(record, rel):
     if record.get("partial"):
         e["partial"] = True  # saved from the service-channel summary only (damage etc. unknown)
         e["assist"] = None   # unknown, not 0 - the dashboard keeps it out of averages
+    mb = record.get("markBefore")
+    if isinstance(mb, dict):
+        # gun-mark state read when the battle loaded (mark_state.py): the baseline for the list's before -> after
+        # and the installed style (own gun-mark art); only the three fields the list needs
+        e["markBefore"] = {"marks": mb.get("marks"), "pct": mb.get("pct"), "style": mb.get("style")}
     return e
 
 
