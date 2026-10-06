@@ -12,6 +12,34 @@ from statcollector import paths
 from statcollector import logs
 
 
+def _read_json_retry(path):
+    """(ok, value): like _read_json, but tells "file absent / empty" (ok, None) from "could not read it" (not ok) and
+    retries a few times - a transient sharing violation must never be mistaken for an empty index."""
+    for attempt in range(8):
+        try:
+            if not os.path.isfile(path):
+                return True, None
+            with open(path, "rb") as fh:
+                raw = fh.read()
+        except Exception:
+            time.sleep(0.25)
+            continue
+        try:
+            return True, json.loads(raw.decode("utf-8"))
+        except ValueError:
+            # really damaged (not just busy): keep the bytes, carry on with an empty list - reindex_missing()
+            # rebuilds the entries from the battle files
+            try:
+                with open(path + ".corrupt-" + time.strftime("%Y%m%d_%H%M%S"), "wb") as out:
+                    out.write(raw)
+            except Exception:
+                pass
+            logs.error("storage: {0} is not valid JSON - copy kept as .corrupt-*, rebuilding from the battle files", path)
+            return True, None
+    logs.error("storage: could not read {0} (gave up after retries)", path)
+    return False, None
+
+
 def _read_json(path, default):
     try:
         if os.path.isfile(path):
@@ -63,15 +91,30 @@ def _write_battle_file(path, obj):
         return False
 
 
+def _replace_file(tmp, path):
+    """tmp -> path, also when ``path`` exists. Windows refuses to delete / rename a file another process has open for a
+    moment (antivirus, the dashboard's browser, a backup): real log 2026-09-30, WindowsError 32 on ``os.remove`` of
+    index.json - the battle file was written but its index entry never was (5 of 239 battles). So retry for ~2 s."""
+    last = None
+    for attempt in range(10):
+        try:
+            if os.path.isfile(path):
+                os.remove(path)
+            os.rename(tmp, path)
+            return
+        except Exception as exc:  # WindowsError 32 / 5: somebody holds the file for a moment
+            last = exc
+            time.sleep(0.2)
+    raise last
+
+
 def _write_json(path, obj):
     tmp = path + ".tmp"
     try:
         blob = json.dumps(obj, ensure_ascii=False, separators=(",", ":"))
         with open(tmp, "wb") as fh:
             fh.write(blob.encode("utf-8"))
-        if os.path.isfile(path):
-            os.remove(path)
-        os.rename(tmp, path)
+        _replace_file(tmp, path)
         return True
     except Exception:
         logs.exception("storage: could not write {0}", path)
@@ -96,12 +139,13 @@ def save_battle(record):
         return path
     if not _write_battle_file(path, record):
         return None
-    _append_index(record, rel)
+    indexed = _append_index(record, rel)
     _update_aggregate(record)
     _update_players_seen(record)
     _update_heatmap(record)
     _prune_full_battles()
-    logs.note("storage: saved battle {0} ({1})", bid, record.get("map", {}).get("name"))
+    logs.note("storage: saved battle {0} ({1}){2}", bid, record.get("map", {}).get("name"),
+              "" if indexed else " - NOT in index.json yet (re-indexed at the next start)")
     return path
 
 
@@ -205,15 +249,53 @@ def _index_entry_base(record, rel):
 
 
 def _append_index(record, rel):
+    """True when index.json now lists the battle. On a failed read / write the index is left as it was (never replaced
+    by a one-entry list) and reindex_missing() adds the battle from its file at the next start."""
     path = paths.index_file()
-    idx = _read_json(path, [])
+    ok, idx = _read_json_retry(path)
+    if not ok:
+        logs.error("storage: index.json unreadable - battle {0} stays unindexed until the next start", record.get("id"))
+        return False
     if not isinstance(idx, list):
         idx = []
     bid = str(record.get("id"))
     idx = [e for e in idx if str(e.get("id")) != bid]
     idx.append(_index_entry(record, rel))
     idx.sort(key=lambda e: e.get("ts") or 0)
-    _write_json(path, idx)
+    if not _write_json(path, idx):
+        logs.error("storage: index.json not written - battle {0} stays unindexed until the next start", bid)
+        return False
+    return True
+
+
+def reindex_missing():
+    """Add every battle file on disk that index.json does not list (an index write that failed, or a crash between the
+    two writes). Cheap when nothing is missing: one directory listing. Returns how many entries were added."""
+    try:
+        base = paths.sub("battles")
+        known = set(str(e.get("id")) for e in read_index())
+        found = []
+        for month in sorted(os.listdir(base)):
+            mdir = os.path.join(base, month)
+            if not os.path.isdir(mdir):
+                continue
+            for fn in os.listdir(mdir):
+                if fn.endswith(".json.gz") and not fn.startswith("_"):
+                    bid = fn[:-len(".json.gz")]
+                    if bid not in known:
+                        found.append((month + "/" + fn, bid))
+        added = 0
+        for rel, bid in found:
+            record = _read_battle_file(os.path.join(base, rel.replace("/", os.sep)))
+            if not record:
+                continue
+            if _append_index(record, rel):
+                added += 1
+                logs.note("storage: re-indexed battle {0} from its file ({1})", bid, rel)
+        return added
+    except Exception:
+        logs.exception("storage: reindex_missing failed")
+        return 0
 
 
 def read_index():

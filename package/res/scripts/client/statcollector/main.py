@@ -46,6 +46,11 @@ def start():
 
     config.load()
     storage.maybe_rebuild()
+    try:
+        if storage.reindex_missing():
+            storage.rebuild_all()  # the derived stores never saw those battles either
+    except Exception:
+        logs.exception("main: reindex_missing")
     expected.load()
     expected.maybe_refresh_async()
 
@@ -216,7 +221,10 @@ def _save_from_service(uid, data):
     if not record:
         logs.warn("main: service-channel summary of arena {0} could not be parsed", uid)
         return
-    storage.save_battle(record)
+    if not storage.save_battle(record):
+        _seen_arenas.discard(uid)
+        logs.error("main: early-exit battle {0} could not be saved - will retry", uid)
+        return
     _remember_moe_tank(record)
     m = record.get("map", {})
     res = {"win": u"победа", "lose": u"поражение", "draw": u"ничья"}.get(record.get("result"), u"?")
@@ -602,7 +610,12 @@ def _handle(payload):
             logs.warn("main: parser returned nothing")
             _notify(u"бой НЕ записан - ошибка разбора, пришли data/debug", good=False)
             return
-        storage.save_battle(record)
+        if not storage.save_battle(record):
+            # nothing was written: let the next delivery (garage pull / service-channel summary) try again
+            if uid:
+                _seen_arenas.discard(uid)
+            logs.error("main: battle {0} could not be saved - will retry on the next delivery", uid)
+            return
         _save_replay(record.get("id"))
         _remember_moe_tank(record)
         # regenerate index.html now (not just on F9) so a dashboard tab left
@@ -686,7 +699,9 @@ def _flush_pending_replay():
         return
     try:
         mtime = replay_actions.source_mtime()
-        if mtime is None or mtime == _pending_replay_mtime:
+        if mtime is None:
+            return
+        if mtime == _pending_replay_mtime and not replay_actions.slot_is_battle(_pending_replay_arena_id):
             return  # slot hasn't been refreshed yet - keep waiting
         path = replay_actions.save_battle_replay(_pending_replay_arena_id)
         if path:

@@ -66,6 +66,22 @@ def source_mtime():
     return None
 
 
+def _slot_arena_id():
+    """arenaUniqueID written in the header of the "last battle" slot, or None when unknown."""
+    try:
+        from statcollector import missing
+        head = missing.read_replay_header(_source_replay_path())
+        uid = (head or {}).get("arenaUniqueID")
+        return str(uid) if uid else None
+    except Exception:
+        return None
+
+
+def slot_is_battle(arena_unique_id):
+    """True when the slot certainly holds THIS battle's recording (header id equals the battle id)."""
+    return _slot_arena_id() == str(arena_unique_id)
+
+
 def save_battle_replay(arena_unique_id):
     """Copy the current "last battle" replay to a permanent, per-battle
     location. Returns the saved path, or None if there was nothing to copy
@@ -82,6 +98,13 @@ def save_battle_replay(arena_unique_id):
         dst = _dest_replay_path(arena_unique_id)
         if os.path.isfile(dst):
             return dst  # already saved (e.g. a re-delivered result)
+        slot_id = _slot_arena_id()
+        if slot_id is not None and slot_id != str(arena_unique_id):
+            # real data 2026-10: 11 of 38 saved replays were the NEXT battle's recording filed under the previous id
+            # (an early exit leaves the previous battle pending while the slot already holds a newer one)
+            logs.note("replay_actions: slot holds arena {0}, not {1} - not copying (it would be filed under the wrong battle)",
+                      slot_id, arena_unique_id)
+            return None
         shutil.copy2(src, dst)
         logs.note("replay_actions: saved replay for arena {0} -> {1}", arena_unique_id, dst)
         return dst

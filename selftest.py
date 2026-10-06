@@ -965,7 +965,7 @@ def main():
               main_mod._is_replay_playback() is True)
         handled = []
         orig_save_battle = storage.save_battle
-        storage.save_battle = lambda r: handled.append(r)
+        storage.save_battle = lambda r: handled.append(r) or True
         try:
             main_mod._handle(dict(payload))
             check("main: _handle skips saving a battle result fired during replay playback",
@@ -1060,6 +1060,32 @@ def main():
     check("storage: _spawn_uv is the normalized (u, v) of the spawn", uv == [0.9, 0.05], uv)
     check("storage: _spawn_uv is None without mapBounds",
           storage._spawn_uv({"spawn": {"pos": [1.0, 0.0, 1.0]}, "stream": {}}) is None)
+    # index.json robustness (real log 2026-09-30: a sharing violation lost 5 of 239 index entries)
+    idx_before = storage.read_index()
+    lost_id = str(idx_before[0]["id"])
+    storage._write_json(storage.paths.index_file(), [e for e in idx_before if str(e["id"]) != lost_id])
+    check("storage: reindex_missing puts a battle file that index.json lost back", storage.reindex_missing() == 1
+          and lost_id in [str(e["id"]) for e in storage.read_index()])
+    check("storage: reindex_missing is a no-op when nothing is missing", storage.reindex_missing() == 0)
+    with open(storage.paths.index_file(), "wb") as fh:
+        fh.write(b"{not json")
+    ok, val = storage._read_json_retry(storage.paths.index_file())
+    check("storage: a damaged index reads as empty (copy kept) instead of failing", ok and val is None
+          and any(n.startswith("index.json.corrupt-") for n in os.listdir(os.path.dirname(storage.paths.index_file()))))
+    check("storage: the entries of a damaged index come back from the battle files",
+          storage.reindex_missing() >= 1 and lost_id in [str(e["id"]) for e in storage.read_index()])
+    real_remove, calls = os.remove, []
+    def _flaky_remove(p):
+        calls.append(p)
+        if len(calls) < 3:
+            raise OSError(32, "sharing violation")
+        return real_remove(p)
+    os.remove = _flaky_remove
+    try:
+        ok_w = storage._write_json(storage.paths.index_file(), storage.read_index())
+    finally:
+        os.remove = real_remove
+    check("storage: a busy index.json is retried, not given up on", ok_w and len(calls) >= 3, calls)
     # game_icons: copies the game's own stat icons out of the player's client
     # (never bundled); with no client around it must simply return nothing
     from statcollector import game_icons
@@ -1653,6 +1679,15 @@ def main():
     check("replay_actions: has_saved_replay confirms the copy", replay_actions.has_saved_replay(999099) is True)
     check("replay_actions: has_saved_replay is False for an id with no saved copy",
           replay_actions.has_saved_replay(999098) is False)
+    # a slot holding ANOTHER battle's recording must never be filed under this battle's id (real data: 11 of 38)
+    with open(os.path.join(src_dir, "replay_last_battle.mtreplay"), "wb") as fh:
+        fh.write(_fake_replay(555001))
+    check("replay_actions: the slot is recognised as battle 555001", replay_actions.slot_is_battle(555001)
+          and not replay_actions.slot_is_battle(555002))
+    check("replay_actions: a slot with another battle's header is not copied",
+          replay_actions.save_battle_replay(555002) is None and not replay_actions.has_saved_replay(555002))
+    check("replay_actions: a slot with this battle's header is copied",
+          replay_actions.save_battle_replay(555001) is not None and replay_actions.has_saved_replay(555001))
 
     check("storage: mark_replay_saved flags the matching index entry", storage.mark_replay_saved(999001) is True)
     entry001 = [e for e in storage.read_index() if str(e.get("id")) == "999001"][0]
@@ -2130,7 +2165,7 @@ def main():
     saved, pulled, handled_full = [], [], []
     orig_save, orig_lobby = main_mod.storage.save_battle, ingame_dashboard._in_lobby
     orig_pull_fn, orig_handle = main_mod._try_pull_battle_results, main_mod._handle
-    main_mod.storage.save_battle = lambda r: saved.append(r)
+    main_mod.storage.save_battle = lambda r: saved.append(r) or True
     main_mod._try_pull_battle_results = lambda uid: pulled.append(uid)
     main_mod._handle = lambda payload: handled_full.append(payload)
     orig_seen = set(main_mod._seen_arenas)

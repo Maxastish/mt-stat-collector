@@ -17,6 +17,12 @@
   var GF = window.GF = window.GF || {};
 
   // ------------------------------------------------------------------ polyfills
+  // Cohtml has no window.open / prompt / confirm (calling them throws). Safe stand-ins: nothing opens, a prompt is
+  // cancelled, a confirmation is refused - so a destructive button ("remove player", "remove reputation") does nothing
+  // in the game instead of throwing, until it gets an in-page dialog.
+  if (typeof window.open !== 'function') { window.open = function () { return null; }; }
+  if (typeof window.prompt !== 'function') { window.prompt = function () { return null; }; }
+  if (typeof window.confirm !== 'function') { window.confirm = function () { return false; }; }
   var EP = Element.prototype;
   if (!EP.remove) {
     EP.remove = function () { if (this.parentNode) { this.parentNode.removeChild(this); } };
