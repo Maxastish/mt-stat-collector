@@ -101,10 +101,13 @@ check('class icon size is ONE variable used in longhands', /\.cls-icon\{[^}]*wid
     IDX: [{ id: 'a', tank: 't', ts: 150 }, { id: 'b', tank: 't', ts: 200 }, { id: 'c', tank: 't', ts: 400, battleType: 'Случайный бой' }],
     num: n => String(n), esc: s => String(s), roman: s => s, classBadge: s => '', nationFlag: s => '', masteryBadge: s => '', wn8Cell: s => '', tankValCell: s => s,
     partialMark: () => '', battleTypeSuffix: () => '', statIcon: () => '', CLASS_COLOR: {}, classFill: () => '',
-    marksFromPct: x => x >= 95 ? 3 : x >= 85 ? 2 : x >= 65 ? 1 : 0, gunMarksIcon: (n, nat) => '[gm' + n + ']', prevGunMarks: () => 1 };
+    marksFromPct: x => x >= 95 ? 3 : x >= 85 ? 2 : x >= 65 ? 1 : 0, gunMarksIcon: (n, nat) => '[gm' + n + ']', prevGunMarks: () => 1,
+    btColsChanged: () => {}, localStorage: { getItem: () => null, setItem() {}, removeItem() {} } };
   sb.IDX[0].battleType = sb.IDX[1].battleType = 'Случайный бой';
   vm.createContext(sb);
-  vm.runInContext(big.slice(a, b) + '\nthis.__t={btDate,btResult,btMarkInfo,btMarkCell,BT_COLS,btVisibleCols};', sb);
+  const ca = big.indexOf('// ---- configurable columns (gear)'), cb = big.indexOf('// ---- end configurable columns ----');
+  check('configurable-columns block found in the dashboard script', ca > 0 && cb > ca);
+  vm.runInContext(big.slice(ca, cb) + big.slice(a, b) + '\nthis.__t={btDate,btResult,btMarkInfo,btMarkCell,BT_COLS,btVisibleCols,ccSetShown,ccMove,ccReset};', sb);
   const T = sb.__t, y = new Date().getFullYear();
   check('battle list date: dd.mm hh:mm, year only when not the current one',
     T.btDate(new Date(y, 9, 6, 12, 13).getTime() / 1000) === '06.10 12:13' && T.btDate(new Date(2020, 0, 2, 3, 4).getTime() / 1000) === '02.01.20 03:04');
@@ -122,6 +125,54 @@ check('class icon size is ONE variable used in longhands', /\.cls-icon\{[^}]*wid
   GF.areas.battles.post({ querySelectorAll: () => [tbl], classList: { contains: () => false } });
   const total = T.BT_COLS.reduce((s, c) => s + c.w, 0);
   check('game build: battle-list cells get their column weights', full.children.every((c, i) => c.style.flex === T.BT_COLS[i].w + ' 1 0') && span.children[0].style.flex === total + ' 1 0', full.children[0].style.flex + ' / ' + span.children[0].style.flex);
+  // the gear: hide two columns + move one -> the header / cells / weights follow the visible list; the date column stays; reset restores
+  T.ccSetShown('battles', 'spawn', false); T.ccSetShown('battles', 'blocked', false); T.ccSetShown('battles', 'date', false); T.ccMove('battles', 'tank', -1);
+  const vis = T.btVisibleCols();
+  check('gear: battle list hides / reorders columns, the date column cannot be hidden', vis.length === T.BT_COLS.length - 2 && vis.some(c => c.id === 'date') && !vis.some(c => c.id === 'spawn' || c.id === 'blocked') && vis.map(c => c.id).indexOf('tank') < vis.map(c => c.id).indexOf('class'), vis.map(c => c.id).join());
+  const f2 = { children: mk(vis.length) }, s2 = { children: [{ style: {}, getAttribute: k => k === 'colspan' ? String(vis.length) : null }] };
+  GF.areas.battles.post({ querySelectorAll: () => [{ querySelectorAll: () => [f2, s2] }], classList: { contains: () => false } });
+  check('game build: flex weights follow the visible / reordered columns', f2.children.every((c, i) => c.style.flex === vis[i].w + ' 1 0') && s2.children[0].style.flex === vis.reduce((x, c) => x + c.w, 0) + ' 1 0', f2.children.map(c => c.style.flex).join());
+  T.ccReset('battles');
+  check('gear: reset restores the full default list', T.btVisibleCols().map(c => c.id).join() === T.BT_COLS.map(c => c.id).join());
+}
+// configurable columns (gear, task 11): the pure state logic of the shared helper, run from the dashboard's own source
+{
+  const ca = big.indexOf('// ---- configurable columns (gear)'), cb = big.indexOf('// ---- end configurable columns ----');
+  const mkSb = (store) => { const sb = { esc: s => String(s), localStorage: store }; vm.createContext(sb); vm.runInContext(big.slice(ca, cb) + '\nthis.__c={ccRegister,ccVisible,ccResolve,ccMove,ccSetShown,ccReset,ccIsDefault,ccGearHtml,ccPopHtml,CC,ccKey};', sb); return sb.__c; };
+  const mem = () => { const m = {}; return { m, getItem: k => (k in m ? m[k] : null), setItem: (k, v) => { m[k] = String(v); }, removeItem: k => { delete m[k]; } }; };
+  const defs = [{ id: 'a', title: 'A', fixed: true }, { id: 'b', title: 'B' }, { id: 'c', title: 'C', def: false }, { id: 'd', title: 'D' }];
+  const J = x => JSON.stringify(x);
+  const st = mem(), C = mkSb(st); let calls = 0;
+  C.ccRegister('p', defs, () => { calls++; });
+  check('cc: no saved state -> default order, def:false columns hidden', J(C.ccVisible('p')) === '["a","b","d"]', J(C.ccVisible('p')));
+  check('cc: default state reports isDefault; popover has "вкл" / "выкл" buttons (no checkbox) and the reset button',
+    C.ccIsDefault('p') && /вкл/.test(C.ccPopHtml('p')) && /выкл/.test(C.ccPopHtml('p')) && /Вернуть к исходному виду/.test(C.ccPopHtml('p')) && !/checkbox/.test(C.ccPopHtml('p')));
+  C.ccSetShown('p', 'c', true); C.ccSetShown('p', 'b', false);
+  check('cc: show / hide applies at once, calls onChange and is saved', J(C.ccVisible('p')) === '["a","c","d"]' && calls === 2 && !!st.m[C.ccKey('p')], J(C.ccVisible('p')));
+  C.ccSetShown('p', 'a', false);
+  check('cc: a fixed column cannot be hidden', C.ccVisible('p')[0] === 'a');
+  C.ccMove('p', 'd', -1);
+  check('cc: move up swaps with the neighbour in the full list (hidden ones included)', J(C.ccResolve(defs, JSON.parse(st.m[C.ccKey('p')])).order) === '["a","b","d","c"]', st.m[C.ccKey('p')]);
+  const before = st.m[C.ccKey('p')];
+  C.ccMove('p', 'a', -1); C.ccMove('p', 'c', 1);
+  check('cc: moving the first up / the last down is a no-op', st.m[C.ccKey('p')] === before && J(C.ccResolve(defs, JSON.parse(before)).order) === '["a","b","d","c"]');
+  check('cc: state survives a reload (new page, same storage)', (() => { const C2 = mkSb(st); C2.ccRegister('p', defs); return J(C2.ccVisible('p')) === '["a","d","c"]'; })(), '');
+  C.ccReset('p');
+  check('cc: reset -> default again, storage key removed', C.ccIsDefault('p') && J(C.ccVisible('p')) === '["a","b","d"]' && !(C.ccKey('p') in st.m));
+  // ids added / removed in a later version
+  const old = { order: ['d', 'b', 'a'], hidden: ['b', 'zzz'] };
+  const r1 = C.ccResolve(defs, old);
+  check('cc: unknown saved ids dropped, new ids placed after their default predecessor, def:false new ids hidden',
+    J(r1.order) === '["d","b","c","a"]' && J(Object.keys(r1.hidden)) === '["b","c"]', J(r1));
+  const r2 = C.ccResolve([{ id: 'n0', title: 'N' }].concat(defs), old);
+  check('cc: a new first id goes to the front', r2.order[0] === 'n0' && r2.order.length === 5, J(r2.order));
+  check('cc: junk saved state is ignored', J(C.ccResolve(defs, { order: 'x', hidden: 5 }).order) === '["a","b","c","d"]' && J(C.ccResolve(defs, null).order) === '["a","b","c","d"]');
+  check('cc: hiding everything never leaves an empty list', (() => { const C3 = mkSb(mem()); C3.ccRegister('q', [{ id: 'x', title: 'X' }, { id: 'y', title: 'Y' }]); C3.ccSetShown('q', 'x', false); C3.ccSetShown('q', 'y', false); return C3.ccVisible('q').length === 2; })());
+  // the page has to work without storage (every access throws)
+  const bad = { getItem() { throw new Error('no'); }, setItem() { throw new Error('no'); }, removeItem() { throw new Error('no'); } };
+  const C4 = mkSb(bad); C4.ccRegister('p', defs); C4.ccSetShown('p', 'b', false); C4.ccMove('p', 'd', -1);
+  check('cc: works with a broken localStorage (state kept in memory)', J(C4.ccVisible('p')) === '["a","d"]', J(C4.ccVisible('p')));
+  check('cc: gear markup has the label, an inline onclick and no emoji', /cc-gear/.test(C.ccGearHtml('p', 'Колонки')) && /onclick="ccGearClick\('p',this\)"/.test(C.ccGearHtml('p')) && !/[\u{1F300}-\u{1FAFF}⚙]/u.test(C.ccGearHtml('p')));
 }
 // battle page: platoon grouping (task 14) is a pure function of the record - run the dashboard's own source
 {
