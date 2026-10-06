@@ -143,6 +143,123 @@ def lazy_incremental_checks(rec, ldir, lz, day1, geo):
         report_export._build_day, report_export._build_heat, report_export._build_players = orig_bd, orig_bh, orig_bp
 
 
+def _fake_replay(arena, vehicle="ussr-X", map_name="01_karelia", date="05.10.2026 23:15:25"):
+    import struct
+    j = json.dumps({"arenaUniqueID": arena, "playerVehicle": vehicle, "mapName": map_name,
+                    "dateTime": date, "playerName": "me"}).encode("utf-8")
+    return struct.pack("<III", 0x11343212, 2, len(j)) + j + b"\x00" * 64
+
+
+def missing_checks(work):
+    """missing.py: replay header parsing, index/replay comparison on fake data (the real
+    2026-10-06 shape: replays filed under the previous battle's id, game-folder replays of
+    event battles, a battle file the index lost), the battle journal."""
+    from statcollector import missing, paths
+    print("-- missing")
+    hdr = missing.parse_replay_header(_fake_replay(11986602679334727))
+    check("missing: replay header parsed", hdr and hdr["arenaUniqueID"] == 11986602679334727, hdr)
+    check("missing: garbage / short / wrong magic -> None",
+          missing.parse_replay_header(b"") is None and missing.parse_replay_header(b"x" * 40) is None
+          and missing.parse_replay_header(b"\x00" * 12 + b"{}") is None)
+    # A..E indexed. saved: A holds B's replay (misfiled, A's own is gone), C correct,
+    # E flagged hasReplay but no file. game folder: D's replay (unlinked), Z (no entry, battle file
+    # on disk) and Y (no entry at all), one unreadable.
+    index = [{"id": "100", "hasReplay": True, "ts": 1}, {"id": "200", "ts": 2},
+             {"id": "300", "hasReplay": True, "ts": 3}, {"id": "400", "ts": 4},
+             {"id": "500", "hasReplay": True, "ts": 5}]
+    rows = [missing.replay_info("100.mtreplay", "saved", {"arenaUniqueID": 200}),
+            missing.replay_info("300.mtreplay", "saved", {"arenaUniqueID": 300}),
+            missing.replay_info("20261004_2100_x.mtreplay", "game", {"arenaUniqueID": 400}),
+            missing.replay_info("20261004_2112_z.mtreplay", "game", {"arenaUniqueID": 900}),
+            missing.replay_info("20261004_2119_y.mtreplay", "game", {"arenaUniqueID": 901}),
+            missing.replay_info("junk.mtreplay", "game", None)]
+    g = missing.find_gaps(index, rows, battle_file_ids=["100", "200", "300", "400", "500", "900"])
+    check("missing: misfiled replay found with its real owner",
+          [(m["claimed"], m["arena"], m["owner_in_index"]) for m in g["misfiled"]] == [("100", "200", True)],
+          g["misfiled"])
+    check("missing: replay without entry (battle file on disk or not)",
+          sorted((r["arena"], r["battle_file"]) for r in g["replay_without_entry"]) == [("900", True), ("901", False)],
+          g["replay_without_entry"])
+    check("missing: game-folder replay of an indexed battle is 'unlinked'",
+          [r["arena"] for r in g["unlinked"]] == ["400"], g["unlinked"])
+    check("missing: battles without a correctly filed replay (+ where a misfiled one holds it)",
+          [(e["id"], e["misfiled_as"]) for e in g["entries_without_replay"]]
+          == [("100", None), ("200", "100.mtreplay"), ("500", None)], g["entries_without_replay"])
+    check("missing: hasReplay set but no correct saved file",
+          g["flag_wrong"] == ["100", "500"], g["flag_wrong"])
+    check("missing: battle file without an index entry", g["battle_files_without_entry"] == ["900"],
+          g["battle_files_without_entry"])
+    check("missing: unreadable replay reported, not fatal", [r["name"] for r in g["unreadable"]] == ["junk.mtreplay"])
+    g2 = missing.find_gaps([], [], None)
+    check("missing: empty input -> empty result", not any(g2.values()), g2)
+
+    # reasons
+    r1 = missing.reason_for({"start": 1, "left": 5, "period": 3, "pull": [3, -10]})
+    check("missing: reason - early exit + pull code", "left before the battle ended" in r1 and "errorCode=-10" in r1, r1)
+    r2 = missing.reason_for({"start": 1}, session_ended=True)
+    check("missing: reason - mod stopped mid-battle", "mod stopped" in r2, r2)
+    r3 = missing.reason_for({"start": 1, "left": 5, "period": 4, "summary": 100})
+    check("missing: reason - summary arrived but nothing saved",
+          "results never arrived" in r3 and "summary DID arrive" in r3, r3)
+    jr = {"1": {"start": 10}, "2": {"start": 20, "reported": True}, "3": {"start": 5}}
+    check("missing: unresolved() skips stored, oldest first",
+          [u for u, _e in missing.unresolved(jr, ["2"])] == ["3", "1"])
+    tj = missing.trim_journal(dict((str(i), {"start": i}) for i in range(10)), ["0"], 100, limit=5)
+    check("missing: trim_journal drops stored and keeps the newest", sorted(tj) == ["5", "6", "7", "8", "9"], sorted(tj))
+    tj = missing.trim_journal({"a": {"start": 1, "reported": True}, "b": {"start": 99, "reported": True}}, [], 100,
+                              keep_reported=10)
+    check("missing: trim_journal drops old reported entries", sorted(tj) == ["b"], sorted(tj))
+
+    # journal round trip in the selftest's own data dir
+    from statcollector import storage
+    jp = os.path.join(paths.data_dir(), missing.JOURNAL_NAME)
+    if os.path.isfile(jp):
+        os.remove(jp)
+    ipath = paths.index_file()
+    had_index = os.path.isfile(ipath)
+    saved_index = io.open(ipath, "r", encoding="utf-8").read() if had_index else None
+    try:
+        storage._write_json(ipath, [{"id": "555"}])
+        missing.on_battle_start(777, {"geometry": "01_karelia"})
+        missing.on_battle_start(555, {"geometry": "02_malinovka"})
+        d = json.load(io.open(jp, "r", encoding="utf-8"))
+        check("missing: battle start is journaled", sorted(d["battles"]) == ["555", "777"], sorted(d["battles"]))
+        missing.note_pull(777, -10)
+        missing.note_summary(777)
+        missing.on_battle_left(555)
+        missing.on_battle_left(777)
+        missing.on_shutdown()
+        d = json.load(io.open(jp, "r", encoding="utf-8"))
+        check("missing: stored battle dropped, unstored one kept as reported",
+              list(d["battles"]) == ["777"] and d["battles"]["777"]["reported"] is True
+              and d["battles"]["777"]["pull"] == [1, -10] and d["battles"]["777"]["summary"], d)
+        missing.report_previous_sessions()   # second session: must not fire twice
+        storage._write_json(ipath, [{"id": "555"}, {"id": "777"}])
+        missing.report_previous_sessions()
+        d = json.load(io.open(jp, "r", encoding="utf-8"))
+        check("missing: a late-arriving result clears the journal entry", d["battles"] == {}, d)
+        # folder scan on real files
+        rdir = paths.sub("replays")
+        with open(os.path.join(rdir, "555.mtreplay"), "wb") as fh:
+            fh.write(_fake_replay(555))
+        with open(os.path.join(rdir, "556.mtreplay"), "wb") as fh:
+            fh.write(_fake_replay(557))
+        gaps = missing.scan([{"id": "555"}])
+        check("missing: scan() reads headers from disk",
+              [m["claimed"] for m in gaps["misfiled"]] == ["556"]
+              and [r["arena"] for r in gaps["replay_without_entry"]] == ["557"], gaps)
+        os.remove(os.path.join(rdir, "555.mtreplay"))
+        os.remove(os.path.join(rdir, "556.mtreplay"))
+    finally:
+        if os.path.isfile(jp):
+            os.remove(jp)
+        if had_index:
+            with io.open(ipath, "w", encoding="utf-8") as fh:
+                fh.write(saved_index)
+        elif os.path.isfile(ipath):
+            os.remove(ipath)
+
+
 def main():
     work = tempfile.mkdtemp(prefix="statcollector_selftest_")
     os.chdir(work)
@@ -2487,6 +2604,7 @@ def main():
     prec_mb = results_mod.parse_service_channel(svc, seed, capture=dict(svc_cap, markBefore=mb_val), my_account_id=100)
     check("results: an early exit (service-channel summary) keeps markBefore too",
           prec_mb and prec_mb.get("partial") and prec_mb.get("markBefore") == mb_val)
+    missing_checks(work)
 
     lazy_incremental_checks(**LAZY_ARGS)
 

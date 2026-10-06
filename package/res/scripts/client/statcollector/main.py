@@ -15,6 +15,7 @@ from statcollector import hotkey
 from statcollector import ingame_dashboard
 from statcollector import kttc_api
 from statcollector import logs
+from statcollector import missing
 from statcollector import moe_snapshot
 from statcollector import replay_actions
 from statcollector import report_export
@@ -57,6 +58,8 @@ def start():
     gameface_widget.install()
     moe_snapshot.install()
     _register_mods_list_button()
+    missing.report_previous_sessions()
+    missing.scan_in_background()
     logs.note("Stat Collector ready (press {0} in garage for the dashboard)", config.get("hotkey"))
 
 
@@ -89,6 +92,7 @@ def stop():
         # pending (see _flush_pending_replay), one last check costs nothing
         # and might catch a slot refresh that already happened.
         _flush_pending_replay()
+        missing.on_shutdown()
         _unsubscribe_results()
         _unsubscribe_battle_start()
         battle_capture.remove()
@@ -171,6 +175,7 @@ def _on_service_channel_message(messageId, message):
                   data.get("arenaUniqueID"), list(data.keys()))
         debug.dump_dict_once("serviceChannelBattleResults", data)
         uid = data.get("arenaUniqueID")
+        missing.note_summary(uid)
         if uid and config.get("save_early_exit_battles", True):
             _service_pending[uid] = data
             import BigWorld
@@ -264,6 +269,12 @@ def _subscribe_battle_start():
         g_playerEvents.onAvatarReady += _on_avatar_ready_for_kttc
     except Exception:
         logs.exception("main: could not subscribe to onAvatarReady for kttc_api")
+    try:
+        from PlayerEvents import g_playerEvents
+        g_playerEvents.onAvatarBecomePlayer += _on_become_player_missing
+        g_playerEvents.onAvatarBecomeNonPlayer += _on_become_non_player_missing
+    except Exception:
+        logs.exception("main: could not subscribe the missing-battle journal")
 
 
 def _unsubscribe_battle_start():
@@ -272,6 +283,22 @@ def _unsubscribe_battle_start():
         g_playerEvents.onAvatarReady -= _on_avatar_ready_for_kttc
     except Exception:
         pass
+    try:
+        from PlayerEvents import g_playerEvents
+        g_playerEvents.onAvatarBecomePlayer -= _on_become_player_missing
+        g_playerEvents.onAvatarBecomeNonPlayer -= _on_become_non_player_missing
+    except Exception:
+        pass
+
+
+def _on_become_player_missing(*args):
+    # battle_capture.install() ran first, so its handler has already set _current_uid
+    if not _is_replay_playback():
+        missing.on_battle_start(getattr(battle_capture, "_current_uid", None), battle_capture.latest())
+
+
+def _on_become_non_player_missing(*args):
+    missing.on_battle_left(getattr(battle_capture, "_current_uid", None))
 
 
 def _on_avatar_ready_for_kttc():
@@ -452,6 +479,7 @@ def _pull_done(uid, error_code, results_dict):
     global _pull_busy
     _pull_busy = False
     logs.note("main: active pull response for arena {0}: errorCode={1}", uid, error_code)
+    missing.note_pull(uid, error_code)
     try:
         if results_dict:
             _handle(results_mod.normalize_payload(results_dict))
