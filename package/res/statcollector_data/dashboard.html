@@ -5201,6 +5201,148 @@ function topList(dict,n){
   return Object.keys(dict||{}).map(function(k){return [k,dict[k]];})
     .sort(function(a,b){return b[1]-a[1];}).slice(0,n||10);
 }
+// ---- the players table: ONE column list drives header, cells, sorting and the gear (see "configurable columns")
+//   id stable key   k sort key (null = not sortable)   title header text   name optional longer name in the gear popover
+//   cell (row) -> html   style optional inline css of the cell
+var PL_COLS=[
+  {id:"name",k:"name",title:"Игрок",name:"Ник и клан",cell:function(r){return esc(r.name)+(r.clan?' <span class="muted">['+esc(r.clan)+']</span>':'');}},
+  {id:"fav",k:"favTank",title:"Любимый танк",cell:function(r){return r.favTank?esc(r.favTank)+' <span class="muted">('+r.favTankCount+')</span>':'—';}},
+  {id:"met",k:"met",title:"Встреч",cell:function(r){return String(r.met);}},
+  {id:"ally",k:"ally",title:"В команде",cell:function(r){return String(r.ally);}},
+  {id:"enemy",k:"enemy",title:"Против",cell:function(r){return String(r.enemy);}},
+  {id:"mywr",k:"myWr",title:"% побед со мной",name:"% побед со мной",cell:function(r){return r.myWr!=null?wrCell(r.myWr):'—';}},
+  {id:"wr",k:"winRate",title:"% побед",name:"% побед игрока",cell:function(r){return wrCell(r.winRate);}},
+  {id:"wn8",k:"wn8",title:"WN8",cell:function(r){return wn8Cell(r.wn8);}},
+  {id:"dmg",k:"avgDamage",title:"Ср. урон",name:"Средний урон",cell:function(r){return num(r.avgDamage);}},
+  {id:"last",k:"lastTs",title:"Последний бой",cell:function(r){return fmtDate(r.lastTs);}},
+  {id:"rep",k:null,title:"Оценка",name:"Оценка (похвалить / осудить)",cell:function(r){return reputationCell(r.id);}},
+  {id:"act",k:null,title:"",name:"Действия (кнопка с тремя точками)",style:"position:relative",
+    cell:function(r){return '<button class="btn ghost player-actions-btn" '+
+      'data-aid="'+esc(r.id)+'" data-name="'+esc(r.name)+'" data-hidden="'+(r.hidden?1:0)+'" title="Действия">⋮</button>';}}
+];
+// the gear: every column configurable, the player's name (what the row is) cannot be hidden
+ccRegister("players",PL_COLS.map(function(c){return {id:c.id,title:c.title,name:c.name,def:true,fixed:c.id==="name"};}),plColsChanged);
+function plVisibleCols(){
+  var by={};
+  PL_COLS.forEach(function(c){by[c.id]=c;});
+  return ccVisible("players").map(function(id){return by[id];});
+}
+// the sort in effect: the user's choice, or the default (most meetings first) while the sorted column is hidden
+// (PSORT itself is kept, so showing the column again brings the sort back)
+function plSort(){
+  var ok=false;
+  plVisibleCols().forEach(function(c){if(c.k&&c.k===PSORT.k)ok=true;});
+  return ok?PSORT:{k:"met",dir:-1};
+}
+// the filtered rows of the last render (the whole selection, not only what is drawn), see plTableHtml()
+var PL_ROWS=[], PL_SHOWN=0, PL_KEY="";
+function plSortRows(){
+  var s=plSort();
+  PL_ROWS.sort(function(a,b){var x=a[s.k],y=b[s.k];if(x==null)x=-Infinity;if(y==null)y=-Infinity;return x>y?s.dir:x<y?-s.dir:0;});
+}
+// Rows per page. The ~1000-row table is ~46 000 px tall and a heavy render for the in-game (Cohtml) view, so there the
+// rows come in chunks with a "показать ещё" button; search / filters / sorting always work on the whole list (PL_ROWS).
+// In a normal browser nothing is chunked (the old cap of 1000 rows stays). window.__SC_PL_CHUNK = N forces N-row chunks
+// anywhere (for testing); 0 / unset = automatic (window.__SC_FETCH is set by the in-game loader).
+var PL_CHUNK=100, PL_CAP=1000;
+function plChunkSize(){
+  var f=window.__SC_PL_CHUNK;
+  if(f>0)return Math.floor(f);
+  return window.__SC_FETCH?PL_CHUNK:0;
+}
+// pure: how many of `total` rows to draw. chunk 0 = not chunked (first `cap` rows); otherwise at least one chunk, the
+// remembered `shown` count (it grows with "показать ещё") up to everything. more = rows still hidden.
+function plSlice(total,shown,chunk,cap){
+  var n=chunk>0?Math.min(total,Math.max(shown||0,chunk)):Math.min(total,cap);
+  return {n:n,more:total-n};
+}
+// " · показано N" next to the selection size (chunked mode only)
+function plTopCount(){
+  var chunk=plChunkSize();
+  return chunk>0?' · показано '+plSlice(PL_ROWS.length,PL_SHOWN,chunk,PL_CAP).n:'';
+}
+function plTableHtml(){
+  var cols=plVisibleCols(),nc=cols.length,s=plSort(),chunk=plChunkSize();
+  var sl=plSlice(PL_ROWS.length,PL_SHOWN,chunk,PL_CAP);
+  var h='<div class="card scroll"><table><thead><tr>'+cols.map(function(c){
+    return c.k?'<th data-k="'+c.k+'">'+c.title+(s.k===c.k?(s.dir<0?" ▼":" ▲"):"")+'</th>':'<th class="nosort">'+c.title+'</th>';
+  }).join("")+'</tr></thead><tbody>';
+  if(!PL_ROWS.length)h+='<tr><td colspan="'+nc+'" class="empty">нет данных</td></tr>';
+  PL_ROWS.slice(0,sl.n).forEach(function(r){
+    h+='<tr class="clickable" data-pid="'+esc(r.id)+'">'+cols.map(function(c){
+      return '<td'+(c.style?' style="'+c.style+'"':'')+'>'+c.cell(r)+'</td>';}).join("")+'</tr>';
+  });
+  h+='</tbody></table></div>';
+  if(chunk>0&&PL_ROWS.length){
+    h+='<div style="display:flex;align-items:center;margin:4px 0 12px"><span class="muted">Показано '+sl.n+' из '+PL_ROWS.length+'</span>'+
+      (sl.more>0?'<button type="button" class="btn" id="pl-more" style="margin-left:14px">Показать ещё '+Math.min(chunk,sl.more)+'</button>':'')+'</div>';
+  }else if(sl.more>0){
+    h+='<div class="muted" style="margin:4px 0 12px">Показаны первые '+sl.n+' из '+PL_ROWS.length+' - сузьте выборку поиском или фильтрами.</div>';
+  }
+  return h;
+}
+// redraw only the table (gear change, sort, "показать ещё"): the filter card above keeps what is typed into it
+function plRenderTable(){
+  var box=document.getElementById("ptbl");
+  if(!box)return;
+  var y=getScrollY();
+  box.innerHTML=plTableHtml();
+  var top=document.getElementById("pl-top-n");
+  if(top)top.textContent=plTopCount();
+  plBindTable();
+  setScrollY(y);applyScroll(y,NAV_EPOCH);
+}
+function plColsChanged(){
+  if(!document.getElementById("ptbl")){return;}
+  plSortRows();           // the sort may have fallen back to the default (or come back)
+  plRenderTable();
+}
+function plBindTable(){
+  var root=document.getElementById("ptbl");
+  if(!root)return;
+  root.querySelectorAll("th[data-k]").forEach(function(th){th.onclick=function(){
+    var k=th.dataset.k,s=plSort();
+    if(s.k===k)PSORT={k:k,dir:-s.dir};else PSORT={k:k,dir:-1};
+    PL_SHOWN=0;PL_KEY=JSON.stringify([PQ,PSHOW_HIDDEN,PLAYER_FILTERS,plSort()]);
+    plSortRows();plRenderTable();
+  };});
+  var more=document.getElementById("pl-more");
+  if(more)more.onclick=function(){
+    var sl=plSlice(PL_ROWS.length,PL_SHOWN,plChunkSize(),PL_CAP);
+    PL_SHOWN=sl.n+plChunkSize();
+    plRenderTable();
+  };
+  root.querySelectorAll(".player-actions-btn").forEach(function(b){b.onclick=function(e){
+    e.stopPropagation();
+    var aid=this.dataset.aid, name=this.dataset.name, isHidden=this.dataset.hidden==="1";
+    var pop=openFloatingPopup("player-actions-pop",this);
+    if(!pop)return;
+    pop.innerHTML=profileActionsHtml(true,isHidden);
+    pop.querySelector('[data-act="hide"]').onclick=function(){
+      setPlayerHidden(aid,!isHidden);
+      pop.style.display="none";
+      render();
+    };
+    pop.querySelector('[data-act="kttc"]').onclick=function(){
+      window.open(kttcProfileUrl(name),"_blank","noopener");
+      pop.style.display="none";
+    };
+    pop.querySelector('[data-act="tankisu"]').onclick=function(){
+      window.open(tankiSuProfileUrl(aid,name),"_blank","noopener");
+      pop.style.display="none";
+    };
+    pop.querySelector('[data-act="delete"]').onclick=function(){
+      // deliberately one-way - see setPlayerDeleted()'s own comment for why
+      // this isn't just "hide under a different label".
+      if(!window.confirm("Удалить "+name+" из списка игроков? Это нельзя отменить из интерфейса."))return;
+      setPlayerDeleted(aid);
+      pop.style.display="none";
+      render();
+    };
+  };});
+  bindRepButtons(root);
+  root.querySelectorAll("tr[data-pid]").forEach(function(tr){tr.onclick=function(){openPlayer(tr.dataset.pid);};});
+}
 function renderPlayers(root){
   // players_seen + the player stats cache are lazy (players.js)
   if(!PLAYERS&&LAZY.players){
@@ -5245,12 +5387,12 @@ function renderPlayers(root){
   if(PLAYER_FILTERS.metMax!=="")rows=rows.filter(function(r){return r.met<=+PLAYER_FILTERS.metMax;});
   if(PLAYER_FILTERS.wrMin!=="")rows=rows.filter(function(r){return r.myWr!=null&&r.myWr>=+PLAYER_FILTERS.wrMin;});
   if(PLAYER_FILTERS.wrMax!=="")rows=rows.filter(function(r){return r.myWr!=null&&r.myWr<=+PLAYER_FILTERS.wrMax;});
-  rows.sort(function(a,b){var x=a[PSORT.k],y=b[PSORT.k];if(x==null)x=-Infinity;if(y==null)y=-Infinity;return x>y?PSORT.dir:x<y?-PSORT.dir:0;});
+  PL_ROWS=rows;
+  var plKey=JSON.stringify([PQ,PSHOW_HIDDEN,PLAYER_FILTERS,plSort()]);
+  if(plKey!==PL_KEY){PL_KEY=plKey;PL_SHOWN=0;}   // a new search / filter / sort starts at the first chunk again
+  plSortRows();
 
   var nationsList=Object.keys(allNations), classesList=Object.keys(allClasses), typesList=Object.keys(allTypes);
-  var cols=[["name","Игрок"],["favTank","Любимый танк"],["met","Встреч"],["ally","В команде"],["enemy","Против"],
-    ["myWr","% побед со мной"],["winRate","% побед"],["wn8","WN8"],
-    ["avgDamage","Ср. урон"],["lastTs","Последний бой"]];
   var h='<div class="card">'+
     '<div class="rangepair">'+
       '<label>Поиск по нику<input id="pq" value="'+esc(PQ)+'"></label>'+
@@ -5271,31 +5413,15 @@ function renderPlayers(root){
     '<div class="rangepair">'+
       '<label>Встреч от<input type="number" id="p-metmin" min="0" value="'+esc(PLAYER_FILTERS.metMin)+'"></label>'+
       '<label>до<input type="number" id="p-metmax" min="0" value="'+esc(PLAYER_FILTERS.metMax)+'"></label>'+
-      '<label>% побед со мной от<input type="number" id="p-wrmin" min="0" max="100" value="'+esc(PLAYER_FILTERS.wrMin)+'"></label>'+
+      '<label>% побед со мной от<input type="number" id="p-wrmin" min="0" max="100" value="'+esc(PLAYER_FILTERS.wrMin)+'"></label>'+
       '<label>до<input type="number" id="p-wrmax" min="0" max="100" value="'+esc(PLAYER_FILTERS.wrMax)+'"></label>'+
       '<button class="btn" id="p-apply">Применить</button>'+
       '<button class="btn ghost" id="p-reset">Сбросить</button>'+
     '</div>'+
-    '<div class="muted" style="margin-top:6px">Всего игроков встречено: '+Object.keys(seen).length+
-      ' · в выборке: '+rows.length+'</div>'+
-    '</div><div class="card scroll"><table><thead><tr>'+
-    cols.map(function(c){return '<th data-k="'+c[0]+'">'+c[1]+(PSORT.k===c[0]?(PSORT.dir<0?" ▼":" ▲"):"")+'</th>';}).join("")+
-    '<th class="nosort">Оценка</th><th class="nosort"></th></tr></thead><tbody>';
-  if(!rows.length)h+='<tr><td colspan="12" class="empty">нет данных</td></tr>';
-  rows.slice(0,1000).forEach(function(r){
-    h+='<tr class="clickable" data-pid="'+esc(r.id)+'">'+
-      '<td>'+esc(r.name)+(r.clan?' <span class="muted">['+esc(r.clan)+']</span>':'')+'</td>'+
-      '<td>'+(r.favTank?esc(r.favTank)+' <span class="muted">('+r.favTankCount+')</span>':'—')+'</td>'+
-      '<td>'+r.met+'</td><td>'+r.ally+'</td><td>'+r.enemy+'</td>'+
-      '<td>'+(r.myWr!=null?wrCell(r.myWr):'—')+'</td>'+
-      '<td>'+wrCell(r.winRate)+'</td><td>'+wn8Cell(r.wn8)+'</td>'+
-      '<td>'+num(r.avgDamage)+'</td><td>'+fmtDate(r.lastTs)+'</td>'+
-      '<td>'+reputationCell(r.id)+'</td>'+
-      '<td style="position:relative"><button class="btn ghost player-actions-btn" '+
-        'data-aid="'+esc(r.id)+'" data-name="'+esc(r.name)+'" data-hidden="'+(r.hidden?1:0)+'" title="Действия">⋮</button></td></tr>';
-  });
-  h+='</tbody></table></div>'+
-    '<div class="dmg-suggest" id="player-actions-pop" style="display:none"></div>';
+    '<div style="display:flex;align-items:center;margin-top:6px"><div class="muted" style="flex:1 1 0">Всего игроков встречено: '+Object.keys(seen).length+
+      ' · в выборке: '+rows.length+'<span id="pl-top-n">'+plTopCount()+'</span></div>'+ccGearHtml("players","Колонки")+'</div>'+
+    '</div><div id="ptbl">'+plTableHtml()+'</div>';
+  h+='<div class="dmg-suggest" id="player-actions-pop" style="display:none"></div>';
   root.innerHTML=h;
   document.getElementById("pgo").onclick=function(){PQ=document.getElementById("pq").value;render();};
   document.getElementById("pq").onkeydown=function(e){if(e.key==="Enter"){PQ=this.value;render();}};
@@ -5319,43 +5445,12 @@ function renderPlayers(root){
     PLAYER_FILTERS={nations:[],classes:[],types:[],metMin:"",metMax:"",wrMin:"",wrMax:""};
     render();
   };
-  root.querySelectorAll("th[data-k]").forEach(function(th){th.onclick=function(){
-    var k=th.dataset.k;if(PSORT.k===k)PSORT.dir=-PSORT.dir;else{PSORT.k=k;PSORT.dir=-1;}render();};});
-  root.querySelectorAll(".player-actions-btn").forEach(function(b){b.onclick=function(e){
-    e.stopPropagation();
-    var aid=this.dataset.aid, name=this.dataset.name, isHidden=this.dataset.hidden==="1";
-    var pop=openFloatingPopup("player-actions-pop",this);
-    if(!pop)return;
-    pop.innerHTML=profileActionsHtml(true,isHidden);
-    pop.querySelector('[data-act="hide"]').onclick=function(){
-      setPlayerHidden(aid,!isHidden);
-      pop.style.display="none";
-      render();
-    };
-    pop.querySelector('[data-act="kttc"]').onclick=function(){
-      window.open(kttcProfileUrl(name),"_blank","noopener");
-      pop.style.display="none";
-    };
-    pop.querySelector('[data-act="tankisu"]').onclick=function(){
-      window.open(tankiSuProfileUrl(aid,name),"_blank","noopener");
-      pop.style.display="none";
-    };
-    pop.querySelector('[data-act="delete"]').onclick=function(){
-      // deliberately one-way - see setPlayerDeleted()'s own comment for why
-      // this isn't just "hide under a different label".
-      if(!window.confirm("Удалить "+name+" из списка игроков? Это нельзя отменить из интерфейса."))return;
-      setPlayerDeleted(aid);
-      pop.style.display="none";
-      render();
-    };
-  };});
+  plBindTable();
   document.addEventListener("click",function(e){
     var pop=document.getElementById("player-actions-pop");
     if(pop&&pop.style.display!=="none"&&!pop.contains(e.target)&&!e.target.closest(".player-actions-btn"))
       pop.style.display="none";
   });
-  bindRepButtons(root);
-  root.querySelectorAll("tr[data-pid]").forEach(function(tr){tr.onclick=function(){openPlayer(tr.dataset.pid);};});
 }
 
 // "Совместные бои" (openPlayer, task #50): unlike the players_seen
@@ -5404,28 +5499,56 @@ function sharedBattlesWith(aid,mapFilter){
 // replay-derived performance, see results.py's battle_wn8) - nobody else's
 // per-battle performance gets that treatment, same reason teamTable() itself
 // never shows one for team-mates/enemies either.
+// the columns, same idea as BT_COLS / PL_COLS: id, title, tip (the old hover hint), name (gear popover), cell(row) -> html
+var SH_COLS=[
+  {id:"date",title:"Дата",name:"Дата и время",cell:function(r){return fmtDate(r.rec.startedAt);}},
+  {id:"map",title:"Карта",cell:function(r){return esc((r.rec.map&&r.rec.map.name)||"?");}},
+  {id:"result",title:"Итог",cell:function(r){return resultCell(r.rec.result);}},
+  {id:"team",title:"Команда",name:"Команда (союзник / противник)",cell:function(r){
+    return r.sameTeam?'<span class="tag pill-win">союзник</span>':'<span class="tag pill-lose">противник</span>';}},
+  {id:"mytank",title:"Мой танк",cell:function(r){var p=r.rec.personal||{};return esc((p.vehicle&&p.vehicle.userName)||"?");}},
+  {id:"mydmg",title:"Мой урон",cell:function(r){var p=r.rec.personal||{};return tankValCell(p.damage,p.wn8);}},
+  {id:"myfrags",title:"Мои фраги",cell:function(r){var p=r.rec.personal||{};return num(p.frags);}},
+  {id:"mywn8",title:"Мой WN8",name:"Мой WN8 (за этот бой)",tip:"За этот конкретный бой",cell:function(r){var p=r.rec.personal||{};return wn8Cell(p.wn8);}},
+  {id:"histank",title:"Его танк",cell:function(r){var t=r.theirs;return esc(t.vehicleName||t.vehicle||"?");}},
+  {id:"hisdmg",title:"Его урон",cell:function(r){var t=r.theirs;return tankValCell(t.damage,t.wn8);}},
+  {id:"hisfrags",title:"Его фраги",cell:function(r){return num(r.theirs.frags);}},
+  {id:"hiswn8",title:"Общий WN8",name:"Общий WN8 игрока (не за этот бой)",tip:"Общий WN8 игрока (не за этот бой)",
+    cell:function(r){return wn8Cell((r.theirs.stats||{}).wn8);}}
+];
+// the gear: every column configurable, the date (what identifies the battle) cannot be hidden
+ccRegister("shared",SH_COLS.map(function(c){return {id:c.id,title:c.title,name:c.name,def:true,fixed:c.id==="date"};}),sharedColsChanged);
+function sharedVisibleCols(){
+  var by={};
+  SH_COLS.forEach(function(c){by[c.id]=c;});
+  return ccVisible("shared").map(function(id){return by[id];});
+}
+// the rows of the table now on the player page (null while it loads) and whose page it is
+var SH_ROWS=null, SH_AID=null;
+function bindSharedBox(box){
+  box.querySelectorAll("tr[data-id]").forEach(function(tr){
+    tr.onclick=function(){openBattle(tr.dataset.id,false,SH_AID);};
+  });
+}
+function sharedColsChanged(){
+  var box=document.getElementById("shared-box");
+  if(!box||!SH_ROWS)return;
+  box.innerHTML=sharedBattlesTableHtml(SH_ROWS);
+  bindSharedBox(box);
+}
 function sharedBattlesTableHtml(rows){
-  var h='<div class="card scroll"><h3>Совместные бои ('+rows.length+')</h3><table><thead><tr>'+
-    '<th>Дата</th><th>Карта</th><th>Итог</th><th>Команда</th>'+
-    '<th>Мой танк</th><th>Мой урон</th><th>Мои фраги</th><th title="За этот конкретный бой">Мой WN8</th>'+
-    '<th>Его танк</th><th>Его урон</th><th>Его фраги</th><th title="Общий WN8 игрока (не за этот бой)">Общий WN8</th>'+
+  var cols=sharedVisibleCols(),nc=cols.length;
+  var h='<div class="card scroll"><h3 style="display:flex;align-items:center"><span style="flex:1 1 0">Совместные бои ('+rows.length+')</span>'+
+    ccGearHtml("shared","Колонки")+'</h3><table><thead><tr>'+
+    cols.map(function(c){return '<th'+(c.tip?' title="'+esc(c.tip)+'"':'')+'>'+c.title+'</th>';}).join("")+
     '</tr></thead><tbody>';
   if(!rows.length){
-    h+='<tr><td colspan="12" class="empty">Нет совместных боёв под текущий фильтр (учитываются только последние '+
+    h+='<tr><td colspan="'+nc+'" class="empty">Нет совместных боёв под текущий фильтр (учитываются только последние '+
       FULL_COUNT+' боёв с полной записью)</td></tr>';
   }
   rows.forEach(function(r){
-    var p=r.rec.personal||{}, t=r.theirs, st=t.stats||{};
     h+='<tr class="clickable" data-id="'+esc(r.id)+'" title="Открыть этот бой и подсветить его строку в составах">'+
-      '<td>'+fmtDate(r.rec.startedAt)+'</td>'+
-      '<td>'+esc((r.rec.map&&r.rec.map.name)||"?")+'</td>'+
-      '<td>'+resultCell(r.rec.result)+'</td>'+
-      '<td>'+(r.sameTeam?'<span class="tag pill-win">союзник</span>':'<span class="tag pill-lose">противник</span>')+'</td>'+
-      '<td>'+esc((p.vehicle&&p.vehicle.userName)||"?")+'</td>'+
-      '<td>'+tankValCell(p.damage,p.wn8)+'</td><td>'+num(p.frags)+'</td><td>'+wn8Cell(p.wn8)+'</td>'+
-      '<td>'+esc(t.vehicleName||t.vehicle||"?")+'</td>'+
-      '<td>'+tankValCell(t.damage,t.wn8)+'</td><td>'+num(t.frags)+'</td><td>'+wn8Cell(st.wn8)+'</td>'+
-      '</tr>';
+      cols.map(function(c){return '<td>'+c.cell(r)+'</td>';}).join("")+'</tr>';
   });
   h+='</tbody></table></div>';
   return h;
@@ -5505,6 +5628,7 @@ function openPlayer(aid,fromHistory){
     h+='<div class="dmg-suggest" id="profile-actions-pop" style="display:none"></div>';
 
     var ep=++NAV_EPOCH;
+    SH_ROWS=null;SH_AID=aid;
     root.innerHTML=h;
     root.querySelector(".back").onclick=function(){history.back();};
     var fCount=document.getElementById("f-count");
@@ -5512,12 +5636,12 @@ function openPlayer(aid,fromHistory){
     ensureBattlesWithStats(sharedBattleIds()).then(function(){
       if(ep!==NAV_EPOCH)return;
       var shared=sharedBattlesWith(aid,sharedMapFilter);
-      document.getElementById("shared-box").innerHTML=sharedBattlesTableHtml(shared);
+      SH_ROWS=shared;SH_AID=aid;
+      var sbox=document.getElementById("shared-box");
+      sbox.innerHTML=sharedBattlesTableHtml(shared);
       var fc=document.getElementById("f-count");
       if(fc)fc.textContent="Совместных боёв: "+shared.length;
-      root.querySelectorAll("#shared-box tr[data-id]").forEach(function(tr){
-        tr.onclick=function(){openBattle(tr.dataset.id,false,aid);};
-      });
+      bindSharedBox(sbox);
     },function(){
       if(ep!==NAV_EPOCH)return;
       var box=document.getElementById("shared-box");
