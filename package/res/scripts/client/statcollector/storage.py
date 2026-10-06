@@ -8,6 +8,7 @@ import json
 import os
 import time
 
+from statcollector import accounts
 from statcollector import paths
 from statcollector import logs
 
@@ -128,8 +129,26 @@ def _write_json(path, obj):
 
 # ---------------------------------------------------------------------------
 
+def _stamp_owner(record):
+    """Make sure the record says whose battle it is: ``acc`` (text id) + ``accName`` (the owner's display name,
+    ``realName or name``). The owner is the record's own (``acc`` / ``personal.accountId``, which results.parse took from
+    the battle's own capture, not from whoever is logged in now); only a record with neither gets the logged-in account
+    (``accGuess``), and as the very last resort the ``unknown`` bucket - never 0 / None. Returns the id."""
+    owner = accounts.record_owner(record)
+    if not owner:
+        owner = accounts.current_id() or accounts.default_id() or accounts.UNKNOWN
+        record["accGuess"] = True
+    record["acc"] = owner
+    if not record.get("accName"):
+        nm = accounts.owner_name(record, owner) or accounts.known_name(owner)
+        if nm:
+            record["accName"] = nm
+    return owner
+
+
 def save_battle(record):
-    """Persist a full battle record and update derived files."""
+    """Persist a full battle record and update derived files (of the owner's account only)."""
+    acc = _stamp_owner(record)
     bid = str(record.get("id") or int(time.time()))
     month = time.strftime("%Y-%m", time.localtime(record.get("startedAt", time.time())))
     rel = month + "/" + bid + ".json.gz"
@@ -140,9 +159,10 @@ def save_battle(record):
     if not _write_battle_file(path, record):
         return None
     indexed = _append_index(record, rel)
-    _update_aggregate(record)
-    _update_players_seen(record)
-    _update_heatmap(record)
+    _update_aggregate(record, acc)
+    _update_players_seen(record, acc)
+    _update_heatmap(record, acc)
+    accounts.note_battle(acc, record.get("accName"), partial=bool(record.get("partial")))
     _prune_full_battles()
     logs.note("storage: saved battle {0} ({1}){2}", bid, record.get("map", {}).get("name"),
               "" if indexed else " - NOT in index.json yet (re-indexed at the next start)")
@@ -203,8 +223,10 @@ def _index_entry_base(record, rel):
     veh = p.get("vehicle", {})
     m = record.get("map", {})
     sp = record.get("spawn", {})
-    return {
+    out = {
         "id": str(record.get("id")),
+        "acc": accounts.record_owner(record) or accounts.UNKNOWN,   # whose battle (text dbid)
+        "accName": record.get("accName"),                           # the owner's display name when played
         "file": rel,
         "ts": record.get("startedAt"),
         "duration": record.get("duration"),
@@ -246,6 +268,11 @@ def _index_entry_base(record, rel):
         # other players), so this stays a bare number until one's confirmed.
         "server": record.get("peripheryID"),
     }
+    if record.get("accGuess"):
+        out["accGuess"] = True   # the owner was not in the record: the logged-in account was assumed
+    if not out["accName"]:
+        del out["accName"]
+    return out
 
 
 def _append_index(record, rel):
@@ -289,6 +316,7 @@ def reindex_missing():
             record = _read_battle_file(os.path.join(base, rel.replace("/", os.sep)))
             if not record:
                 continue
+            _stamp_owner(record)   # in memory only: the entry gets the owner's acc / accName
             if _append_index(record, rel):
                 added += 1
                 logs.note("storage: re-indexed battle {0} from its file ({1})", bid, rel)
@@ -342,7 +370,8 @@ def read_battle(rel_or_id, idx=None):
 # aggregate.json on disk wouldn't have - forces one rebuild_all() replay
 # (see maybe_rebuild()) so historical data picks up the new field instead of
 # staying silently stuck at whatever count it had when the field was added.
-AGGREGATE_SCHEMA_VERSION = 2
+# (3 = the aggregate lives per account: data/accounts/<acc>/aggregate.json; same totals shape as 2)
+AGGREGATE_SCHEMA_VERSION = 3
 
 
 def _blank_aggregate():
@@ -457,9 +486,16 @@ def _apply_to_totals(agg, record):
         agg["lastBattleTs"] = max(agg["lastBattleTs"] or ts, ts)
 
 
-def _update_aggregate(record):
+def _acc_arg(acc):
+    """``acc`` as a text id; None -> the default account (logged in, else the owner of the newest battle); None when
+    there is no account at all."""
+    return accounts.norm(acc) or accounts.default_id()
+
+
+def _update_aggregate(record, acc=None):
     try:
-        path = paths.aggregate_file()
+        acc = accounts.norm(acc) or accounts.record_owner(record) or accounts.UNKNOWN
+        path = paths.aggregate_file(acc)
         agg = _read_json(path, None) or _blank_aggregate()
         if "byType" not in agg:
             agg["byType"] = {}  # upgrade an aggregate.json saved before this field existed
@@ -477,58 +513,102 @@ def _update_aggregate(record):
         logs.exception("storage: _update_aggregate")
 
 
-def read_aggregate():
-    return _read_json(paths.aggregate_file(), None) or _blank_aggregate()
+def read_aggregate(acc=None):
+    """The running totals of ONE account (default: the logged-in / newest one); blank when it has none."""
+    acc = _acc_arg(acc)
+    if not acc:
+        return _blank_aggregate()
+    return _read_json(paths.account_path(acc, "aggregate.json"), None) or _blank_aggregate()
+
+
+def account_ids():
+    """Ids of the accounts that have a folder under data/accounts/ (sorted)."""
+    try:
+        base = os.path.join(paths.data_dir(), "accounts")
+        return sorted(d for d in os.listdir(base) if os.path.isdir(os.path.join(base, d)))
+    except Exception:
+        return []
 
 
 def maybe_rebuild():
-    """Call once at startup: if aggregate.json predates AGGREGATE_SCHEMA_VERSION,
-    replay every battle still on disk (via index.json) to rebuild aggregate.json
-    / players_seen.json / heatmaps from scratch. Cheap no-op once caught up -
-    only actually walks the battle history the one time the version bumps."""
-    agg = _read_json(paths.aggregate_file(), None)
-    if agg is not None and agg.get("schemaVersion") == AGGREGATE_SCHEMA_VERSION:
-        return
+    """Call once at startup. 1) Data written before accounts existed (one aggregate / players_seen / heat map /
+    baseline for everybody, index entries without ``acc``) is split per account (migrate_accounts.py - idempotent,
+    backs up first, a no-op on an empty or already migrated data folder). 2) If an account's aggregate predates
+    AGGREGATE_SCHEMA_VERSION or is missing while the index lists its battles, replay every battle still on disk to
+    rebuild the derived stores from scratch. Cheap no-op once caught up."""
+    try:
+        from statcollector import migrate_accounts
+        migrate_accounts.run()
+    except Exception:
+        logs.exception("storage: accounts migration failed")
     idx = read_index()
-    logs.note("storage: aggregate schema outdated (have {0}, need {1}) - "
+    have = set(accounts.norm(e.get("acc")) or accounts.UNKNOWN for e in idx)
+    stale = []
+    for acc in sorted(have):
+        agg = _read_json(paths.account_path(acc, "aggregate.json"), None)
+        if agg is None or agg.get("schemaVersion") != AGGREGATE_SCHEMA_VERSION:
+            stale.append((acc, agg.get("schemaVersion") if agg else None))
+    if not stale:
+        return
+    logs.note("storage: aggregate missing / outdated for {0} (need schema {1}) - "
               "rebuilding aggregate/players_seen/heatmaps from {2} battles",
-              agg.get("schemaVersion") if agg else None, AGGREGATE_SCHEMA_VERSION, len(idx))
+              stale, AGGREGATE_SCHEMA_VERSION, len(idx))
     rebuild_all(idx)
 
 
+def _remove_derived(acc_dir):
+    """Delete the derived stores (aggregate, players seen, heat maps) inside one account folder."""
+    for fn in ("aggregate.json", "players_seen.json"):
+        fp = os.path.join(acc_dir, fn)
+        try:
+            if os.path.isfile(fp):
+                os.remove(fp)
+        except Exception:
+            logs.exception("storage: rebuild_all could not remove {0}", fp)
+    hdir = os.path.join(acc_dir, "heatmaps")
+    if os.path.isdir(hdir):
+        for fn in os.listdir(hdir):
+            if fn.endswith(".json.gz"):
+                try:
+                    os.remove(os.path.join(hdir, fn))
+                except Exception:
+                    logs.exception("storage: rebuild_all could not remove heatmap {0}", fn)
+
+
 def rebuild_all(idx=None):
-    """Full rebuild of aggregate.json / players_seen.json / heatmaps from every
+    """Full rebuild of every account's aggregate.json / players_seen.json / heatmaps from every
     battle still on disk. Individual battle files + index.json are untouched -
     this only resets and replays the *derived* stores, so it's safe to run
-    whenever those fall out of sync with the index (see maybe_rebuild())."""
+    whenever those fall out of sync with the index (see maybe_rebuild()). Each
+    battle is replayed into the store of its own account (the index entry's ``acc``)."""
     idx = read_index() if idx is None else idx
-    _write_json(paths.aggregate_file(), _blank_aggregate())
-    _write_json(_players_seen_file(), {})
-    heatmaps_dir = paths.sub("heatmaps")
-    for fn in os.listdir(heatmaps_dir):
-        if fn.endswith(".json.gz"):
-            try:
-                os.remove(os.path.join(heatmaps_dir, fn))
-            except Exception:
-                logs.exception("storage: rebuild_all could not remove heatmap {0}", fn)
+    for acc in account_ids():
+        _remove_derived(paths.account_path(acc))
 
     n = 0
     for e in idx:
         record = read_battle(e.get("file") or e.get("id"), idx)
         if not record:
             continue
-        _update_aggregate(record)
-        _update_players_seen(record)
-        _update_heatmap(record)
+        acc = accounts.norm(e.get("acc")) or accounts.record_owner(record) or accounts.UNKNOWN
+        _update_aggregate(record, acc)
+        _update_players_seen(record, acc)
+        _update_heatmap(record, acc)
         n += 1
+    # an account whose battles all lost their files still gets a (blank) aggregate, so maybe_rebuild() does not
+    # replay everything again at every start
+    for acc in set(accounts.norm(e.get("acc")) or accounts.UNKNOWN for e in idx):
+        if not os.path.isfile(paths.account_path(acc, "aggregate.json")):
+            _write_json(paths.aggregate_file(acc), _blank_aggregate())
     logs.note("storage: rebuild_all replayed {0}/{1} battles", n, len(idx))
     return n
 
 
 # ---------------------------------------------------------------------------
 
-def _players_seen_file():
-    return os.path.join(paths.data_dir(), "players_seen.json")
+def _players_seen_file(acc=None):
+    """data/accounts/<acc>/players_seen.json (``acc`` None = the default account). Not created by this call."""
+    return paths.account_path(_acc_arg(acc) or accounts.UNKNOWN, "players_seen.json")
 
 
 _OPPOSITE_RESULT = {"win": "lose", "lose": "win"}
@@ -567,8 +647,11 @@ def _bump_dict(d, key):
         d[key] = d.get(key, 0) + 1
 
 
-def _update_players_seen(record):
-    path = _players_seen_file()
+def _update_players_seen(record, acc=None):
+    """"Who have I met" - per account: the table of the account that played this battle."""
+    acc = accounts.norm(acc) or accounts.record_owner(record) or accounts.UNKNOWN
+    paths.account_dir(acc)   # make sure the folder exists
+    path = _players_seen_file(acc)
     seen = _read_json(path, {})
     if not isinstance(seen, dict):
         seen = {}
@@ -586,7 +669,7 @@ def _update_players_seen(record):
     for team_key, team in (record.get("teams") or {}).items():
         for pl in team.get("players", []) or []:
             aid = str(pl.get("accountId") or "")
-            if not aid or aid == my_id:
+            if not aid or aid == my_id or aid == acc:
                 continue
             # prefer the real account name over whatever the anonymizer
             # showed in that specific battle - players_seen is a "who have
@@ -634,8 +717,8 @@ def _update_players_seen(record):
     _write_json(path, seen)
 
 
-def read_players_seen():
-    seen = _read_json(_players_seen_file(), {})
+def read_players_seen(acc=None):
+    seen = _read_json(_players_seen_file(acc), {})
     return seen if isinstance(seen, dict) else {}
 
 
@@ -646,12 +729,15 @@ def read_players_seen():
 _GRID = 64
 
 
-def _heatmap_path(geometry):
-    return os.path.join(paths.sub("heatmaps"), geometry + ".json.gz")
+def _heatmap_path(geometry, acc, create=False):
+    """data/accounts/<acc>/heatmaps/<geometry>.json.gz - a heat map is per account (my route / deaths / kills are
+    mine; ally / enemy density is what that account saw)."""
+    d = paths.account_dir(acc, "heatmaps") if create else paths.account_path(acc, "heatmaps")
+    return os.path.join(d, geometry + ".json.gz")
 
 
-def _read_heatmap(geometry):
-    path = _heatmap_path(geometry)
+def _read_heatmap(geometry, acc):
+    path = _heatmap_path(geometry, acc)
     try:
         if os.path.isfile(path):
             fh = gzip.open(path, "rb")
@@ -721,14 +807,15 @@ def _accumulate_bucket(bucket, bounds, st, record):
             bucket["killSpots"] = (bucket["killSpots"] + [[u, v]])[-200:]
 
 
-def _update_heatmap(record):
+def _update_heatmap(record, acc=None):
     try:
+        acc = accounts.norm(acc) or accounts.record_owner(record) or accounts.UNKNOWN
         st = record.get("stream") or {}
         bounds = st.get("mapBounds")
         geom = (record.get("map") or {}).get("geometry")
         if not geom or not bounds:
             return
-        hm = _read_heatmap(geom) or _blank_heatmap(geom, bounds)
+        hm = _read_heatmap(geom, acc) or _blank_heatmap(geom, bounds)
         if "byType" not in hm:
             hm["byType"] = {}  # upgrade a heatmap.json saved before the per-mode split existed
         hm["bounds"] = bounds
@@ -742,7 +829,7 @@ def _update_heatmap(record):
         btype = _text_key(record.get("battleType") or "?")
         bucket = hm["byType"].setdefault(btype, _blank_bucket())
         _accumulate_bucket(bucket, bounds, st, record)
-        _write_gz(_heatmap_path(geom), hm)
+        _write_gz(_heatmap_path(geom, acc, create=True), hm)
     except Exception:
         logs.exception("storage: _update_heatmap")
 
@@ -774,13 +861,19 @@ def _write_gz(path, obj):
         logs.exception("storage: _write_gz {0}", path)
 
 
-def read_heatmaps():
+def read_heatmaps(acc=None):
+    """{geometry: heat map} of ONE account (default: the logged-in / newest one)."""
     out = {}
-    d = paths.sub("heatmaps")
+    acc = _acc_arg(acc)
+    if not acc:
+        return out
+    d = paths.account_path(acc, "heatmaps")
+    if not os.path.isdir(d):
+        return out
     try:
         for fn in os.listdir(d):
             if fn.endswith(".json.gz"):
-                hm = _read_heatmap(fn[:-len(".json.gz")])
+                hm = _read_heatmap(fn[:-len(".json.gz")], acc)
                 if hm:
                     out[hm.get("geometry") or fn] = hm
     except Exception:
@@ -791,13 +884,20 @@ def read_heatmaps():
 # ---------------------------------------------------------------------------
 
 def _prune_full_battles():
+    """Keep the newest ``keep_full_battles`` full records of EACH account (a busy account must not evict another's)."""
     from statcollector import config
     keep = int(config.get("keep_full_battles", 300) or 300)
     idx = read_index()
-    live = [e for e in idx if not e.get("pruned")]
-    if len(live) <= keep:
+    by_acc = {}
+    for e in idx:
+        if not e.get("pruned"):
+            by_acc.setdefault(accounts.norm(e.get("acc")) or accounts.UNKNOWN, []).append(e)
+    stale = []
+    for live in by_acc.values():
+        if len(live) > keep:
+            stale.extend(live[:len(live) - keep])
+    if not stale:
         return
-    stale = live[:len(live) - keep]
     base = paths.sub("battles")
     for e in stale:
         rel = e.get("file")

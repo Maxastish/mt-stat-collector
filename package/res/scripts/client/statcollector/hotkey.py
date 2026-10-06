@@ -179,7 +179,8 @@ def _run():
         if path:
             _notify(u"Дашборд обновлён, открываю в браузере")
             if config.get("auto_open_dashboard_on_hotkey", True):
-                _open(path)
+                from statcollector import accounts
+                _open(path, accounts.current_id())
         else:
             _notify(u"Не удалось собрать дашборд, смотри python.log", good=False)
     except Exception:
@@ -196,7 +197,68 @@ def _notify(text, good=True):
         pass
 
 
-def _open(path):
+def _fill_browser_command(template, url):
+    """The default browser's registered command line (``"...chrome.exe" --single-argument %1``) with ``url`` in place of
+    the %1 / %L placeholder; None when the template has none."""
+    if not template or ("%1" not in template and "%L" not in template):
+        return None
+    mark = u"\u0001URL\u0001"
+    cmd = template.replace(u"%1", mark).replace(u"%L", mark)
+    cmd = os.path.expandvars(cmd)           # REG_EXPAND_SZ values (%ProgramFiles%\...)
+    return cmd.replace(mark, url)
+
+
+def _default_browser_command(url):
+    """Command line that opens ``url`` in the user's default browser (registry: the http handler's open command), or
+    None. Needed because ShellExecute / os.startfile on a ``file:///...?acc=1`` URL goes through Windows' file-URL
+    handling, which may drop or reject the query - the browser itself gets the URL untouched this way."""
+    try:
+        try:
+            import _winreg as winreg      # Python 2 (the client)
+        except ImportError:
+            import winreg                 # Python 3 (dev tests)
+        k = winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Software\\Microsoft\\Windows\\Shell\\Associations"
+                           "\\UrlAssociations\\http\\UserChoice")
+        try:
+            prog = winreg.QueryValueEx(k, "ProgId")[0]
+        finally:
+            winreg.CloseKey(k)
+        k = winreg.OpenKey(winreg.HKEY_CLASSES_ROOT, prog + "\\shell\\open\\command")
+        try:
+            template = winreg.QueryValueEx(k, "")[0]
+        finally:
+            winreg.CloseKey(k)
+        if not isinstance(template, type(u"")):
+            template = template.decode("mbcs", "replace")
+        return _fill_browser_command(template, url)
+    except Exception:
+        return None
+
+
+def _open(path, acc=None):
+    """Open the report in the default browser. With ``acc`` (the logged-in account, text dbid) the page is opened by URL
+    with ``?acc=<id>`` so it shows that account - os.startfile(path) cannot carry a query. Tried in this order: the
+    default browser's own command line, webbrowser, and finally the plain file as before (the page then falls back to
+    its own default account: the last chosen one / the logged-in one the report names)."""
+    if acc and str(acc).isdigit():
+        url = ingame_dashboard._file_url(path, acc)
+        try:
+            cmd = _default_browser_command(url.decode("utf-8") if isinstance(url, bytes) else url)
+            if cmd:
+                import subprocess
+                import sys
+                if not isinstance(cmd, str):   # Python 2: the Windows API wants bytes in the ANSI code page
+                    cmd = cmd.encode(sys.getfilesystemencoding() or "mbcs", "replace")
+                subprocess.Popen(cmd, close_fds=True)
+                return
+        except Exception:
+            logs.exception("hotkey: could not start the default browser with ?acc=")
+        try:
+            import webbrowser
+            if webbrowser.open(url):
+                return
+        except Exception:
+            logs.exception("hotkey: could not open the dashboard URL with ?acc=")
     try:
         os.startfile(path)
         return

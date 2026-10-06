@@ -8,8 +8,9 @@ mod updates:
         config.json
         data/
             battles/<YYYY-MM>/<arenaUniqueID>.json
-            index.json
-            aggregate.json
+            index.json                 (every account; entries carry ``acc``)
+            accounts/<acc>/aggregate.json, players_seen.json, heatmaps/<geo>.json.gz   (one folder per account)
+            moe_snapshots.json         (every account; rows carry ``acc``)
             cache/players/<account_id>.json
             snapshots/<YYYY-MM-DD>.json
             report/index.html          (first-screen data, < 1 MB)
@@ -98,8 +99,24 @@ def index_file():
     return os.path.join(data_dir(), "index.json")
 
 
-def aggregate_file():
+def legacy_aggregate_file():
+    """The pre-accounts (one store for every account) aggregate.json; only the migration reads it."""
     return os.path.join(data_dir(), "aggregate.json")
+
+
+def account_path(acc, *parts):
+    """``data/accounts/<acc>/<parts...>`` WITHOUT creating anything (for reads)."""
+    return os.path.join(data_dir(), "accounts", str(acc), *parts)
+
+
+def account_dir(acc, *parts):
+    """``data/accounts/<acc>/<parts...>`` as a directory, created on demand (for writes). Everything derived from
+    the battles of ONE account (aggregate, players seen, heat maps) lives here - accounts are never mixed."""
+    return sub("accounts", str(acc), *parts)
+
+
+def aggregate_file(acc):
+    return os.path.join(account_dir(acc), "aggregate.json")
 
 
 def players_cache_dir():

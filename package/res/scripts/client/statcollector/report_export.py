@@ -9,10 +9,15 @@ Layout (rebuilt in two stages so pressing F9 stays cheap, see write_report()):
     report/lazy/<YYYY-MM-DD>.js  full battle records of one calendar day (local
                                  time of this PC, the same key is written into
                                  every index entry as "day", so the page never
-                                 has to compute a day itself)
-    report/lazy/heat-<geo>.js    the all-time heat map of one map geometry
-    report/lazy/players.js       players_seen + the cached stats of every player
+                                 has to compute a day itself); shared by every
+                                 account - the index entry's "acc" says whose
+    report/lazy/heat-<acc>-<geo>.js   the all-time heat map of one map geometry of ONE account
+    report/lazy/players-<acc>.js      that account's players_seen + the cached stats of those players
     report/lazy/.manifest.json   what was generated (signature per file)
+
+Accounts are never mixed (see accounts.py): the first screen carries the list of accounts, every index entry's
+``acc`` and, per account, its own aggregate / summary / baseline (``byAccount``); the heavy per-account data (heat
+maps, players) are separate lazy files, so the page loads only the account it shows.
 
 ``index.html`` is opened as ``file://`` so the page cannot ``fetch()`` the lazy
 files; it adds ``<script src="lazy/....js?v=<sig>">`` tags and every file calls
@@ -33,6 +38,7 @@ import time
 import zlib
 
 from statcollector import VERSION
+from statcollector import accounts
 from statcollector import cache
 from statcollector import config
 from statcollector import game_icons
@@ -48,7 +54,7 @@ _write_lock = threading.Lock()
 
 # bumped whenever the format/contents of a lazy file changes - part of every
 # signature, so one bump regenerates everything once.
-LAZY_FORMAT = 1
+LAZY_FORMAT = 2   # 2: heat maps / players are per account (heat-<acc>-<geo>.js, players-<acc>.js)
 LAZY_DIRNAME = "lazy"
 _MANIFEST_NAME = ".manifest.json"
 
@@ -131,14 +137,22 @@ def _make_plan():
     Costs one index.json read and an ``os.stat`` per kept battle file."""
     idx = storage.read_index()
     keep = int(config.get("keep_full_battles", 500) or 500)
-    live = [e for e in idx if not e.get("pruned")][-keep:]
-    full_ids = set(id(e) for e in live)
+    by_acc = {}
+    for e in idx:
+        if not e.get("pruned"):
+            by_acc.setdefault(accounts.norm(e.get("acc")) or accounts.UNKNOWN, []).append(e)
+    full_ids = set()
+    for live in by_acc.values():   # the newest ``keep`` battles of EACH account have a full record
+        full_ids.update(id(e) for e in live[-keep:])
+    acc_list = accounts.account_list(idx)
 
     days = {}
     out_index = []
     base = paths.sub("battles")
     for e in idx:
-        e2 = e
+        e2 = dict(e)
+        e2["acc"] = accounts.norm(e.get("acc")) or accounts.UNKNOWN
+        e2.pop("accName", None)   # names are in D.accounts; not repeated on every row
         if id(e) in full_ids and e.get("ts"):
             path = storage.battle_file(e.get("file") or e.get("id"), base)
             ss = _stat_sig(path) if path else None
@@ -147,7 +161,6 @@ def _make_plan():
             except Exception:  # a nonsensical ts: such an entry just has no full record
                 key = None
             if key:
-                e2 = dict(e)
                 e2["day"] = key
                 d = days.setdefault(key, {"items": [], "stats": []})
                 d["items"].append((_text(e.get("id")), path))
@@ -158,21 +171,25 @@ def _make_plan():
         d["n"] = len(d["items"])
         del d["stats"]
 
+    # per account: heat[acc][geo]. The account list = accounts with battles + the one logged in (it may have none yet)
+    acc_ids = [a["id"] for a in acc_list]
     heat = {}
-    hdir = paths.sub("heatmaps")
-    try:
-        names = os.listdir(hdir)
-    except Exception:
-        names = []
-    for fn in sorted(names):
-        if not fn.endswith(".json.gz"):
-            continue
-        geo = fn[:-len(".json.gz")]
-        path = os.path.join(hdir, fn)
-        ss = _stat_sig(path)
-        if ss:
-            heat[geo] = {"f": "heat-" + _SAFE_RE.sub("_", geo) + ".js", "path": path,
-                         "sig": _sig(["heat", geo, ss])}
+    for acc in acc_ids:
+        hdir = paths.account_path(acc, "heatmaps")
+        try:
+            names = os.listdir(hdir)
+        except Exception:
+            names = []
+        for fn in sorted(names):
+            if not fn.endswith(".json.gz"):
+                continue
+            geo = fn[:-len(".json.gz")]
+            path = os.path.join(hdir, fn)
+            ss = _stat_sig(path)
+            if ss:
+                heat.setdefault(acc, {})[geo] = {
+                    "f": "heat-" + _SAFE_RE.sub("_", acc) + "-" + _SAFE_RE.sub("_", geo) + ".js", "path": path,
+                    "sig": _sig(["heat", acc, geo, ss])}
 
     stats_on = bool(config.api_enabled() or config.get("kttc_enabled", True))
     cdir = paths.players_cache_dir()
@@ -193,12 +210,15 @@ def _make_plan():
             dir_fresh = int(time.time() * 1000)
     except Exception:
         pass
-    seen_ss = _stat_sig(storage._players_seen_file()) or u""
-    players = {"f": "players.js", "stats_on": stats_on,
-               "sig": _sig(["players", seen_ss, dir_ss.split(":")[0], len(cnames), int(stats_on), dir_fresh])}
+    players = {}
+    for acc in acc_ids:
+        seen_ss = _stat_sig(storage._players_seen_file(acc)) or u""
+        players[acc] = {"f": "players-" + _SAFE_RE.sub("_", acc) + ".js", "stats_on": stats_on, "acc": acc,
+                        "sig": _sig(["players", acc, seen_ss, dir_ss.split(":")[0], len(cnames), int(stats_on),
+                                     dir_fresh])}
 
     return {"generatedAt": int(time.time()), "index": out_index, "days": days,
-            "heat": heat, "players": players}
+            "heat": heat, "players": players, "accounts": acc_list, "idx": idx}
 
 
 # ---------------------------------------------------------------------------
@@ -209,7 +229,6 @@ def build_data(plan=None):
     """The data block embedded in index.html: only what the first screen
     needs plus the manifest of the lazy files (never the battle records)."""
     plan = plan or _make_plan()
-    agg = storage.read_aggregate()
     man = _read_manifest()
     ach_meta = {}
     for key in plan["days"]:
@@ -221,16 +240,32 @@ def build_data(plan=None):
     lazy = {
         "dir": LAZY_DIRNAME,
         "days": dict((k, {"sig": d["sig"], "n": d["n"]}) for k, d in plan["days"].items()),
-        "heat": dict((g, {"f": h["f"], "sig": h["sig"]}) for g, h in plan["heat"].items()),
-        "players": {"f": plan["players"]["f"], "sig": plan["players"]["sig"]},
+        # {acc: {geo: {f, sig}}} / {acc: {f, sig}} - one heat map per (account, map), one players file per account
+        "heat": dict((a, dict((g, {"f": h["f"], "sig": h["sig"]}) for g, h in hs.items()))
+                     for a, hs in plan["heat"].items()),
+        "players": dict((a, {"f": p["f"], "sig": p["sig"]}) for a, p in plan["players"].items()),
     }
+    accs = plan.get("accounts") or []
+    by_account = {}
+    for a in accs:
+        aid = a["id"]
+        by_account[aid] = {
+            "aggregate": storage.read_aggregate(aid),
+            "summary": _safe(lambda: snapshot.summary(aid, plan["idx"])),
+            "baseline": _safe_none(lambda: snapshot.read_baseline(aid)),
+        }
     return {
         "generatedAt": plan["generatedAt"],
         "version": VERSION,
         "apiEnabled": config.api_enabled(),
         "index": plan["index"],
-        "aggregate": agg,
-        "summary": _safe(snapshot.summary),
+        # several accounts: [{id, name, hidden, battles, last}] (accounts with battles + the one logged in),
+        # currentAccount = the one logged in when this report was built (null: unknown), defaultAccount = what to open
+        # when the page has no other hint; byAccount[id] = {aggregate, summary, baseline} of that account only
+        "accounts": accs,
+        "currentAccount": _safe_none(accounts.current_id),
+        "defaultAccount": _safe_none(lambda: accounts.default_id(plan["idx"])),
+        "byAccount": by_account,
         "achievementsRu": _achievements_map(),
         "lazy": lazy,
         "achMeta": ach_meta,
@@ -321,6 +356,14 @@ def _safe_list(fn):
     except Exception:
         logs.exception("report_export: {0} failed", getattr(fn, "__name__", fn))
         return []
+
+
+def _safe_none(fn):
+    try:
+        return fn()
+    except Exception:
+        logs.exception("report_export: {0} failed", getattr(fn, "__name__", fn))
+        return None
 
 
 def _safe_str(fn):
@@ -437,7 +480,7 @@ def _build_day(key, sig, items, gen, throttle):
     return {"sig": sig, "gen": gen, "n": len(parts), "ach": ach}
 
 
-def _build_heat(geo, h, gen, throttle):
+def _build_heat(geo, h, gen, throttle, acc=None):
     import gzip
     fh = gzip.open(h["path"], "rb")
     try:
@@ -446,8 +489,8 @@ def _build_heat(geo, h, gen, throttle):
         fh.close()
     if raw.lstrip()[:1] != u"{":
         raise ValueError("heatmap {0} is not a JSON object".format(geo))
-    text = u'window.__lazy&&window.__lazy.heatmap({0},{1},{2},{3});\n'.format(
-        _dumps(geo), _dumps(h["sig"]), gen, raw)
+    text = u'window.__lazy&&window.__lazy.heatmap({0},{1},{2},{3},{4});\n'.format(
+        _dumps(geo), _dumps(h["sig"]), gen, raw, _dumps(acc))
     _write_atomic(os.path.join(lazy_dir(), h["f"]), _js_safe(text).encode("utf-8"))
     return {"sig": h["sig"], "gen": gen, "f": h["f"]}
 
@@ -501,11 +544,15 @@ def _build_player_cache(throttle):
 
 
 def _build_players(p, gen, throttle):
-    seen = storage.read_players_seen()
+    """players-<acc>.js: that account's players_seen + the cached stats of exactly those players (and the
+    account's own id) - the cache itself is shared by every account, but each file carries only what its page needs."""
+    acc = p.get("acc")
+    seen = storage.read_players_seen(acc)
     pcache = _build_player_cache(throttle) if p.get("stats_on") else {}
+    pcache = dict((k, v) for k, v in pcache.items() if k in seen or k == acc)
     _pace(throttle)
-    text = u'window.__lazy&&window.__lazy.players({0},{1},{{"seen":{2},"cache":{3}}});\n'.format(
-        _dumps(p["sig"]), gen, _dumps(seen), _dumps(pcache))
+    text = u'window.__lazy&&window.__lazy.players({0},{1},{{"seen":{2},"cache":{3}}},{4});\n'.format(
+        _dumps(p["sig"]), gen, _dumps(seen), _dumps(pcache), _dumps(acc))
     _write_atomic(os.path.join(lazy_dir(), p["f"]), _js_safe(text).encode("utf-8"))
     return {"sig": p["sig"], "gen": gen, "f": p["f"]}
 
@@ -532,21 +579,29 @@ def _generate(plan, throttle):
             logs.exception("report_export: copying game icons failed")
         man = _read_manifest()
         man_days = man.setdefault("days", {})
-        man_heat = man.setdefault("heat", {})
+        man_heat = man.setdefault("heat", {})        # "<acc>/<geo>" -> entry
+        man_players = man.setdefault("players", {})  # "<acc>" -> entry
+        if not isinstance(man_players, dict) or "sig" in man_players:
+            man_players = man["players"] = {}
 
         stale_days = [k for k in sorted(plan["days"], reverse=True)
                       if _stale(man_days.get(k), plan["days"][k]["sig"], os.path.join(ldir, k + ".js"))]
-        stale_heat = [g for g in sorted(plan["heat"])
-                      if _stale(man_heat.get(g), plan["heat"][g]["sig"], os.path.join(ldir, plan["heat"][g]["f"]))]
-        p = plan["players"]
-        players_stale = _stale(man.get("players"), p["sig"], os.path.join(ldir, p["f"]))
+        # the logged-in / default account's files come first
+        first = accounts.current_id() or (plan.get("accounts") or [{}])[0].get("id")
+        acc_order = sorted(set(list(plan["heat"].keys()) + list(plan["players"].keys())),
+                           key=lambda a: (a != first, a))
+        stale_heat = [(a, g) for a in acc_order for g in sorted(plan["heat"].get(a) or {})
+                      if _stale(man_heat.get(a + "/" + g), plan["heat"][a][g]["sig"],
+                                os.path.join(ldir, plan["heat"][a][g]["f"]))]
+        stale_players = [a for a in acc_order if a in plan["players"]
+                         and _stale(man_players.get(a), plan["players"][a]["sig"],
+                                    os.path.join(ldir, plan["players"][a]["f"]))]
 
         # the newest days first, then what the Maps/Players tabs need, then the
         # rest of the history
         tasks = [("day", k) for k in stale_days[:2]]
-        tasks += [("heat", g) for g in stale_heat]
-        if players_stale:
-            tasks.append(("players", None))
+        tasks += [("heat", ag) for ag in stale_heat]
+        tasks += [("players", a) for a in stale_players]
         tasks += [("day", k) for k in stale_days[2:]]
 
         written = 0
@@ -561,9 +616,10 @@ def _generate(plan, throttle):
                     d = plan["days"][key]
                     man_days[key] = _build_day(key, d["sig"], d["items"], gen, throttle)
                 elif kind == "heat":
-                    man_heat[key] = _build_heat(key, plan["heat"][key], gen, throttle)
+                    a, g = key
+                    man_heat[a + "/" + g] = _build_heat(g, plan["heat"][a][g], gen, throttle, a)
                 else:
-                    man["players"] = _build_players(p, gen, throttle)
+                    man_players[key] = _build_players(plan["players"][key], gen, throttle)
                 written += 1
             except Exception:
                 logs.exception("report_export: building lazy file {0}:{1} failed", kind, key)
@@ -588,16 +644,22 @@ def _generate(plan, throttle):
                 if k not in plan["days"]:
                     del man_days[k]
                     changed = True
+            wanted_heat = set(a + "/" + g for a, hs in plan["heat"].items() for g in hs)
             for g in list(man_heat.keys()):
-                if g not in plan["heat"]:
+                if g not in wanted_heat:
                     del man_heat[g]
                     changed = True
-            wanted = set([k + ".js" for k in plan["days"]] + [h["f"] for h in plan["heat"].values()] +
-                         [p["f"], _MANIFEST_NAME])
+            for a in list(man_players.keys()):
+                if a not in plan["players"]:
+                    del man_players[a]
+                    changed = True
+            wanted = set([k + ".js" for k in plan["days"]] + [_MANIFEST_NAME] +
+                         [h["f"] for hs in plan["heat"].values() for h in hs.values()] +
+                         [p["f"] for p in plan["players"].values()])
             for fn in os.listdir(ldir):
                 if fn in wanted:
                     continue
-                if _DAY_RE.match(fn) or fn.startswith("heat-") or fn.endswith(".tmp"):
+                if (_DAY_RE.match(fn) or fn.startswith("heat-") or fn.startswith("players") or fn.endswith(".tmp")):
                     os.remove(os.path.join(ldir, fn))
             if changed:
                 _write_manifest(man)

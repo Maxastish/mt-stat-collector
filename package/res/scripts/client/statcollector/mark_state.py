@@ -140,6 +140,7 @@ def _snapshot(name):
         if not name:
             return None
         from statcollector import moe_snapshot
+        moe_snapshot._same_account()                   # readings of another account are forgotten
         got = moe_snapshot._last_values.get(name)      # {tank name: (damageRating %, movingAvgDamage)}
         if got and got[0] is not None:
             return float(got[0]), float(got[1]) if got[1] else None

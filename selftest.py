@@ -75,7 +75,7 @@ def lazy_incremental_checks(rec, ldir, lz, day1, geo):
     orig_bd, orig_bh, orig_bp = report_export._build_day, report_export._build_heat, report_export._build_players
     report_export._build_day = lambda key, *a: built.append(("day", key)) or orig_bd(key, *a)
     report_export._build_heat = lambda key, *a: built.append(("heat", key)) or orig_bh(key, *a)
-    report_export._build_players = lambda *a: built.append(("players", None)) or orig_bp(*a)
+    report_export._build_players = lambda p, *a: built.append(("players", p.get("acc"))) or orig_bp(p, *a)
     try:
         report_export._generate(report_export._make_plan(), False)
         del built[:]
@@ -119,17 +119,18 @@ def lazy_incremental_checks(rec, ldir, lz, day1, geo):
               and os.path.isfile(os.path.join(ldir, day1 + ".js")), built)
 
         # player stats: a cache entry changes the players file only
-        cache_mod.write(555123, {"account_id": 555123, "fetched_at": int(time.time()),
+        cache_mod.write(200, {"account_id": 200, "fetched_at": int(time.time()),
                                  "overall": {"battles": 5000, "winRate": 55.5, "avgDamage": 1800.0,
                                              "wn8": 2000.0, "globalRating": 7000, "extra": "dropped"}})
         os.utime(cdir, (long_ago + 5, long_ago + 5))
         del built[:]
         report_export._generate(report_export._make_plan(), False)
-        check("lazy: a new cached player rebuilds only players.js", built == [("players", None)], built)
-        pc = read_lazy_js(os.path.join(ldir, "players.js"))[2]["cache"]
-        check("lazy: players.js carries the compact stats of the cached player",
-              pc.get("555123") == {"battles": 5000, "winRate": 55.5, "avgDamage": 1800.0, "wn8": 2000.0,
-                                   "globalRating": 7000, "source": "lesta-api"}, pc.get("555123"))
+        check("lazy: a new cached player rebuilds only players-<acc>.js (of the accounts that met him)",
+              built == [("players", "100")], built)
+        pc = read_lazy_js(os.path.join(ldir, "players-100.js"))[2]["cache"]
+        check("lazy: players-<acc>.js carries the compact stats of the cached player",
+              pc.get("200") == {"battles": 5000, "winRate": 55.5, "avgDamage": 1800.0, "wn8": 2000.0,
+                                "globalRating": 7000, "source": "lesta-api"}, pc.get("200"))
 
         # pruned/deleted battles: the day's file and manifest entry go away
         os.remove(storage.battle_file([e for e in storage.read_index() if str(e["id"]) == "999050"][0]["file"]))
@@ -258,6 +259,449 @@ def missing_checks(work):
                 fh.write(saved_index)
         elif os.path.isfile(ipath):
             os.remove(ipath)
+
+
+def _dir_digest(root):
+    """Hash of every file under ``root`` (names + bytes) - 'running it twice changes nothing'."""
+    import hashlib
+    h = hashlib.md5()
+    for base, dirs, files in sorted(os.walk(root)):
+        dirs.sort()
+        for fn in sorted(files):
+            fp = os.path.join(base, fn)
+            h.update(fp.encode("utf-8"))
+            with open(fp, "rb") as fh:
+                h.update(fh.read())
+    return h.hexdigest()
+
+
+def _acc_fake_battle(rec, bid, acc, ts, name, real=None, result="win", dmg=1000, tank="ussr:R1_Fake", partial=False):
+    """A copy of the sample battle owned by ``acc`` (the owner row of the roster renamed)."""
+    import copy
+    r = copy.deepcopy(rec)
+    for k in ("acc", "accName"):
+        r.pop(k, None)
+    r["id"], r["startedAt"], r["result"] = bid, ts, result
+    r["personal"]["accountId"] = int(acc)
+    r["personal"]["damage"] = dmg
+    r["personal"]["vehicle"]["name"] = tank
+    r["personal"]["achievements"] = []
+    for team in r["teams"].values():
+        for pl in team["players"]:
+            if pl.get("accountId") == 100:
+                pl["accountId"], pl["name"], pl["realName"] = int(acc), name, real
+    if partial:
+        r["partial"] = True
+    return r
+
+
+def _acc_make_legacy(root, recs, extra_agg_battles=0, prune=()):
+    """Write the PRE-accounts layout of ``recs`` under ``root`` (cwd) the way the old code did: battle files, an
+    index without acc / accName, ONE aggregate.json (schema 2), ONE players_seen.json, global heat maps, one
+    _baseline.json + _session.json, moe rows without acc. Entries in ``prune`` lose their battle file."""
+    from statcollector import storage, paths
+    idx, agg, seen = [], storage._blank_aggregate(), {}
+    for r in recs:
+        legacy = dict(r)
+        owner = legacy.pop("acc", None), legacy.pop("accName", None)
+        month = time.strftime("%Y-%m", time.localtime(r["startedAt"]))
+        rel = month + "/" + str(r["id"]) + ".json.gz"
+        path = os.path.join(paths.battles_dir(month), str(r["id"]) + ".json.gz")
+        storage._write_battle_file(path, legacy)
+        e = storage._index_entry(dict(legacy, acc=None), rel)
+        e.pop("acc", None)
+        e.pop("accName", None)
+        idx.append(e)
+        storage._apply_to_totals(agg, r)
+        for team in r["teams"].values():
+            for pl in team["players"]:
+                aid = str(pl["accountId"])
+                if aid != str(r["personal"]["accountId"]):
+                    seen.setdefault(aid, storage._blank_seen_entry(pl.get("name")))["met"] += 1
+        if str(r["id"]) in [str(x) for x in prune]:
+            os.remove(path)
+    idx.sort(key=lambda e: e["ts"])
+    agg["battles"] += extra_agg_battles
+    agg["schemaVersion"] = 2
+    agg["byType"] = {}
+    storage._write_json(paths.index_file(), idx)
+    storage._write_json(os.path.join(paths.data_dir(), "aggregate.json"), agg)
+    storage._write_json(os.path.join(paths.data_dir(), "players_seen.json"), seen)
+    storage._write_gz(os.path.join(paths.sub("heatmaps"), "29_el_hallouf.json.gz"),
+                      storage._blank_heatmap("29_el_hallouf", [[-500.0, -500.0], [500.0, 500.0]]))
+    return idx, agg
+
+
+def accounts_checks(work, rec):
+    """Several accounts: owner of a battle, per-account stores, the migration of an old data folder (idempotent,
+    empty / partly empty folders, single-account 'move' and multi-account 'rebuild', pruned entries), per-account
+    summary / session / baseline, MoE rows, the report contract, hidden flag, F9 / F10 opening."""
+    import copy
+    from statcollector import accounts, battle_capture as bc, config as config_mod, migrate_accounts
+    from statcollector import moe_snapshot, paths, report_export, snapshot, storage, ui_prefs
+    from statcollector import ingame_dashboard, gameface_widget, hotkey
+    print("-- accounts")
+    A, B = "12002063", "310890601"
+    check("accounts: norm accepts ids as int / long text, rejects 0 / None / garbage",
+          accounts.norm(12002063) == A and accounts.norm(u"310890601") == B and accounts.norm("12002063L") == A
+          and accounts.norm(0) is None and accounts.norm(None) is None and accounts.norm("abc") is None
+          and accounts.norm(True) is None and accounts.norm("unknown") == accounts.UNKNOWN)
+    check("accounts: the sample battle is stamped with its owner (acc = text dbid)",
+          rec.get("acc") == "100" and storage._index_entry(rec, "x")["acc"] == "100", rec.get("acc"))
+    old_cwd = os.getcwd()
+    try:
+        # ---- empty data folder: nothing to migrate, nothing created, nothing breaks ----
+        root0 = os.path.join(work, "acc_empty")
+        os.makedirs(root0)
+        os.chdir(root0)
+        accounts.reset_for_tests()
+        ui_prefs.reset_cache_for_tests()
+        check("migrate: empty data folder -> no legacy artifact", migrate_accounts.legacy_present() == [])
+        storage.maybe_rebuild()
+        check("migrate: maybe_rebuild on an empty data folder is a no-op (no backup, no archive, no accounts dir)",
+              migrate_accounts.run() == {} and not os.path.exists(os.path.join(paths.data_dir(), "_pre_accounts"))
+              and not os.path.exists(os.path.join(paths.data_dir(), "accounts"))
+              and not os.path.exists(os.path.join(paths.config_dir(), "backups", ".last_backup")))
+        out0 = report_export.write_report(background=False)
+        h0 = io.open(out0, "r", encoding="utf-8").read()
+        d0 = json.loads(h0[h0.index("window.__DATA__=") + 16:h0.index(";</script>", h0.index("window.__DATA__="))])
+        check("report: no battles -> accounts [], byAccount {}, nothing logged in", d0["accounts"] == []
+              and d0["byAccount"] == {} and d0["currentAccount"] is None and d0["defaultAccount"] is None, d0["accounts"])
+
+        # ---- two accounts in a legacy folder (the real shape: A flips with B, same tank never shared) ----
+        root1 = os.path.join(work, "acc_two")
+        os.makedirs(root1)
+        os.chdir(root1)
+        accounts.reset_for_tests()
+        ui_prefs.reset_cache_for_tests()
+        t0 = 1790000000
+        recs = [_acc_fake_battle(rec, 5001, A, t0, u"AnonFake1", u"Maxastish", "win", 2000, "ussr:R10_A"),
+                _acc_fake_battle(rec, 5002, A, t0 + 600, u"AnonFake2", u"Maxastish", "lose", 500, "ussr:R10_A"),
+                _acc_fake_battle(rec, 5003, B, t0 + 1200, u"E6aHaT", None, "win", 9000, "uk:GB1_B"),
+                _acc_fake_battle(rec, 5004, A, t0 + 2400, u"AnonFake3", u"Maxastish", "win", 1500, "ussr:R10_A"),
+                _acc_fake_battle(rec, 5005, B, t0 + 90000, u"E6aHaT", None, "win", 8000, "uk:GB1_B")]
+        idx_old, agg_old = _acc_make_legacy(root1, recs)
+        moe_rows = [{"ts": t0 + 5, "tank": "ussr:R10_A", "damageRating": 50.0, "movingAvgDamage": 1000},
+                    {"ts": t0 + 3000, "tank": "uk:GB1_B", "damageRating": 11.0, "movingAvgDamage": 100},
+                    {"ts": t0 + 3100, "tank": "france:F_browsed", "damageRating": 70.0, "movingAvgDamage": 2000},
+                    {"ts": t0 + 3200, "tank": "ussr:R10_A", "damageRating": 51.0, "movingAvgDamage": 1010}]
+        moe_snapshot._write_json(moe_snapshot._log_file(), moe_rows)
+        storage._write_json(os.path.join(paths.snapshots_dir(), "_baseline.json"),
+                            {"account_id": int(A), "ts": t0 - 100, "battles": 7000, "wins": 4000,
+                             "damage_dealt": 14000000, "wn8": 1600})
+        storage._write_json(os.path.join(paths.snapshots_dir(), "_session.json"), {"ts": t0})
+        check("migrate: the legacy folder is detected (files + entries without acc + moe rows without acc)",
+              len(migrate_accounts.legacy_present()) == 3, migrate_accounts.legacy_present())
+        storage.maybe_rebuild()
+        idx = storage.read_index()
+        per = dict((a, [e for e in idx if e["acc"] == a]) for a in (A, B))
+        check("migrate: every index entry got the acc of its battle file (3 + 2)", len(per[A]) == 3 and len(per[B]) == 2
+              and len(idx) == 5, [(e["id"], e["acc"]) for e in idx])
+        check("migrate: owner name = realName or name (anonymised A -> Maxastish, B -> E6aHaT)",
+              all(e["accName"] == u"Maxastish" for e in per[A]) and all(e["accName"] == u"E6aHaT" for e in per[B]),
+              [e.get("accName") for e in idx])
+        check("migrate: no entry is a guess when every battle file exists", not any(e.get("accGuess") for e in idx))
+        agg_a, agg_b = storage.read_aggregate(A), storage.read_aggregate(B)
+        check("migrate: aggregates are per account (3 / 2 battles) and sum to the old total",
+              agg_a["battles"] == 3 and agg_b["battles"] == 2 and agg_a["battles"] + agg_b["battles"] == agg_old["battles"]
+              and agg_a["wins"] == 2 and agg_b["wins"] == 2 and agg_a["wins"] + agg_b["wins"] == agg_old["wins"]
+              and agg_a["damageSum"] == 4000 and agg_b["damageSum"] == 17000
+              and agg_a["schemaVersion"] == storage.AGGREGATE_SCHEMA_VERSION, (agg_a["battles"], agg_b["battles"]))
+        check("migrate: players seen are per account (each met the 4 others, the owner never)",
+              len(storage.read_players_seen(A)) == 4 and len(storage.read_players_seen(B)) == 4
+              and A not in storage.read_players_seen(A) and B not in storage.read_players_seen(B)
+              and storage.read_players_seen(A)["200"]["met"] == 3 and storage.read_players_seen(B)["200"]["met"] == 2)
+        check("migrate: heat maps are per account", set(storage.read_heatmaps(A)) == {"29_el_hallouf"}
+              and set(storage.read_heatmaps(B)) == {"29_el_hallouf"}
+              and storage.read_heatmaps(A)["29_el_hallouf"]["battles"] == 3
+              and storage.read_heatmaps(B)["29_el_hallouf"]["battles"] == 2)
+        check("migrate: the global heat map / aggregate / players_seen / session are gone, baseline renamed",
+              migrate_accounts._legacy_files() == []
+              and os.path.isfile(os.path.join(paths.snapshots_dir(), "_baseline_" + A + ".json"))
+              and sorted(os.listdir(paths.snapshots_dir())) == ["_baseline_" + A + ".json"])
+        moe_new = moe_snapshot.read_snapshots()
+        check("migrate: MoE rows: a tank of one account -> that account; a tank nobody played -> the old baseline's owner",
+              dict(((r["tank"], r["ts"]), r["acc"]) for r in moe_new) ==
+              {("ussr:R10_A", t0 + 5): A, ("uk:GB1_B", t0 + 3000): B, ("france:F_browsed", t0 + 3100): A,
+               ("ussr:R10_A", t0 + 3200): A}, moe_new)
+        shared = [{"tank": "t", "acc": A}, {"tank": "t", "acc": B}]
+        rows_sh = [{"ts": 10, "tank": "t", "acc": A}, {"ts": 100, "tank": "t", "acc": B},
+                   {"ts": 12, "tank": "t"}, {"ts": 90, "tank": "t"}]
+        migrate_accounts._label_moe(rows_sh, shared, A)
+        check("migrate: MoE rows of a tank both accounts played follow the nearest row whose owner is known",
+              [r["acc"] for r in rows_sh] == [A, B, A, B], rows_sh)
+        arc = os.path.join(paths.data_dir(), migrate_accounts.ARCHIVE_DIR)
+        check("migrate: the originals are archived in data/_pre_accounts before anything was rewritten",
+              all(os.path.isfile(os.path.join(arc, f)) for f in ("index.json", "aggregate.json", "players_seen.json",
+                                                                 "moe_snapshots.json"))
+              and os.path.isfile(os.path.join(arc, "snapshots", "_baseline.json"))
+              and os.path.isfile(os.path.join(arc, "snapshots", "_session.json"))
+              and os.path.isfile(os.path.join(arc, "heatmaps", "29_el_hallouf.json.gz"))
+              and "acc" not in json.load(io.open(os.path.join(arc, "index.json"), "r", encoding="utf-8"))[0])
+        check("migrate: the zip backup (backup.py) was written first",
+              any(f.startswith("statcollector_backup_") for f in os.listdir(os.path.join(paths.config_dir(), "backups"))))
+        check("accounts: the names are in <config>/accounts.json (outside data/)",
+              accounts.known_name(A) == u"Maxastish" and accounts.known_name(B) == u"E6aHaT"
+              and os.path.isfile(os.path.join(paths.config_dir(), "accounts.json"))
+              and not os.path.exists(os.path.join(paths.data_dir(), "accounts.json")))
+        d1 = _dir_digest(paths.data_dir())
+        again = migrate_accounts.run()
+        storage.maybe_rebuild()
+        check("migrate: running it twice changes nothing (idempotent, state based)",
+              again == {} and _dir_digest(paths.data_dir()) == d1)
+        check("migrate: reindex_missing still works on the migrated index (nothing missing)",
+              storage.reindex_missing() == 0)
+        # a lost index entry comes back WITH its owner (acc / accName taken from the battle file)
+        lost = storage.read_index()
+        storage._write_json(paths.index_file(), [e for e in lost if str(e["id"]) != "5003"])
+        check("storage: reindex_missing restores an entry with its acc / accName", storage.reindex_missing() == 1
+              and [(e["acc"], e["accName"]) for e in storage.read_index() if str(e["id"]) == "5003"] ==
+              [(B, u"E6aHaT")])
+
+        # ---- per account summary / session / baseline: accounts are never mixed ----
+        idx = storage.read_index()
+        smy_a, smy_b = snapshot.summary(A, idx), snapshot.summary(B, idx)
+        check("snapshot: A overall = its KTTC baseline + its captures since (7000 + 3), B has none -> captures only",
+              smy_a["overall"]["battles"] == 7003 and smy_a["overall"]["source"] == "baseline"
+              and smy_b["overall"]["battles"] == 2 and smy_b["overall"]["source"] == "captures", (smy_a, smy_b))
+        check("snapshot: the session of an account is the run of ITS OWN battles (B's battle 20 min after A's first "
+              "one does not join A's session; the 25 h gap ends B's)",
+              snapshot.session_start(A, idx) == t0 and smy_a["session"]["battles"] == 3
+              and smy_a["session"]["start"] == t0 and snapshot.session_start(B, idx) == t0 + 90000
+              and smy_b["session"]["battles"] == 1, (smy_a.get("session"), smy_b.get("session")))
+        check("snapshot: an unknown account has no summary and no session",
+              snapshot.summary("999", idx) == {} and snapshot.session_start("999", idx) is None)
+        tried = []
+        from statcollector import kttc_api
+        orig_fb = kttc_api.fetch_baseline
+        kttc_api.fetch_baseline = lambda aid: tried.append(aid) or None
+        try:
+            snapshot.ensure_baseline(B)
+            snapshot.ensure_baseline(B)
+            check("snapshot: an account KTTC has no data for is tried once, the failure is remembered (24 h)",
+                  tried == [B] and snapshot.read_baseline(B) is None
+                  and snapshot._load("_baseline_" + B + ".json").get("tried"), tried)
+            b = snapshot._load("_baseline_" + B + ".json")
+            b["tried"] -= 2 * 86400
+            snapshot._save("_baseline_" + B + ".json", b)
+            snapshot.ensure_baseline(B)
+            check("snapshot: ... and tried again after a day", tried == [B, B], tried)
+            snapshot.ensure_baseline(A)
+            check("snapshot: an account that already has its baseline is never fetched again", tried == [B, B], tried)
+        finally:
+            kttc_api.fetch_baseline = orig_fb
+
+        # ---- MoE capture is labelled with the account logged in at that moment ----
+        accounts.set_current(B, u"E6aHaT")
+        moe_snapshot._last_values.clear()
+        moe_snapshot._last_acc[0] = None
+        moe_snapshot._append("uk:GB1_B", 12.0, 120.0, accounts.current_id())
+        accounts.set_current(A)
+        moe_snapshot._append("ussr:R10_A", 52.0, 1020.0, accounts.current_id())
+        rows = moe_snapshot.read_snapshots()
+        check("moe_snapshot: new rows carry the account they were read for", rows[-2]["acc"] == B and rows[-1]["acc"] == A,
+              rows[-2:])
+        check("moe_snapshot: read_snapshots(acc) filters", all(r["acc"] == B for r in moe_snapshot.read_snapshots(B))
+              and len(moe_snapshot.read_snapshots(A)) + len(moe_snapshot.read_snapshots(B)) == len(rows))
+        moe_snapshot._last_values["x"] = (1.0, 2.0)
+        moe_snapshot._last_acc[0] = B
+        moe_snapshot._same_account()
+        check("moe_snapshot: a login of another account forgets the remembered readings",
+              moe_snapshot._last_values == {} and moe_snapshot._last_acc[0] == A)
+
+        # ---- hidden flag: ui_prefs (config folder), not data/ ----
+        check("accounts: nobody is hidden by default", not accounts.is_hidden(A) and not accounts.is_hidden(B))
+        check("accounts: set_hidden stores the flag in ui_prefs.json next to config.json",
+              accounts.set_hidden(B, True) and accounts.is_hidden(B) and not accounts.is_hidden(A)
+              and os.path.isfile(os.path.join(paths.config_dir(), "ui_prefs.json"))
+              and "acc_hidden:" + B in json.load(io.open(os.path.join(paths.config_dir(), "ui_prefs.json"), "r",
+                                                         encoding="utf-8"))
+              and "acc_hidden" not in " ".join(os.listdir(paths.data_dir())))
+
+        # ---- the report contract ----
+        accounts.set_current(A)
+        out1 = report_export.write_report(background=False)
+        h1 = io.open(out1, "r", encoding="utf-8").read()
+        a0 = h1.index("window.__DATA__=") + 16
+        D = json.loads(h1[a0:h1.index(";</script>", a0)])
+        check("report: D.accounts = [{id, name, hidden, battles, last}] newest activity first",
+              [(a["id"], a["name"], a["hidden"], a["battles"]) for a in D["accounts"]] ==
+              [(B, u"E6aHaT", True, 2), (A, u"Maxastish", False, 3)]
+              and set(D["accounts"][0]) == {"id", "name", "hidden", "battles", "last"}
+              and D["accounts"][0]["last"] == t0 + 90000, D["accounts"])
+        check("report: currentAccount = the logged-in one, defaultAccount follows it",
+              D["currentAccount"] == A and D["defaultAccount"] == A, (D["currentAccount"], D["defaultAccount"]))
+        check("report: every index entry carries acc (text), names are not repeated per row",
+              sorted((e["id"], e["acc"]) for e in D["index"]) ==
+              [("5001", A), ("5002", A), ("5003", B), ("5004", A), ("5005", B)]
+              and not any("accName" in e for e in D["index"]))
+        check("report: byAccount[id] = {aggregate, summary, baseline} of that account only",
+              D["byAccount"][A]["aggregate"]["battles"] == 3 and D["byAccount"][B]["aggregate"]["battles"] == 2
+              and D["byAccount"][A]["summary"]["overall"]["battles"] == 7003
+              and D["byAccount"][B]["summary"]["overall"]["source"] == "captures"
+              and D["byAccount"][A]["baseline"]["battles"] == 7000 and D["byAccount"][B]["baseline"] is None,
+              sorted(D["byAccount"][A]))
+        check("report: moeSnapshots rows carry acc", D["moeSnapshots"] and all(r.get("acc") for r in D["moeSnapshots"]))
+        check("report: lazy.heat is {acc: {geo: {f, sig}}}, lazy.players is {acc: {f, sig}}",
+              set(D["lazy"]["heat"]) == {A, B} and D["lazy"]["heat"][A]["29_el_hallouf"]["f"] ==
+              "heat-" + A + "-29_el_hallouf.js" and D["lazy"]["players"][B]["f"] == "players-" + B + ".js"
+              and "aggregate" not in D and "summary" not in D, sorted(D["lazy"]))
+        ldir1 = report_export.lazy_dir()
+        pa = read_lazy_js(os.path.join(ldir1, "players-" + A + ".js"))
+        pb = read_lazy_js(os.path.join(ldir1, "players-" + B + ".js"))
+        check("report: players-<acc>.js carries only that account's players (+ trailing account id)",
+              pa[3] == A and pb[3] == B and pa[2]["seen"]["200"]["met"] == 3 and pb[2]["seen"]["200"]["met"] == 2)
+        ha = read_lazy_js(os.path.join(ldir1, D["lazy"]["heat"][A]["29_el_hallouf"]["f"]))
+        hb = read_lazy_js(os.path.join(ldir1, D["lazy"]["heat"][B]["29_el_hallouf"]["f"]))
+        check("report: heat-<acc>-<geo>.js is that account's heat map (+ trailing account id)",
+              ha[4] == A and hb[4] == B and ha[3]["battles"] == 3 and hb[3]["battles"] == 2)
+        check("report: the day files stay shared (both accounts' battles of a day in one file)",
+              all(os.path.isfile(os.path.join(ldir1, k + ".js")) for k in D["lazy"]["days"])
+              and sum(d["n"] for d in D["lazy"]["days"].values()) == 5)
+        # the account logged in but with no battles yet still gets an entry (and an empty players file)
+        accounts.set_current("777")
+        D2 = report_export.build_data(report_export._make_plan())
+        check("report: the logged-in account without battles is listed (empty byAccount block)",
+              [a["id"] for a in D2["accounts"]][-1] == "777" and D2["accounts"][-1]["battles"] == 0
+              and D2["byAccount"]["777"]["summary"] == {} and D2["currentAccount"] == "777", D2["accounts"])
+        accounts.set_current(A)
+
+        # ---- opening: ?acc= for the browser / app window, dashAcc for the Gameface view ----
+        check("ingame_dashboard: the file URL carries ?acc=<id> (digits only)",
+              ingame_dashboard._file_url("C:\\r\\index.html", A) == "file:///C:/r/index.html?acc=" + A
+              and ingame_dashboard._file_url("C:\\r\\index.html") == "file:///C:/r/index.html"
+              and "acc=" not in ingame_dashboard._file_url("C:\\r\\index.html", "1;rm"))
+        import webbrowser
+        import subprocess as _sp
+        opened, popen_calls = [], []
+        orig_wb, orig_dbc, orig_popen = webbrowser.open, hotkey._default_browser_command, _sp.Popen
+        webbrowser.open = lambda url, *a, **k: opened.append(url) or True
+        _sp.Popen = lambda cmd, *a, **k: popen_calls.append(cmd)
+        try:
+            hotkey._default_browser_command = lambda url: u'"C:\\b\\chrome.exe" --single-argument ' + url
+            hotkey._open(os.path.join(root1, "index.html"), A)
+            check("hotkey: F9 starts the default browser itself with the URL of the logged-in account's page",
+                  len(popen_calls) == 1 and not opened
+                  and str(popen_calls[0]).endswith("index.html?acc=" + A) and "file:///" in str(popen_calls[0]),
+                  popen_calls)
+            hotkey._default_browser_command = lambda url: None
+            hotkey._open(os.path.join(root1, "index.html"), A)
+            check("hotkey: ... or webbrowser when the registry has no browser command", len(opened) == 1
+                  and opened[0].startswith("file:///") and opened[0].endswith("index.html?acc=" + A), opened)
+            check("hotkey: the registered browser command gets the URL in place of %1 / %L (env vars expanded)",
+                  hotkey._fill_browser_command(u'"C:\\x\\c.exe" --single-argument %1', u"file:///a?acc=5")
+                  == u'"C:\\x\\c.exe" --single-argument file:///a?acc=5'
+                  and hotkey._fill_browser_command(u'"C:\\x\\c.exe" "%L"', u"U") == u'"C:\\x\\c.exe" "U"'
+                  and hotkey._fill_browser_command(u'"C:\\x\\c.exe"', u"U") is None)
+        finally:
+            webbrowser.open, hotkey._default_browser_command, _sp.Popen = orig_wb, orig_dbc, orig_popen
+        orig_cfg = config_mod._cfg.get("ingame_dashboard_mode")
+        config_mod._cfg["ingame_dashboard_mode"] = "gameface"
+        try:
+            gameface_widget._prepare_dashboard()
+            report_export.wait_lazy(60)
+            check("gameface_widget: the view model gets the logged-in account (model.dashAcc -> window.__SC_ACC)",
+                  gameface_widget._dash_acc == A and gameface_widget._dash_url, gameface_widget._dash_acc)
+        finally:
+            config_mod._cfg["ingame_dashboard_mode"] = orig_cfg
+            ingame_dashboard.shutdown()
+            gameface_widget._dash_url = gameface_widget._dash_acc = None
+
+        # ---- single account, a pruned battle: the old stores are MOVED, nothing is lost ----
+        root2 = os.path.join(work, "acc_single")
+        os.makedirs(root2)
+        os.chdir(root2)
+        accounts.reset_for_tests()
+        ui_prefs.reset_cache_for_tests()
+        recs2 = [_acc_fake_battle(rec, 6001 + i, A, t0 + i * 100, u"Anon" + str(i), u"Maxastish") for i in range(4)]
+        idx_old, agg_old = _acc_make_legacy(root2, recs2, extra_agg_battles=250, prune=(6001, 6002))
+        storage.maybe_rebuild()
+        idx = storage.read_index()
+        check("migrate: pruned entries of a single account stay (accGuess from the neighbours) and their stores are "
+              "kept as they were (aggregate 254, not 2)",
+              len(idx) == 4 and all(e["acc"] == A for e in idx) and sum(1 for e in idx if e.get("accGuess")) == 2
+              and storage.read_aggregate(A)["battles"] == 254
+              and storage.read_aggregate(A)["schemaVersion"] == storage.AGGREGATE_SCHEMA_VERSION
+              and len(storage.read_players_seen(A)) == 4, [(e["id"], e.get("accGuess")) for e in idx])
+        d1 = _dir_digest(paths.data_dir())
+        storage.maybe_rebuild()
+        check("migrate: idempotent in the single-account (move) case too", _dir_digest(paths.data_dir()) == d1)
+        # a legacy file that comes back later (an old backup was restored) is archived apart and removed again
+        storage._write_json(os.path.join(paths.snapshots_dir(), "_session.json"), {"ts": t0})
+        again = migrate_accounts.run()
+        arcs = sorted(d for d in os.listdir(paths.data_dir()) if d.startswith(migrate_accounts.ARCHIVE_DIR))
+        check("migrate: legacy files that reappear after a finished migration are archived in a new folder and dropped",
+              again and len(arcs) == 2 and migrate_accounts._legacy_files() == []
+              and os.path.isfile(os.path.join(paths.data_dir(), arcs[1], "snapshots", "_session.json")), arcs)
+
+        # ---- partly wiped: battle files + a stale aggregate but no index (the user deleted index.json) ----
+        root3 = os.path.join(work, "acc_partial")
+        os.makedirs(root3)
+        os.chdir(root3)
+        accounts.reset_for_tests()
+        recs3 = [_acc_fake_battle(rec, 7001, A, t0, u"x", u"Maxastish"), _acc_fake_battle(rec, 7002, B, t0 + 50, u"E6aHaT")]
+        _acc_make_legacy(root3, recs3)
+        os.remove(paths.index_file())
+        storage.maybe_rebuild()    # no index: nothing can be labelled, the old stores wait / are archived
+        check("migrate: no index -> nothing is rewritten wrongly (the index file is not invented)",
+              not os.path.isfile(paths.index_file()) or storage.read_index() == [])
+        added = storage.reindex_missing()
+        if added:
+            storage.rebuild_all()
+        idx = storage.read_index()
+        check("migrate: the lost index comes back from the battle files with each battle's own account",
+              added == 2 and sorted((e["id"], e["acc"]) for e in idx) == [("7001", A), ("7002", B)],
+              [(e["id"], e.get("acc")) for e in idx])
+        storage.maybe_rebuild()
+        check("migrate: ... and the per-account stores follow (1 + 1 battles)",
+              storage.read_aggregate(A)["battles"] == 1 and storage.read_aggregate(B)["battles"] == 1)
+
+        # ---- save_battle: a live battle goes to its own account's stores, not the logged-in one's ----
+        root4 = os.path.join(work, "acc_live")
+        os.makedirs(root4)
+        os.chdir(root4)
+        accounts.reset_for_tests()
+        accounts.set_current(B)           # B is logged in now ...
+        live = _acc_fake_battle(rec, 8001, A, t0, u"Anon", u"Maxastish")
+        live["acc"] = A                   # ... but the battle was A's (results.parse took it from the capture)
+        storage.save_battle(live)
+        check("storage: a battle is stored under its OWN account, not the logged-in one",
+              storage.read_aggregate(A)["battles"] == 1 and storage.read_aggregate(B)["battles"] == 0
+              and storage.read_index()[0]["acc"] == A and storage.read_index()[0]["accName"] == u"Maxastish"
+              and accounts.known_name(A) == u"Maxastish")
+        nameless = _acc_fake_battle(rec, 8002, A, t0 + 10, u"Anon", None)
+        nameless.pop("acc", None)
+        nameless["personal"]["accountId"] = None
+        storage.save_battle(nameless)
+        e2 = [e for e in storage.read_index() if str(e["id"]) == "8002"][0]
+        check("storage: a record that names no owner gets the logged-in account and is flagged accGuess (never 0)",
+              e2["acc"] == B and e2.get("accGuess") is True, e2.get("acc"))
+        part = _acc_fake_battle(rec, 8003, A, t0 + 20, u"RandomFake", None, partial=True)
+        part["accName"] = u"RandomFake"
+        storage.save_battle(part)
+        check("accounts: a partial (service-channel) record never replaces the account's known name",
+              accounts.known_name(A) == u"Maxastish")
+
+        # ---- capture: the owner is written at avatar ready and survives a later login ----
+        main_for_acc = __import__("statcollector.main", fromlist=["_my_account_id"])
+        old_acc = main_for_acc._my_account_id
+        cap = {"accountId": None}
+        main_for_acc._my_account_id = int(A)
+        accounts.reset_for_tests()
+        try:
+            bc._capture_owner(cap, None)
+            main_for_acc._my_account_id = int(B)     # the user logs into B afterwards (an early exit is pulled later)
+            accounts.set_current(B)
+            bc._capture_owner(cap, None)
+            check("battle_capture: cap['accountId'] is written once at avatar ready and never overwritten",
+                  cap["accountId"] == A, cap)
+        finally:
+            main_for_acc._my_account_id = old_acc
+            accounts.reset_for_tests()
+    finally:
+        os.chdir(old_cwd)
+        accounts.reset_for_tests()
+        ui_prefs.reset_cache_for_tests()
 
 
 def main():
@@ -930,6 +1374,9 @@ def main():
     finally:
         main_mod._greet, main_mod._resolve_account_id = orig_greet, orig_resolve
         main_mod._greeted_account_id = None
+        main_mod._my_account_id = None
+        from statcollector import accounts as _acc_reset
+        _acc_reset.reset_for_tests()   # the two fake logins above must not leak into the storage checks below
 
     # modsListApi (a real third-party mod some users have installed) is an
     # optional integration - gui.modsListApi doesn't exist outside a real
@@ -1170,7 +1617,7 @@ def main():
     check("storage: players_seen 'types' bucket uses the combined label, "
           "matching the Бои/Сводка filter's own granularity",
           seen999.get("types", {}).get(u"Случайный бой (Штурм)") == 1, seen999.get("types"))
-    storage._write_json(storage._players_seen_file(), seen_before_assault_test)  # restore
+    storage._write_json(storage._players_seen_file("100"), seen_before_assault_test)  # restore
     check("results: stream merged", rec["stream"]["deathAt"] == 26.0 and len(rec["stream"]["route"]) == 5)
     hm = storage.read_heatmaps()
     check("storage: heatmap accumulated", "29_el_hallouf" in hm and len(hm) == 1)
@@ -1232,8 +1679,11 @@ def main():
     check("snapshot: _own_totals_since is zeroed out, not crashed, when nothing qualifies in the window",
           totals_none == {"battles": 0, "wins": 0, "damage_dealt": 0, "wn8": None}, totals_none)
 
-    check("snapshot: summary() is empty until the one-time baseline exists",
-          snapshot.summary() == {})
+    smy0 = snapshot.summary("100")
+    check("snapshot: without a baseline summary() is the captured battles alone and says so",
+          smy0["overall"]["battles"] == 2 and smy0["overall"]["source"] == "captures", smy0.get("overall"))
+    check("snapshot: summary() of an account with neither baseline nor battles is empty",
+          snapshot.summary("424242") == {})
 
     baseline_calls = []
     orig_fetch_baseline = kttc_api.fetch_baseline
@@ -1242,19 +1692,22 @@ def main():
     try:
         snapshot.ensure_baseline(100)
         check("snapshot: ensure_baseline fetches and saves on first call",
-              baseline_calls == [100], baseline_calls)
+              baseline_calls == ["100"], baseline_calls)
         snapshot.ensure_baseline(100)
         check("snapshot: ensure_baseline is a no-op once a baseline already exists on disk",
-              baseline_calls == [100], baseline_calls)
+              baseline_calls == ["100"], baseline_calls)
     finally:
         kttc_api.fetch_baseline = orig_fetch_baseline
     # ensure_baseline() stamps real "now" as the baseline's ts - force it
     # back before both sample battles so they count as "since baseline"
     # (the sample battles carry fixed historical timestamps, real "now" in
     # this test run is long after them).
-    saved_baseline = snapshot._load(snapshot._BASELINE_FILE)
+    saved_baseline = snapshot._load("_baseline_100.json")
+    check("snapshot: the baseline is saved per account (_baseline_<id>.json) with the account id",
+          saved_baseline and saved_baseline.get("account_id") == 100 and saved_baseline.get("battles") == 1000,
+          saved_baseline)
     saved_baseline["ts"] = rec["startedAt"] - 100
-    snapshot._save(snapshot._BASELINE_FILE, saved_baseline)
+    snapshot._save("_baseline_100.json", saved_baseline)
 
     smy = snapshot.summary()
     check("snapshot: summary() overall = baseline + everything captured since baseline.ts",
@@ -1287,8 +1740,8 @@ def main():
     try:
         config_mod._cfg["kttc_enabled"] = False
         plan0 = report_export._make_plan()
-        check("report_export: plan knows the stats sources are off", plan0["players"]["stats_on"] is False)
-        report_export._build_players(plan0["players"], 0, False)
+        check("report_export: plan knows the stats sources are off", plan0["players"]["100"]["stats_on"] is False)
+        report_export._build_players(plan0["players"]["100"], 0, False)
         check("report_export: player cache never read when neither stats source is configured",
               pc_calls == [], pc_calls)
     finally:
@@ -1309,7 +1762,13 @@ def main():
     check("report: index length 2", len(blob["index"]) == 2)
     check("report: no battles/playersSeen/playerCache/heatmaps blocks in index.html",
           not any(k in blob for k in ("battles", "playersSeen", "playerCache", "heatmaps")), sorted(blob))
-    check("report: aggregate present", blob["aggregate"]["battles"] == 2)
+    check("report: per-account aggregate present (no top-level aggregate / summary any more)",
+          blob["byAccount"]["100"]["aggregate"]["battles"] == 2 and "aggregate" not in blob and "summary" not in blob,
+          sorted(blob))
+    check("report: accounts / currentAccount / defaultAccount",
+          [(a["id"], a["battles"], a["hidden"]) for a in blob["accounts"]] == [("100", 2, False)]
+          and blob["defaultAccount"] == "100" and blob["currentAccount"] is None
+          and all(e["acc"] == "100" and "accName" not in e for e in blob["index"]), blob["accounts"])
     check("report: moeSnapshots present as a list (empty outside a real client)",
           isinstance(blob.get("moeSnapshots"), list), blob.get("moeSnapshots"))
 
@@ -1332,19 +1791,21 @@ def main():
     man = json.load(io.open(os.path.join(ldir, ".manifest.json"), "r", encoding="utf-8"))
     check("lazy: .manifest.json records the signature of every generated file",
           man["days"][day1]["sig"] == lz["days"][day1]["sig"] and man["fmt"] == report_export.LAZY_FORMAT
-          and (not lz["heat"] or all(g in man["heat"] for g in lz["heat"])) and man["players"]["sig"] == lz["players"]["sig"],
+          and all(a + "/" + g in man["heat"] for a, gs in lz["heat"].items() for g in gs)
+          and man["players"]["100"]["sig"] == lz["players"]["100"]["sig"],
           sorted(man))
     geo = "29_el_hallouf"
-    check("lazy: heat map of a map has its own file + manifest entry", geo in lz["heat"]
-          and os.path.isfile(os.path.join(ldir, lz["heat"][geo]["f"])), lz["heat"])
-    heat_args = read_lazy_js(os.path.join(ldir, lz["heat"][geo]["f"]))
-    check("lazy: heat file = (geometry, signature, generated-at, heat map)",
-          heat_args[0] == geo and heat_args[1] == lz["heat"][geo]["sig"] and heat_args[3].get("geometry") == geo
-          and len(heat_args[3]["route"]) == 64 * 64, heat_args[:2])
-    pl_args = read_lazy_js(os.path.join(ldir, "players.js"))
-    check("lazy: players file = (signature, generated-at, {seen, cache})",
-          pl_args[0] == lz["players"]["sig"] and set(pl_args[2]) == set(["seen", "cache"])
-          and len(pl_args[2]["seen"]) == len(storage.read_players_seen()) > 0, [type(a).__name__ for a in pl_args])
+    check("lazy: heat map of an (account, map) has its own file + manifest entry", geo in lz["heat"]["100"]
+          and os.path.isfile(os.path.join(ldir, lz["heat"]["100"][geo]["f"])), lz["heat"])
+    heat_args = read_lazy_js(os.path.join(ldir, lz["heat"]["100"][geo]["f"]))
+    check("lazy: heat file = (geometry, signature, generated-at, heat map, account)",
+          heat_args[0] == geo and heat_args[1] == lz["heat"]["100"][geo]["sig"] and heat_args[3].get("geometry") == geo
+          and len(heat_args[3]["route"]) == 64 * 64 and heat_args[4] == "100", heat_args[:2])
+    pl_args = read_lazy_js(os.path.join(ldir, "players-100.js"))
+    check("lazy: players file = (signature, generated-at, {seen, cache}, account)",
+          pl_args[0] == lz["players"]["100"]["sig"] and set(pl_args[2]) == set(["seen", "cache"])
+          and len(pl_args[2]["seen"]) == len(storage.read_players_seen("100")) > 0 and pl_args[3] == "100",
+          [type(a).__name__ for a in pl_args])
 
     LAZY_ARGS.update(rec=rec, ldir=ldir, lz=lz, day1=day1, geo=geo)
 
@@ -1753,7 +2214,7 @@ def main():
     stale_agg = storage._blank_totals()
     del stale_agg["bondsSum"]
     stale_agg["byType"] = {}
-    storage._write_json(storage.paths.aggregate_file(), stale_agg)
+    storage._write_json(storage.paths.aggregate_file("100"), stale_agg)
     rec4 = json.loads(json.dumps(rec))
     rec4["id"] = 999004
     rec4["startedAt"] = rec["startedAt"] + 10800
@@ -1771,8 +2232,8 @@ def main():
     # stuck stale while index.json (and the individual battle files) kept
     # growing normally - maybe_rebuild() should replay everything and catch
     # the derived stores back up to the full index.
-    storage._write_json(storage.paths.aggregate_file(), stale_agg)
-    storage._write_json(storage._players_seen_file(), {})
+    storage._write_json(storage.paths.aggregate_file("100"), stale_agg)
+    storage._write_json(storage._players_seen_file("100"), {})
     idx_len = len(storage.read_index())
     storage.maybe_rebuild()
     agg5 = storage.read_aggregate()
@@ -2139,6 +2600,14 @@ def main():
         check("early exit: death taken from the capture", pp["survived"] is False)
         check("early exit: other players' damage is unknown too",
               all(pl["damage"] is None for t in prec["teams"].values() for pl in t["players"]))
+        prec_b = results_mod.parse_service_channel(svc, seed, capture=dict(svc_cap, accountId="100"), my_account_id=555)
+        check("early exit: an early-exit battle of account 100 pulled after logging into 555 stays account 100's "
+              "(cap['accountId'] wins over the current login)",
+              prec_b and prec_b["acc"] == "100" and prec_b["personal"]["accountId"] == 100,
+              prec_b and (prec_b.get("acc"), prec_b["personal"]["accountId"]))
+        prec_c = results_mod.parse_service_channel(svc, seed, capture=dict(svc_cap, accountId=None), my_account_id=555)
+        check("early exit: without a captured owner the logged-in account is used (as before)",
+              prec_c and prec_c["acc"] == "555", prec_c and prec_c.get("acc"))
         ent = storage._index_entry(prec, "2026-10/4242.json.gz")
         check("early exit: index entry carries partial + empty dmg",
               ent.get("partial") is True and ent["dmg"] is None and ent["xp"] == 1500, ent)
@@ -2626,6 +3095,7 @@ def main():
     check("results: an early exit (service-channel summary) keeps markBefore too",
           prec_mb and prec_mb.get("partial") and prec_mb.get("markBefore") == mb_val)
     missing_checks(work)
+    accounts_checks(work, rec)
 
     lazy_incremental_checks(**LAZY_ARGS)
 

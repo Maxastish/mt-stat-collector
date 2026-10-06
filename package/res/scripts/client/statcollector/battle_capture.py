@@ -91,6 +91,8 @@ def _new_capture():
         "startedAt": int(time.time()),
         "team": None,
         "playerVehicleID": None,
+        "accountId": None,          # the account that PLAYS this battle (text dbid), written at avatar ready: results
+                                    # of an early exit are pulled after logging into another account (see accounts.py)
         "vehicleIdToAccount": {},
         "vehicleIdToTeam": {},
         "accountToTcd": {},
@@ -215,6 +217,7 @@ def _on_avatar_ready():
         if arena is None:
             return
         cap["team"] = getattr(player, "team", cap.get("team"))
+        _capture_owner(cap, player)
         vehicles = _refresh_roster(cap, player) or {}
         logs.note("battle_capture: roster of {0} vehicles, playerVehicleID={1!r}",
                   len(vehicles), cap.get("playerVehicleID"))
@@ -230,6 +233,23 @@ def _on_avatar_ready():
         BigWorld.callback(3.0, _capture_spawn)
     except Exception:
         logs.exception("battle_capture: _on_avatar_ready")
+
+
+def _capture_owner(cap, player):
+    """Remember WHO plays this battle (cap["accountId"], text dbid) while it is certain - at avatar ready the garage's
+    login is still the account that entered the battle. Never overwritten later: an early-exit battle is pulled after
+    the user logged into another account, and that login must not become its owner (results.parse prefers this)."""
+    try:
+        if cap.get("accountId"):
+            return
+        from statcollector import accounts
+        acc = accounts.norm(_my_account_id(player))
+        if acc:
+            cap["accountId"] = acc
+        else:
+            logs.warn("battle_capture: owner account of this battle could not be resolved")
+    except Exception:
+        logs.exception("battle_capture: _capture_owner")
 
 
 def _my_tcd(cap, vehicles):
@@ -750,13 +770,19 @@ def _my_account_id(player):
             return v
     except Exception:
         pass
-    for attr in ("databaseID", "id"):
-        try:
-            v = getattr(player, attr, None)
-            if v:
-                return v
-        except Exception:
-            pass
+    try:
+        from statcollector import accounts
+        v = accounts.current_id()   # what the garage resolved (accounts.set_current), else a live lookup
+        if v:
+            return v
+    except Exception:
+        pass
+    try:
+        v = getattr(player, "databaseID", None)   # NOT the entity "id": that is no database id
+        if v:
+            return v
+    except Exception:
+        pass
     try:
         from account_helpers import getAccountDatabaseID
         return getAccountDatabaseID()

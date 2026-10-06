@@ -66,8 +66,24 @@ from statcollector import logs
 from statcollector import paths
 
 _installed = False
-_last_values = {}
+_last_values = {}      # tank name -> (damageRating %, movingAvgDamage) of the account logged in (see _same_account)
+_last_acc = [None]
 _no_data_logged = set()
+KEEP_PER_ACCOUNT = 5000
+
+
+def _same_account():
+    """The id of the logged-in account; forgets the remembered readings when it changed (a tank's mark belongs to
+    the account's dossier - the same tank on another account is a different reading)."""
+    try:
+        from statcollector import accounts
+        acc = accounts.current_id()
+    except Exception:
+        acc = None
+    if acc != _last_acc[0]:
+        _last_acc[0] = acc
+        _last_values.clear()
+    return acc
 
 
 def _log_no_data_once(tank, reason):
@@ -211,20 +227,31 @@ def _capture_from_dossier(name, dossier):
     # skip re-logging the exact same reading (idle tech-tree browsing
     # re-selects the same tank without anything actually changing) - only
     # real changes (post-battle recompute) get a new entry.
+    acc = _same_account()
     last = _last_values.get(name)
     if last == (rating, avg_damage):
         return
     _last_values[name] = (rating, avg_damage)
-    _append(name, rating, avg_damage)
+    _append(name, rating, avg_damage, acc)
 
 
-def _append(tank, damage_rating, moving_avg_damage):
+def _append(tank, damage_rating, moving_avg_damage, acc=None):
+    """One reading of one tank's mark, labelled with the account it was read for (``acc``: the one logged in now).
+    Read at capture time on purpose - the garage's login can change between a battle and the next garage visit."""
     path = _log_file()
     log = _read_json(path, [])
-    log.append({"ts": int(time.time()), "tank": tank,
-                "damageRating": damage_rating, "movingAvgDamage": moving_avg_damage})
-    if len(log) > 5000:
-        log = log[-5000:]
+    row = {"ts": int(time.time()), "tank": tank,
+           "damageRating": damage_rating, "movingAvgDamage": moving_avg_damage}
+    try:
+        from statcollector import accounts
+        owner = accounts.norm(acc) or accounts.default_id()
+        if owner:
+            row["acc"] = owner
+    except Exception:
+        pass
+    log.append(row)
+    if len(log) > KEEP_PER_ACCOUNT:
+        log = _trim(log)
     _write_json(path, log)
     # logs.note()'s formatter stringifies every arg before .format() runs (so
     # a bare non-ASCII value never blows up the call), which means format
@@ -237,8 +264,25 @@ def _log_file():
     return os.path.join(paths.data_dir(), "moe_snapshots.json")
 
 
-def read_snapshots():
-    return _read_json(_log_file(), [])
+def _trim(log):
+    """Keep the newest KEEP_PER_ACCOUNT rows of EACH account (a busy account must not evict another's history)."""
+    seen = {}
+    out = []
+    for row in reversed(log):
+        k = row.get("acc")
+        seen[k] = seen.get(k, 0) + 1
+        if seen[k] <= KEEP_PER_ACCOUNT:
+            out.append(row)
+    out.reverse()
+    return out
+
+
+def read_snapshots(acc=None):
+    """Every reading (rows carry ``acc``), or only those of one account when ``acc`` is given."""
+    log = _read_json(_log_file(), [])
+    if acc is None:
+        return log
+    return [r for r in log if str(r.get("acc")) == str(acc)]
 
 
 def _read_json(path, default):
