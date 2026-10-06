@@ -232,6 +232,33 @@ check('class icon size is ONE variable used in longhands', /\.cls-icon\{[^}]*wid
   check('gf_battle: default list -> the same widths as before the gear existed', J(fw(fr.rows[0])) === J(['11 1 0', '9 1 0', '80px', '58px', '62px', '80px', '166px', '70px', '100px', '50px']), J(fw(fr.rows[0])));
   delete global.rosterVisibleCols;
 }
+// Карты tab (gear, task 11): the stat rows of a map tile follow the configurable list - run the dashboard's own source
+{
+  const ga = big.indexOf('// ---- configurable columns (gear)'), gb = big.indexOf('// ---- end configurable columns ----');
+  const ma = big.indexOf('// ---- map tile stats (gear)'), mb = big.indexOf('// ---- end map tile stats ----');
+  check('map tile stats block found in the dashboard script', ma > 0 && mb > ma && ga > 0 && gb > ga);
+  const store = { m: {}, getItem(k) { return k in this.m ? this.m[k] : null; }, setItem(k, v) { this.m[k] = String(v); }, removeItem(k) { delete this.m[k]; } };
+  const sb = { esc: s => String(s), localStorage: store, fmtCount: n => String(n), wrColor: () => '#w', wn8Color: () => '#n', num: n => String(n) };
+  vm.createContext(sb);
+  vm.runInContext(big.slice(ga, gb) + big.slice(ma, mb) + '\nthis.__m={MT_DEFS,mtStatsHtml,mtDotPos,ccRegister,ccVisible,ccSetShown,ccMove,ccReset};', sb);
+  const M = sb.__m, J = JSON.stringify;
+  M.ccRegister('maptiles', M.MT_DEFS);
+  const ms = { wr: 66.7, avgWn8: 1178, avgDmg: 2345, spawnDot: [0.25, 0.9] }, ms2 = { wr: 33.3, avgWn8: null, avgDmg: null, spawnDot: null };
+  const rows = h => (h.match(/<div class="mt-row">[^<]*<b/g) || []).map(x => x.replace(/<div class="mt-row">|<b/g, ''));
+  check('map tile: default rows are exactly боёв / побед / WN8 (урон is off by default), the dot is on', J(M.ccVisible('maptiles')) === '["n","wr","wn8","spawn"]' && J(rows(M.mtStatsHtml(3, ms, M.ccVisible('maptiles')))) === '["боёв","побед","WN8"]', J(M.ccVisible('maptiles')));
+  check('map tile: default markup unchanged (values, colours, rounding, dash for no WN8)',
+    M.mtStatsHtml(3, ms, M.ccVisible('maptiles')) === '<div class="mt-row">боёв<b>3</b></div><div class="mt-row">побед<b style="color:#w">67%</b></div><div class="mt-row">WN8<b style="color:#n">1178</b></div>' &&
+    /WN8<b style="color:#n">—<\/b>/.test(M.mtStatsHtml(3, ms2, M.ccVisible('maptiles'))));
+  check('map tile: without stats only the battle count; a map without battles has no rows', J(rows(M.mtStatsHtml(2, null, M.ccVisible('maptiles')))) === '["боёв"]' && M.mtStatsHtml(0, null, M.ccVisible('maptiles')) === '' && M.mtStatsHtml(0, ms, M.ccVisible('maptiles')) === '');
+  M.ccSetShown('maptiles', 'wr', false); M.ccSetShown('maptiles', 'dmg', true); M.ccMove('maptiles', 'dmg', -1); M.ccMove('maptiles', 'dmg', -1);
+  check('map tile: hide / show / reorder is followed by the rows (урон moved before WN8, побед hidden)', J(rows(M.mtStatsHtml(3, ms, M.ccVisible('maptiles')))) === '["боёв","урон","WN8"]' && /урон<b>2345<\/b>/.test(M.mtStatsHtml(3, ms, M.ccVisible('maptiles'))) && /урон<b>—<\/b>/.test(M.mtStatsHtml(3, ms2, M.ccVisible('maptiles'))), J(M.ccVisible('maptiles')));
+  M.ccSetShown('maptiles', 'n', false);
+  check('map tile: the battle count (primary row) cannot be hidden', M.ccVisible('maptiles').indexOf('n') >= 0);
+  M.ccSetShown('maptiles', 'spawn', false);
+  check('map tile: the spawn dot position is clamped, null without a habit / battles', M.ccVisible('maptiles').indexOf('spawn') < 0 && J(M.mtDotPos(3, ms)) === '[25,90]' && M.mtDotPos(3, { spawnDot: [0, 2] })[0] === 4 && M.mtDotPos(3, { spawnDot: [0, 2] })[1] === 96 && M.mtDotPos(3, ms2) === null && M.mtDotPos(0, ms) === null);
+  M.ccReset('maptiles');
+  check('map tile: reset gives the default list again', J(M.ccVisible('maptiles')) === '["n","wr","wn8","spawn"]' && J(M.MT_DEFS.map(d => d.id)) === '["n","wr","wn8","dmg","spawn"]');
+}
 // battle page: platoon grouping (task 14) is a pure function of the record - run the dashboard's own source
 {
   const grab = (name) => { const m = new RegExp('function ' + name + '\\([\\s\\S]*?\\n\\}\\n').exec(big); return m ? m[0] : ''; };
