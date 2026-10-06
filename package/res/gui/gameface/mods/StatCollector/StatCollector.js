@@ -209,6 +209,8 @@
     L('stage 4: scripts');
 
     window.__SC_BASE = base;
+    // the account the game is logged into (gameface_widget -> model.dashAcc): the dashboard opens on it
+    window.__SC_ACC = String((window.model && window.model.dashAcc) || '');
     window.__scStore = makeStore(base, prefs || {});
     // every lazy data file goes through here: timed, so a stall shows up in python.log next to its cause
     window.__SC_FETCH = function (url, okCb, failCb) {
