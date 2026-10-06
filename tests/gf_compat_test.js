@@ -176,6 +176,68 @@ check('class icon size is ONE variable used in longhands', /\.cls-icon\{[^}]*wid
   check('cc: works with a broken localStorage (state kept in memory)', J(C4.ccVisible('p')) === '["a","d"]', J(C4.ccVisible('p')));
   check('cc: gear markup has the label, an inline onclick and no emoji', /cc-gear/.test(C.ccGearHtml('p', 'Колонки')) && /onclick="ccGearClick\('p',this\)"/.test(C.ccGearHtml('p')) && !/[\u{1F300}-\u{1FAFF}⚙]/u.test(C.ccGearHtml('p')));
 }
+// Игроки tab (task 11, players part): one column list drives header / cells / sort, the gear, and the chunked in-game render
+{
+  const ca = big.indexOf('// ---- configurable columns (gear)'), cb = big.indexOf('// ---- end configurable columns ----');
+  const pa = big.indexOf('// ---- the players table:'), pb = big.indexOf('// redraw only the table (gear change, sort');
+  const sa = big.indexOf('// the columns, same idea as BT_COLS / PL_COLS'), sb2 = big.indexOf('function openPlayer(');
+  check('players / shared-battles column blocks found in the dashboard script', pa > 0 && pb > pa && sa > 0 && sb2 > sa);
+  const mem = () => { const m = {}; return { m, getItem: k => (k in m ? m[k] : null), setItem: (k, v) => { m[k] = String(v); }, removeItem: k => { delete m[k]; } }; };
+  const st = mem(), win = {};
+  const sb = { window: win, localStorage: st, PSORT: { k: 'met', dir: -1 }, esc: x => String(x), num: x => String(x), fmtDate: x => 'D' + x, wrCell: x => 'WR' + x, wn8Cell: x => 'W8' + x,
+    reputationCell: id => '[rep' + id + ']', resultCell: x => String(x), tankValCell: x => String(x), FULL_COUNT: 10, plColsChanged: () => {}, document: { getElementById: () => null } };
+  vm.createContext(sb);
+  vm.runInContext(big.slice(ca, cb) + big.slice(pa, pb) + big.slice(sa, sb2) + '\nthis.__p={PL_COLS,plVisibleCols,plSort,plSortRows,plSlice,plChunkSize,plTableHtml,plTopCount,ccSetShown,ccMove,ccReset,SH_COLS,sharedVisibleCols,sharedBattlesTableHtml,setRows:function(r,n){PL_ROWS=r;PL_SHOWN=n||0;},setSort:function(s){PSORT=s;}};', sb);
+  const P = sb.__p, ids = () => P.plVisibleCols().map(c => c.id).join();
+  check('players: column ids are unique, the default list is the 10 stat columns + Оценка + Действия in today\'s order',
+    new Set(P.PL_COLS.map(c => c.id)).size === P.PL_COLS.length && ids() === 'name,fav,met,ally,enemy,mywr,wr,wn8,dmg,last,rep,act', ids());
+  check('players: default header texts are the old ones (non-breaking spaces kept)',
+    P.PL_COLS.slice(0, 10).map(c => c.title).join('|') === 'Игрок|Любимый танк|Встреч|В команде|Против|% побед со мной|% побед|WN8|Ср. урон|Последний бой' &&
+    P.PL_COLS[10].title === 'Оценка' && P.PL_COLS[11].title === '' && !P.PL_COLS[10].k && !P.PL_COLS[11].k);
+  const rows = []; for (let i = 0; i < 250; i++) rows.push({ id: 'a' + i, name: 'N' + i, clan: i % 2 ? 'C' : '', met: i % 7, ally: 1, enemy: 2, myWr: i % 3 ? 50 : null, winRate: 50, wn8: 1000 + i, avgDamage: 100 + (i * 37) % 251, lastTs: i, favTank: 'T', favTankCount: 2, hidden: false });
+  P.setRows(rows.slice()); P.plSortRows();
+  check('players: default sort = most meetings first', P.plSort().k === 'met' && P.plSort().dir === -1 && sb.PL_ROWS[0].met === 6 && sb.PL_ROWS[249].met === 0);
+  // sorting by a column, then hiding it -> default sort; showing it brings the user's sort back
+  P.setSort({ k: 'avgDamage', dir: -1 }); P.plSortRows();
+  check('players: sort by a visible column acts on the whole list', sb.PL_ROWS[0].avgDamage === 350 && sb.PL_ROWS.every((r, i, a) => i === 0 || (a[i - 1].avgDamage >= r.avgDamage)));
+  P.ccSetShown('players', 'dmg', false); P.plSortRows();
+  check('players: a hidden sorted column falls back to the default sort (PSORT itself kept)', P.plSort().k === 'met' && sb.PSORT.k === 'avgDamage' && sb.PL_ROWS[0].met === 6 && !/Ср\./.test(P.plTableHtml()));
+  P.ccSetShown('players', 'dmg', true); P.plSortRows();
+  check('players: showing it again brings the sort back', P.plSort().k === 'avgDamage' && sb.PL_ROWS[0].avgDamage === 350);
+  // the gear: hide / move -> header and cells follow, name column stays, nosort columns have no data-k
+  P.ccSetShown('players', 'name', false); P.ccSetShown('players', 'ally', false); P.ccSetShown('players', 'rep', false); P.ccMove('players', 'wn8', -1); P.ccMove('players', 'wn8', -1);
+  check('players: gear hides / reorders, the name column cannot be hidden', ids() === 'name,fav,met,enemy,wn8,mywr,wr,dmg,last,act', ids());
+  const html = P.plTableHtml();
+  const nth = (html.match(/<thead><tr>(.*?)<\/tr>/) || [, ''])[1].match(/<th/g).length, ntd = (html.match(/<tr class="clickable"[^>]*>(.*?)<\/tr>/) || [, ''])[1].match(/<td/g).length;
+  check('players: header and cells have one entry per visible column; the actions header is the old empty nosort one', nth === 10 && ntd === 10 && /<th class="nosort"><\/th><\/tr>/.test(html) && /data-k="met"/.test(html) && /<td style="position:relative">/.test(html), nth + '/' + ntd);
+  P.ccReset('players');
+  check('players: reset restores the default list', ids() === 'name,fav,met,ally,enemy,mywr,wr,wn8,dmg,last,rep,act');
+  // chunking
+  const sl = P.plSlice;
+  check('chunk: not chunked -> first `cap` rows (the old 1000 cap), the rest is "more"', JSON.stringify(sl(1510, 0, 0, 1000)) === '{"n":1000,"more":510}' && JSON.stringify(sl(300, 0, 0, 1000)) === '{"n":300,"more":0}');
+  check('chunk: first chunk, grows with the remembered count, never past the total, a small list is whole',
+    JSON.stringify(sl(1510, 0, 100, 1000)) === '{"n":100,"more":1410}' && JSON.stringify(sl(1510, 300, 100, 1000)) === '{"n":300,"more":1210}' &&
+    JSON.stringify(sl(1510, 1600, 100, 1000)) === '{"n":1510,"more":0}' && JSON.stringify(sl(40, 0, 100, 1000)) === '{"n":40,"more":0}' && JSON.stringify(sl(0, 0, 100, 1000)) === '{"n":0,"more":0}');
+  check('chunk: automatic only in the game (__SC_FETCH), forced by __SC_PL_CHUNK, off otherwise', P.plChunkSize() === 0 && (win.__SC_FETCH = function () {}, P.plChunkSize() === 100) && (win.__SC_PL_CHUNK = 25, P.plChunkSize() === 25) && (delete win.__SC_FETCH, win.__SC_PL_CHUNK = 0, P.plChunkSize() === 0));
+  win.__SC_PL_CHUNK = 100; P.setRows(rows.slice(), 0); P.plSortRows();
+  let h1 = P.plTableHtml();
+  check('chunk: 100 rows drawn, "Показано 100 из 250" and a "Показать ещё 100" button; the whole list stays in PL_ROWS',
+    (h1.match(/<tr class="clickable"/g) || []).length === 100 && /Показано 100 из 250/.test(h1) && /id="pl-more"[^>]*>Показать ещё 100</.test(h1) && sb.PL_ROWS.length === 250 && / показано 100/.test(P.plTopCount()));
+  P.setRows(sb.PL_ROWS, 200); h1 = P.plTableHtml();
+  check('chunk: the last chunk shows what is left, then no button', /Показано 200 из 250/.test(h1) && /Показать ещё 50</.test(h1) && (P.setRows(sb.PL_ROWS, 300), !/pl-more/.test(P.plTableHtml()) && /Показано 250 из 250/.test(P.plTableHtml())));
+  P.setRows([], 0); h1 = P.plTableHtml();
+  check('chunk: empty selection -> one "нет данных" cell spanning the columns, no counter', /colspan="12" class="empty">нет данных/.test(h1) && !/Показано/.test(h1));
+  win.__SC_PL_CHUNK = 0; P.setRows(rows.concat(rows, rows, rows, rows).slice(0, 1200), 0); h1 = P.plTableHtml();
+  check('browser mode: old 1000-row cap, now with a visible note instead of a silent cut', (h1.match(/<tr class="clickable"/g) || []).length === 1000 && /Показаны первые 1000 из 1200/.test(h1) && !/pl-more/.test(h1));
+  // the profile's shared-battles table
+  check('shared table: 12 columns by default, the date cannot be hidden, titles as before',
+    P.sharedVisibleCols().map(c => c.title).join('|') === 'Дата|Карта|Итог|Команда|Мой танк|Мой урон|Мои фраги|Мой WN8|Его танк|Его урон|Его фраги|Общий WN8');
+  P.ccSetShown('shared', 'map', false); P.ccSetShown('shared', 'date', false);
+  const shRow = { id: 'b1', sameTeam: true, rec: { startedAt: 5, map: { name: 'M' }, result: 'win', personal: { vehicle: { userName: 'mine' }, damage: 1, frags: 2, wn8: 3 } }, theirs: { vehicleName: 'his', damage: 4, frags: 5, stats: { wn8: 6 } } };
+  const sh = P.sharedBattlesTableHtml([shRow]);
+  check('shared table: hidden column leaves header and cell, gear button in the title line, empty list spans the visible columns',
+    !/<th[^>]*>Карта</.test(sh) && (sh.match(/<td>/g) || []).length === 11 && /cc-gear/.test(sh) && /Дата</.test(sh) && /colspan="11"/.test(P.sharedBattlesTableHtml([])));
+}
 // battle page: platoon grouping (task 14) is a pure function of the record - run the dashboard's own source
 {
   const grab = (name) => { const m = new RegExp('function ' + name + '\\([\\s\\S]*?\\n\\}\\n').exec(big); return m ? m[0] : ''; };
