@@ -140,15 +140,20 @@ check('class icon size is ONE variable used in longhands', /\.cls-icon\{[^}]*wid
 // configurable columns (gear, task 11): the pure state logic of the shared helper, run from the dashboard's own source
 {
   const ca = big.indexOf('// ---- configurable columns (gear)'), cb = big.indexOf('// ---- end configurable columns ----');
-  const mkSb = (store) => { const sb = { esc: s => String(s), localStorage: store }; vm.createContext(sb); vm.runInContext(big.slice(ca, cb) + '\nthis.__c={ccRegister,ccVisible,ccResolve,ccMove,ccSetShown,ccReset,ccIsDefault,ccGearHtml,ccPopHtml,CC,ccKey};', sb); return sb.__c; };
+  const mkSb = (store) => { const sb = { esc: s => String(s), localStorage: store }; vm.createContext(sb); vm.runInContext(big.slice(ca, cb) + '\nthis.__c={ccRegister,ccVisible,ccResolve,ccMove,ccSetShown,ccReset,ccIsDefault,ccGearHtml,ccPopHtml,CC,ccKey,ccDropResult,ccInsertIndex,ccHit,ccPlaceItem,ccNudge,setDrag:function(d){CC_DRAG=d;}};', sb); return sb.__c; };
   const mem = () => { const m = {}; return { m, getItem: k => (k in m ? m[k] : null), setItem: (k, v) => { m[k] = String(v); }, removeItem: k => { delete m[k]; } }; };
   const defs = [{ id: 'a', title: 'A', fixed: true }, { id: 'b', title: 'B' }, { id: 'c', title: 'C', def: false }, { id: 'd', title: 'D' }];
   const J = x => JSON.stringify(x);
   const st = mem(), C = mkSb(st); let calls = 0;
   C.ccRegister('p', defs, () => { calls++; });
   check('cc: no saved state -> default order, def:false columns hidden', J(C.ccVisible('p')) === '["a","b","d"]', J(C.ccVisible('p')));
-  check('cc: default state reports isDefault; popover has "вкл" / "выкл" buttons (no checkbox) and the reset button',
-    C.ccIsDefault('p') && /вкл/.test(C.ccPopHtml('p')) && /выкл/.test(C.ccPopHtml('p')) && /Вернуть к исходному виду/.test(C.ccPopHtml('p')) && !/checkbox/.test(C.ccPopHtml('p')));
+  const pop0 = C.ccPopHtml('p');
+  const poolOn = pop0.slice(pop0.indexOf('id="cc-pool-on"'), pop0.indexOf('id="cc-pool-off"')), poolOff = pop0.slice(pop0.indexOf('id="cc-pool-off"'));
+  check('cc: default state reports isDefault; the editor has two labelled pools (shown / hidden), one chip per item, "Готово", reset; no checkbox / Escape hint',
+    C.ccIsDefault('p') && /Показываются/.test(pop0) && /Скрытые/.test(pop0) && /Готово/.test(pop0) && /Вернуть к исходному виду/.test(pop0) && !/checkbox|Esc/i.test(pop0) &&
+    (pop0.match(/data-cc-chip="/g) || []).length === 4 && /data-cc-chip="d"/.test(poolOn) && /data-cc-chip="c"/.test(poolOff) && !/data-cc-chip="c"/.test(poolOn));
+  check('cc: fixed chip is marked and has no hide button; shown chips carry "hide", hidden ones "show"',
+    !/data-cc-act="hide" data-cc-id="a"/.test(pop0) && /всегда/.test(pop0) && /data-cc-act="hide" data-cc-id="b"/.test(pop0) && /data-cc-act="show" data-cc-id="c"/.test(pop0));
   C.ccSetShown('p', 'c', true); C.ccSetShown('p', 'b', false);
   check('cc: show / hide applies at once, calls onChange and is saved', J(C.ccVisible('p')) === '["a","c","d"]' && calls === 2 && !!st.m[C.ccKey('p')], J(C.ccVisible('p')));
   C.ccSetShown('p', 'a', false);
@@ -172,14 +177,75 @@ check('class icon size is ONE variable used in longhands', /\.cls-icon\{[^}]*wid
   // the last shown item cannot be switched off (a place with only optional tiles would otherwise silently fall back to
   // the default list while the popover said "выкл" everywhere); its toggle looks disabled
   check('cc: hiding everything keeps the last shown item', (() => { const C3 = mkSb(mem()); C3.ccRegister('q', [{ id: 'x', title: 'X' }, { id: 'y', title: 'Y' }]);
-    C3.ccSetShown('q', 'x', false); const mid = J(C3.ccVisible('q')); const dis = /cc-tog on cc-dis/.test(C3.ccPopHtml('q')); C3.ccSetShown('q', 'y', false);
-    return mid === '["y"]' && dis && J(C3.ccVisible('q')) === '["y"]' && !/выкл[\s\S]*выкл/.test(C3.ccPopHtml('q').replace(/<span class="cc-name">/g, '')); })());
+    C3.ccSetShown('q', 'x', false); const mid = J(C3.ccVisible('q')); const dis = /cc-xb cc-dis" data-cc-act="hide" data-cc-id="y"/.test(C3.ccPopHtml('q')); C3.ccSetShown('q', 'y', false);
+    C3.ccPlaceItem('q', 'y', true, null);
+    return mid === '["y"]' && dis && J(C3.ccVisible('q')) === '["y"]'; })());
   check('cc: a hidden item can come back after the guard', (() => { const C3 = mkSb(mem()); C3.ccRegister('q', [{ id: 'x', title: 'X' }, { id: 'y', title: 'Y' }]);
     C3.ccSetShown('q', 'x', false); C3.ccSetShown('q', 'y', false); C3.ccSetShown('q', 'x', true); C3.ccSetShown('q', 'y', false); return J(C3.ccVisible('q')) === '["x"]'; })());
   // the page has to work without storage (every access throws)
   const bad = { getItem() { throw new Error('no'); }, setItem() { throw new Error('no'); }, removeItem() { throw new Error('no'); } };
   const C4 = mkSb(bad); C4.ccRegister('p', defs); C4.ccSetShown('p', 'b', false); C4.ccMove('p', 'd', -1);
   check('cc: works with a broken localStorage (state kept in memory)', J(C4.ccVisible('p')) === '["a","d"]', J(C4.ccVisible('p')));
+  // ---- the two-pool editor: pure helpers ----
+  const fx = { a: true };
+  const dr = (o, h, id, th, ix) => C.ccDropResult(o, h, id, th, ix, fx);
+  let q = dr(['a', 'b', 'c', 'd'], { c: true }, 'd', false, 1);
+  check('cc editor: drag within the shown pool puts the item at the index (index counts WITHOUT the item); new order = shown + hidden',
+    q.ok && q.changed && J(q.order) === '["a","d","b","c"]' && J(q.hidden) === '{"c":true}', J(q));
+  q = dr(['a', 'b', 'c', 'd'], { c: true }, 'a', false, 2);
+  check('cc editor: a fixed item can be moved (to the end)', q.ok && J(q.order) === '["b","d","a","c"]', J(q));
+  q = dr(['a', 'b', 'c', 'd'], { c: true }, 'b', true, 0);
+  check('cc editor: dropping into the hidden pool hides at the given index', q.ok && J(q.order) === '["a","d","b","c"]' && J(q.hidden) === '{"b":true,"c":true}', J(q));
+  q = dr(['a', 'b', 'c', 'd'], { c: true }, 'b', true, null);
+  check('cc editor: hide button without a preferred index keeps the default position among the hidden', q.ok && J(q.order) === '["a","d","b","c"]', J(q));
+  q = dr(['a', 'b', 'c', 'd'], { b: true, c: true }, 'c', false, null);
+  check('cc editor: show button puts the item at the END of the shown ones; the rest keep their order', q.ok && J(q.order) === '["a","d","c","b"]' && J(q.hidden) === '{"b":true}', J(q));
+  q = dr(['a', 'b', 'c', 'd'], { c: true }, 'a', true, 0);
+  check('cc editor: a fixed item cannot be dropped into the hidden pool', !q.ok && !q.changed, J(q));
+  q = dr(['a', 'b'], { b: true }, 'a', true, 0);
+  q = dr(['x', 'b'], { b: true }, 'x', true, 0);
+  check('cc editor: the last shown item cannot be hidden', !q.ok, J(q));
+  q = dr(['a', 'b', 'c', 'd'], { c: true }, 'b', false, 1);
+  check('cc editor: the same place is "unchanged" (no onChange)', q.ok && !q.changed, J(q));
+  check('cc editor: out-of-range index is clamped, unknown id rejected', J(dr(['a', 'b', 'c'], {}, 'a', false, 99).order) === '["b","c","a"]' && !dr(['a'], {}, 'zz', false, 0).ok);
+  // cursor -> insertion index (rects of the chips of a pool in flow order, two rows)
+  const rc = (l, t) => ({ l, t, r: l + 80, b: t + 24 });
+  const rows = [rc(0, 0), rc(90, 0), rc(180, 0), rc(0, 30), rc(90, 30)];
+  const ii = (x, y, rr) => C.ccInsertIndex(rr || rows, x, y);
+  check('cc editor: insertion index, same row = before / after by the chip centre', ii(10, 10) === 0 && ii(60, 10) === 1 && ii(100, 10) === 1 && ii(140, 10) === 2 && ii(250, 10) === 3 && ii(200, 12) === 2,
+    [ii(10, 10), ii(60, 10), ii(100, 10), ii(140, 10), ii(250, 10), ii(200, 12)].join());
+  check('cc editor: insertion index, other row = nearest row (also in the gap between rows and below everything)', ii(10, 40) === 3 && ii(200, 40) === 5 && ii(10, 28) === 3 && ii(10, 26) === 0 && ii(250, 500) === 5 && ii(10, -40) === 0 && ii(300, 28) === 5,
+    [ii(10, 40), ii(200, 40), ii(10, 28), ii(10, 26), ii(250, 500), ii(10, -40), ii(300, 28)].join());
+  check('cc editor: insertion index of an empty pool is 0', ii(5, 5, []) === 0);
+  check('cc editor: point-in-rect with padding', C.ccHit(rc(0, 0), 5, 5, 0) && !C.ccHit(rc(0, 0), 90, 5, 0) && C.ccHit(rc(0, 0), 90, 5, 16) && !C.ccHit(null, 1, 1, 5));
+  // UI-level actions
+  const Ce = mkSb(mem()); let eCalls = 0;
+  Ce.ccRegister('e', [{ id: 'a', title: 'A', fixed: true }, { id: 'b', title: 'B' }, { id: 'c', title: 'C', def: false }, { id: 'd', title: 'D' }], () => { eCalls++; });
+  Ce.ccPlaceItem('e', 'c', false, null);
+  check('cc editor: show button -> shown at the end, ONE onChange, saved', J(Ce.ccVisible('e')) === '["a","b","d","c"]' && eCalls === 1 && !Ce.ccIsDefault('e'), J(Ce.ccVisible('e')));
+  Ce.ccPlaceItem('e', 'c', false, 3);
+  check('cc editor: no change -> no onChange', eCalls === 1);
+  Ce.ccNudge('e', 'd', -1);
+  check('cc editor: nudge "<" steps inside the SHOWN items', J(Ce.ccVisible('e')) === '["a","d","b","c"]' && eCalls === 2, J(Ce.ccVisible('e')));
+  Ce.ccNudge('e', 'a', -1); Ce.ccNudge('e', 'c', 1);
+  check('cc editor: nudge at the ends is a no-op', eCalls === 2 && J(Ce.ccVisible('e')) === '["a","d","b","c"]');
+  const Cf = mkSb(mem()); Cf.ccRegister('f', [{ id: 'a', title: 'A' }, { id: 'b', title: 'B' }, { id: 'c', title: 'C', def: false }]);
+  Cf.ccPlaceItem('f', 'c', false, null); Cf.ccPlaceItem('f', 'c', true, null);
+  check('cc editor: shown-then-hidden-again is "default" again (isDefault compares the view; reset stays disabled)', Cf.ccIsDefault('f') && /cc-reset cc-dis/.test(Cf.ccPopHtml('f')));
+  // the drag view: the dragged chip is replaced by a placeholder at the target, never duplicated
+  Cf.setDrag({ id: 'a', target: { hidden: false, idx: 1 }, inside: true });
+  const dh = Cf.ccPopHtml('f');
+  check('cc editor: while dragging, the chip is a placeholder at the target index (no duplicate, no buttons on it)',
+    (dh.match(/cc-ph/g) || []).length === 1 && (dh.match(/data-cc-chip="a"/g) || []).length === 0 && dh.indexOf('data-cc-chip="b"') < dh.indexOf('cc-ph'), dh);
+  Cf.setDrag({ id: 'a', target: { hidden: true, idx: 0 }, inside: true });
+  const dh2 = Cf.ccPopHtml('f');
+  check('cc editor: a placeholder in the hidden pool', dh2.indexOf('cc-ph') > dh2.indexOf('id="cc-pool-off"') && (dh2.match(/cc-ph/g) || []).length === 1);
+  Cf.setDrag(null);
+  const src = big.slice(ca, cb), srcNoComments = src.replace(/\/\/[^\n]*/g, '');
+  check('cc editor: no Escape handler, no HTML5 drag events, no pointer capture / MutationObserver, no title tooltips, no emoji / geometric glyphs, no Element.remove()/append()',
+    !/Escape|"Esc"/.test(srcNoComments) && !/dragstart|dragover|ondrop|draggable|MutationObserver|setPointerCapture/.test(srcNoComments) && !/title="/.test(srcNoComments) &&
+    !/[\u{1F300}-\u{1FAFF}■-◿]/u.test(src) && !/\.remove\(\)|\.append\(/.test(srcNoComments));
+  check('cc editor: the drag is wired with document-level mouse listeners', /document\.addEventListener\("mousemove",ccDragMove/.test(srcNoComments) && /document\.addEventListener\("mouseup",ccDragUp/.test(srcNoComments) && /removeEventListener\("mouseup"/.test(srcNoComments));
   check('cc: gear markup has the label, an inline onclick and no emoji', /cc-gear/.test(C.ccGearHtml('p', 'Колонки')) && /onclick="ccGearClick\('p',this\)"/.test(C.ccGearHtml('p')) && !/[\u{1F300}-\u{1FAFF}⚙]/u.test(C.ccGearHtml('p')));
 }
 // roster gear (task 11, rosters): both team tables follow ONE shared column list; the player column (first) and the
