@@ -23,6 +23,7 @@ _is_open = False
 _space_bound = False
 _in_lobby = True
 _dash_url = None   # loopback address of the report folder, handed to the page as model.dashUrl
+_dash_acc = None   # text dbid of the logged-in account, handed to the page as model.dashAcc (-> window.__SC_ACC)
 
 try:
     from frameworks.wulf import ViewModel, ViewSettings, ViewFlags
@@ -73,8 +74,9 @@ def available():
 def _prepare_dashboard():
     """Refresh the report (cheap since v0.3.74) and make sure the loopback server
     is up - the page downloads index.html and the lazy files from it."""
-    global _dash_url
+    global _dash_url, _dash_acc
     _dash_url = None
+    _dash_acc = None
     if not (config.get("gameface_full_dashboard", False)
             or config.get("ingame_dashboard_mode", "app_window") == "gameface"):
         return  # the quick-stats panel only (see the config comment: the full page crashed the client)
@@ -83,7 +85,9 @@ def _prepare_dashboard():
         from statcollector import report_export
         report_export.write_report()
         _dash_url = ingame_dashboard.local_url_base()
-        logs.note("gameface_widget: dashboard served at {0}", _dash_url)
+        from statcollector import accounts
+        _dash_acc = accounts.current_id()
+        logs.note("gameface_widget: dashboard served at {0} (account {1})", _dash_url, _dash_acc)
     except Exception:
         _dash_url = None
         logs.exception("gameface_widget: could not prepare the dashboard")
@@ -305,8 +309,10 @@ _RESULT_LABELS = {"win": u"Победа", "lose": u"Поражение", "draw":
 
 
 def _populate(view_model):
-    idx = storage.read_index()
-    agg = storage.read_aggregate()
+    from statcollector import accounts
+    acc = accounts.default_id()
+    idx = [e for e in storage.read_index() if not acc or (accounts.norm(e.get("acc")) or accounts.UNKNOWN) == acc]
+    agg = storage.read_aggregate(acc)
     battles = agg.get("battles", 0) or 0
     dmg_sum = agg.get("damageSum", 0) or 0
     wins = agg.get("wins", 0) or 0
@@ -316,6 +322,7 @@ def _populate(view_model):
 
     with view_model.transaction() as m:
         m.setDashUrl(_dash_url or u"")
+        m.setDashAcc(_dash_acc or u"")
         m.setBattlesTotal(_fmt_int(battles))
         m.setAvgDamage(_fmt_int(avg_dmg))
         m.setWinrate(u"{0:.1f}%".format(winrate))
@@ -343,7 +350,7 @@ if _FRAMEWORK_AVAILABLE:
     class StatCollectorViewModel(ViewModel):
 
         def __init__(self):
-            super(StatCollectorViewModel, self).__init__(properties=13, commands=2)
+            super(StatCollectorViewModel, self).__init__(properties=14, commands=2)
 
         def getBattlesTotal(self):
             return self._getString(0)
@@ -423,6 +430,12 @@ if _FRAMEWORK_AVAILABLE:
         def setDashUrl(self, value):
             self._setString(12, value)
 
+        def getDashAcc(self):
+            return self._getString(13)
+
+        def setDashAcc(self, value):
+            self._setString(13, value)
+
         def _initialize(self, *args, **kwargs):
             super(StatCollectorViewModel, self)._initialize(*args, **kwargs)
             self._addStringProperty("battlesTotal", u"—")
@@ -438,6 +451,7 @@ if _FRAMEWORK_AVAILABLE:
             self._addStringProperty("lastBonds", u"—")
             self._addStringProperty("lastWn8", u"—")
             self._addStringProperty("dashUrl", u"")
+            self._addStringProperty("dashAcc", u"")
             self.close = self._addCommand("close")
             self.log = self._addCommand("log")
             try:

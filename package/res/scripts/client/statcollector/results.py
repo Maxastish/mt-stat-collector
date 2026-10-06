@@ -9,6 +9,7 @@ be adjusted against a real client if needed.
 
 import time
 
+from statcollector import accounts
 from statcollector import logs
 from statcollector import roster
 from statcollector import wn8 as wn8mod
@@ -231,6 +232,9 @@ def parse(payload, expected_values, capture=None, my_account_id=None):
     if not isinstance(payload, dict):
         return None
     capture = capture or {}
+    # the owner of the battle is whoever was logged in when it LOADED (battle_capture writes cap["accountId"] at avatar
+    # ready) - not whoever is logged in now: an early-exit battle of account A is pulled after logging into B
+    my_account_id = capture.get("accountId") or my_account_id
     common = payload.get("common", {}) or {}
     players = payload.get("players", {}) or {}
     vehicles = payload.get("vehicles", {}) or {}
@@ -330,6 +334,7 @@ def parse(payload, expected_values, capture=None, my_account_id=None):
         result, expected_values, _capture_hint(capture, str(me_id)),
         me_key, capture, personal.get("avatar", {}))
 
+    owner = accounts.norm(me_id) or accounts.norm(my_account_id)
     record = {
         "id": _int(arena_unique_id),
         "startedAt": _int(started_at),
@@ -363,6 +368,14 @@ def parse(payload, expected_values, capture=None, my_account_id=None):
     # first one on a tank and early exits (nothing to recover for older battles)
     if isinstance(capture.get("markBefore"), dict):
         record["markBefore"] = dict(capture["markBefore"])
+    # whose battle this is: "acc" (text dbid) + "accName" (realName or name of the owner's roster row; in anonymiser
+    # mode the in-battle name is a random fake and realName is the stable one). Absent when the owner is unknown -
+    # storage.save_battle then falls back to the logged-in account and flags accGuess.
+    if owner:
+        record["acc"] = owner
+        nm = accounts.owner_name(record, owner)
+        if nm:
+            record["accName"] = nm
     return record
 
 
@@ -447,6 +460,7 @@ def parse_service_channel(data, expected_values, capture=None, my_account_id=Non
     """Battle record from the service-channel summary only (see
     payload_from_service_channel); flagged ``partial`` so the dashboard says so."""
     payload = payload_from_service_channel(data, capture)
+    my_account_id = (capture or {}).get("accountId") or my_account_id   # the account that played, not the one logged in now
     record = parse(payload, expected_values, capture=capture, my_account_id=my_account_id)
     if not record:
         return None
@@ -454,6 +468,15 @@ def parse_service_channel(data, expected_values, capture=None, my_account_id=Non
     for k in _UNKNOWN_PERSONAL:
         p[k] = None
     p["accountId"] = p.get("accountId") or _int(my_account_id)
+    owner = accounts.norm(p.get("accountId"))
+    if owner and not record.get("acc"):
+        record["acc"] = owner
+    if owner:
+        # the roster names of a summary come from the live capture - possibly the anonymiser's fake: prefer the
+        # stable name already known for this account
+        nm = accounts.known_name(owner) or record.get("accName")
+        if nm:
+            record["accName"] = nm
     if not (capture or {}).get("kills") and not (capture or {}).get("playerVehicleID"):
         p["frags"] = None  # no live capture (client restarted) - unknown, not 0
     for team in (record.get("teams") or {}).values():

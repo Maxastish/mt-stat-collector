@@ -5,6 +5,7 @@ import time
 
 from statcollector import MOD_ID
 from statcollector import VERSION
+from statcollector import accounts
 from statcollector import backup
 from statcollector import battle_capture
 from statcollector import config
@@ -29,6 +30,7 @@ _seen_arenas = set()
 _warned_arenas = set()
 _greeted_account_id = None
 _pending_moe_tcd = None
+_pending_moe_acc = None   # the account that played that tank (its dossier is the one to read, not the next login's)
 # arenaUniqueID -> service-channel summary still waiting to see whether the normal
 # full-results path delivers the battle first (see _flush_service_pending)
 _service_pending = {}
@@ -314,15 +316,21 @@ def _on_avatar_ready_for_kttc():
 
 
 def _on_account_show_gui(*args):
-    global _my_account_id, _greeted_account_id, _pending_moe_tcd
+    global _my_account_id, _greeted_account_id, _pending_moe_tcd, _pending_moe_acc
     try:
         _my_account_id = _resolve_account_id()
+        accounts.note_login(_my_account_id)   # the account the whole mod works for until the next login
         hotkey._try_bind_inputhandler()
         gameface_widget._try_bind_inputhandler()
         moe_snapshot.capture_current_soon()
         if _pending_moe_tcd:
-            moe_snapshot.capture_tank_soon(_pending_moe_tcd)
+            if not _pending_moe_acc or _pending_moe_acc == accounts.norm(_my_account_id):
+                moe_snapshot.capture_tank_soon(_pending_moe_tcd)
+            else:
+                logs.note("main: the pending tank was played by account {0}, logged in is {1} - not read",
+                          _pending_moe_acc, _my_account_id)
             _pending_moe_tcd = None
+            _pending_moe_acc = None
         _check_abandoned_battle()
         if _service_pending:
             import BigWorld
@@ -336,8 +344,7 @@ def _on_account_show_gui(*args):
             _greeted_account_id = _my_account_id
             _greet()
         if config.get("snapshot_daily", True) and _my_account_id:
-            snapshot.mark_session_start()
-            snapshot.ensure_baseline(_my_account_id)
+            snapshot.ensure_baseline(_my_account_id)   # per account: one KTTC pull each, ever
         backup.maybe_backup()
     except Exception:
         logs.exception("main: _on_account_show_gui")
@@ -512,18 +519,10 @@ def _greet():
 
 
 def _resolve_account_id():
+    """Database id (int) of the account logged in, None when unknown - see accounts.resolve()."""
+    v = accounts.resolve()
     try:
-        import BigWorld
-        p = BigWorld.player()
-        for a in ("databaseID", "id"):
-            v = getattr(p, a, None)
-            if v:
-                return int(v)
-    except Exception:
-        pass
-    try:
-        from account_helpers import getAccountDatabaseID
-        return int(getAccountDatabaseID())
+        return int(v) if v else None
     except Exception:
         return None
 
@@ -644,11 +643,12 @@ def _remember_moe_tank(record):
     moe_snapshot.py's module docstring for why capture_current_soon() alone
     misses this. Pending until the next garage visit;
     consumed from _on_account_show_gui()."""
-    global _pending_moe_tcd
+    global _pending_moe_tcd, _pending_moe_acc
     try:
         tcd = (record.get("personal") or {}).get("vehicle", {}).get("typeCompDescr")
         if tcd:
             _pending_moe_tcd = tcd
+            _pending_moe_acc = accounts.record_owner(record)
     except Exception:
         logs.exception("main: _remember_moe_tank")
 

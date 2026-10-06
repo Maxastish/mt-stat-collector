@@ -1,32 +1,39 @@
 # -*- coding: utf-8 -*-
-"""The player's own "overall / за месяц / за сессию" numbers for the Сводка tab.
+"""The player's own "overall / за месяц / за сессию" numbers for the Сводка tab - PER ACCOUNT.
 
 Redesigned 2026-10-01 (the user's own idea) to need zero ongoing external
 API calls, replacing the old daily-snapshot-diffing approach that depended
 on lesta_api.py's "statistics.all" fetch running every day forever:
 
-    one real stats pull, ever (ensure_baseline(), via kttc_api.fetch_baseline)
-      -> saved to data/snapshots/_baseline.json, never touched again
-    + everything since that point, summed from our OWN captured battles
-      (storage.read_index(), which we already have complete and accurate)
+    one real stats pull per account, ever (ensure_baseline(), via kttc_api.fetch_baseline)
+      -> saved to data/snapshots/_baseline_<account id>.json, never touched again
+    + everything since that point, summed from that account's OWN captured battles
+      (the index entries with ``acc`` == the account)
       -> "overall" = baseline + own totals since baseline.ts
       -> "month"/"session" = own totals in that window alone, no baseline needed
 
-The old per-day snapshot files (data/snapshots/<date>.json, latest.json)
-are no longer written or read - a single _baseline.json plus a _session.json
-(now just a timestamp, not a full API snapshot) is all this needs.
+Several accounts (2026-10): accounts are never mixed - each has its own baseline file, its own totals and its own
+"session" (the trailing run of ITS battles with gaps under an hour; no ``_session.json`` any more - that file held one
+timestamp for everybody and was never refreshed). An account KTTC has no data for (a fresh one) gets no real
+baseline: "overall" is then its captured battles alone (``source: "captures"``); the failed attempt is remembered in
+the baseline file (``tried``) and repeated at most every 24 h, so a login does not hit KTTC every time.
 """
 
 import json
 import os
 import time
 
+from statcollector import accounts
 from statcollector import logs
 from statcollector import paths
 from statcollector import storage
 
-_BASELINE_FILE = "_baseline.json"
-_SESSION_FILE = "_session.json"
+SESSION_GAP = 3600          # seconds between two battles that still belong to one session (same as the dashboard)
+RETRY_AFTER = 24 * 3600     # a baseline attempt that found nothing is repeated after this long
+
+
+def _baseline_name(acc):
+    return "_baseline_{0}.json".format(acc)
 
 
 def _file(name):
@@ -35,8 +42,10 @@ def _file(name):
 
 def _save(name, obj):
     try:
-        with open(_file(name), "wb") as fh:
+        tmp = _file(name) + ".tmp"
+        with open(tmp, "wb") as fh:
             fh.write(json.dumps(obj, ensure_ascii=False).encode("utf-8"))
+        storage._replace_file(tmp, _file(name))
     except Exception:
         logs.exception("snapshot: save {0}", name)
 
@@ -52,50 +61,78 @@ def _load(name):
     return None
 
 
+def read_baseline(acc):
+    """The saved baseline of one account ({account_id, ts, battles, wins, damage_dealt, wn8}) or None. A file that
+    only records a failed attempt ({account_id, tried}) reads as None too."""
+    acc = accounts.norm(acc)
+    if not acc:
+        return None
+    b = _load(_baseline_name(acc))
+    return b if b and b.get("battles") is not None else None
+
+
 def ensure_baseline(account_id):
-    """One-time: pull real battles/wins/damage/WN8 from KTTC and save them
+    """One-time per account: pull real battles/wins/damage/WN8 from KTTC and save them
     forever. No-ops instantly once a baseline already exists on disk - not
-    a periodic refresh, by design (see module docstring)."""
-    if not account_id or _load(_BASELINE_FILE) is not None:
+    a periodic refresh, by design (see module docstring). An account with nothing at
+    KTTC is retried at most once a day."""
+    acc = accounts.norm(account_id)
+    if not acc or acc == accounts.UNKNOWN:
         return
+    cur = _load(_baseline_name(acc))
+    if cur is not None:
+        if cur.get("battles") is not None:
+            return
+        if time.time() - (cur.get("tried") or 0) < RETRY_AFTER:
+            return
     try:
         from statcollector import kttc_api
-        ov = kttc_api.fetch_baseline(account_id)
+        ov = kttc_api.fetch_baseline(acc)
         if not ov:
+            _save(_baseline_name(acc), {"account_id": int(acc), "tried": int(time.time())})
             return
-        _save(_BASELINE_FILE, {
-            "account_id": int(account_id),
+        _save(_baseline_name(acc), {
+            "account_id": int(acc),
             "ts": int(time.time()),
             "battles": ov.get("battles"),
             "wins": ov.get("wins"),
             "damage_dealt": ov.get("damageDealt"),
             "wn8": ov.get("wn8"),
         })
-        logs.note("snapshot: baseline captured (battles={0}, wn8={1})",
-                  ov.get("battles"), ov.get("wn8"))
+        logs.note("snapshot: baseline of {0} captured (battles={1}, wn8={2})",
+                  acc, ov.get("battles"), ov.get("wn8"))
     except Exception:
         logs.exception("snapshot: ensure_baseline failed")
 
 
-def mark_session_start():
-    """Record 'right now' as the session start, once per process."""
-    if _load(_SESSION_FILE) is None:
-        _save(_SESSION_FILE, {"ts": int(time.time())})
+def _entries(acc, index=None):
+    index = storage.read_index() if index is None else index
+    return [e for e in index if (accounts.norm(e.get("acc")) or accounts.UNKNOWN) == acc]
 
 
-def _session_start_ts():
-    s = _load(_SESSION_FILE)
-    return (s or {}).get("ts") or int(time.time())
+def session_start(acc, index=None):
+    """Start ts of the account's current / last session: the first battle of the trailing run of ITS battles in which
+    two neighbours are less than SESSION_GAP apart. None when it has no battles."""
+    ts = sorted(e.get("ts") or 0 for e in _entries(acc, index) if e.get("ts"))
+    if not ts:
+        return None
+    start = ts[-1]
+    for t in reversed(ts[:-1]):
+        if start - t > SESSION_GAP:
+            break
+        start = t
+    return start
 
 
-def _own_totals_since(ts_from):
-    """Sum of our own captured battles with ts >= ts_from, across every
+def _own_totals_since(ts_from, acc=None, index=None):
+    """Sum of one account's own captured battles with ts >= ts_from, across every
     mode (matching how the old Lesta-API "statistics.all" blended every
     mode too). WN8 is a plain average over battles that have one - same
     convention storage.py's own byType aggregate already uses
     (wn8Sum/wn8Count), not damage-weighted."""
+    acc = accounts.norm(acc) or accounts.default_id()
     battles = wins = damage = wn8_sum = wn8_count = 0
-    for e in storage.read_index():
+    for e in _entries(acc, index):
         if (e.get("ts") or 0) < ts_from:
             continue
         battles += 1
@@ -123,13 +160,19 @@ def _window_block(totals):
     }
 
 
-def summary():
-    """Return {overall, month, session} for the dashboard, or {} until the
-    one-time baseline has been captured."""
-    base = _load(_BASELINE_FILE)
-    if not base:
+def summary(account_id=None, index=None):
+    """{overall, month, session} of ONE account for the dashboard (default account: the logged-in / newest one), or {}
+    when the account has neither a baseline nor a single captured battle. Without a baseline "overall" is the
+    captured battles alone and says so (``source: "captures"``)."""
+    acc = accounts.norm(account_id) or accounts.default_id()
+    if not acc:
         return {}
-    since_base = _own_totals_since(base.get("ts") or 0)
+    index = storage.read_index() if index is None else index
+    base = read_baseline(acc)
+    since_base = _own_totals_since((base or {}).get("ts") or 0, acc, index)
+    if not base and not since_base["battles"]:
+        return {}
+    base = base or {}
     overall_battles = (base.get("battles") or 0) + since_base["battles"]
     overall_wins = (base.get("wins") or 0) + since_base["wins"]
     overall_damage = (base.get("damage_dealt") or 0) + since_base["damage_dealt"]
@@ -141,12 +184,16 @@ def summary():
         # only have a couple of self-captured battles to average over -
         # switches to our own running average once that's substantial
         # enough to mean something (10 battles, arbitrary but reasonable).
-        "wn8": since_base["wn8"] if since_base["battles"] >= 10 else base.get("wn8"),
+        "wn8": since_base["wn8"] if (since_base["battles"] >= 10 or not base) else base.get("wn8"),
+        "source": "baseline" if base else "captures",
     }}
-    month = _window_block(_own_totals_since(time.time() - 30 * 86400))
+    month = _window_block(_own_totals_since(time.time() - 30 * 86400, acc, index))
     if month:
         out["month"] = month
-    session = _window_block(_own_totals_since(_session_start_ts()))
-    if session:
-        out["session"] = session
+    start = session_start(acc, index)
+    if start:
+        session = _window_block(_own_totals_since(start, acc, index))
+        if session:
+            session["start"] = start
+            out["session"] = session
     return out

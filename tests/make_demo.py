@@ -121,15 +121,12 @@ for i in range(40):
                      "kills": kills, "deathAt": death_at}
     storage.save_battle(rec)
 
-# fake account snapshot for the "аккаунт целиком" card
+# fake one-time baseline of the demo account (per account: snapshots/_baseline_<id>.json) for the "аккаунт целиком" card;
+# the sessions / "за месяц" blocks are computed from the captured battles themselves
 snapdir = paths.snapshots_dir()
-snap = {"account_id": 100, "ts": now, "date": time.strftime("%Y-%m-%d"), "battles": 21500, "wins": 11800,
-        "damage_dealt": 41000000, "wn8": 2180.0, "tanks": []}
-open(os.path.join(snapdir, "latest.json"), "wb").write(json.dumps(snap).encode("utf-8"))
-old = dict(snap); old["ts"] = now - 40 * 86400; old["battles"] = 20200; old["wins"] = 11000; old["damage_dealt"] = 38000000; old["wn8"] = 2100.0
-open(os.path.join(snapdir, "2000-01-01.json"), "wb").write(json.dumps(old).encode("utf-8"))
-sess = dict(snap); sess["battles"] = 21470; sess["wins"] = 11780; sess["damage_dealt"] = 40940000
-open(os.path.join(snapdir, "_session.json"), "wb").write(json.dumps(sess).encode("utf-8"))
+base = {"account_id": 100, "ts": now - 40 * 86400, "battles": 20200, "wins": 11000,
+        "damage_dealt": 38000000, "wn8": 2100.0}
+open(os.path.join(snapdir, "_baseline_100.json"), "wb").write(json.dumps(base).encode("utf-8"))
 
 out = report_export.write_report(background=False)  # sync: the lazy files must exist before they are copied
 demo = os.path.join(ROOT, "demo", "index.html")

@@ -334,11 +334,16 @@ def _window_geometry():
     return w, h, (sw - w) // 2, (sh - h) // 2
 
 
-def _file_url(path):
+def _file_url(path, acc=None):
+    """file:/// URL of the report; ``acc`` (text dbid of the logged-in account) rides along as ``?acc=<id>`` - the page
+    opens on that account (the id is digits only, nothing else is ever appended)."""
     if isinstance(path, bytes):
         path = path.decode(sys.getfilesystemencoding() or "utf-8", "replace")
     raw = path.replace(u"\\", u"/").encode("utf-8")
-    return "file:///" + _quote(raw, safe="/:")
+    url = "file:///" + _quote(raw, safe="/:")
+    if acc and str(acc).isdigit():
+        url += "?acc=" + str(acc)
+    return url
 
 
 def _app_command(exe, url, geometry):
@@ -347,15 +352,15 @@ def _app_command(exe, url, geometry):
             "--window-position={0},{1}".format(x, y)]
 
 
-def open_app_window(path):
+def open_app_window(path, acc=None):
     """The dashboard in a frameless browser window (no tabs, no address bar) over
-    the game - the same page and engine as F9, just not in a browser tab."""
+    the game - the same page and engine as F9, just not in a browser tab. ``acc``: the account to open on."""
     exe = _browser_exe()
     if not exe:
         logs.note("ingame_dashboard: no Edge/Chrome found, opening the default browser")
         return False
     import subprocess
-    cmd = _app_command(exe, _file_url(path), _window_geometry())
+    cmd = _app_command(exe, _file_url(path, acc), _window_geometry())
     logs.note("ingame_dashboard: app window: {0}", cmd)
     subprocess.Popen(cmd, close_fds=True)
     return True
@@ -372,7 +377,8 @@ def _open_app_window_async():
             path = report_export.write_report()
             if not path:
                 return
-            if not open_app_window(path):
+            from statcollector import accounts
+            if not open_app_window(path, accounts.current_id()):
                 _open_in_pc_browser()
         except Exception:
             logs.exception("ingame_dashboard: app window failed")
