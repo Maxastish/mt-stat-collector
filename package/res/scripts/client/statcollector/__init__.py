@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """Stat Collector - per-battle statistics collection for Мир танков."""
 
-VERSION = "0.3.89"
+VERSION = "0.3.90"
 MOD_ID = "com.maxdem.statcollector"
 CONFIG_DIRNAME = "statcollector"
