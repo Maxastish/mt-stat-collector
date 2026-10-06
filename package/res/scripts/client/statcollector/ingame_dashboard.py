@@ -91,9 +91,19 @@ def _note_slow(what, seconds):
     _stats["slow"] += 1
     if _stats["slow"] <= _SLOW_LOG_MAX:
         try:
-            logs.note("ingame_dashboard: slow request {0} took {1:.2f}s", what, seconds)
+            logs.note("ingame_dashboard: slow request {0} took {1}s", what, "%.2f" % seconds)
         except Exception:
             pass
+
+
+_pages_busy = [0]  # page / data requests in flight: the icon work waits for them (real log 2026-10-07: day / players
+                   # files took 4-6 s while ~50 icon threads were cutting PNGs out of the packages at the same time)
+
+
+def _wait_for_pages(limit=4.0):
+    t0 = time.time()
+    while _pages_busy[0] > 0 and time.time() - t0 < limit:
+        time.sleep(0.02)
 
 
 def reveal_replay(arena_id):
@@ -157,9 +167,14 @@ class _Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         t0 = time.time()
         _stats["requests"] += 1
+        is_icon = "/gi/" in self.path.split("?", 1)[0]
+        if not is_icon:
+            _pages_busy[0] += 1
         try:
             self._do_get()
         finally:
+            if not is_icon:
+                _pages_busy[0] -= 1
             dt = time.time() - t0
             if dt > _SLOW_S:
                 _note_slow(self.path.split("?", 1)[0][-60:], dt)
@@ -229,6 +244,7 @@ class _Handler(BaseHTTPRequestHandler):
             kind, _, rest = spec.partition("/")
             t0 = time.time()
             with _icon_lock:
+                _wait_for_pages()
                 data = game_icons.read_icon(kind, rest, os.path.join(paths.report_dir(), "gi"))
                 time.sleep(0.003)  # leave the GIL to the game's own thread between two icons
             _stats["icons"] += 1
