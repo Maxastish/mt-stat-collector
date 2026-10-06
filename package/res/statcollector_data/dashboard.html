@@ -159,6 +159,7 @@
   .map-legend{font-weight:400;font-size:12px;color:var(--fg);margin-top:8px;line-height:1.6;opacity:.85}
   .map-legend .sp-dot{position:static;display:inline-block;vertical-align:middle;margin:0 5px 0 2px}
   .gm-icon{height:34px;vertical-align:middle;margin-right:4px}
+  .gm-icon.gm-ins{height:30px}
   .maplabel{display:block;font-size:10px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;
     color:var(--muted);margin:2px 0 6px;font-family:var(--font-head)}
   .rangepair{display:flex;flex-wrap:wrap;gap:14px;align-items:flex-end;margin-bottom:8px}
@@ -1352,20 +1353,76 @@ function gunMarksStars(n){
 // their nation's icon (the real per-style look only exists as 3D decals in
 // the client). Falls back to the star text.
 var MARKS_ICON_CDN="https://api.tanki.su/static/2.80.1/wot/encyclopedia/marksOnGun/95x85/";
-function gunMarksIcon(n,nation){
+// Styles with their OWN gun marks ("insignias": clan-season, bloggers, tournaments, ... e.g. R. Mortelle's cubes =
+// ClanSeason_Style_140) show that art instead of the nation's. The art is cut out of the client by game_icons.py
+// (kind "insignia"): in the game gi/insignia/<name>.png from the loopback server, in a plain browser the copies
+// next to the report (game_icons/insignia_<name>.png); a missing file falls back to the nation art (gmInsErr).
+// Names: s<styleId>_<n> (style recorded with the battle: record.markBefore.style) or t_<tank>_<n> (a style that is
+// locked to exactly this tank - the guess for battles that have no recorded style; snapshot of the client's data,
+// game_icons.build_insignia_table()["byTank"]).
+var INSIGNIA_BASE=/gi\/marks\/$/.test(MARKS_ICON_CDN)?MARKS_ICON_CDN.replace(/gi\/marks\/$/,"gi/insignia/"):null;
+var INSIGNIA_LOCKED_TANKS={A175_OTAC_MT_58_02:1,F116_Bat_Chatillon_Bourrasque_02:1,F135_Schneider_120_AC_Gendarme_02:1,
+  F68_AMX_Chasseur_de_char_46_02:1,GB88_T95_Chieftain_turret:1,J36_Type_63_HT_02:1,R246_Object_168_122:1,R251_T_55_SP_01:1};
+var INSIGNIA_BAD={};
+function insigniaUrl(name){
+  return INSIGNIA_BASE?INSIGNIA_BASE+name+".png":(window.__SC_BASE||"")+"game_icons/insignia_"+name+".png";
+}
+// key of the own-mark art for a battle record or index entry (see above); null = the nation art
+function markStyleOf(r){
+  if(!r)return null;
+  var mb=r.markBefore;
+  if(mb&&mb.style!=null)return mb.style>0?"s"+mb.style:null;   // recorded: that style, or known to have none
+  var tank=r.tank||(r.personal&&r.personal.vehicle&&r.personal.vehicle.name)||"";
+  tank=String(tank).split(":").pop();
+  return INSIGNIA_LOCKED_TANKS[tank]===1?"t_"+tank:null;
+}
+// <img onerror>: the style art is missing -> the nation art; that missing too -> the stars
+function gmInsErr(img){
+  var key=img.getAttribute("data-key"), alt=img.getAttribute("data-alt");
+  if(key)INSIGNIA_BAD[key]=1;
+  if(alt){
+    img.removeAttribute("data-alt");img.removeAttribute("data-key");
+    img.className="gm-icon";
+    img.setAttribute("src",alt);
+    return;
+  }
+  img.style.display="none";
+  if(img.nextElementSibling)img.nextElementSibling.style.display="inline";
+}
+// style: optional, a key from markStyleOf() or a style id (number); without it (or without its art) the nation art
+function gunMarksIcon(n,nation,style){
   var stars=gunMarksStars(n);
-  if(!n||!nation)return stars;
-  return '<span class="gm-wrap"><img class="gm-icon" src="'+MARKS_ICON_CDN+encodeURIComponent(nation)+'_'+n+(n===1?'_mark':'_marks')+'.png" '+
-    'alt="'+stars+'" title="'+n+' '+(n===1?'отметка':'отметки')+' на орудии" '+
+  var key=typeof style==="number"?(style>0?"s"+style:null):(style||null);
+  if(!n||(!nation&&!key))return stars;
+  var nat=nation?MARKS_ICON_CDN+encodeURIComponent(nation)+'_'+n+(n===1?'_mark':'_marks')+'.png':"";
+  var ttl=n+' '+(n===1?'отметка':'отметки')+' на орудии';
+  if(key&&!INSIGNIA_BAD[key]&&/^[A-Za-z0-9_.\-]+$/.test(key)){
+    return '<span class="gm-wrap"><img class="gm-icon gm-ins" src="'+insigniaUrl(key+'_'+n)+'" '+
+      'data-key="'+key+'"'+(nat?' data-alt="'+nat+'"':'')+' alt="'+stars+'" title="'+ttl+' (свой стиль)" onerror="gmInsErr(this)">'+
+      '<span style="display:none">'+stars+'</span></span>';
+  }
+  if(!nat)return stars;
+  return '<span class="gm-wrap"><img class="gm-icon" src="'+nat+'" '+
+    'alt="'+stars+'" title="'+ttl+'" '+
     'onerror="this.style.display=\'none\';this.nextElementSibling.style.display=\'inline\'">'+
     '<span style="display:none">'+stars+'</span></span>';
 }
+// marks the tank had BEFORE this battle: the state recorded when the battle loaded (rec.markBefore, from the
+// vehicle's dossier: exact, present also for the first battle on a tank), else the last indexed battle on the same
+// tank. rec is a full battle record or an index entry. null = unknown.
 function prevGunMarks(rec){
-  var tank=rec.personal&&rec.personal.vehicle&&rec.personal.vehicle.name;
+  if(!rec)return null;
+  var mb=rec.markBefore;
+  if(mb){
+    if(mb.marks!=null)return mb.marks;
+    if(mb.pct!=null)return marksFromPct(mb.pct);
+  }
+  var tank=(rec.personal&&rec.personal.vehicle&&rec.personal.vehicle.name)||rec.tank;
+  var at=rec.startedAt!=null?rec.startedAt:rec.ts;
   if(!tank)return null;
   var best=null;
   IDX.forEach(function(e){
-    if(e.tank===tank&&e.ts<rec.startedAt&&e.marksOnGun!=null){
+    if(e.tank===tank&&e.ts<at&&e.marksOnGun!=null){
       if(!best||e.ts>best.ts)best=e;
     }
   });
@@ -3218,6 +3275,9 @@ function renderBattleView(id,highlightAid){
   // the tank got reselected in the garage before/after. Falls back to the
   // discrete-star delta above (always available) when it doesn't.
   var moe=(v.name)?moeBracket(v.name,rec.startedAt):{before:null,after:null};
+  // the percent read when this battle loaded (markBefore) is the exact baseline: it beats a garage snapshot from
+  // some earlier moment and exists for the first battle on a tank too
+  if(rec.markBefore&&rec.markBefore.pct!=null)moe.before={ts:rec.startedAt-1,damageRating:rec.markBefore.pct,tank:v.name};
   // percent from the garage dossier snapshot (exact when one sits after the
   // battle, "~" when only an earlier/other one exists); the mark count is
   // derived from that percent when we have it - the post-battle marksOnGun
@@ -3225,7 +3285,7 @@ function renderBattleView(id,highlightAid){
   var moeNow=moe.after||moe.before||(v.name?moeNearest(v.name,rec.startedAt):null);
   var isRandom=rec.battleTypeId===1;
   var marksShown=moeNow?marksFromPct(moeNow.damageRating):(isRandom?p.marksOnGun:null);
-  var gmValue=marksShown==null?"—":gunMarksIcon(marksShown,v.nation);
+  var gmValue=marksShown==null?"—":gunMarksIcon(marksShown,v.nation,markStyleOf(rec));
   // "~78.45 +0.33": percent, then the change this battle made (green up / red down)
   var moeDeltaHtml="";
   if(moe.before&&moe.after){

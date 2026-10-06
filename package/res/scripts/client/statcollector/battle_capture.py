@@ -110,6 +110,7 @@ def _new_capture():
                                       # lethal or not); see _on_show_shooter_tracer below for
                                       # why this is scoped to my own vehicle only, not everyone's.
         "deathAt": None,
+        "markBefore": None,         # {"marks","pct","avg","style","src","at"} of my tank when the battle loaded (mark_state.py)
         "myMaxHealth": None,
         "lastPos": {},              # vehicleID(str) -> [x, z], refreshed each tick
     }
@@ -217,6 +218,7 @@ def _on_avatar_ready():
         vehicles = _refresh_roster(cap, player) or {}
         logs.note("battle_capture: roster of {0} vehicles, playerVehicleID={1!r}",
                   len(vehicles), cap.get("playerVehicleID"))
+        _capture_mark_before(cap, vehicles, 0)
 
         if config.get("enable_battle_tracking", True):
             try:
@@ -228,6 +230,77 @@ def _on_avatar_ready():
         BigWorld.callback(3.0, _capture_spawn)
     except Exception:
         logs.exception("battle_capture: _on_avatar_ready")
+
+
+def _my_tcd(cap, vehicles):
+    """typeCompDescr (intCD) of the tank I am playing: roster entry of my own vehicle first, then the
+    account -> tcd map, then whatever the garage had selected."""
+    vid = cap.get("playerVehicleID")
+    info = None
+    try:
+        info = (vehicles or {}).get(vid)
+        if info is None:
+            for k, v in (vehicles or {}).items():
+                if str(k) == str(vid):
+                    info = v
+                    break
+    except Exception:
+        info = None
+    tcd = None
+    try:
+        if info is not None:
+            tcd = _tcd_of(info.get("vehicleType"))
+    except Exception:
+        tcd = None
+    if tcd is None:
+        try:
+            tcd = (cap.get("accountToTcd") or {}).get(str(_my_account_id(None)))
+        except Exception:
+            tcd = None
+    if tcd is None:
+        try:
+            from CurrentVehicle import g_currentVehicle
+            tcd = g_currentVehicle.item.intCD
+        except Exception:
+            tcd = None
+    return tcd
+
+
+def _capture_mark_before(cap, vehicles, attempt):
+    """Record the gun-mark state of my tank as the battle loads (markBefore, see mark_state.py). Read once, before the
+    battle's own result can change the dossier; one retry a few seconds later when the first read found nothing
+    (client data not synced yet). Never raises and does no more than a handful of cached lookups."""
+    try:
+        old = cap.get("markBefore")
+        if old and (old.get("marks") is not None or old.get("pct") is not None):
+            return
+        from statcollector import mark_state
+        tcd = _my_tcd(cap, vehicles)
+        got = mark_state.read_before(tcd) if tcd else None
+        if got is not None and (got.get("marks") is not None or got.get("pct") is not None or not old):
+            cap["markBefore"] = got
+        have = cap.get("markBefore")
+        logs.note("battle_capture: markBefore tcd={0!r} -> {1!r} (attempt {2})", tcd, have, attempt)
+        usable = bool(have) and (have.get("marks") is not None or have.get("pct") is not None)
+        if not usable and attempt < 1:
+            import BigWorld
+            BigWorld.callback(5.0, _make_mark_retry(cap))
+    except Exception:
+        logs.exception("battle_capture: _capture_mark_before")
+
+
+def _make_mark_retry(cap):
+    def _retry():
+        try:
+            if cap is not latest():
+                return        # another battle started meanwhile: do not read the wrong tank into this one
+            import BigWorld
+            player = BigWorld.player()
+            vehicles = getattr(getattr(player, "arena", None), "vehicles", None) or {}
+            _capture_mark_before(cap, vehicles, 1)
+        except Exception:
+            logs.exception("battle_capture: mark_before retry")
+    return _retry
 
 
 def _on_period_change(*args):

@@ -358,6 +358,11 @@ def parse(payload, expected_values, capture=None, my_account_id=None):
         "collectedAt": int(time.time()),
         "schema": 2,
     }
+    # gun-mark state of my tank read when the battle loaded (battle_capture / mark_state.py): the baseline of
+    # the "before -> after" mark / percent, present for every battle played with this version on, also the
+    # first one on a tank and early exits (nothing to recover for older battles)
+    if isinstance(capture.get("markBefore"), dict):
+        record["markBefore"] = dict(capture["markBefore"])
     return record
 
 
