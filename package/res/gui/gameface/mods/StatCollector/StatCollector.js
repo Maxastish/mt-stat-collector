@@ -93,6 +93,56 @@
     try { x.send(); } catch (e2) { if (!done) { done = true; fail('XHR send: ' + e2); } }
   }
 
+  // ---- persistent localStorage ----
+  // The page's origin (127.0.0.1:<random port>) changes at every game start, so the engine's own localStorage starts
+  // empty each time. The dashboard script's `localStorage` is rewritten by GF.js to `__scStore`, a Storage look-alike that is
+  // filled from the mod's file (GET kv) and writes every change back (POST kv, GET kvset as the fallback) - ui_prefs.py.
+  function xhrPost(url, body, ok, fail) {
+    var x;
+    try {
+      x = new XMLHttpRequest();
+      x.open('POST', url, true);
+      x.setRequestHeader('Content-Type', 'application/json');
+    } catch (e) { fail('POST open: ' + e); return; }
+    var done = false;
+    x.onreadystatechange = function () {
+      if (x.readyState !== 4 || done) { return; }
+      done = true;
+      if (x.status === 200) { ok(); } else { fail('HTTP ' + x.status); }
+    };
+    x.onerror = function () { if (!done) { done = true; fail('XHR error'); } };
+    try { x.send(body); } catch (e2) { if (!done) { done = true; fail('send: ' + e2); } }
+  }
+
+  function makeStore(base, initial) {
+    var data = {};
+    var keys = [];
+    var failedOnce = false;
+    var k;
+    for (k in initial) { if (Object.prototype.hasOwnProperty.call(initial, k)) { data[k] = String(initial[k]); } }
+    function refreshKeys() { keys = []; var q; for (q in data) { if (Object.prototype.hasOwnProperty.call(data, q)) { keys.push(q); } } }
+    refreshKeys();
+    function push(key, value) {
+      var payload = JSON.stringify({ k: key, v: value });
+      xhrPost(base + 'kv', payload, function () {}, function (why) {
+        // small values still go through GET
+        if (String(key).length + String(value === null ? '' : value).length < 3000) {
+          xhr(base + 'kvset?k=' + encodeURIComponent(key) + (value === null ? '&d=1' : '&v=' + encodeURIComponent(value)),
+            function () {}, function () {});
+        }
+        if (!failedOnce) { failedOnce = true; L('prefs: POST kv failed (' + why + '), using GET kvset for small values'); }
+      });
+    }
+    return {
+      getItem: function (key) { return Object.prototype.hasOwnProperty.call(data, key) ? data[key] : null; },
+      setItem: function (key, value) { data[key] = String(value); refreshKeys(); push(String(key), data[key]); },
+      removeItem: function (key) { if (Object.prototype.hasOwnProperty.call(data, key)) { delete data[key]; refreshKeys(); push(String(key), null); } },
+      key: function (i) { return i >= 0 && i < keys.length ? keys[i] : null; },
+      clear: function () { var all = keys.slice(); data = {}; refreshKeys(); all.forEach(function (key) { push(key, null); }); },
+      get length() { return keys.length; }
+    };
+  }
+
   // ---- diagnostics: where does the page thread get stuck? (real log 2026-10-06: ~30 s of silence after F10) ----
   // The timer should tick every second; a late tick means the page thread was blocked, and the line says for how long
   // and how long after the start - the 'lazy ...' / 'post ...' lines around it say what ran.
@@ -129,7 +179,7 @@
   }
 
   // ---- mount the dashboard page ----
-  function mount(text, base) {
+  function mount(text, base, prefs) {
     var styles = [];
     var scripts = [];
     var rest = text.replace(/<style[^>]*>([\s\S]*?)<\/style>/g, function (m, css) {
@@ -159,6 +209,7 @@
     L('stage 4: scripts');
 
     window.__SC_BASE = base;
+    window.__scStore = makeStore(base, prefs || {});
     // every lazy data file goes through here: timed, so a stall shows up in python.log next to its cause
     window.__SC_FETCH = function (url, okCb, failCb) {
       var t = Date.now();
@@ -241,16 +292,29 @@
       return;
     }
     bootMsg('загружаю страницу…');
-    xhr(base + 'index.html', function (text) {
-      L('index.html downloaded: ' + text.length + ' chars in ' + (Date.now() - T0) + ' ms');
-      try {
-        mount(text, base);
-      } catch (e) {
-        L('mount threw: ' + e + (e && e.stack ? ' | ' + String(e.stack).slice(0, 400) : ''));
-        showFallback('не удалось запустить страницу: ' + e);
-      }
+    function loadPage(prefs) {
+      xhr(base + 'index.html', function (text) {
+        L('index.html downloaded: ' + text.length + ' chars in ' + (Date.now() - T0) + ' ms');
+        try {
+          mount(text, base, prefs);
+        } catch (e) {
+          L('mount threw: ' + e + (e && e.stack ? ' | ' + String(e.stack).slice(0, 400) : ''));
+          showFallback('не удалось запустить страницу: ' + e);
+        }
+      }, function (err) {
+        showFallback('не удалось скачать страницу (' + err + ')');
+      });
+    }
+    xhr(base + 'kv', function (text) {
+      var prefs = {};
+      try { prefs = JSON.parse(text) || {}; } catch (e) { L('prefs: unreadable kv: ' + e); }
+      var n = 0, q;
+      for (q in prefs) { if (Object.prototype.hasOwnProperty.call(prefs, q)) { n++; } }
+      L('prefs: ' + n + ' saved setting(s) restored');
+      loadPage(prefs);
     }, function (err) {
-      showFallback('не удалось скачать страницу (' + err + ')');
+      L('prefs: kv not available (' + err + ') - settings last for this session only');
+      loadPage({});
     });
   }
 

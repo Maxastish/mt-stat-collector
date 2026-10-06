@@ -15,6 +15,7 @@ opens the dashboard in the PC browser. Every entry point is guarded - a failure
 here must never take the rest of the mod down.
 """
 
+import json
 import mimetypes
 import os
 import sys
@@ -95,18 +96,19 @@ def _note_slow(what, seconds):
             pass
 
 
-def _replays_dir():
-    return paths.sub("replays")
-
-
 def reveal_replay(arena_id):
-    """Open Explorer on the saved replay of one battle with the file selected. Only
-    ``<replays>/<digits>.mtreplay`` can be named, nothing else is reachable."""
+    """Open Explorer on the game's own replay of one battle with the file selected. The file is found by the arenaUniqueID in
+    its header (replay_finder) inside the game's replays folder - the request can only name a battle id, never a path."""
     arena_id = str(arena_id or "")
     if not arena_id.isdigit():
         return False
-    path = os.path.join(_replays_dir(), arena_id + ".mtreplay")
-    if not os.path.isfile(path):
+    try:
+        from statcollector import replay_finder
+        path = replay_finder.path_for(arena_id)
+    except Exception:
+        logs.exception("ingame_dashboard: replay lookup failed")
+        return False
+    if not path:
         return False
     try:
         import subprocess
@@ -128,6 +130,29 @@ class _Handler(BaseHTTPRequestHandler):
 
     def log_message(self, *args):
         pass
+
+    def do_POST(self):
+        # POST /<token>/kv   body = JSON {"k": key, "v": text-or-null}: one setting of the page (ui_prefs.py)
+        try:
+            path = self.path.split("?", 1)[0]
+            if path != "/" + (_token or "-") + "/kv":
+                return self._send(404, b"not found")
+            try:
+                n = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                n = 0
+            if n <= 0 or n > 2 * 1024 * 1024:
+                return self._send(400, b"bad length")
+            body = self.rfile.read(n)
+            from statcollector import ui_prefs
+            msg = json.loads(body.decode("utf-8"))
+            ok = ui_prefs.set_value(msg.get("k"), msg.get("v"))
+            return self._send(200 if ok else 400, b"ok" if ok else b"refused")
+        except Exception:
+            try:
+                self._send(500, b"error")
+            except Exception:
+                pass
 
     def do_GET(self):
         t0 = time.time()
@@ -153,6 +178,26 @@ class _Handler(BaseHTTPRequestHandler):
             rel = unquote(rel)
             if rel.startswith("gi/"):
                 return self._send_icon(rel[3:])
+            if rel == "kv":
+                from statcollector import ui_prefs
+                return self._send(200, ui_prefs.dump().encode("utf-8"), "application/json")
+            if rel == "kvset":
+                # GET fallback of POST /kv for small values: kvset?k=<key>&v=<text>&d=1 (d=1 deletes)
+                from statcollector import ui_prefs
+                q = self.path.split("?", 1)[1] if "?" in self.path else ""
+                args = {}
+                for part in q.split("&"):
+                    if "=" in part:
+                        a, b = part.split("=", 1)
+                        args[unquote(a)] = unquote(b)
+                try:
+                    val = None if args.get("d") == "1" else args.get("v", "")
+                    if val is not None and not isinstance(val, type(u"")):
+                        val = val.decode("utf-8")
+                except Exception:
+                    val = False
+                ok = val is not False and ui_prefs.set_value(args.get("k"), val)
+                return self._send(200 if ok else 400, b"ok" if ok else b"refused")
             if rel == "reveal":
                 query = self.path.split("?", 1)[1] if "?" in self.path else ""
                 arena = ""

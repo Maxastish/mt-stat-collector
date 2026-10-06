@@ -303,26 +303,6 @@ def read_index():
     return idx if isinstance(idx, list) else []
 
 
-def mark_replay_saved(arena_id):
-    """Flag an index entry as having a permanently-saved replay copy (see
-    replay_actions.save_battle_replay) - lets the dashboard show a "смотреть
-    реплей" link only for battles that actually have one."""
-    path = paths.index_file()
-    idx = _read_json(path, [])
-    if not isinstance(idx, list):
-        return False
-    changed = False
-    for e in idx:
-        if str(e.get("id")) == str(arena_id):
-            if not e.get("hasReplay"):
-                e["hasReplay"] = True
-                changed = True
-            break
-    if changed:
-        _write_json(path, idx)
-    return changed
-
-
 def battle_file(rel, base=None):
     """Absolute path of the stored file for index entry ``file`` value ``rel``
     (the gzipped file or its plain ``.json`` twin), or ``None`` if neither is

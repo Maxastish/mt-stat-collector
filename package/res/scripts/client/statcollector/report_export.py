@@ -39,6 +39,7 @@ from statcollector import game_icons
 from statcollector import logs
 from statcollector import moe_snapshot
 from statcollector import paths
+from statcollector import replay_finder
 from statcollector import snapshot
 from statcollector import storage
 
@@ -240,13 +241,11 @@ def build_data(plan=None):
         # _safe() isn't used here since it falls back to {} (a dict), but
         # this is a list - an empty dict would break the dashboard's .forEach.
         "moeSnapshots": _safe_list(moe_snapshot.read_snapshots),
-        # absolute path to our permanent per-battle replay copies (see
-        # replay_actions.py) - battles with index entry "hasReplay":true
-        # have a file at "<replaysDir>/<id>.mtreplay". Browsers won't launch
-        # a local .exe from a clicked link, so the dashboard just shows this
-        # path for the user to open themselves (double-click in Explorer
-        # plays it via the client's own file association).
-        "replaysDir": _safe_str(lambda: paths.sub("replays")),
+        # the game's own replays (nothing is copied any more): replayFiles = {arenaUniqueID: file name} found by the
+        # arenaUniqueID in each file's header (replay_finder), replaysDir = the folder they sit in. A browser cannot
+        # start Explorer, so the plain page shows the path; in the game the button asks the mod to reveal the file.
+        "replaysDir": _safe_str(lambda: replay_finder.replays_dir()),
+        "replayFiles": _safe(replay_finder.scan),
     }
 
 

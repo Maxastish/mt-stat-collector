@@ -73,6 +73,8 @@ check('thumbs become + / -, decorative emoji are dropped', />\+<\/button>/.test(
 check('plain-text assignments get ASCII fallbacks', GF.glyphText('Дата ▼ ⏸ 👍 📅') === 'Дата v || + ', JSON.stringify(GF.glyphText('Дата ▼ ⏸ 👍 📅')));
 // CDN images -> the client's icon pack
 global.window.__SC_BASE = 'http://127.0.0.1:1/t/';
+check('dashboard localStorage goes through the mod-backed store (the engine origin changes at every game start)',
+  GF.js('var a=localStorage.getItem("k");window.localStorage.setItem("k",1);try{typeof localStorage}catch(e){}') === 'var a=__scStore.getItem("k");window.__scStore.setItem("k",1);try{typeof __scStore}catch(e){}' && GF.js('var myLocalStorageX=1') === 'var myLocalStorageX=1');
 const li = GF.js(scripts[scripts.length - 1]);
 check('script: the six CDN image roots are rewritten to the local icon pack',
       ['ach', 'nation', 'class', 'map', 'loading', 'marks'].every(k => li.indexOf('"gi/' + k + '/"') > 0));

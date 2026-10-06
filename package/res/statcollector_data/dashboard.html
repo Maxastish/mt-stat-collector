@@ -1484,41 +1484,27 @@ function moeBracket(tank,ts){
   });
   return {before:before,after:after};
 }
-// replay_actions.py copies each battle's replay out of WG's single-slot
-// "last battle" auto-save into our own data/replays/<id>.mtreplay the
-// moment we save the battle record, so it survives the next battle
-// overwriting that slot. A browser can't launch a local .exe from a
-// clicked link (WorldOfTanks.exe "<path>" is the real, documented way to
-// open one - not something a web page is allowed to trigger), so this just
-// shows the saved path for the user to open themselves - double-clicking
-// it in Explorer plays it via the client's own file association.
+// The mod copies nothing any more: it finds the game's own replays (<game>/replays) by the arenaUniqueID in each file's
+// header and lists them in D.replayFiles = {battle id: file name}. A browser can't launch a local program from a link, so
+// the plain page shows the path (double-click in Explorer plays it in the client); inside the game a button asks the mod
+// to open the folder with the file selected.
 function scRevealReplay(id,btn){
   var msg=document.getElementById("replay-reveal-msg");
   window.__SC_REVEAL(id,function(ok){if(msg)msg.textContent=ok?"открыто в проводнике":"файл реплея не найден";});
 }
 function replayInfoHtml(id){
-  if(!D.replaysDir)return "";
-  var idxEntry=IDX.filter(function(e){return String(e.id)===String(id);})[0];
-  if(!idxEntry||!idxEntry.hasReplay)return "";
-  var full=D.replaysDir.replace(/\\/g,"/")+"/"+id+".mtreplay";
-  // real bug (2026-09, "реплей скачивается, вместо запуска"): a file:// link
-  // to a .mtreplay isn't something a browser knows how to display, so
-  // clicking it triggers a *download* of a duplicate copy instead of
-  // launching the client's replay player - browsers cannot invoke a local
-  // program's file association from a clicked link (a real platform
-  // restriction, not something fixable here - see the module-level comment
-  // in replay_actions.py). Dropped the misleading "попробовать открыть"
-  // link; copying the path into Explorer is the only thing that actually
-  // works.
+  var file=D.replayFiles&&D.replayFiles[String(id)];
+  if(!D.replaysDir||!file)return "";
+  var full=(D.replaysDir.replace(/\\/g,"/")+"/"+file).replace(/\//g,"\\");
   if(window.__SC_REVEAL){
     // inside the game (F10): the mod opens Explorer with the file selected (loopback GET /reveal)
     return '<div class="muted" style="margin-top:6px"><button type="button" class="btn ghost" onclick="scRevealReplay(\''+
       esc(String(id))+'\',this)">Показать реплей в папке</button> <span class="muted" id="replay-reveal-msg"></span><br>'+
-      '<code style="font-size:11px;user-select:all">'+esc(full.replace(/\//g,"\\"))+'</code></div>';
+      '<code style="font-size:11px;user-select:all">'+esc(full)+'</code></div>';
   }
-  return '<div class="muted" style="margin-top:6px">🎬 Реплей сохранён - скопируй путь и открой в '+
-    'проводнике (двойной клик запустит его в клиенте):<br>'+
-    '<code style="font-size:11px;user-select:all">'+esc(full.replace(/\//g,"\\"))+'</code></div>';
+  return '<div class="muted" style="margin-top:6px">Реплей лежит в папке игры - открой файл в проводнике '+
+    '(двойной клик запустит его в клиенте):<br>'+
+    '<code style="font-size:11px;user-select:all">'+esc(full)+'</code></div>';
 }
 // Awards hidden from *display* only (storage/aggregate.json still keeps every
 // award, per the "never discard capture data" policy), and only while viewing

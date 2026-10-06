@@ -1658,80 +1658,36 @@ def main():
                   "helpers", "skeletons.gui.shared", "skeletons.gui", "skeletons"):
             sys.modules.pop(m, None)
 
-    # ---- replay_actions -----------------------------------------------
-    # WG only auto-saves ONE "last battle" replay slot, overwritten by the
-    # next battle - save_battle_replay() must copy it out to a permanent,
-    # per-arena file the moment a battle is saved, or watching an arbitrary
-    # *past* battle's replay later is impossible. No real client is needed
-    # for this - it's just a file copy - so fake the source replay directly.
-    from statcollector import replay_actions
+    # ---- replay_finder: the game's own replays are found by the arenaUniqueID in their header, nothing is copied ----
+    from statcollector import replay_finder
     from statcollector import paths as paths_mod
     src_dir = os.path.join(paths_mod.game_dir(), "replays")
     if not os.path.isdir(src_dir):
         os.makedirs(src_dir)
-    with open(os.path.join(src_dir, "replay_last_battle.mtreplay"), "wb") as fh:
-        fh.write(b"fake replay bytes")
-    check("replay_actions: has_saved_replay is False before anything is copied",
-          replay_actions.has_saved_replay(999099) is False)
-    saved_path = replay_actions.save_battle_replay(999099)
-    check("replay_actions: save_battle_replay copies the last-battle replay to a permanent per-id file",
-          saved_path is not None and os.path.isfile(saved_path), saved_path)
-    check("replay_actions: has_saved_replay confirms the copy", replay_actions.has_saved_replay(999099) is True)
-    check("replay_actions: has_saved_replay is False for an id with no saved copy",
-          replay_actions.has_saved_replay(999098) is False)
-    # a slot holding ANOTHER battle's recording must never be filed under this battle's id (real data: 11 of 38)
+    for fn in os.listdir(src_dir):
+        os.remove(os.path.join(src_dir, fn))
     with open(os.path.join(src_dir, "replay_last_battle.mtreplay"), "wb") as fh:
         fh.write(_fake_replay(555001))
-    check("replay_actions: the slot is recognised as battle 555001", replay_actions.slot_is_battle(555001)
-          and not replay_actions.slot_is_battle(555002))
-    check("replay_actions: a slot with another battle's header is not copied",
-          replay_actions.save_battle_replay(555002) is None and not replay_actions.has_saved_replay(555002))
-    check("replay_actions: a slot with this battle's header is copied",
-          replay_actions.save_battle_replay(555001) is not None and replay_actions.has_saved_replay(555001))
-
-    check("storage: mark_replay_saved flags the matching index entry", storage.mark_replay_saved(999001) is True)
-    entry001 = [e for e in storage.read_index() if str(e.get("id")) == "999001"][0]
-    check("storage: index entry now carries hasReplay:true", entry001.get("hasReplay") is True, entry001)
-    check("storage: mark_replay_saved is idempotent (no-op once already flagged)",
-          storage.mark_replay_saved(999001) is False)
-
-    # real bug (2026-09, "для боя 92 показывается реплей от боя 91"):
-    # main._save_replay() used to copy WG's shared "last battle" slot
-    # immediately when a battle's results arrived, but the slot doesn't
-    # actually hold *that* battle's recording yet at that point - confirmed
-    # by a real, consistent one-battle lag. Fixed with a pending/mtime gate
-    # in main.py: _save_replay() only *queues* the finishing battle's id,
-    # and _flush_pending_replay() only actually copies once the slot's
-    # mtime has changed since then (proof it's a fresh recording, not the
-    # same stale one). Exercise the whole state machine here without a real
-    # client - it's just file mtimes.
-    src_replay_path = os.path.join(src_dir, "replay_last_battle.mtreplay")
-    main_mod._pending_replay_arena_id = None
-    main_mod._pending_replay_mtime = None
-    with open(src_replay_path, "wb") as fh:
-        fh.write(b"battle 111's recording")
-    os.utime(src_replay_path, (1000000000, 1000000000))
-    main_mod._save_replay(111)
-    check("main: _save_replay does NOT copy immediately - the slot isn't this battle's yet",
-          replay_actions.has_saved_replay(111) is False)
-    check("main: _save_replay records the pending arena id", main_mod._pending_replay_arena_id == 111)
-
-    main_mod._flush_pending_replay()
-    check("main: _flush_pending_replay is a no-op while the slot's mtime hasn't changed",
-          replay_actions.has_saved_replay(111) is False and main_mod._pending_replay_arena_id == 111)
-
-    # the slot "refreshes" (next battle's recording lands in the same file) -
-    # force a distinct mtime so the test doesn't depend on filesystem
-    # timestamp resolution.
-    with open(src_replay_path, "wb") as fh:
-        fh.write(b"battle 112's recording")
-    os.utime(src_replay_path, (1000000100, 1000000100))
-    main_mod._save_replay(112)  # battle 112 finishing should flush 111's now-stale-but-ready pending entry
-    check("main: the next battle's _save_replay flushes the previous pending battle "
-          "once the slot has actually changed",
-          replay_actions.has_saved_replay(111) is True)
-    check("main: the newly-finished battle becomes the new pending entry",
-          main_mod._pending_replay_arena_id == 112)
+    with open(os.path.join(src_dir, u"20261006_0100_ussr-R1_T34_01_karelia.mtreplay"), "wb") as fh:
+        fh.write(_fake_replay(555001))
+    with open(os.path.join(src_dir, u"мой реплей.mtreplay"), "wb") as fh:
+        fh.write(_fake_replay(555002))
+    with open(os.path.join(src_dir, "broken.mtreplay"), "wb") as fh:
+        fh.write(b"not a replay")
+    found = replay_finder.scan()
+    check("replay_finder: replays are matched to battles by the header id", set(found) == {"555001", "555002"}, found)
+    check("replay_finder: a named file wins over the overwritable last-battle slot",
+          found["555001"] == "20261006_0100_ussr-R1_T34_01_karelia.mtreplay", found)
+    check("replay_finder: hand-named (cyrillic) files are found too", found["555002"].endswith(".mtreplay")
+          and found["555002"] != "replay_last_battle.mtreplay")
+    check("replay_finder: path_for gives the real file, None for an unknown battle",
+          os.path.isfile(replay_finder.path_for(555002)) and replay_finder.path_for(999) is None)
+    check("replay_finder: the header cache is written", os.path.isfile(os.path.join(paths_mod.data_dir(), "replay_index.json")))
+    check("replay_finder: a second scan (served from the cache) gives the same answer", replay_finder.scan() == found)
+    os.remove(os.path.join(src_dir, u"20261006_0100_ussr-R1_T34_01_karelia.mtreplay"))
+    check("replay_finder: a deleted file drops out, the slot takes over", replay_finder.scan().get("555001") == "replay_last_battle.mtreplay")
+    for fn in os.listdir(src_dir):  # leave the fake game folder empty for the checks that scan it later
+        os.remove(os.path.join(src_dir, fn))
 
     # real fix (2026-09-30): capture_current_soon() alone only ever looks at
     # whatever tank is *currently selected* in the garage, so a battle
@@ -2043,6 +1999,36 @@ def main():
         except HTTPError as he:
             code = he.code
         check("ingame_dashboard: GET /reveal for a missing replay is 404", code == 404, code)
+        # the page's settings survive a game restart: GET /kv + POST /kv (ui_prefs.py, a file next to config.json)
+        from statcollector import ui_prefs
+        ui_prefs.reset_cache_for_tests()
+        try:
+            from urllib.request import Request
+        except ImportError:
+            from urllib2 import Request
+        def _post(path, obj):
+            rq = Request(base + path, data=json.dumps(obj).encode("utf-8"), headers={"Content-Type": "application/json"})
+            try:
+                return urlopen(rq, timeout=5).getcode()
+            except HTTPError as he:
+                return he.code
+        check("ui_prefs: POST /kv stores a setting", _post("/kv", {"k": "sc_player_notes", "v": u'{"1":"тест"}'}) == 200)
+        got = json.loads(urlopen(base + "/kv", timeout=5).read().decode("utf-8"))
+        check("ui_prefs: GET /kv returns it (unicode intact)", got.get("sc_player_notes") == u'{"1":"тест"}', got)
+        check("ui_prefs: the store is a file in the config folder, not in data/",
+              os.path.isfile(os.path.join(paths.config_dir(), "ui_prefs.json")))
+        ui_prefs.reset_cache_for_tests()
+        check("ui_prefs: it is read back from the file after a restart",
+              json.loads(ui_prefs.dump()).get("sc_player_notes") == u'{"1":"тест"}')
+        check("ui_prefs: GET kvset (fallback) stores a small value",
+              urlopen(base + "/kvset?k=sc_x&v=%D0%B0%D0%B1", timeout=5).getcode() == 200
+              and json.loads(ui_prefs.dump()).get("sc_x") == u"аб")
+        check("ui_prefs: delete via kvset d=1", urlopen(base + "/kvset?k=sc_x&d=1", timeout=5).getcode() == 200
+              and "sc_x" not in json.loads(ui_prefs.dump()))
+        check("ui_prefs: a bad key / a non-text value is refused",
+              _post("/kv", {"k": "../x", "v": "a"}) == 400 and _post("/kv", {"k": "k", "v": 5}) == 400
+              and not ui_prefs.set_value("a b", u"x"))
+        ui_prefs.set_value("sc_player_notes", None)
     finally:
         ingame_dashboard.shutdown()
 

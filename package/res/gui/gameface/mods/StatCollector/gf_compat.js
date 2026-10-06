@@ -211,7 +211,8 @@
       function (m, head, name) { return head + '(window.__SC_BASE||"")+"gi/' + ICON_KIND[name] + '/"'; });
   };
   GF.js = function (code) {
-    return GF.sanitize(GF.localIcons(code.replace(/\.style\.filter\s*=/g, '.__gfNoFilter=')
+    // the dashboard's localStorage is the mod-backed store (StatCollector.js makeStore) - the engine's own one is new at every game start
+    return GF.sanitize(GF.localIcons(code.replace(/\blocalStorage\b/g, '__scStore').replace(/\.style\.filter\s*=/g, '.__gfNoFilter=')
       .replace(/bgLayer\.style\.backgroundImage\s*=\s*([^;]+);/g, 'GF.setBg($1);').replace(/^\s*["']use strict["'];?/, '')));
   };
   // The engine font has NO emoji and no geometric symbols (measured: every one of them is as wide as the
@@ -469,8 +470,9 @@
   GF.resetTheme = function () {
     try {
       var del = [], i, k;
-      for (i = 0; i < localStorage.length; i++) { k = localStorage.key(i); if (k && /theme/i.test(k)) { del.push(k); } }
-      del.forEach(function (key) { localStorage.removeItem(key); });
+      var st = window.__scStore || localStorage;
+      for (i = 0; i < st.length; i++) { k = st.key(i); if (k && /theme/i.test(k)) { del.push(k); } }
+      del.forEach(function (key) { st.removeItem(key); });
     } catch (e) { /* storage may be unavailable */ }
   };
   // Wheel scrolling in Cohtml was inverted and tiny (bug report, 2026-10-03). The direction convention of its wheel
