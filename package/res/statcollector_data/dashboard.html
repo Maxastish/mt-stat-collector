@@ -2112,36 +2112,86 @@ function spawnFilterHtml(){
   }).join("");
   return '<div class="chipgroup" style="margin-top:8px"><label>Респ</label><div class="chiprow" data-group="spawn">'+chips+'</div></div>';
 }
+// ---- map tile stats (gear) ----------------------------------------------------------------------------------
+// The stat rows under each map tile (боёв / побед / WN8 ...) and the yellow spawn dot are configurable with the shared
+// gear (ccRegister, see the "configurable columns" block): show / hide + order of the rows. The tile is "one record,
+// many fields" - the battle count is the primary one and cannot be hidden. The same picker is drawn on every tab that
+// has the filter bar (Бои / Карты / Сводка), so the setting is one for all of them.
+var MT_DEFS=[
+  {id:"n",title:"боёв",name:"Боёв на карте",fixed:true},
+  {id:"wr",title:"побед",name:"Процент побед"},
+  {id:"wn8",title:"WN8",name:"Средний WN8"},
+  {id:"dmg",title:"урон",name:"Средний урон",def:false},
+  {id:"spawn",title:"респ",name:"Точка частого респа"}
+];
+// the rows under the tile name, in the user's order. vis = ccVisible("maptiles"); c = battles on the map under the
+// filters; ms = mapStats()[map] (absent when c is 0). Without stats only the battle count is shown (as before).
+function mtStatsHtml(c,ms,vis){
+  var h="";
+  vis.forEach(function(id){
+    if(!c)return;
+    if(id==="n")h+='<div class="mt-row">боёв<b>'+fmtCount(c)+'</b></div>';
+    else if(!ms)return;
+    else if(id==="wr")h+='<div class="mt-row">побед<b style="color:'+wrColor(ms.wr)+'">'+Math.round(ms.wr)+'%</b></div>';
+    else if(id==="wn8")h+='<div class="mt-row">WN8<b style="color:'+wn8Color(ms.avgWn8)+'">'+(ms.avgWn8==null?"—":num(ms.avgWn8))+'</b></div>';
+    else if(id==="dmg")h+='<div class="mt-row">урон<b>'+(ms.avgDmg==null?"—":num(ms.avgDmg))+'</b></div>';
+  });
+  return h;
+}
+// position of the spawn dot in percent of the minimap square, or null (no habit / not enough data)
+function mtDotPos(c,ms){
+  if(!c||!ms||!ms.spawnDot)return null;
+  return [Math.max(4,Math.min(96,ms.spawnDot[0]*100)),Math.max(4,Math.min(96,ms.spawnDot[1]*100))];
+}
+// ---- end map tile stats ----
+ccRegister("maptiles",MT_DEFS,mapTilesChanged);
+// the gear changed the rows: the tiles are updated in place (their unsaved selection, the pictures and the page
+// scroll stay as they are; nothing else is redrawn)
+function mapTilesChanged(){
+  var pk=document.getElementById("f-maps-picker");
+  if(!pk)return;
+  var counts=mapCounts(),stats=mapStats(),vis=ccVisible("maptiles"),dotOn=vis.indexOf("spawn")>=0;
+  Array.prototype.forEach.call(pk.querySelectorAll(".maptile"),function(t){
+    var m=t.getAttribute("data-map"),c=counts[m]||0,ms=stats[m];
+    var st=t.querySelector(".mt-stats");
+    if(st)st.innerHTML=mtStatsHtml(c,ms,vis);
+    var im=t.querySelector(".mt-img");
+    if(!im)return;
+    Array.prototype.forEach.call(im.querySelectorAll(".sp-dot"),function(d){d.parentNode.removeChild(d);});
+    var pos=dotOn?mtDotPos(c,ms):null;
+    if(pos){
+      var nd=document.createElement("i");
+      nd.className="sp-dot";nd.style.left=pos[0].toFixed(1)+"%";nd.style.top=pos[1].toFixed(1)+"%";
+      im.appendChild(nd);
+    }
+  });
+  var lg=document.getElementById("map-legend");
+  if(lg)lg.style.display=dotOn?"":"none";
+}
 function mapTiles(maps,mapNames,selected,counts){
   counts=counts||{};
   var urlFn=MAP_ART_MODE?loadingArtURL:minimapURL;
   var stats=mapStats();
+  var vis=ccVisible("maptiles"),dotOn=vis.indexOf("spawn")>=0;
   return '<div class="mappicker'+(MAP_ART_MODE?' art':'')+'" id="f-maps-picker">'+maps.map(function(m){
     var sel=selected.indexOf(m)>=0;
     var c=counts[m]||0, ms=stats[m];
     var nm=mapNames[m]||m;
     var tip=esc(nm)+(c?" - "+c+" боёв под фильтр":" - нет боёв под текущий фильтр");
-    var rows="", dot="";
+    var dot="";
     if(c&&ms){
       tip+="\nБоёв: "+c+"\nВинрейт (доля побед): "+ms.wr.toFixed(1)+"%\nСредний WN8 на этой карте: "+(ms.avgWn8==null?"нет данных":num(ms.avgWn8))+
         (ms.spN?"\nЖёлтая точка на карте - где ты чаще всего появляешься в начале боя"+(ms.spawnDot?" ("+ms.spawnShare+"% боёв из "+ms.spN+")":": явного места нет, респы делятся примерно поровну, точки нет"):"");
-      rows='<div class="mt-row">боёв<b>'+fmtCount(c)+'</b></div>'+
-        '<div class="mt-row">побед<b style="color:'+wrColor(ms.wr)+'">'+Math.round(ms.wr)+'%</b></div>'+
-        '<div class="mt-row">WN8<b style="color:'+wn8Color(ms.avgWn8)+'">'+(ms.avgWn8==null?"—":num(ms.avgWn8))+'</b></div>';
-      if(ms.spawnDot){
-        // dot at the average spawn position on the whole square minimap
-        var dx=Math.max(4,Math.min(96,ms.spawnDot[0]*100)), dy=Math.max(4,Math.min(96,ms.spawnDot[1]*100));
-        dot='<i class="sp-dot" style="left:'+dx.toFixed(1)+'%;top:'+dy.toFixed(1)+'%"></i>';
-      }
-    }else if(c){
-      rows='<div class="mt-row">боёв<b>'+fmtCount(c)+'</b></div>';
     }
+    // dot at the average spawn position on the whole square minimap
+    var pos=dotOn?mtDotPos(c,ms):null;
+    if(pos)dot='<i class="sp-dot" style="left:'+pos[0].toFixed(1)+'%;top:'+pos[1].toFixed(1)+'%"></i>';
     return '<div class="maptile'+(sel?" sel":"")+(c?"":" dim")+'" data-map="'+esc(m)+'" title="'+tip+'">'+
       '<div class="mt-img"><img src="'+urlFn(m)+'" alt="" onerror="this.style.display=\'none\'">'+dot+'</div>'+
-      '<span class="mt-name">'+esc(nm)+'</span>'+rows+'</div>';
+      '<span class="mt-name">'+esc(nm)+'</span><div class="mt-stats">'+mtStatsHtml(c,ms,vis)+'</div></div>';
   }).join("")+'</div>'+
   spawnFilterHtml()+
-  '<div class="map-legend"><i class="sp-dot"></i>- самый частый респ</div>';
+  '<div class="map-legend" id="map-legend"'+(dotOn?'':' style="display:none"')+'><i class="sp-dot"></i>- самый частый респ</div>';
 }
 // toggle the map picker between the minimap thumbnail and the loading-
 // screen splash art - just swaps each tile's <img src>, no full re-render.
@@ -2325,9 +2375,11 @@ function filtersBar(){
       '<div class="chipscroll"><div class="chiprow" id="f-tank-chips" data-group="tank">'+tankChipsHtml(TANK_POOL,F.tanks,TANKQ)+'</div></div>'+
     '</div>'+
     '<div class="filter-divider"></div>'+
+    '<div style="display:flex;align-items:flex-start"><div style="flex:1 1 0;min-width:0">'+
     '<label class="muted maplabel">Карта <button type="button" class="chip" id="f-map-art-toggle" '+
       'style="font-size:10px;padding:1px 6px;margin-left:6px" title="Переключить миникарта/загрузочный экран">'+
-      (MAP_ART_MODE?"🖼 арт":"🗺 миникарта")+'</button></label>'+
+      (MAP_ART_MODE?"🖼 арт":"🗺 миникарта")+'</button></label></div>'+
+    '<div style="margin-left:8px">'+ccGearHtml("maptiles","Показатели")+'</div></div>'+
     mapTiles(maps,mapNames,F.maps,mapCountsNow)+
     // redundant once INSTANT_FILTERS is on (every control already re-applies
     // itself) - hidden rather than removed, so switching the setting back
