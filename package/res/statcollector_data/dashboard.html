@@ -5848,6 +5848,10 @@ setTimeout(function(){
 // function last rebuilt it, via a MutationObserver on #main rather than
 // threading a manual call through every one of them individually.
 function updateOneScrollShadow(el){
+  // a 1-2 px overflow (rounding of the card width) must not show a scrollbar that moves the table by one pixel
+  var over=el.scrollWidth-el.clientWidth;
+  if(over>0&&over<=2){el.style.overflowX="hidden";}
+  else if(el.style.overflowX==="hidden"){el.style.overflowX="";}
   el.classList.toggle("can-scroll-left",el.scrollLeft>2);
   el.classList.toggle("can-scroll-right",el.scrollLeft<(el.scrollWidth-el.clientWidth-2));
 }

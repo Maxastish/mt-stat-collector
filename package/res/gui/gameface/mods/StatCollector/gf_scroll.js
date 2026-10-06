@@ -21,8 +21,8 @@
   GF.areas = GF.areas || {};
 
   // width of the strip that covers the native vertical bar (the Chromium bar is 15 px; the engine's own is not measured)
-  GF.scrollGutter = GF.scrollGutter || 16;
-  var THUMB_W = 6, HBAR_H = 5, MIN_THUMB = 28, PAD = 4;
+  GF.scrollGutter = GF.scrollGutter || 18;
+  var THUMB_W = 12, HBAR_H = 5, MIN_THUMB = 28, PAD = 4;
 
   var dash = null, vtrack = null, vthumb = null, installed = false;
   var col = { bg: '#111111', thumb: '#6b6b6b', hot: '#8b8eac', line: '#333333' };
@@ -121,6 +121,7 @@
   }
   function setScrollFromThumbTop(y, g) {      // y = thumb top inside the track
     var frac = Math.max(0, Math.min(1, y / g.free));
+    GF.scrollBusy = (GF.scrollBusy || 0) + 1;   // tells the wheel learner that this move was not the engine's
     dash.scrollTop = Math.round(frac * g.maxScroll);
     updateV();
   }
@@ -313,8 +314,8 @@
     css: [
       // the strip covers the native bar: position / size follow #sc-dash (same top / height as .sc-dash), colours are set by
       // the script from the theme variables; z-index below the close button (.sc-x, 99999)
-      '.gf-vtrack{display:none;position:fixed;right:0;top:5vh;width:16px;height:88vh;z-index:99998;cursor:pointer;background-color:#111111}',
-      '.gf-vthumb{position:absolute;right:5px;top:0;width:6px;height:40px;background-color:#6b6b6b}',
+      '.gf-vtrack{display:none;position:fixed;right:0;top:5vh;width:18px;height:88vh;z-index:99998;cursor:pointer;background-color:#111111}',
+      '.gf-vthumb{position:absolute;right:3px;top:0;width:12px;height:40px;background-color:#6b6b6b}',
       '.gf-hbar{display:none;position:absolute;left:4px;bottom:3px;width:100px;height:5px;z-index:3;cursor:pointer;background-color:#333333}',
       '.gf-hthumb{position:absolute;left:0;top:0;width:40px;height:5px;background-color:#6b6b6b}'
     ].join('\n'),

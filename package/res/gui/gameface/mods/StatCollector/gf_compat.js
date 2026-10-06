@@ -23,6 +23,18 @@
   if (typeof window.open !== 'function') { window.open = function () { return null; }; }
   if (typeof window.prompt !== 'function') { window.prompt = function () { return null; }; }
   if (typeof window.confirm !== 'function') { window.confirm = function () { return false; }; }
+  // Cohtml's canvas has no setLineDash (the battle page's route / spot ring threw and drew nothing - real log 2026-10-07):
+  // a no-op stand-in, so dashed lines come out solid instead of aborting the whole redraw
+  try {
+    var origGetContext = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function () {
+      var c = origGetContext.apply(this, arguments);
+      if (c && typeof c.setLineDash !== 'function') {
+        try { c.setLineDash = function () {}; c.getLineDash = function () { return []; }; } catch (e) { /* frozen context */ }
+      }
+      return c;
+    };
+  } catch (e0) { /* no canvas */ }
   var EP = Element.prototype;
   if (!EP.remove) {
     EP.remove = function () { if (this.parentNode) { this.parentNode.removeChild(this); } };
@@ -481,9 +493,17 @@
   GF.installWheel = function (dash) {
     if (dash.__gfWheel) { return; }
     dash.__gfWheel = true;
-    var learned = null, measuring = false, STEP = 110, lastTs = 0;
+    var learned = null, measuring = false, STEP = 110, lastTs = 0, nudged = 0;
     GF.wheelInfo = { learned: null, events: 0 };
+    try {
+      var saved = window.__scStore && window.__scStore.getItem('sc_wheel_dir');
+      if (saved === '1' || saved === '-1') { learned = parseInt(saved, 10); GF.wheelInfo.learned = learned; GF.wheelInfo.restored = true; }
+    } catch (e0) { /* storage may be unavailable */ }
     function sgn(x) { return x > 0 ? 1 : x < 0 ? -1 : 0; }
+    function scrollBy(dy) {
+      var max = Math.max(0, dash.scrollHeight - dash.offsetHeight);
+      dash.scrollTop = Math.max(0, Math.min(max, dash.scrollTop + learned * sgn(dy) * STEP));
+    }
     function onWheel(e) {
       var now = Date.now();
       if (now - lastTs < 4) { return; }    // 'wheel' and 'mousewheel' for the same notch
@@ -493,23 +513,59 @@
       if (!dy) { return; }
       GF.wheelInfo.events++;
       if (learned === null) {
+        // The engine's own wheel handling is inverted and tiny, but which way it goes cannot be known up front: it is
+        // MEASURED once - one notch is left to the engine and the way the view moved is read back. At the top / bottom
+        // edge the engine cannot move (nothing to measure, which is why "down" used to work only after an "up"), so the
+        // view is first nudged a few px away from the edge it sits on. A measurement is thrown away if anything else
+        // (the custom scrollbar, a restored position) moved the view meanwhile.
         if (measuring) { return; }
         measuring = true;
-        var top0 = dash.scrollTop, s = sgn(dy);
+        var max0 = Math.max(0, dash.scrollHeight - dash.offsetHeight);
+        var base = dash.scrollTop;
+        if (max0 > 80 && (base < 40 || base > max0 - 40)) { base = base < 40 ? 40 : max0 - 40; dash.scrollTop = base; }
+        var top0 = dash.scrollTop, s = sgn(dy), busy0 = GF.scrollBusy || 0;
         setTimeout(function () {
           measuring = false;
+          if ((GF.scrollBusy || 0) !== busy0) { return; }
           var d = dash.scrollTop - top0;
-          if (d !== 0) { learned = -(sgn(d) * s); GF.wheelInfo.learned = learned; GF.wheelInfo.nativeDelta = d; GF.wheelInfo.dy = dy; }
+          if (d !== 0) {
+            learned = -(sgn(d) * s);
+            GF.wheelInfo.learned = learned; GF.wheelInfo.nativeDelta = d; GF.wheelInfo.dy = dy;
+            try { if (window.__scStore) { window.__scStore.setItem('sc_wheel_dir', String(learned)); } } catch (e1) { /* ignore */ }
+            scrollBy(dy);   // this very notch
+          }
         }, 90);
         return;
       }
       if (e.preventDefault) { e.preventDefault(); }
-      var max = Math.max(0, dash.scrollHeight - dash.offsetHeight);
-      dash.scrollTop = Math.max(0, Math.min(max, dash.scrollTop + learned * sgn(dy) * STEP));
+      scrollBy(dy);
     }
     dash.addEventListener('wheel', onWheel, false);
     dash.addEventListener('mousewheel', onWheel, false);
   };
+  // `height:Npx; width:auto` on an <img> is laid out stretched in Cohtml (screenshot 2026-10-07: the gun-mark art of the
+  // battle page was a wide smear): give the gun-mark images an explicit width from their natural proportions
+  function sizeMarkIcons(root) {
+    var imgs = root.querySelectorAll('img.gm-icon'), i;
+    for (i = 0; i < imgs.length; i++) {
+      (function (im) {
+        if (im.__gfSized) { return; }
+        im.__gfSized = true;
+        var inTable = false, p = im.parentNode;
+        while (p && p.nodeType === 1) { if (p.className && String(p.className).indexOf('bt-table') >= 0) { inTable = true; break; } p = p.parentNode; }
+        var ins = String(im.className).indexOf('gm-ins') >= 0;
+        var h = inTable ? 24 : (ins ? 30 : 34);
+        im.style.height = h + 'px';
+        im.style.width = h + 'px';   // until the real size is known: a square (the nation art is 180x180)
+        function fit() {
+          var nw = im.naturalWidth, nh = im.naturalHeight;
+          if (nw && nh) { im.style.width = Math.round(nw * h / nh) + 'px'; }
+        }
+        if (im.complete && im.naturalWidth) { fit(); }
+        im.addEventListener('load', fit, false);
+      })(imgs[i]);
+    }
+  }
   GF.post = function (root) {
     if (!root || root.nodeType !== 1) { return; }
     var all = root.querySelectorAll('*'), i;
@@ -524,6 +580,7 @@
     for (i = 0; i < rs.length; i++) { initRange(rs[i]); }
     var ss = root.querySelectorAll('[data-gf-select]');
     for (i = 0; i < ss.length; i++) { initSelect(ss[i]); }
+    sizeMarkIcons(root);
     gridsIn(root);
     // layout runs a couple of frames late: grids need real widths
     setTimeout(function () { gridsIn(root); }, 160);
