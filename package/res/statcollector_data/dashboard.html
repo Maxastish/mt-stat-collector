@@ -279,21 +279,34 @@
     font:inherit;font-size:11px;padding:3px 9px;cursor:pointer;line-height:1.3}
   .cc-gear:hover{color:var(--fg);border-color:var(--accent)}
   .cc-gear svg{margin-right:6px}
-  .cc-pop{display:none;position:fixed;z-index:60;width:300px;padding:10px;overflow-y:auto;background-color:var(--panel);
+  .cc-pop{display:none;position:fixed;z-index:60;padding:12px;overflow-y:auto;background-color:var(--panel);
     border:1px solid var(--line);font-size:12px;color:var(--fg)}
-  .cc-head{display:flex;align-items:center;margin-bottom:8px}
-  .cc-title{flex:1 1 0;font-size:10px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);
+  .cc-head{display:flex;align-items:center;margin-bottom:6px}
+  .cc-title{flex:1 1 0;font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--fg);
     font-family:var(--font-head)}
-  .cc-row{display:flex;align-items:center;padding:2px 0;border-bottom:1px solid var(--line)}
-  .cc-name{flex:1 1 0;min-width:0;padding-right:6px}
-  .cc-hidden .cc-name{color:var(--muted)}
-  .cc-fixed{width:44px;margin-right:4px;text-align:center;font-size:10px;color:var(--muted)}
-  .cc-btn{background:var(--panel2);color:var(--fg);border:1px solid var(--line);font:inherit;font-size:11px;
-    padding:2px 0;margin-left:4px;width:44px;text-align:center;cursor:pointer;line-height:1.3}
-  .cc-btn:hover{border-color:var(--accent)}
-  .cc-tog{margin-left:0;color:var(--muted)}
-  .cc-tog.on{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
-  .cc-head .cc-btn{width:auto;padding:2px 8px}
+  .cc-done{background-color:var(--accent);border:1px solid var(--accent);color:var(--accent-ink);font:inherit;font-size:12px;
+    font-weight:600;padding:3px 16px;margin-left:8px;cursor:pointer;line-height:1.3}
+  .cc-hint{font-size:11px;color:var(--muted);margin-bottom:2px}
+  .cc-pool-h{display:flex;align-items:center;margin:8px 0 4px;font-size:10px;font-weight:700;letter-spacing:.05em;
+    text-transform:uppercase;color:var(--muted)}
+  .cc-pool-n{margin-left:8px;font-weight:400}
+  .cc-pool{display:flex;flex-direction:row;flex-wrap:wrap;align-items:flex-start;align-content:flex-start;min-height:36px;
+    padding:6px 0 0 6px;background-color:var(--panel2);border:1px solid var(--line)}
+  .cc-over{border-color:var(--accent)}
+  .cc-empty{margin:6px 0 6px 2px;color:var(--muted);font-size:11px}
+  .cc-chip{display:flex;flex-direction:row;align-items:center;height:24px;margin:0 6px 6px 0;background-color:var(--panel);
+    border:1px solid var(--line);cursor:move}
+  .cc-lab{padding:0 7px;white-space:nowrap;line-height:1.2}
+  .cc-off .cc-lab{color:var(--muted)}
+  .cc-pin{padding:0 7px 0 0;font-size:9px;color:var(--muted)}
+  .cc-nb,.cc-xb{display:flex;align-items:center;justify-content:center;width:18px;height:22px;margin:0;padding:0;
+    background-color:var(--panel2);color:var(--muted);border:0;font:inherit;font-size:11px;cursor:pointer}
+  .cc-nb:hover{color:var(--fg)}
+  .cc-xb{width:22px;color:var(--fg)}
+  .cc-xb:hover{background-color:var(--accent);color:var(--accent-ink)}
+  .cc-ph{opacity:.45;border-color:var(--accent)}
+  .cc-ghost{display:none;position:fixed;z-index:70;align-items:center;height:24px;padding:0 10px;white-space:nowrap;
+    background-color:var(--accent);border:1px solid var(--accent);color:var(--accent-ink);font-size:12px;font-weight:600}
   .cc-dis{opacity:.4}
   .cc-reset{display:block;width:100%;margin-top:10px;padding:5px 0;background:var(--panel2);color:var(--fg);
     border:1px solid var(--line);font:inherit;font-size:12px;text-align:center;cursor:pointer}
@@ -1315,23 +1328,34 @@ function openFloatingPopup(id,anchorEl){
 //   ccVisible(placeId) -> ordered array of the ids to show NOW. Saved order / hidden state is applied; ids added in
 //       a later version are put after their default predecessor (shown unless def:false); ids that no longer exist
 //       are dropped; never empty (falls back to the default list).
-//   ccGearHtml(placeId, label) -> markup of the gear button (label = button text and popover title, default
-//       "Колонки"). It carries an inline onclick, so just put it into the place's header line; no bind step.
-//       The popover itself is built on <body> (position:fixed), so no scroll wrapper / card can clip it; it closes
-//       on a click outside, on the gear again, on "закрыть" and on Escape.
+//   ccGearHtml(placeId, label) -> markup of the gear button (label = button text, default "Колонки"). It carries an
+//       inline onclick, so just put it into the place's header line; no bind step.
+//       The editor is a centred panel on <body> (position:fixed, upper part of the view, scrolls inside), so no scroll
+//       wrapper / card can clip it: TWO POOLS of chips, "Показываются" (table order) and "Скрытые". A chip has a
+//       hide "x" / show "+" button, "<" ">" nudges and can be dragged with the mouse (document-level mousedown / mousemove /
+//       mouseup, no HTML5 drag-and-drop): within the pool, or into the other pool. Changes apply live (onChange).
+//       It closes on "Готово", a click outside and the gear again - NEVER rely on Escape: the game closes the whole
+//       dashboard view on it, so do not offer it and do not require it.
 //   ccReset(placeId) / ccMove(placeId, id, -1|1) / ccSetShown(placeId, id, bool) / ccIsDefault(placeId)
-//       the same actions without UI
+//       the same actions without UI (ccMove steps in the full list, hidden ones included; the editor itself uses
+//       ccPlaceItem / ccNudge which work on the two pools)
+//   pure helpers, unit-tested: ccDropResult (new order / hidden after an item is put into a pool), ccInsertIndex (cursor ->
+//       index among the chips' rects), ccHit
 //
 // Usage for a table (see BT_COLS in the Бои table):
 //   var COLS=[{id:"a",title:"A",cell:...},{id:"b",title:"B",cell:...}];
 //   ccRegister("mytable", COLS.map(function(c){return {id:c.id,title:c.title,fixed:c.id==="a"};}), rerenderMyTable);
 //   function myVisibleCols(){return ccVisible("mytable").map(function(id){return BY_ID[id];});}   // header, cells, colspans
 //   ... in the header line html: ccGearHtml("mytable")
-// Cohtml-safe: click handlers only, flex layout, margins, no drag / select / checkbox / prompt / title tooltips.
+// Cohtml-safe: flex layout, margins, mouse events on document, no HTML5 drag / select / checkbox / prompt / title tooltips.
 var CC={};            // placeId -> {defs, onChange, label, saved}
 var CC_OPEN=null;     // placeId whose popover is open
-var CC_POS=null;      // {right, bottom} of the gear that opened it (the gear node itself is replaced by re-renders)
+var CC_POS=null;      // {top, bottom} of the gear that opened it (the gear node itself is replaced by re-renders)
 var CC_READY=false;   // document listeners installed (lazily, on the first open)
+var CC_SIDE="";       // where the panel sits: "top" (default) or "bottom" (when the gear would be covered); decided once per opening
+var CC_ARM=null;      // a chip was pressed: {id, x0, y0, hidden, idx, noHide}; it becomes a drag after a 4 px move
+var CC_DRAG=null;     // the running drag: {id, target:{hidden, idx}, inside, noHide}
+var CC_DRAG_END=0;    // Date.now() of the last drag end (the click that follows it must not close / press anything)
 function ccKey(placeId){return "sc_cols_"+placeId;}
 function ccLoad(placeId){
   try{
@@ -1385,12 +1409,16 @@ function ccVisible(placeId){
   if(!out.length)out=c.defs.map(function(d){return d.id;});
   return out;
 }
+// "default" = the same shown items in the same order and the same hidden set (the order AMONG the hidden ones is not a view)
 function ccIsDefault(placeId){
   var c=CC[placeId];
   if(!c)return true;
   var r=ccResolve(c.defs,c.saved),def=ccResolve(c.defs,null),i;
+  var a=r.order.filter(function(x){return !r.hidden[x];}),b=def.order.filter(function(x){return !def.hidden[x];});
+  if(a.length!==b.length)return false;
+  for(i=0;i<a.length;i++){if(a[i]!==b[i])return false;}
   for(i=0;i<def.order.length;i++){
-    if(r.order[i]!==def.order[i]||!!r.hidden[def.order[i]]!==!!def.hidden[def.order[i]])return false;
+    if(!!r.hidden[def.order[i]]!==!!def.hidden[def.order[i]])return false;
   }
   return true;
 }
@@ -1445,63 +1473,262 @@ function ccGearHtml(placeId,label){
     '<g stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M8 0.8V2.4M8 13.6V15.2M0.8 8H2.4M13.6 8H15.2"/></g></svg>'+
     '<span class="cc-gear-t">'+esc(label)+'</span></button>';
 }
+// ---- the editor (panel with two pools of chips) ----
+// pure: rects of the chips of ONE pool in flow order ([{l,t,r,b}]), a cursor point -> the index to insert at (0..n).
+// The row under (or nearest to) the cursor wins; inside it the first chip whose centre is right of the cursor.
+function ccInsertIndex(rects,x,y){
+  var n=rects.length,i;
+  if(!n)return 0;
+  var rows=[],row=null;
+  for(i=0;i<n;i++){
+    var q=rects[i];
+    if(!row||q.t-row.t>(row.b-row.t)/2){row={t:q.t,b:q.b,from:i,to:i};rows.push(row);}
+    else{if(q.t<row.t)row.t=q.t;if(q.b>row.b)row.b=q.b;row.to=i;}
+  }
+  var best=rows[0],bd=1e9,k;
+  for(k=0;k<rows.length;k++){
+    var d=y<rows[k].t?rows[k].t-y:(y>rows[k].b?y-rows[k].b:0);
+    if(d<bd){bd=d;best=rows[k];}
+  }
+  for(i=best.from;i<=best.to;i++){
+    if(x<(rects[i].l+rects[i].r)/2)return i;
+  }
+  return best.to+1;
+}
+// pure: where does the cursor point hit a rect ({l,t,r,b}); pad widens the rect
+function ccHit(rc,x,y,pad){
+  pad=pad||0;
+  return !!rc&&x>=rc.l-pad&&x<=rc.r+pad&&y>=rc.t-pad&&y<=rc.b+pad;
+}
+// pure: order (ALL ids, table order), hidden ({id:true}), one item put into the shown / hidden pool at idx (index inside that
+// pool WITHOUT the item itself; null = "no preference": a hidden item keeps its place among the hidden ones, a shown one goes
+// to the end of the shown ones). fixed = {id:true} cannot be hidden; the last shown item cannot be hidden either.
+// -> {ok, changed, order, hidden}; the new order is "shown ones, then hidden ones" (what the two pools show).
+function ccDropResult(order,hidden,id,toHidden,idx,fixed){
+  var before=order.indexOf(id),i;
+  var bad={ok:false,changed:false,order:order,hidden:hidden};
+  if(before<0)return bad;
+  var A=[],H=[],pa=[],ph=[],hidBefore=0;
+  for(i=0;i<order.length;i++){
+    if(hidden[order[i]])ph.push(order[i]);else pa.push(order[i]);
+    if(order[i]===id)continue;
+    if(hidden[order[i]]){H.push(order[i]);if(i<before)hidBefore++;}
+    else A.push(order[i]);
+  }
+  if(toHidden&&((fixed&&fixed[id])||(!hidden[id]&&A.length<1)))return bad;
+  var list=toHidden?H:A;
+  if(idx==null)idx=toHidden?hidBefore:list.length;
+  idx=Math.max(0,Math.min(list.length,idx|0));
+  list.splice(idx,0,id);
+  var nh={};
+  for(i=0;i<H.length;i++)nh[H[i]]=true;
+  var same=(A.join("\u0001")===pa.join("\u0001"))&&(H.join("\u0001")===ph.join("\u0001"));
+  return {ok:true,changed:!same,order:A.concat(H),hidden:nh};
+}
+function ccFixedMap(c){
+  var f={};
+  c.defs.forEach(function(d){if(d.fixed)f[d.id]=true;});
+  return f;
+}
+// put one item into a pool (see ccDropResult); one onChange call, none when nothing changes
+function ccPlaceItem(placeId,id,toHidden,idx){
+  var c=CC[placeId];
+  if(!c)return;
+  var r=ccResolve(c.defs,c.saved);
+  var res=ccDropResult(r.order,r.hidden,id,toHidden,idx,ccFixedMap(c));
+  if(!res.ok||!res.changed)return;
+  ccChange(placeId,function(rr){rr.order=res.order;rr.hidden=res.hidden;});
+}
+// one step inside the SHOWN items (what the table shows), "<" / ">" on a chip
+function ccNudge(placeId,id,dir){
+  var c=CC[placeId];
+  if(!c)return;
+  var r=ccResolve(c.defs,c.saved),A=r.order.filter(function(x){return !r.hidden[x];});
+  var i=A.indexOf(id),j=i+(dir<0?-1:1);
+  if(i<0||j<0||j>=A.length)return;
+  ccPlaceItem(placeId,id,false,j);
+}
+var CC_NAMES={battles:"Колонки: таблица боёв",roster:"Колонки: составы команд",players:"Колонки: таблица игроков",
+  shared:"Колонки: совместные бои",maptiles:"Показатели на плитках карт",battle_kpi:"Плитки боя",sum_blocks:"Блоки сводки",
+  sum_acct:"Плитки: аккаунт целиком",sum_sel:"Плитки: итоги по выборке",sum_marks:"Плитки: знаки классности",
+  sum_bucket:"Колонки: таблицы по группам"};
+var CC_SVG_X='<svg viewBox="0 0 10 10" width="10" height="10"><path d="M1.5 1.5L8.5 8.5M8.5 1.5L1.5 8.5" stroke="currentColor" stroke-width="1.7" fill="none"/></svg>';
+var CC_SVG_PLUS='<svg viewBox="0 0 10 10" width="10" height="10"><path d="M5 1.2V8.8M1.2 5H8.8" stroke="currentColor" stroke-width="1.7" fill="none"/></svg>';
+var CC_SVG_L='<svg viewBox="0 0 10 10" width="8" height="10"><path d="M7 1.5L3 5L7 8.5" stroke="currentColor" stroke-width="1.6" fill="none"/></svg>';
+var CC_SVG_R='<svg viewBox="0 0 10 10" width="8" height="10"><path d="M3 1.5L7 5L3 8.5" stroke="currentColor" stroke-width="1.6" fill="none"/></svg>';
+// the visible text of a chip: the long name when the place has one
+function ccChipHtml(d,pool,pos,count,placeholder){
+  var q=esc(d.id),on=pool==="on",lab='<span class="cc-lab">'+esc(d.name||d.title)+'</span>';
+  if(placeholder)return '<span class="cc-chip cc-ph">'+lab+'</span>';
+  return '<span class="cc-chip'+(on?'':' cc-off')+'" data-cc-chip="'+q+'" data-cc-pool="'+pool+'">'+
+    (on?'<button type="button" class="cc-nb'+(pos===0?' cc-dis':'')+'" data-cc-act="left" data-cc-id="'+q+'">'+CC_SVG_L+'</button>':'')+
+    lab+
+    (on?'<button type="button" class="cc-nb'+(pos===count-1?' cc-dis':'')+'" data-cc-act="right" data-cc-id="'+q+'">'+CC_SVG_R+'</button>':'')+
+    (d.fixed?'<span class="cc-pin">всегда</span>'
+      :'<button type="button" class="cc-xb'+(on&&count<2?' cc-dis':'')+'" data-cc-act="'+(on?'hide':'show')+'" data-cc-id="'+q+'">'+(on?CC_SVG_X:CC_SVG_PLUS)+'</button>')+
+    '</span>';
+}
 function ccPopHtml(placeId){
-  var c=CC[placeId],r=ccResolve(c.defs,c.saved),byId={},last=r.order.length-1,onN=0;
+  var c=CC[placeId],r=ccResolve(c.defs,c.saved),byId={},drag=CC_DRAG;
   c.defs.forEach(function(d){byId[d.id]=d;});
-  r.order.forEach(function(x){if(!r.hidden[x])onN++;});
-  var rows=r.order.map(function(id,i){
-    var d=byId[id],on=!r.hidden[id],q=esc(id);
-    return '<div class="cc-row'+(on?'':' cc-hidden')+'"><span class="cc-name">'+esc(d.name||d.title)+'</span>'+
-      (d.fixed?'<span class="cc-fixed">всегда</span>'
-        :'<button type="button" class="cc-btn cc-tog'+(on?' on':'')+(on&&onN<2?' cc-dis':'')+'" data-cc-act="tog" data-cc-id="'+q+'">'+(on?'вкл':'выкл')+'</button>')+
-      '<button type="button" class="cc-btn'+(i===0?' cc-dis':'')+'" data-cc-act="up" data-cc-id="'+q+'">вверх</button>'+
-      '<button type="button" class="cc-btn'+(i===last?' cc-dis':'')+'" data-cc-act="down" data-cc-id="'+q+'">вниз</button></div>';
-  }).join("");
-  return '<div class="cc-head"><span class="cc-title">'+esc(c.label)+'</span>'+
-    '<button type="button" class="cc-btn" data-cc-act="close">закрыть</button></div>'+rows+
+  var A=r.order.filter(function(x){return !r.hidden[x];}),H=r.order.filter(function(x){return !!r.hidden[x];});
+  var onN=A.length,offN=H.length;
+  function pool(list,name){
+    var items=list.filter(function(x){return !drag||x!==drag.id;}).map(function(x){return {id:x};});
+    if(drag&&drag.target&&(drag.target.hidden===(name==="off")))items.splice(Math.min(drag.target.idx,items.length),0,{id:drag.id,ph:true});
+    var h=items.map(function(it,i){return ccChipHtml(byId[it.id],name,i,name==="on"?onN:offN,!!it.ph);}).join("");
+    if(!h)h='<span class="cc-empty">'+(name==="off"?'Пусто: скрытых нет':'Пусто')+'</span>';
+    return h;
+  }
+  var over=drag&&drag.target?(drag.target.hidden?"off":"on"):"";
+  return '<div class="cc-head"><span class="cc-title">'+esc(CC_NAMES[placeId]||c.label)+'</span>'+
+    '<button type="button" class="cc-done" data-cc-act="close">Готово</button></div>'+
+    '<div class="cc-hint">Перетаскивайте плитки мышью или жмите x / +. Изменения видны сразу.</div>'+
+    '<div class="cc-pool-h">Показываются<span class="cc-pool-n">'+onN+'</span></div>'+
+    '<div class="cc-pool'+(over==="on"?' cc-over':'')+'" id="cc-pool-on">'+pool(A,"on")+'</div>'+
+    '<div class="cc-pool-h">Скрытые<span class="cc-pool-n">'+offN+'</span></div>'+
+    '<div class="cc-pool'+(over==="off"?' cc-over':'')+'" id="cc-pool-off">'+pool(H,"off")+'</div>'+
     '<button type="button" class="cc-reset'+(ccIsDefault(placeId)?' cc-dis':'')+'" data-cc-act="reset">Вернуть к исходному виду</button>';
 }
 function ccRenderPop(){
   var pop=document.getElementById("cc-pop");
   if(!pop||!CC_OPEN||!CC[CC_OPEN])return;
-  var keep=pop.scrollTop||0,placeId=CC_OPEN;
-  pop.innerHTML=ccPopHtml(placeId);
-  pop.querySelectorAll("[data-cc-act]").forEach(function(b){
-    b.onclick=function(e){
-      if(e&&e.stopPropagation)e.stopPropagation();
-      var act=b.getAttribute("data-cc-act"),id=b.getAttribute("data-cc-id");
-      if(act==="close")ccClose();
-      else if(act==="reset")ccReset(placeId);
-      else if(act==="tog"){
-        var r=ccResolve(CC[placeId].defs,CC[placeId].saved);
-        ccSetShown(placeId,id,!!r.hidden[id]);
-      }
-      else if(act==="up")ccMove(placeId,id,-1);
-      else if(act==="down")ccMove(placeId,id,1);
-    };
-  });
+  var keep=pop.scrollTop||0;
+  pop.innerHTML=ccPopHtml(CC_OPEN);
+  ccPlace();
   pop.scrollTop=keep;
 }
+// the nearest ancestor (the element itself included) carrying the attribute, inside the panel only
+function ccUp(el,attr){
+  var pop=document.getElementById("cc-pop");
+  while(el&&el!==pop){
+    var v=el.getAttribute&&el.getAttribute(attr);
+    if(v)return el;
+    el=el.parentNode;
+  }
+  return null;
+}
+function ccXY(e){return {x:e.clientX!==undefined?e.clientX:e.pageX,y:e.clientY!==undefined?e.clientY:e.pageY};}
+function ccRect(el){
+  var r=el&&el.getBoundingClientRect?el.getBoundingClientRect():null;
+  return r?{l:r.left,t:r.top,r:r.right,b:r.bottom}:null;
+}
+function ccPopClick(e){
+  if(e&&e.stopPropagation)e.stopPropagation();
+  if(!CC_OPEN||Date.now()-CC_DRAG_END<120)return;      // the click that ends a drag is not a button press
+  var b=ccUp(e&&e.target,"data-cc-act");
+  if(!b)return;
+  var act=b.getAttribute("data-cc-act"),id=b.getAttribute("data-cc-id"),placeId=CC_OPEN;
+  if(act==="close")ccClose();
+  else if(act==="reset")ccReset(placeId);
+  else if(act==="hide")ccPlaceItem(placeId,id,true,null);
+  else if(act==="show")ccPlaceItem(placeId,id,false,null);
+  else if(act==="left")ccNudge(placeId,id,-1);
+  else if(act==="right")ccNudge(placeId,id,1);
+}
+// press on a chip (not on its buttons): arm a drag; it starts after the pointer moved more than 4 px
+function ccPopDown(e){
+  if(!CC_OPEN||(e&&e.button>0))return;
+  if(ccUp(e.target,"data-cc-act"))return;
+  var chip=ccUp(e.target,"data-cc-chip");
+  if(!chip)return;
+  if(e.preventDefault)e.preventDefault();               // no text selection while dragging
+  ccDragStop(true);
+  var p=ccXY(e),id=chip.getAttribute("data-cc-chip"),pool=chip.getAttribute("data-cc-pool");
+  var r=ccResolve(CC[CC_OPEN].defs,CC[CC_OPEN].saved),list=r.order.filter(function(x){return pool==="off"?!!r.hidden[x]:!r.hidden[x];});
+  var fixed=ccFixedMap(CC[CC_OPEN]);
+  CC_ARM={id:id,x0:p.x,y0:p.y,hidden:pool==="off",idx:list.indexOf(id),
+    noHide:pool==="on"&&(!!fixed[id]||list.length<2)};
+  document.addEventListener("mousemove",ccDragMove,false);
+  document.addEventListener("mouseup",ccDragUp,false);
+}
+function ccGhost(show,txt,x,y){
+  var g=document.getElementById("cc-ghost");
+  if(!g){
+    if(!show)return;
+    g=document.createElement("div");g.id="cc-ghost";g.className="cc-ghost";
+    document.body.appendChild(g);
+  }
+  if(!show){g.style.display="none";return;}
+  if(txt!=null)g.innerHTML=esc(txt);
+  g.style.left=Math.round(x+12)+"px";g.style.top=Math.round(y+8)+"px";
+  g.style.display="flex";
+}
+function ccDragMove(e){
+  var a=CC_ARM;
+  if(!a||!CC_OPEN)return;
+  var p=ccXY(e);
+  if(!CC_DRAG){
+    if(Math.abs(p.x-a.x0)<=4&&Math.abs(p.y-a.y0)<=4)return;
+    var d=null;
+    CC[CC_OPEN].defs.forEach(function(x){if(x.id===a.id)d=x;});
+    CC_DRAG={id:a.id,target:{hidden:a.hidden,idx:a.idx},inside:true,noHide:a.noHide};
+    ccRenderPop();
+    ccGhost(true,d?(d.name||d.title):"",p.x,p.y);
+    return;
+  }
+  ccGhost(true,null,p.x,p.y);
+  var pop=document.getElementById("cc-pop");
+  var ron=ccRect(document.getElementById("cc-pool-on")),roff=ccRect(document.getElementById("cc-pool-off"));
+  var which=ccHit(ron,p.x,p.y,0)?"on":(ccHit(roff,p.x,p.y,0)?"off":(ccHit(ron,p.x,p.y,16)?"on":(ccHit(roff,p.x,p.y,16)?"off":"")));
+  if(!which){                                           // away from both pools: the drop would be cancelled
+    var back={hidden:a.hidden,idx:a.idx};
+    CC_DRAG.inside=false;
+    if(CC_DRAG.target.hidden!==back.hidden||CC_DRAG.target.idx!==back.idx){CC_DRAG.target=back;ccRenderPop();}
+    return;
+  }
+  CC_DRAG.inside=true;
+  if(which==="off"&&CC_DRAG.noHide){                    // a fixed / the last shown item cannot go to the hidden pool
+    return;
+  }
+  var rects=[];
+  Array.prototype.forEach.call(pop.querySelectorAll('[data-cc-chip]'),function(ch){
+    if(ch.getAttribute("data-cc-pool")!==which)return;
+    var q=ccRect(ch);if(q)rects.push(q);
+  });
+  var idx=ccInsertIndex(rects,p.x,p.y),t=CC_DRAG.target;
+  if(t.hidden!==(which==="off")||t.idx!==idx){
+    CC_DRAG.target={hidden:which==="off",idx:idx};
+    ccRenderPop();
+  }
+}
+function ccDragStop(cancel){
+  document.removeEventListener("mousemove",ccDragMove,false);
+  document.removeEventListener("mouseup",ccDragUp,false);
+  var d=CC_DRAG;
+  CC_ARM=null;CC_DRAG=null;
+  ccGhost(false);
+  if(d){
+    CC_DRAG_END=Date.now();
+    var placeId=CC_OPEN;
+    if(!cancel&&placeId&&d.inside&&d.target)ccPlaceItem(placeId,d.id,d.target.hidden,d.target.idx);
+    if(placeId&&CC[placeId])ccRenderPop();              // (a commit already re-rendered once; this one covers cancel / no-change)
+  }
+}
+function ccDragUp(){ccDragStop(false);}
 function ccClose(){
+  ccDragStop(true);
   CC_OPEN=null;
   var pop=document.getElementById("cc-pop");
   if(pop)pop.style.display="none";
 }
-// the popover hangs under the gear's right edge; clamped into the window (the layout may settle a frame or two
-// later in the game, so the clamp runs again after a short delay)
-function ccPlace(){
+// the panel is centred and anchored to the UPPER part of the view so the table behind stays visible; when the gear that
+// opened it would be covered it goes to the bottom of the view instead (the layout may settle a frame or two later in
+// the game, so the placement runs again after a short delay)
+function ccPlace(recompute){
   var pop=document.getElementById("cc-pop");
   if(!pop)return;
-  var W=300,vw=window.innerWidth||0,vh=window.innerHeight||0,left=8,top=8;
-  if(CC_POS){left=Math.round(CC_POS.right-W);top=Math.round(CC_POS.bottom+4);}
-  if(vw&&left+W>vw-8)left=vw-8-W;
-  if(left<8)left=8;
-  if(vh){
-    pop.style.maxHeight=Math.max(160,vh-16)+"px";
-    var h=pop.offsetHeight||0;
-    if(h&&top+h>vh-8)top=vh-8-h;
+  var vw=window.innerWidth||1274,vh=window.innerHeight||800;
+  var W=Math.max(320,Math.min(720,Math.round(vw*0.9)));
+  var left=Math.max(0,Math.round((vw-W)/2)),top=48;
+  pop.style.width=W+"px";
+  pop.style.maxHeight=Math.max(200,vh-top-16)+"px";
+  var h=pop.offsetHeight||0;
+  if(h&&(recompute||CC_SIDE==="")){                    // decided once per opening (a chip move must not make the panel jump)
+    CC_SIDE="top";
+    if(CC_POS&&CC_POS.bottom+4<top+h+8&&CC_POS.top<top+h+8&&vh-h-12>CC_POS.bottom+8)CC_SIDE="bottom";
   }
-  if(top<8)top=8;
+  if(CC_SIDE==="bottom"&&h)top=vh-h-12;
   pop.style.left=left+"px";pop.style.top=top+"px";
 }
 function ccGearClick(placeId,anchor){
@@ -1509,8 +1736,9 @@ function ccGearClick(placeId,anchor){
   if(!CC[placeId])return;
   if(!CC_READY){
     CC_READY=true;
+    // outside click closes. NOT Escape: the game closes the whole dashboard view on it, so nothing here may rely on it.
     document.addEventListener("click",function(e){
-      if(!CC_OPEN)return;
+      if(!CC_OPEN||Date.now()-CC_DRAG_END<120)return;   // a drag released outside the panel ends with a click on <body>
       var el=e.target;
       if(!el||!document.body.contains(el))return;      // the click came from a node a re-render just replaced
       while(el){
@@ -1519,21 +1747,22 @@ function ccGearClick(placeId,anchor){
       }
       ccClose();
     });
-    document.addEventListener("keydown",function(e){if(CC_OPEN&&(e.key==="Escape"||e.key==="Esc"))ccClose();});
   }
+  ccDragStop(true);
   var pop=document.getElementById("cc-pop");
   if(!pop){
     pop=document.createElement("div");pop.id="cc-pop";pop.className="cc-pop";
     document.body.appendChild(pop);
   }
-  pop.onclick=function(e){if(e&&e.stopPropagation)e.stopPropagation();};
+  pop.onclick=ccPopClick;
+  pop.onmousedown=ccPopDown;
   var r=anchor&&anchor.getBoundingClientRect?anchor.getBoundingClientRect():null;
-  CC_POS=r?{right:r.right,bottom:r.bottom}:null;
+  CC_POS=r?{top:r.top,bottom:r.bottom}:null;
   CC_OPEN=placeId;
+  CC_SIDE="";
   pop.style.display="block";
   ccRenderPop();
-  ccPlace();
-  setTimeout(function(){if(CC_OPEN===placeId)ccPlace();},80);
+  setTimeout(function(){if(CC_OPEN===placeId)ccPlace(true);},80);
 }
 // ---- end configurable columns ----
 // KTTC lookup is by nickname (see kttc_api.py's own docstring on why the
