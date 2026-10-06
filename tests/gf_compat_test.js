@@ -99,7 +99,7 @@ check('class icon size is ONE variable used in longhands', /\.cls-icon\{[^}]*wid
 {
   const a = big.indexOf('// ---- battle-list cells'), b = big.indexOf('function bindBattlesList');
   check('battle-list cell helpers found in the dashboard script', a > 0 && b > a);
-  const sb = { D: { moeSnapshots: [{ tank: 't', ts: 100, damageRating: 50 }, { tank: 't', ts: 300, damageRating: 51.5 }] },
+  const sb = { MOE: [{ tank: 't', ts: 100, damageRating: 50 }, { tank: 't', ts: 300, damageRating: 51.5 }],
     IDX: [{ id: 'a', tank: 't', ts: 150 }, { id: 'b', tank: 't', ts: 200 }, { id: 'c', tank: 't', ts: 400, battleType: 'Случайный бой' }],
     num: n => String(n), esc: s => String(s), roman: s => s, classBadge: s => '', nationFlag: s => '', masteryBadge: s => '', wn8Cell: s => '', tankValCell: s => s,
     partialMark: () => '', battleTypeSuffix: () => '', statIcon: () => '', CLASS_COLOR: {}, classFill: () => '',
@@ -464,6 +464,78 @@ check('class icon size is ONE variable used in longhands', /\.cls-icon\{[^}]*wid
           /ни у нас/.test(P.platoonSummaryHtml(none)) && P.platoonSummaryHtml(P.platoonInfo({ teams: { '1': { players: [pl(1, 0)] }, '2': { players: [] } } }, '1')) === '');
     check('platoons: record without teams does not throw', P.platoonInfo({}, '1').groups.length === 0);
   }
+}
+
+// accounts (Wave 5): the pure parts of the account views / the switcher
+{
+  const a = big.indexOf('// ---------- accounts (Wave 5)'), b = big.indexOf('var ACH = D.achievementsRu');
+  check('accounts block found in the dashboard script', a > 0 && b > a);
+  const load = (data, opts) => {
+    opts = opts || {};
+    const store = Object.assign({}, opts.store || {});
+    const sbx = { window: { __DATA__: data, __SC_ACC: opts.game }, location: { search: opts.search || '' }, decodeURIComponent,
+      localStorage: { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } } };
+    sbx.D = data;
+    vm.createContext(sbx);
+    vm.runInContext(big.slice(a, b) + '\nthis.__t={get ACC(){return ACC},get IDX(){return IDX},get AGG(){return AGG},get SUMMARY(){return SUMMARY},get MOE(){return MOE},' +
+      'IDX_ALL:IDX_ALL,IDX_BY_ACC:IDX_BY_ACC,ACCOUNTS:ACCOUNTS,moeFor:moeFor,visibleAccounts:visibleAccounts,accName:accName,pickInitialAccount:pickInitialAccount,saveAccount:saveAccount};', sbx);
+    sbx.__store = store;
+    return sbx;
+  };
+  const mkE = (id, acc, ts) => ({ id: id, acc: acc, ts: ts });
+  const data = () => ({
+    index: [mkE('1', 'A', 10), mkE('2', 'B', 20), mkE('3', 'A', 30), { id: '4', acc: 'A' }, mkE('5', 'C', 50), mkE('6', 'B', 60)],
+    accounts: [{ id: 'A', name: 'Alpha', hidden: false, battles: 2, last: 30 }, { id: 'B', name: 'Beta', hidden: false, battles: 2, last: 60 }, { id: 'H', name: 'Hid', hidden: true, battles: 0, last: 0 }],
+    currentAccount: null, defaultAccount: 'B',
+    byAccount: { A: { aggregate: { battles: 2 }, summary: { overall: { battles: 9 } }, baseline: { battles: 7 } }, B: { aggregate: { battles: 5 } } },
+    moeSnapshots: [{ tank: 't', ts: 1, acc: 'A' }, { tank: 't', ts: 2, acc: 'B' }, { tank: 'u', ts: 3, acc: 'A' }, { tank: 'v', ts: 4 }],
+    lazy: { days: {}, heat: {}, players: {} } });
+  let s = load(data()), T = s.__t;
+  check('accounts: the report default opens when nothing else is known', T.ACC === 'B', T.ACC);
+  check('accounts: entries without ts are dropped, the rest split per account in file order, numbering restarts per account',
+    T.IDX_ALL.length === 5 && T.IDX_BY_ACC.A.map(e => e.seq).join() === '1,2' && T.IDX_BY_ACC.B.map(e => e.seq).join() === '1,2' && T.IDX_BY_ACC.C[0].seq === 1 &&
+    T.IDX.map(e => e.id).join() === '2,6');
+  check('accounts: an account that only shows up in the index is still listed (never trust one list)', T.ACCOUNTS.some(x => x.id === 'C' && x.name === 'C'));
+  check('accounts: AGG / SUMMARY follow the account, missing parts are empty (no throw)', T.AGG.battles === 5 && Object.keys(T.SUMMARY).length === 0 &&
+    load(data(), { search: '?acc=A' }).__t.SUMMARY.overall.battles === 9);
+  check('accounts: MoE snapshots are the account\'s own only (rows without acc belong to nobody)', T.MOE.length === 1 && T.MOE[0].ts === 2 && T.moeFor('A').length === 2 && T.moeFor('A') === T.moeFor('A') && T.moeFor('zzz').length === 0);
+  check('accounts: switcher offers visible accounts only', T.visibleAccounts().map(x => x.id).join() === 'A,B,C');
+  check('accounts: acc_hidden:<id>="1" in the page storage hides an account too (a plain browser has no ui_prefs mirror)',
+    load(data(), { store: { 'acc_hidden:A': '1' } }).__t.visibleAccounts().map(x => x.id).join() === 'B,C');
+  check('accounts: ?acc= beats the saved choice and the default', load(data(), { search: '?x=1&acc=A', store: { sc_account: 'B' } }).__t.ACC === 'A');
+  check('accounts: saved choice beats the default', load(data(), { store: { sc_account: 'A' } }).__t.ACC === 'A');
+  check('accounts: the game login (window.__SC_ACC) beats ?acc= and the saved choice', load(data(), { game: 'A', search: '?acc=B', store: { sc_account: 'B' } }).__t.ACC === 'A');
+  check('accounts: an unknown id anywhere in the chain is ignored', load(data(), { game: 'zzz', search: '?acc=nope', store: { sc_account: 'gone' } }).__t.ACC === 'B');
+  check('accounts: a saved choice that is hidden now is ignored, ?acc= may still open a hidden account',
+    load(data(), { store: { sc_account: 'H' } }).__t.ACC === 'B' && load(data(), { search: '?acc=H' }).__t.ACC === 'H');
+  const d2 = data(); d2.defaultAccount = null; d2.accounts[0].hidden = true;
+  check('accounts: no default -> the first visible account; a report without accounts does not break',
+    load(d2).__t.ACC === 'B' && load({ index: [], accounts: [], byAccount: {}, lazy: {} }).__t.ACC === '' && load({ index: [mkE('1', 'Z', 5)], lazy: {} }).__t.ACC === 'Z');
+  s.__t.saveAccount('A');
+  check('accounts: the choice is stored under sc_account (try/catch around storage)', s.__store.sc_account === 'A' &&
+    load(data(), { store: {} }) && (() => { const q = load(data()); q.localStorage.setItem = () => { throw new Error('x'); }; try { q.__t.saveAccount('A'); return true; } catch (e) { return false; } })());
+  // lazy files of one account: ids are "heat:<acc>|<geo>" / "players:<acc>"; a file of another account never replaces the one on screen
+  const g = (name) => { const m = new RegExp('function ' + name + '\\([\\s\\S]*?\\n\\}\\n').exec(big); return m ? m[0] : ''; };
+  const lz = { BATTLES: {}, HEAT_BY_ACC: {}, PLAYERS_BY_ACC: {}, ACC: 'A', PLAYERS: null, LAZY: { players: { A: { f: 'players-A.js', sig: 's' }, B: { f: '', sig: '' } }, heat: {} } };
+  vm.createContext(lz);
+  vm.runInContext(g('lazyApply') + g('playersInfo') + '\nthis.__t={lazyApply:lazyApply,playersInfo:playersInfo};', lz);
+  lz.__t.lazyApply('players:B', { seen: { 9: {} }, cache: {} });
+  check('lazy: a players file of another account is kept but not shown', lz.PLAYERS === null && Object.keys(lz.PLAYERS_BY_ACC.B.seen).join() === '9');
+  lz.__t.lazyApply('players:A', { seen: { 1: {} } });
+  lz.__t.lazyApply('heat:A|01_karelia', { battles: 3 });
+  lz.__t.lazyApply('heat:B|01_karelia', { battles: 1 });
+  check('lazy: players file of the current account is shown, heat maps are stored per account and map',
+    lz.PLAYERS && lz.PLAYERS.seen[1] && lz.HEAT_BY_ACC.A['01_karelia'].battles === 3 && lz.HEAT_BY_ACC.B['01_karelia'].battles === 1);
+  check('lazy: playersInfo reads the per-account manifest, an account without a file has none', lz.__t.playersInfo('A').f === 'players-A.js' && lz.__t.playersInfo('B') === null && lz.__t.playersInfo('X') === null);
+  // the switcher: plain flex divs + buttons, no <select>; own css survives the game's css filter
+  const hdr = /<header>[\s\S]*?<\/header>/.exec(html)[0];
+  check('switcher: container in the header, built without <select>', hdr.indexOf('id="acc-switch"') > 0 && !/<select\b/i.test(g('renderAccSwitch')));
+  check('switcher: chip styles reach the game css (flex, margins, longhands only)', /\.acc-chip\{[^}]*margin-right:6px/.test(css) && /\.acc-chip\.on\{/.test(css) && /\.acc-switch\{display:flex/.test(css));
+  check('switcher: chip text is flat (no nested spans) and the account choice goes through the mod-backed store',
+    /acc-chip[^;]*\+esc\(a\.name\)\+" · "\+n\+/.test(big) && GF.js('localStorage.getItem("sc_account")').indexOf('__scStore') === 0);
+  // per-account state: filters key, history entries carry the account
+  check('filters are saved per account, history entries carry the account', /function filtersKey\(\)\{return FILTERS_KEY\+\(ACC\?":"\+ACC:""\);\}/.test(big) && /function navState\(\)\{return \{tab:TAB,battleId:OPEN_BATTLE_ID,playerId:OPEN_PLAYER_ID,acc:ACC\};\}/.test(big));
+  check('nothing reads the removed top-level D.aggregate / D.summary / D.moeSnapshots outside the account views', !/D\.aggregate|D\.summary\b/.test(big) && (big.match(/D\.moeSnapshots/g) || []).length <= 3);
 }
 
 if (fails.length) { console.log('FAIL\n  ' + fails.join('\n  ')); process.exit(1); }

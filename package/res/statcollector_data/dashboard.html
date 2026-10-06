@@ -74,6 +74,14 @@
   header{padding:14px 20px;border-bottom:1px solid var(--line);display:flex;gap:16px;align-items:baseline;flex-wrap:wrap}
   header .title{font-family:var(--font-head);font-size:18px;font-weight:700;text-transform:uppercase;letter-spacing:.04em}
   header .meta{color:var(--muted);font-size:12px;font-family:var(--font-head)}
+  /* account switcher: chips (2+ accounts) or just the name (one) - flex divs and buttons, margins instead of gap */
+  .acc-switch{display:flex;flex-wrap:wrap;align-items:center}
+  .acc-switch .acc-label{color:var(--muted);font-size:12px;font-family:var(--font-head);margin-right:8px}
+  .acc-chip{background:transparent;color:var(--muted);border:1px solid var(--line);padding:4px 12px;margin-right:6px;
+    cursor:pointer;font-size:12px;font-family:var(--font-head);line-height:1.3}
+  .acc-chip:hover{border-color:var(--accent);color:var(--fg)}
+  .acc-chip.on{background:var(--accent);color:var(--accent-ink);font-weight:600;border-color:var(--accent)}
+  .acc-chip.on:hover{color:var(--accent-ink)}
   /* placeholder destinations (2026-10-01) - user will swap these for real
      profile/page links later; until then each just points at that
      platform's own homepage rather than a guessed/fabricated account URL */
@@ -631,6 +639,7 @@
 <header>
   <span class="title">Stat Collector</span>
   <span class="meta" id="meta"></span>
+  <div class="acc-switch" id="acc-switch"></div>
   <div class="donate-links">
     <span class="muted" style="font-size:11px">Поддержать:</span>
     <a href="https://boosty.to" target="_blank" rel="noopener" title="Boosty">💙</a>
@@ -737,16 +746,88 @@
 
 <script>
 "use strict";
-var D = window.__DATA__ || {index:[],aggregate:{},summary:{},achievementsRu:{},lazy:{days:{},heat:{},players:null}};
+var D = window.__DATA__ || {index:[],accounts:[],byAccount:{},moeSnapshots:[],achievementsRu:{},lazy:{days:{},heat:{},players:{}}};
+// ---------- accounts (Wave 5) ----------
+// One report carries every account of the user, but the page NEVER mixes them: everything below (Бои, Сводка, Карты,
+// Игроки, the battle page, KPIs, sessions, MoE, heat maps, "Аккаунт целиком") works on ONE account, ACC, and a switcher
+// in the header changes it. Only the notes / hide / reputation of OTHER players stay global (localStorage).
+//   IDX_ALL / IDX_BY_ID  every index entry / by battle id (ids are unique across accounts: a battle opened by a link
+//                        switches the page to its account)
+//   IDX                  entries of the current account (its own numbering seq = "#N within the account")
+//   AGG, MOE, SUMMARY, BASELINE, PLAYERS, HEAT   the current account's views (re-pointed by setAccount())
 // index.json is append-only (new battles are pushed on as they happen,
 // never reordered or removed - only ever marked "pruned"), so its file
 // order already *is* chronological play order. That means a stable battle
 // number can be assigned purely client-side, from array position, with no
 // new field needed on the Python side - and it numbers every battle
 // already on record, not just ones saved after this feature shipped.
-var IDX = (D.index||[]).filter(function(e){return e && e.ts;});
-IDX.forEach(function(e,i){e.seq=i+1;});
-var AGG = D.aggregate||{};
+var IDX_ALL = (D.index||[]).filter(function(e){return e && e.ts;});
+function accOf(e){return String((e&&e.acc)||"");}
+var IDX_BY_ACC = {};
+IDX_ALL.forEach(function(e){
+  var a=accOf(e),list=IDX_BY_ACC[a]||(IDX_BY_ACC[a]=[]);
+  list.push(e);
+  e.seq=list.length;
+});
+var BYACC = D.byAccount||{};
+// the accounts the page knows: the report's list plus any account that only shows up in the index (never trust one list)
+// hidden = the report's flag OR localStorage["acc_hidden:<id>"]="1" (in the game the loader mirrors that key into ui_prefs.json,
+// which is what D.accounts[].hidden is built from at the next report; in a plain browser only this page's storage knows it)
+function accHiddenLocal(id){try{return localStorage.getItem("acc_hidden:"+id)==="1";}catch(e){return false;}}
+var ACCOUNTS = (D.accounts||[]).map(function(a){
+  var id=String(a.id);
+  return {id:id,name:a.name||id,hidden:!!a.hidden||accHiddenLocal(id),battles:a.battles||0,last:a.last||0};
+});
+(function(){
+  var have={};ACCOUNTS.forEach(function(a){have[a.id]=1;});
+  Object.keys(IDX_BY_ACC).forEach(function(id){
+    if(!have[id]&&id)ACCOUNTS.push({id:id,name:id,hidden:false,battles:IDX_BY_ACC[id].length,last:0});
+  });
+})();
+function accInfo(id){
+  for(var i=0;i<ACCOUNTS.length;i++)if(ACCOUNTS[i].id===String(id))return ACCOUNTS[i];
+  return null;
+}
+function accName(id){var a=accInfo(id);return a?a.name:String(id||"");}
+// an account hidden by the user is never offered in the switcher (it can still be opened by ?acc= / the game's own login)
+function visibleAccounts(){return ACCOUNTS.filter(function(a){return !a.hidden;});}
+var SC_ACC_KEY="sc_account";
+function readSavedAccount(){try{return localStorage.getItem(SC_ACC_KEY)||"";}catch(e){return "";}}
+function saveAccount(id){try{localStorage.setItem(SC_ACC_KEY,String(id));}catch(e){}}
+function accFromUrl(){
+  try{
+    var m=/[?&]acc=([^&#]*)/.exec(location.search||"");
+    return m?decodeURIComponent(m[1]):"";
+  }catch(e){return "";}
+}
+// the account the page opens on: the one logged in in the game (window.__SC_ACC, set by the loader from the view model) >
+// ?acc=<id> in the browser > the last one chosen here > the report's own default > the first visible account. Never "all".
+function pickInitialAccount(){
+  var chain=[window.__SC_ACC,accFromUrl(),readSavedAccount(),D.defaultAccount,D.currentAccount];
+  for(var i=0;i<chain.length;i++){
+    var id=chain[i]==null?"":String(chain[i]);
+    if(!id||!accInfo(id))continue;
+    if(i===2&&accInfo(id).hidden)continue;   // a saved choice of an account that is hidden now
+    return id;
+  }
+  var vis=visibleAccounts();
+  if(vis.length)return vis[0].id;
+  return ACCOUNTS.length?ACCOUNTS[0].id:"";
+}
+var ACC = pickInitialAccount();
+var IDX = IDX_BY_ACC[ACC]||[];
+var AGG = (BYACC[ACC]||{}).aggregate||{};
+var SUMMARY = (BYACC[ACC]||{}).summary||{};
+var BASELINE = (BYACC[ACC]||{}).baseline||null;
+// MoE snapshots (garage-side dossier reads) of ONE account: a tank's mark is the account's. The array is cached per
+// account so that identity-keyed caches (btMoeIndex) stay valid until the account changes.
+var MOE_BY_ACC = {};
+function moeFor(acc){
+  var hit=MOE_BY_ACC[acc];
+  if(hit)return hit;
+  return MOE_BY_ACC[acc]=(D.moeSnapshots||[]).filter(function(s){return s&&String(s.acc||"")===String(acc);});
+}
+var MOE = moeFor(ACC);
 var ACH = D.achievementsRu||{};
 
 /* ---------- lazy data (data/report/lazy/*.js, written by report_export.py) ---------- */
@@ -756,8 +837,8 @@ var ACH = D.achievementsRu||{};
 // fetch()/XHR to local files is blocked, so each file is added as a <script
 // src> and calls window.__lazy.<kind>(key, sig, generatedAt, payload):
 //   lazy/<YYYY-MM-DD>.js   full records of one day's battles  -> BATTLES[id]
-//   lazy/heat-<geo>.js     all-time heat map of one map        -> HEAT[geo]
-//   lazy/players.js        {seen:players_seen, cache:player stats} -> PLAYERS
+//   lazy/heat-<acc>-<geo>.js  all-time heat map of one map of one account -> HEAT_BY_ACC[acc][geo]
+//   lazy/players-<acc>.js  {seen:players_seen, cache:player stats} of one account -> PLAYERS_BY_ACC[acc]
 // An index entry's "day" key (set by Python, local time of the PC) says which
 // file holds its record - the page never computes a day itself. The manifest
 // D.lazy gives the signature of every file the way this index.html expects it
@@ -765,12 +846,14 @@ var ACH = D.achievementsRu||{};
 // mod generates the files in the background: right after the first F9 some of
 // them may be missing or still the previous version - the loader then shows
 // «готовится…» and retries every couple of seconds instead of failing.
-var LAZY = D.lazy||{dir:"lazy",days:{},heat:{},players:null};
-var IDX_BY_ID = {};IDX.forEach(function(e){IDX_BY_ID[String(e.id)]=e;});
-var FULL_COUNT = IDX.filter(function(e){return !!e.day;}).length; // battles with a full record
-var BATTLES = {};   // id -> full battle record (grows as day files arrive)
-var HEAT = {};      // geometry -> all-time heat map
-var PLAYERS = null; // {seen:{}, cache:{}} once players.js has arrived
+var LAZY = D.lazy||{dir:"lazy",days:{},heat:{},players:{}};
+var IDX_BY_ID = {};IDX_ALL.forEach(function(e){IDX_BY_ID[String(e.id)]=e;});
+var FULL_COUNT = IDX.filter(function(e){return !!e.day;}).length; // battles with a full record (of this account)
+var BATTLES = {};   // id -> full battle record (grows as day files arrive; shared: a day file holds every account)
+var HEAT_BY_ACC = {};   // account -> {geometry -> all-time heat map}
+var HEAT = HEAT_BY_ACC[ACC]=HEAT_BY_ACC[ACC]||{};   // the current account's
+var PLAYERS_BY_ACC = {};  // account -> {seen:{}, cache:{}} once players-<acc>.js has arrived
+var PLAYERS = PLAYERS_BY_ACC[ACC]||null; // the current account's
 var LZ = {};        // lazy file id -> loader state
 var LZ_RETRY_MS = 2000, LZ_MAX_TRIES = 45;
 // bumped by every navigation/re-render of #main: a lazy load that finishes
@@ -778,16 +861,20 @@ var LZ_RETRY_MS = 2000, LZ_MAX_TRIES = 45;
 var NAV_EPOCH = 0;
 window.__lazy = {
   battles:function(key,sig,gen,obj){lazyArrived("day:"+key,sig,gen,obj);},
-  heatmap:function(geo,sig,gen,obj){lazyArrived("heat:"+geo,sig,gen,obj);},
-  players:function(sig,gen,obj){lazyArrived("players",sig,gen,obj);}
+  // the trailing `acc` argument is new (LAZY_FORMAT 2): a heat map / players file belongs to one account
+  heatmap:function(geo,sig,gen,obj,acc){lazyArrived("heat:"+acc+"|"+geo,sig,gen,obj);},
+  players:function(sig,gen,obj,acc){lazyArrived("players:"+acc,sig,gen,obj);}
 };
 function lazyApply(id,payload){
   if(id.indexOf("day:")===0){
     Object.keys(payload||{}).forEach(function(bid){BATTLES[bid]=payload[bid];});
   }else if(id.indexOf("heat:")===0){
-    HEAT[id.slice(5)]=payload;
-  }else if(id==="players"){
-    PLAYERS={seen:(payload&&payload.seen)||{},cache:(payload&&payload.cache)||{}};
+    var rest=id.slice(5),bar=rest.indexOf("|"),hacc=rest.slice(0,bar);
+    (HEAT_BY_ACC[hacc]||(HEAT_BY_ACC[hacc]={}))[rest.slice(bar+1)]=payload;
+  }else if(id.indexOf("players:")===0){
+    var pacc=id.slice(8);
+    PLAYERS_BY_ACC[pacc]={seen:(payload&&payload.seen)||{},cache:(payload&&payload.cache)||{}};
+    if(pacc===ACC)PLAYERS=PLAYERS_BY_ACC[pacc];   // arrived after a switch to another account: kept for later, not shown now
   }
 }
 function lazyArrived(id,sig,gen,payload){
@@ -858,13 +945,22 @@ function ensureBattles(ids){
   ids.forEach(function(id){var e=IDX_BY_ID[String(id)];if(e&&e.day)days[e.day]=1;});
   return ensureDays(Object.keys(days));
 }
-function playersPromise(){
-  return LAZY.players?lazyLoad("players",LAZY.players.f,LAZY.players.sig):Promise.resolve();
+// the manifest entry of an account's players file ({f,sig}) or null (an account that never met anybody has none)
+function playersInfo(acc){
+  var p=LAZY.players;acc=String(acc==null?ACC:acc);
+  return (p&&p[acc]&&p[acc].f)?p[acc]:null;
+}
+// true while the current account has a players file that is not in memory yet
+function playersPending(){return !PLAYERS&&!!playersInfo();}
+function playersPromise(acc){
+  acc=String(acc==null?ACC:acc);
+  var info=playersInfo(acc);
+  return info?lazyLoad("players:"+acc,info.f,info.sig):Promise.resolve();
 }
 function heatPromise(geo){
-  var h=LAZY.heat&&LAZY.heat[geo];
+  var acc=ACC,hs=LAZY.heat&&LAZY.heat[acc],h=hs&&hs[geo];
   if(!h)return Promise.resolve(null);
-  return lazyLoad("heat:"+geo,h.f,h.sig).then(function(){return HEAT[geo]||null;});
+  return lazyLoad("heat:"+acc+"|"+geo,h.f,h.sig).then(function(){return ((HEAT_BY_ACC[acc]||{})[geo])||null;});
 }
 // roster stats (pl.stats: WN8/% побед from the player cache) are not baked
 // into the battle records - the cache changes whenever stats of a new player
@@ -1967,7 +2063,7 @@ function prevGunMarks(rec){
 // a snapshot on either side still shows a (marked "~") percentage
 function moeNearest(tank,ts){
   var best=null;
-  (D.moeSnapshots||[]).forEach(function(s){
+  MOE.forEach(function(s){
     if(s.tank!==tank)return;
     if(!best||Math.abs(s.ts-ts)<Math.abs(best.ts-ts))best=s;
   });
@@ -1977,7 +2073,7 @@ function moeNearest(tank,ts){
 function marksFromPct(x){return x>=95?3:x>=85?2:x>=65?1:0;}
 function moeBracket(tank,ts){
   var before=null,after=null;
-  (D.moeSnapshots||[]).forEach(function(s){
+  MOE.forEach(function(s){
     if(s.tank!==tank)return;
     if(s.ts<=ts){if(!before||s.ts>before.ts)before=s;}
     else{if(!after||s.ts<after.ts)after=s;}
@@ -2206,13 +2302,16 @@ function emptyFilters(){
 // bug report (2026-10-01, "не сохраняются фильтры при обновлении
 // страницы"): F only ever lived in memory - a plain F5 silently threw away
 // every applied filter. Persisted the same way BATTLES_LIMIT already is.
+// Wave 5: one saved filter set PER ACCOUNT (key suffix ":<acc>") - a selected tank / map / session of one account means
+// nothing (and would silently hide everything) on another. Battle limits, theme, gear columns stay shared.
 var FILTERS_KEY="statcollector_filters_v1";
+function filtersKey(){return FILTERS_KEY+(ACC?":"+ACC:"");}
 function saveFilters(){
-  try{localStorage.setItem(FILTERS_KEY, JSON.stringify(F));}catch(e){}
+  try{localStorage.setItem(filtersKey(), JSON.stringify(F));}catch(e){}
 }
 function loadFilters(){
   try{
-    var raw=localStorage.getItem(FILTERS_KEY);
+    var raw=localStorage.getItem(filtersKey());
     if(!raw)return emptyFilters();
     var saved=JSON.parse(raw);
     return Object.assign(emptyFilters(), saved);
@@ -2985,7 +3084,7 @@ var TAB="battles", SORT={battles:{k:"ts",dir:-1}};
 // which detail view (if any) is currently open so a history entry can
 // capture the full navigation state, not just the tab.
 var OPEN_BATTLE_ID=null, OPEN_PLAYER_ID=null;
-function navState(){return {tab:TAB,battleId:OPEN_BATTLE_ID,playerId:OPEN_PLAYER_ID};}
+function navState(){return {tab:TAB,battleId:OPEN_BATTLE_ID,playerId:OPEN_PLAYER_ID,acc:ACC};}
 // task 3 (scroll position): a battle / player page always opens at the very top, and coming back to a list (history
 // back, the "назад" button, another tab and back) restores that tab's last offset. The scroller is the document in the
 // browser and the #sc-dash element in the game view (Cohtml scrolls the view container, not the window).
@@ -3033,6 +3132,8 @@ function pushNavState(){
 }
 function applyNavState(st){
   st=st||{tab:"battles",battleId:null,playerId:null};
+  // history entries remember the account they were made in: going back across a switch switches back
+  if(st.acc&&String(st.acc)!==ACC&&accInfo(st.acc))setAccount(String(st.acc));
   TAB=st.tab||"battles";
   Array.prototype.forEach.call(document.getElementById("nav").children,function(x){
     x.classList.toggle("active",x.dataset.tab===TAB);
@@ -3127,6 +3228,68 @@ function saveColorByTank(v){
   try{localStorage.setItem(COLOR_BY_TANK_KEY, v?"1":"0");}catch(e){}
 }
 var COLOR_BY_TANK=loadColorByTank();
+
+/* ---------- account switcher ---------- */
+// Re-points every per-account view (see the top of the script) at account `id` and drops all the view state that only
+// made sense for the previous one (filters are loaded from the account's own key, picked map / session / calendar month,
+// players search, open battle / player page). Does NOT render - the callers do (switchAccount(), applyNavState(), openBattle()).
+function setAccount(id){
+  id=String(id);
+  ACC=id;
+  IDX=IDX_BY_ACC[id]||(IDX_BY_ACC[id]=[]);
+  var ba=BYACC[id]||{};
+  AGG=ba.aggregate||{};SUMMARY=ba.summary||{};BASELINE=ba.baseline||null;
+  MOE=moeFor(id);
+  HEAT=HEAT_BY_ACC[id]||(HEAT_BY_ACC[id]={});
+  PLAYERS=PLAYERS_BY_ACC[id]||null;
+  FULL_COUNT=IDX.filter(function(e){return !!e.day;}).length;
+  GEO_NAME={};IDX.forEach(function(e){if(e.map)GEO_NAME[e.map]=e.mapName||e.map;});
+  NAME_TO_GEO=null;
+  SESSION_CACHE=null;BT_MOE=null;
+  F=loadFilters();TANKQ="";
+  MAPSEL=null;CAL_MONTH=null;DR_PENDING_FROM=null;DR_PENDING_TO=null;
+  SESSION_VISIBLE=SESSION_INITIAL_COUNT;SESSION_SEARCH_Q="";
+  BV_KPI=null;SH_ROWS=null;SH_AID=null;
+  PQ="";PLAYER_FILTERS={nations:[],classes:[],types:[],metMin:"",metMax:"",wrMin:"",wrMax:""};
+  PL_ROWS=[];PL_SHOWN=0;PL_KEY="";
+  OPEN_BATTLE_ID=null;OPEN_PLAYER_ID=null;
+  NAV_EPOCH++;   // a lazy load still in flight for the old account must not repaint
+  renderAccSwitch();
+}
+// the user's own switch: new account, same tab, back to the list, saved as the last choice
+function switchAccount(id){
+  id=String(id);
+  if(id===ACC||!accInfo(id))return;
+  rememberScroll();
+  setAccount(id);
+  saveAccount(id);
+  SCROLL_POS={};
+  render();pushNavState();restoreListScroll(0);
+}
+// chips for the visible accounts (2+), only the name for a single one, nothing without accounts. Plain flex divs and
+// buttons (no <select>: the game's engine has none); one delegated click handler, bound once.
+function renderAccSwitch(){
+  var box=document.getElementById("acc-switch");
+  if(!box)return;
+  var vis=visibleAccounts();
+  // an account opened by its own link / the game's login while hidden still shows its name
+  if(accInfo(ACC)&&vis.indexOf(accInfo(ACC))<0)vis=vis.concat([accInfo(ACC)]);
+  if(!vis.length){box.innerHTML="";return;}
+  if(vis.length===1){box.innerHTML='<span class="acc-label">'+esc(vis[0].name)+'</span>';return;}
+  box.innerHTML='<span class="acc-label">Аккаунт:</span>'+vis.map(function(a){
+    var n=(IDX_BY_ACC[a.id]||[]).length;
+    // flat text only (no nested spans): the label is "Name · battles" plus "· в игре" for the account logged in
+    return '<button type="button" class="acc-chip'+(a.id===ACC?" on":"")+'" data-acc="'+esc(a.id)+'">'+esc(a.name)+" · "+n+
+      (String(D.currentAccount||"")===a.id?" · в игре":"")+'</button>';
+  }).join("");
+}
+(function(){
+  var box=document.getElementById("acc-switch");
+  if(box)box.addEventListener("click",function(e){
+    var b=e.target.closest("button");if(!b||!b.dataset.acc)return;
+    switchAccount(b.dataset.acc);
+  });
+})();
 document.getElementById("nav").addEventListener("click",function(e){
   var b=e.target.closest("button");if(!b)return;
   Array.prototype.forEach.call(this.children,function(x){x.classList.toggle("active",x===b);});
@@ -3348,8 +3511,9 @@ function renderMaps(root){
   var h=filtersBar();
   h+='<div class="card" id="hm-card">';
   if(!cur){
-    h+='<div class="empty">Под текущие фильтры нет ни одного боя - тепловую карту строить не из чего.<br>'+
-      'Смягчи фильтры или нажми «Сбросить».</div></div>';
+    h+=IDX.length?'<div class="empty">Под текущие фильтры нет ни одного боя - тепловую карту строить не из чего.<br>'+
+      'Смягчи фильтры или нажми «Сбросить».</div></div>':
+      '<div class="empty">У аккаунта «'+esc(accName(ACC))+'» пока нет записанных боёв - тепловую карту строить не из чего.</div></div>';
     root.innerHTML=h+battlesListHtml(list,shown);
     document.getElementById("f-count").textContent="В выборке: "+list.length+" из "+IDX.length;
     bindFilters(render);bindBattlesList(shown);
@@ -3830,7 +3994,7 @@ function btResult(r){
 // call; here every tank's snapshots / battles are sorted once and searched by bisection, so a long list stays cheap.
 var BT_MOE=null;
 function btMoeIndex(){
-  var src=D.moeSnapshots||[];
+  var src=MOE;   // the current account's snapshots only
   if(BT_MOE&&BT_MOE.src===src&&BT_MOE.ns===src.length&&BT_MOE.ni===IDX.length)return BT_MOE;
   var snaps={},battles={};
   src.forEach(function(s){(snaps[s.tank]=snaps[s.tank]||[]).push(s);});
@@ -3946,7 +4110,7 @@ function renderBattlesTable(shown){
   var cols=btVisibleCols(),nc=cols.length;
   var html='<table class="bt-table"><thead><tr>'+cols.map(function(c){
     return '<th data-k="'+c.k+'"'+(c.left?' class="bt-l"':'')+'>'+(c.icon?statIcon(c.icon):"")+c.title+(s.k===c.k?(s.dir<0?" ▼":" ▲"):"")+'</th>';}).join("")+'</tr></thead><tbody>';
-  if(!shown.length)html+='<tr><td colspan="'+nc+'" class="empty">Нет боёв под фильтр</td></tr>';
+  if(!shown.length)html+='<tr><td colspan="'+nc+'" class="empty">'+(IDX.length?"Нет боёв под фильтр":"У аккаунта «"+esc(accName(ACC))+"» пока нет записанных боёв")+'</td></tr>';
   var sd=s.k==="ts"?sessionData():null;
   shown.forEach(function(e,i){
     if(sd&&i>0){
@@ -3983,6 +4147,9 @@ function renderBattlesTable(shown){
 function openBattle(id,fromHistory,highlightAid){
   var root=document.getElementById("main");
   rememberScroll();   // the list we leave (no-op when a battle / player page is what we leave)
+  // battle ids are unique across accounts: a battle of the OTHER account (a link, history) opens on its own account
+  var ie0=IDX_BY_ID[String(id)];
+  if(ie0&&accOf(ie0)!==ACC&&accInfo(accOf(ie0))){setAccount(accOf(ie0));saveAccount(ACC);}
   OPEN_BATTLE_ID=id;OPEN_PLAYER_ID=null;
   if(!fromHistory)pushNavState();
   var epoch=++NAV_EPOCH;
@@ -3998,7 +4165,7 @@ function openBattle(id,fromHistory,highlightAid){
   if(!ie||!ie.day){notSaved();return;}
   // the record lives in its day file (lazy) and the roster stats come from
   // players.js - show «загрузка…» until both are in memory
-  if(BATTLES[String(id)]&&(PLAYERS||!LAZY.players)){renderBattleView(id,highlightAid);return;}
+  if(BATTLES[String(id)]&&(PLAYERS||!playersInfo())){renderBattleView(id,highlightAid);return;}
   root.innerHTML='<button class="back">← назад</button>'+lazyPlaceholder("Загрузка боя…");
   root.querySelector(".back").onclick=function(){history.back();};
   ensureBattlesWithStats([id]).then(function(){
@@ -5206,7 +5373,7 @@ function sumHead(titleHtml,gearHtml){
 }
 function renderSummary(root){
   var list=applyFilters(IDX.slice());
-  var S=D.summary||{};
+  var S=SUMMARY;   // the current account's overall / 30 days / session (D.byAccount[ACC].summary)
   function acc(o,key){return o&&o[key]!=null?o[key]:null;}
   var order=ccVisible("sum_blocks"),want={};
   order.forEach(function(id){want[id]=true;});
@@ -5286,7 +5453,9 @@ function renderSummary(root){
     account:function(){
       return '<div class="card">'+sumHead("Аккаунт целиком",ccGearHtml("sum_acct","Плитки"))+'<div class="kpis">'+
         tilesHtml("sum_acct",acctTiles)+'</div>'+
-        (S.overall?'':'<div class="muted" style="margin-top:8px">Пока нет базовой точки отсчёта - она берётся один раз при первом входе в ангар и больше не запрашивается.</div>')+'</div>';
+        (S.overall?'':'<div class="muted" style="margin-top:8px">Пока нет базовой точки отсчёта - она берётся один раз при первом входе в ангар и больше не запрашивается.</div>')+
+        // "captures": KTTC had no stats for this account, so "всего" and WN8 are its recorded battles only
+        (S.overall&&S.overall.source==="captures"?'<div class="muted" style="margin-top:8px">Базовой статистики этого аккаунта нет - «всего» считается только по боям, записанным модом.</div>':'')+'</div>';
     },
     filters:function(){return filtersBar();},
     selection:function(){
@@ -5702,7 +5871,7 @@ function plBindTable(){
 }
 function renderPlayers(root){
   // players_seen + the player stats cache are lazy (players.js)
-  if(!PLAYERS&&LAZY.players){
+  if(playersPending()){
     var epoch=NAV_EPOCH;
     root.innerHTML=lazyPlaceholder("Загрузка списка игроков…");
     playersPromise().then(function(){
@@ -5913,7 +6082,7 @@ function sharedBattlesTableHtml(rows){
 function openPlayer(aid,fromHistory){
   var root=document.getElementById("main");
   rememberScroll();   // the list we leave (no-op when a battle / player page is what we leave)
-  if(!PLAYERS&&LAZY.players){
+  if(playersPending()){
     // players.js (lazy) not loaded yet - e.g. a profile reached through
     // browser history right after a reload
     OPEN_PLAYER_ID=aid;OPEN_BATTLE_ID=null;
@@ -6061,6 +6230,7 @@ function openPlayer(aid,fromHistory){
 }
 
 bindThemeDrawer();
+renderAccSwitch();
 render();
 try{history.replaceState(navState(),"");}catch(e){}
 // once the first screen is up, quietly fetch what the next click most likely
