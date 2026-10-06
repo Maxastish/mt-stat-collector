@@ -123,6 +123,29 @@ check('class icon size is ONE variable used in longhands', /\.cls-icon\{[^}]*wid
   const total = T.BT_COLS.reduce((s, c) => s + c.w, 0);
   check('game build: battle-list cells get their column weights', full.children.every((c, i) => c.style.flex === T.BT_COLS[i].w + ' 1 0') && span.children[0].style.flex === total + ' 1 0', full.children[0].style.flex + ' / ' + span.children[0].style.flex);
 }
+// battle page: platoon grouping (task 14) is a pure function of the record - run the dashboard's own source
+{
+  const grab = (name) => { const m = new RegExp('function ' + name + '\\([\\s\\S]*?\\n\\}\\n').exec(big); return m ? m[0] : ''; };
+  const src = 'var PLATOON_COLORS=8;\n' + grab('platoonInfo') + grab('platoonChip') + grab('platoonSummaryHtml') + '\n({platoonInfo:platoonInfo,platoonChip:platoonChip,platoonSummaryHtml:platoonSummaryHtml})';
+  let P = null; try { P = (0, eval)(src); } catch (e) { check('platoon functions load', false, String(e)); }
+  if (P) {
+    const pl = (id, pb) => ({ accountId: id, prebattleId: pb });
+    const rec = { teams: {
+      '1': { players: [pl(1, 0), pl(2, 77), pl(3, 77), pl(4, 77), pl(5, 91), pl(6, 91), pl(7, 55)] },     // 55 is a lone id: no platoon
+      '2': { players: [pl(11, 0), pl(12, 91), pl(13, 91), pl(14, 0)] } } };           // 91 on the OTHER team is a different platoon
+    const info = P.platoonInfo(rec, '2');                                              // my team is "2": its platoon gets number 1
+    check('platoons: my team first, same id on the other team is a separate platoon',
+          info.groups.length === 3 && info.groups[0].n === 1 && info.groups[0].team === '2' && info.groups[0].size === 2 &&
+          info.groups[1].team === '1' && info.groups[1].size === 3 && info.groups[2].size === 2, JSON.stringify(info.groups));
+    check('platoons: id 0 and a lone id are not platoons', !info.byKey['1|0'] && !info.byKey['1|55'] && info.byKey['1|77'].n === 2);
+    check('platoons: chip shows the number, colour class cycles', /plt-c1">2</.test(P.platoonChip(info.byKey['1|77'])) && P.platoonChip(null) === '');
+    check('platoons: header line sizes like "3 + 2"', /наши[\s\S]*2[\s\S]*противник[\s\S]*3 ?[\s\S]*\+[\s\S]*2/.test(P.platoonSummaryHtml(info)), P.platoonSummaryHtml(info));
+    const none = P.platoonInfo({ teams: { '1': { players: [pl(1, 0), pl(2, 0), pl(3, 0)] }, '2': { players: [pl(4, 0), pl(5, 0), pl(6, 0)] } } }, '1');
+    check('platoons: none -> explicit "no platoons" line for a real roster, nothing for a tiny one',
+          /ни у нас/.test(P.platoonSummaryHtml(none)) && P.platoonSummaryHtml(P.platoonInfo({ teams: { '1': { players: [pl(1, 0)] }, '2': { players: [] } } }, '1')) === '');
+    check('platoons: record without teams does not throw', P.platoonInfo({}, '1').groups.length === 0);
+  }
+}
 
 if (fails.length) { console.log('FAIL\n  ' + fails.join('\n  ')); process.exit(1); }
 console.log('OK ' + rules.length + ' css rules, ' + Object.keys(GF.grids).length + ' grids');
