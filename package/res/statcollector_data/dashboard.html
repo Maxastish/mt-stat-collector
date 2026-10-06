@@ -364,6 +364,23 @@
   .badge{display:inline-block;margin-right:4px;font-size:11px;padding:0 5px;cursor:default}
   .badge.kill{background:rgba(113,152,127,.2);color:var(--accent2)}
   .badge.death{background:rgba(168,67,43,.2);color:var(--lose)}
+  /* platoon chip (task 14): same platoon = same colour + number, visible without hover (the game view has no
+     title tooltips); the number is the same one the battle header's "Взводы:" line uses */
+  .plt{display:inline-block;min-width:14px;padding:0 4px;margin-right:6px;font-size:10px;font-weight:700;line-height:15px;text-align:center;color:#101214;background-color:#888888}
+  .plt-c0{background-color:#e0c847}
+  .plt-c1{background-color:#5aa9e6}
+  .plt-c2{background-color:#c58bd6}
+  .plt-c3{background-color:#ff8c00}
+  .plt-c4{background-color:#7ee0c0}
+  .plt-c5{background-color:#e58aa0}
+  .plt-c6{background-color:#9ccc65}
+  .plt-c7{background-color:#4dd0e1}
+  /* roster (task 4): the "⋮" button used the full .btn padding (7px 14px) and made the last column the widest of the
+     narrow ones - the cause of the in-game horizontal scrollbar */
+  .roster .roster-actions-btn{padding:2px 8px;line-height:1.4}
+  .plt-sum{margin-top:6px}
+  .plt-sum .plt{margin-left:2px;margin-right:3px}
+  .plt-sum .plt-team{margin-left:10px;margin-right:4px;color:var(--fg)}
   .medals{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px}
   .medal{background:var(--panel2);border:1px solid var(--line);padding:8px 10px;display:flex;align-items:center;gap:10px}
   .medal-icon{width:56px;height:56px;object-fit:contain;flex:none}
@@ -2346,6 +2363,48 @@ var TAB="battles", SORT={battles:{k:"ts",dir:-1}};
 // capture the full navigation state, not just the tab.
 var OPEN_BATTLE_ID=null, OPEN_PLAYER_ID=null;
 function navState(){return {tab:TAB,battleId:OPEN_BATTLE_ID,playerId:OPEN_PLAYER_ID};}
+// task 3 (scroll position): a battle / player page always opens at the very top, and coming back to a list (history
+// back, the "назад" button, another tab and back) restores that tab's last offset. The scroller is the document in the
+// browser and the #sc-dash element in the game view (Cohtml scrolls the view container, not the window).
+// SCROLL_POS[tab] only ever holds the offset of a LIST view (no battle / player open), filled by rememberScroll()
+// before every navigation away from it and by a passive scroll listener.
+var SCROLL_POS={};
+try{if(history.scrollRestoration)history.scrollRestoration="manual";}catch(e){}
+function scrollBox(){return document.getElementById("sc-dash");}
+function getScrollY(){
+  var sc=scrollBox();
+  if(sc)return sc.scrollTop||0;
+  return window.pageYOffset||(document.documentElement&&document.documentElement.scrollTop)||(document.body&&document.body.scrollTop)||0;
+}
+function setScrollY(y){
+  y=Math.max(0,Math.round(y||0));
+  var sc=scrollBox();
+  try{
+    if(sc)sc.scrollTop=y;
+    else window.scrollTo(0,y);
+  }catch(e){}
+}
+function rememberScroll(){
+  if(OPEN_BATTLE_ID==null&&OPEN_PLAYER_ID==null)SCROLL_POS[TAB]=getScrollY();
+}
+// layout runs a couple of frames late in the game (and lazy content can still grow in the browser): re-apply the
+// target a few times, but only while the same navigation is current and the view has not been scrolled past it
+function applyScroll(y,epoch){
+  setScrollY(y);
+  [90,300,700].forEach(function(ms){
+    setTimeout(function(){
+      if(epoch!==NAV_EPOCH)return;
+      var cur=getScrollY();
+      if(y===0?cur>0:cur<y-2)setScrollY(y);
+    },ms);
+  });
+}
+function restoreListScroll(y){applyScroll(y||0,NAV_EPOCH);}
+(function(){
+  function onScroll(){rememberScroll();}
+  try{window.addEventListener("scroll",onScroll);}catch(e){}
+  try{var sc=scrollBox();if(sc)sc.addEventListener("scroll",onScroll);}catch(e){}
+})();
 function pushNavState(){
   try{history.pushState(navState(),"");}catch(e){}
 }
@@ -2357,7 +2416,11 @@ function applyNavState(st){
   });
   if(st.battleId)openBattle(st.battleId,true);
   else if(st.playerId)openPlayer(st.playerId,true);
-  else{OPEN_BATTLE_ID=null;OPEN_PLAYER_ID=null;render();}
+  else{
+    OPEN_BATTLE_ID=null;OPEN_PLAYER_ID=null;
+    var y=SCROLL_POS[TAB]||0;   // read before render(): swapping the content clamps the live offset
+    render();restoreListScroll(y);
+  }
 }
 window.addEventListener("popstate",function(e){applyNavState(e.state);});
 
@@ -2444,7 +2507,10 @@ var COLOR_BY_TANK=loadColorByTank();
 document.getElementById("nav").addEventListener("click",function(e){
   var b=e.target.closest("button");if(!b)return;
   Array.prototype.forEach.call(this.children,function(x){x.classList.toggle("active",x===b);});
-  TAB=b.dataset.tab;OPEN_BATTLE_ID=null;OPEN_PLAYER_ID=null;render();pushNavState();
+  rememberScroll();
+  TAB=b.dataset.tab;OPEN_BATTLE_ID=null;OPEN_PLAYER_ID=null;
+  var y=SCROLL_POS[TAB]||0;
+  render();pushNavState();restoreListScroll(y);
 });
 
 function render(){
@@ -3161,9 +3227,13 @@ function bindBattlesList(shown){
 /* ---------- Детали боя ---------- */
 function openBattle(id,fromHistory,highlightAid){
   var root=document.getElementById("main");
+  rememberScroll();   // the list we leave (no-op when a battle / player page is what we leave)
   OPEN_BATTLE_ID=id;OPEN_PLAYER_ID=null;
   if(!fromHistory)pushNavState();
   var epoch=++NAV_EPOCH;
+  // a battle always starts at the very top - except when it was opened from a player's profile with a row to find
+  // (renderBattleView() scrolls that roster row into view)
+  if(!highlightAid)applyScroll(0,epoch);
   function notSaved(){
     root.innerHTML='<button class="back">← назад</button><div class="empty">Полная запись этого боя не сохранена (хранятся только последние '+
       FULL_COUNT+'). Сводные данные есть во вкладках «Бои» и «Сводка».</div>';
@@ -3195,6 +3265,7 @@ function renderBattleView(id,highlightAid){
   var myTeam=String(rec.myTeam||"1"), enemyTeam=myTeam==="1"?"2":"1";
   var killedIds={};(rec.iKilled||[]).forEach(function(k){if(k&&k.accountId)killedIds[k.accountId]=1;});
   var killerId=rec.killedMeBy&&rec.killedMeBy.accountId;
+  var pinfo=platoonInfo(rec,myTeam);
 
   var h='<button class="back">← назад к списку</button>';
   h+='<div class="card"><h2>'+esc(rec.map.name)+' · '+esc(rec.map.modeName||"")+' '+resultCell(rec.result)+'</h2>'+
@@ -3202,7 +3273,7 @@ function renderBattleView(id,highlightAid){
      ' · респ: команда '+esc(rec.spawn&&rec.spawn.team||"?")+(rec.spawn&&rec.spawn.point?", точка "+rec.spawn.point:"")+
      (rec.spawn&&rec.spawn.pos?' <span class="muted">['+rec.spawn.pos.join(", ")+']</span>':"")+'</div>'+
      (rec.partial?'<div class="muted" style="margin-top:6px">≈ Вышли до конца боя - игра прислала только итог: результат, опыт, серебро, отметку и награды. Урон, ассист, блок и WN8 для этого боя неизвестны (в средних не учитываются).</div>':'')+
-     replayInfoHtml(id)+'</div>';
+     platoonSummaryHtml(pinfo)+replayInfoHtml(id)+'</div>';
 
   // shared order everywhere a KPI row shows these stats together: combat
   // stats first, then серебро/опыт/боны as a block, WN8 second-to-last,
@@ -3277,8 +3348,8 @@ function renderBattleView(id,highlightAid){
   // to the enemy roster. Stacked full-width instead of side-by-side: each
   // table now gets the full card width (~1200px+ on a normal window),
   // comfortably fitting every column with no horizontal scroll needed.
-  h+=teamTable("Моя команда",rec.teams[myTeam],p.accountId,killedIds,killerId)+
-     teamTable("Противник",rec.teams[enemyTeam],p.accountId,killedIds,killerId)+
+  h+=teamTable("Моя команда",rec.teams[myTeam],p.accountId,killedIds,killerId,pinfo,myTeam)+
+     teamTable("Противник",rec.teams[enemyTeam],p.accountId,killedIds,killerId,pinfo,enemyTeam)+
      '<div class="dmg-suggest" id="roster-actions-pop" style="display:none"></div>';
 
   var st=rec.stream||{};
@@ -3364,6 +3435,11 @@ function drawBattleStream(box,rec,onMapSelect){
   var me=rec.personal||{}, myId=String(me.accountId);
   var myTeamNum=rec.myTeam;
   var geo=rec.map&&rec.map.geometry;
+  // task 2: enemies are red on the map. A yellow centre dot (30 % of the marker radius) marks an enemy that is spotted
+  // right now or was lost less than SPOT_AFTER_S ago. The capture has no explicit spotted/unspotted events: an enemy
+  // gets a position sample (~1 per second, battle_capture._refresh_last_positions) only while the client can see it,
+  // so "spotted" = "has a sample", and the moment it was lost is known to within one sample interval (SPOT_SAMPLE_S).
+  var ENEMY_RED="#e5453a", SPOT_AFTER_S=5, SPOT_SAMPLE_S=1;
 
   // zoomable viewport: fixed-size window with overflow hidden, wrap (map
   // image + canvas together) scaled/panned inside it - lets tight spots on
@@ -3508,7 +3584,7 @@ function drawBattleStream(box,rec,onMapSelect){
         cur.push(p);
       });
       if(cur.length)runs.push(cur);
-      ctx.lineWidth=2;ctx.strokeStyle=route.full?"rgba(90,169,230,.9)":"rgba(226,166,79,.85)";
+      ctx.lineWidth=2;ctx.strokeStyle=route.full?"rgba(90,169,230,.9)":"rgba(229,69,58,.85)";
       if(!route.full)ctx.setLineDash([4,4]);
       runs.forEach(function(run){
         if(run.length<2)return;
@@ -3520,7 +3596,7 @@ function drawBattleStream(box,rec,onMapSelect){
       if(!route.full){
         // sparse/spotted-only trail - mark each known sighting too, since a
         // lone sighting (run length 1) wouldn't get a line at all otherwise
-        ctx.fillStyle="rgba(226,166,79,.9)";
+        ctx.fillStyle="rgba(229,69,58,.9)";
         valid.forEach(function(p){ctx.beginPath();ctx.arc(p.x,p.y,3,0,7);ctx.fill();});
       }
       // prefer the actual recorded spawn position over route[0] for "me" -
@@ -3539,7 +3615,7 @@ function drawBattleStream(box,rec,onMapSelect){
       if(live){
         var ql=xy(live[0],live[1]);
         if(ql){
-          ctx.fillStyle=route.full?"#5aa9e6":"#e2a64f";ctx.strokeStyle="#fff";ctx.lineWidth=1.5;
+          ctx.fillStyle=route.full?"#5aa9e6":ENEMY_RED;ctx.strokeStyle="#fff";ctx.lineWidth=1.5;
           ctx.beginPath();ctx.arc(ql[0],ql[1],6,0,7);ctx.fill();ctx.stroke();
         }
       }
@@ -3591,7 +3667,7 @@ function drawBattleStream(box,rec,onMapSelect){
 
   var legend=document.createElement("div");legend.className="muted";legend.style.cssText="max-width:"+size+"px;margin-top:6px;font-size:11px;line-height:1.6";
   legend.innerHTML='<span style="color:#5aa9e6">━</span> маршрут (виден всегда) · '+
-    '<span style="color:#e2a64f">┄</span> только пока засвечен (противник) · '+
+    '<span style="color:#e5453a">┄</span> только пока засвечен (противник) · '+
     '<span style="color:#7ee0c0">●</span> респаун/начало трека · '+
     '<span style="color:#e2604f">●</span> смерть выбранного · '+
     '<span style="color:#5aa9e6">★</span> выстрел выбранного → <span style="color:#ff8c00">●</span> его фраг · '+
@@ -3599,7 +3675,8 @@ function drawBattleStream(box,rec,onMapSelect){
     '<span style="color:rgba(170,170,170,.9)">●</span> прочие фраги в бою'+
     (((st.shots||[]).length)?' · <span style="color:rgba(90,169,230,.6)">·</span> твои выстрелы (все, не только фраги)':'')+
     (((st.bases||[]).length||(st.neutralPoints||[]).length)?' · <span style="color:#4caf7d">●</span>/<span style="color:#e2604f">●</span> базы (своя/чужая)'+
-      ((st.neutralPoints||[]).length?' · <span style="color:rgba(170,170,170,.9)">●</span> нейтральная точка':''):'');
+      ((st.neutralPoints||[]).length?' · <span style="color:rgba(170,170,170,.9)">●</span> нейтральная точка':''):'')+
+    ' · «Все сразу»: противники красные, жёлтая точка в центре - засвечен сейчас или потерян меньше '+SPOT_AFTER_S+' с назад (по снимкам раз в секунду)';
   mapCol.appendChild(legend);
   if(!b){var w=document.createElement("div");w.className="muted";w.style.maxWidth="300px";
     w.textContent="Границы карты не считались - маршрут не наложить. Появятся со следующих боёв.";mapCol.appendChild(w);}
@@ -3656,6 +3733,25 @@ function drawBattleStream(box,rec,onMapSelect){
     if(!svgEl)return;
     svgEl.style.cursor="pointer";
     svgEl.style.touchAction="none";  // let a finger drag scrub instead of scrolling the page
+    // task 1: dragging the playhead used to select the axis labels / SVG text (and anything the cursor swept over).
+    // user-select:none on the chart box only helps the browser (the game view drops user-select), so the JS part
+    // does the real work: no text selection may START on the chart (mousedown/selectstart/pointerdown default
+    // cancelled), and while a scrub is running the whole page is non-selectable and any stray selection is cleared.
+    svgEl.style.userSelect="none";svgEl.style.webkitUserSelect="none";
+    function noSelect(e){if(e&&e.preventDefault)e.preventDefault();}
+    svgEl.addEventListener("mousedown",noSelect);
+    svgEl.addEventListener("selectstart",noSelect);
+    var prevBodySel=null;
+    function lockSelection(on){
+      try{
+        var bs=document.body.style;
+        if(on){prevBodySel=bs.userSelect||"";bs.userSelect="none";bs.webkitUserSelect="none";}
+        else if(prevBodySel!==null){bs.userSelect=prevBodySel;bs.webkitUserSelect=prevBodySel;prevBodySel=null;}
+      }catch(err){}
+    }
+    function clearSelection(){
+      try{if(window.getSelection){var sel=window.getSelection();if(sel&&sel.removeAllRanges)sel.removeAllRanges();}}catch(err){}
+    }
     function scrubFromEvent(e){
       var rect=svgEl.getBoundingClientRect();
       if(!rect.width)return;
@@ -3665,9 +3761,10 @@ function drawBattleStream(box,rec,onMapSelect){
       renderCurrent(curT);
     }
     svgEl.addEventListener("pointerdown",function(e){
+      noSelect(e);lockSelection(true);clearSelection();
       scrubFromEvent(e);
-      function onMove(e2){scrubFromEvent(e2);}
-      function onUp(){document.removeEventListener("pointermove",onMove);document.removeEventListener("pointerup",onUp);document.removeEventListener("pointercancel",onUp);}
+      function onMove(e2){noSelect(e2);clearSelection();scrubFromEvent(e2);}
+      function onUp(){lockSelection(false);document.removeEventListener("pointermove",onMove);document.removeEventListener("pointerup",onUp);document.removeEventListener("pointercancel",onUp);}
       document.addEventListener("pointermove",onMove);
       document.addEventListener("pointerup",onUp);
       document.addEventListener("pointercancel",onUp);
@@ -3724,7 +3821,7 @@ function drawBattleStream(box,rec,onMapSelect){
     for(var i=0;i<hp.length-1;i++){if(t>=hp[i][0]&&t<=hp[i+1][0])return hp[i][3];}
     return t<hp[0][0]?hp[0][3]:hp[hp.length-1][3];
   }
-  var TEAM_COLOR={me:"#7ee0c0",ally:"#7c9a4e",enemy:"#a8432b"};
+  var TEAM_COLOR={me:"#7ee0c0",ally:"#7c9a4e",enemy:ENEMY_RED};
   var SPOTTED_COLOR="#e0c847";
   function drawMarker(q,color,cls,rad){
     ctx.fillStyle=color;ctx.strokeStyle="#0c0f14";ctx.lineWidth=1;
@@ -3733,6 +3830,11 @@ function drawBattleStream(box,rec,onMapSelect){
     if(icon&&icon.complete&&icon.naturalWidth){
       var s=rad*1.3;ctx.drawImage(icon,q[0]-s/2,q[1]-s/2,s,s);
     }
+  }
+  // yellow centre dot, radius 30 % of the marker's (same proportion as the ally "someone is spotting" dot below)
+  function drawSpotDot(q,rad){
+    ctx.fillStyle=SPOTTED_COLOR;
+    ctx.beginPath();ctx.arc(q[0],q[1],Math.max(1.5,rad*0.3),0,7);ctx.fill();
   }
   function renderFrame(t){
     ctx.clearRect(0,0,size,size);
@@ -3762,12 +3864,13 @@ function drawBattleStream(box,rec,onMapSelect){
           // ring instead of a solid fill, so a stale sighting never reads as
           // "still visible right now". Never invented beyond the last real
           // sample: if there's no prior sample at all, nothing is drawn.
-          ctx.strokeStyle="rgba(168,67,43,.55)";ctx.lineWidth=1.5;ctx.setLineDash([2,2]);
+          ctx.strokeStyle="rgba(229,69,58,.65)";ctx.lineWidth=1.5;ctx.setLineDash([2,2]);
           ctx.beginPath();ctx.arc(q[0],q[1],rad,0,7);ctx.stroke();ctx.setLineDash([]);
           var icon=vehicleIcon(tr.cls);
           if(icon&&icon.complete&&icon.naturalWidth){
             ctx.globalAlpha=.5;var s=rad*1.3;ctx.drawImage(icon,q[0]-s/2,q[1]-s/2,s,s);ctx.globalAlpha=1;
           }
+          if(ghost.age<=SPOT_AFTER_S+SPOT_SAMPLE_S)drawSpotDot(q,rad);
         }else{
           if(tr.team==="me"){
             var hp=hpAt(t);
@@ -3776,8 +3879,8 @@ function drawBattleStream(box,rec,onMapSelect){
               ctx.lineWidth=2;ctx.beginPath();ctx.arc(q[0],q[1],rad+3,0,7);ctx.stroke();
             }
           }
-          var color=(tr.team==="enemy"&&live)?SPOTTED_COLOR:TEAM_COLOR[tr.team];
-          drawMarker(q,color,tr.cls,rad);
+          drawMarker(q,TEAM_COLOR[tr.team],tr.cls,rad);
+          if(tr.team==="enemy")drawSpotDot(q,rad);   // live here = spotted right now
           if(tr.team==="ally"&&anyEnemyLive){
             // NOT "this ally spotted them" - the client only ever tells us
             // *that* an enemy is visible right now, never *who* on the team
@@ -4138,7 +4241,43 @@ function kpi(l,v,sub,color,icon){
     (sub?'<div class="sub">'+esc(sub)+'</div>':'')+'</div>';
 }
 
-function teamTable(title,team,meId,killedIds,killerId){
+// platoons (task 14): prebattleId is stored per player by results.py (0 = no platoon, verified on the real data: random
+// battles, Натиск 7x7, event modes). A platoon = 2+ players of ONE team sharing a non-zero id (a lone id is not shown:
+// it is not a platoon). Numbers are battle-wide, my team first (bigger platoon first, then by id), so the roster chips
+// and the header line use the same number / colour.
+var PLATOON_COLORS=8;
+function platoonInfo(rec,myTeam){
+  var order=[myTeam,myTeam==="1"?"2":"1"],groups=[],byKey={},n=0,totalPlayers=0;
+  order.forEach(function(tk){
+    var cnt={},pls=(rec.teams&&rec.teams[tk]&&rec.teams[tk].players)||[];
+    totalPlayers+=pls.length;
+    pls.forEach(function(pl){var id=pl.prebattleId;if(id)cnt[id]=(cnt[id]||0)+1;});
+    var ids=Object.keys(cnt).filter(function(id){return cnt[id]>=2;});
+    ids.sort(function(a,b){return (cnt[b]-cnt[a])||(Number(a)-Number(b));});
+    ids.forEach(function(id){
+      n++;
+      var g={n:n,size:cnt[id],team:tk,mine:tk===order[0],id:id};
+      groups.push(g);byKey[tk+"|"+id]=g;
+    });
+  });
+  return {groups:groups,byKey:byKey,totalPlayers:totalPlayers};
+}
+function platoonChip(g){
+  return g?'<span class="plt plt-c'+((g.n-1)%PLATOON_COLORS)+'">'+g.n+'</span>':"";
+}
+// "Взводы: наши 1 · 3 + 2 · 2 ..." line of the battle header; nothing for tiny rosters without platoons
+function platoonSummaryHtml(info){
+  function side(mine){
+    var gs=info.groups.filter(function(g){return g.mine===mine;});
+    if(!gs.length)return "нет";
+    return gs.map(function(g){return platoonChip(g)+" "+g.size;}).join(" + ");
+  }
+  if(!info.groups.length)
+    return info.totalPlayers>4?'<div class="muted plt-sum">Взводы: ни у нас, ни у противника</div>':"";
+  return '<div class="muted plt-sum">Взводы: <span class="plt-team">наши</span> '+side(true)+
+    ' · <span class="plt-team">противник</span> '+side(false)+'</div>';
+}
+function teamTable(title,team,meId,killedIds,killerId,pinfo,tk){
   team=team||{players:[]};
   var rows=(team.players||[]).map(function(pl){
     var st=pl.stats||{};
@@ -4153,8 +4292,9 @@ function teamTable(title,team,meId,killedIds,killerId){
     if(killedIds[pl.accountId])kb+='<span class="badge kill" title="Убил">🎯</span>';
     if(killerId&&pl.accountId===killerId)kb+='<span class="badge death" title="Убил меня">💀</span>';
     var displayName=pl.realName||pl.name||"?";
+    var pchip=(pinfo&&pl.prebattleId)?platoonChip(pinfo.byKey[tk+"|"+pl.prebattleId]):"";
     return '<tr class="clickable'+(me?" me":"")+'" data-pid="'+esc(pl.accountId)+'" title="Показать на карте и таймлайне">'+
-      '<td>'+kb+esc(displayName)+(pl.clan?' <span class="muted">['+esc(pl.clan)+']</span>':'')+(pl.realName?anonBadge(pl.name):'')+'</td>'+
+      '<td>'+kb+pchip+esc(displayName)+(pl.clan?' <span class="muted">['+esc(pl.clan)+']</span>':'')+(pl.realName?anonBadge(pl.name):'')+'</td>'+
       '<td>'+roman(pl.tier)+' '+esc(pl.vehicleName||pl.vehicle||"")+'</td>'+
       '<td>'+tankValCell(pl.damage,pl.wn8)+'</td><td>'+num(pl.frags)+'</td>'+
       // Рейтинг (globalRating) and Боёв (battles) columns removed (2026-10-01):
@@ -4173,7 +4313,7 @@ function teamTable(title,team,meId,killedIds,killerId){
       '<td style="position:relative"><button type="button" class="btn ghost roster-actions-btn" '+
         'data-aid="'+esc(pl.accountId)+'" data-name="'+esc(displayName)+'" title="Действия">⋮</button></td></tr>';
   }).join("");
-  return '<div class="card scroll"><h3>'+esc(title)+'</h3><table><thead><tr>'+
+  return '<div class="card scroll roster"><h3>'+esc(title)+'</h3><table><thead><tr>'+
     '<th>Игрок</th><th>Танк</th><th>'+statIcon("damage")+'Урон</th><th>'+statIcon("frags")+'Фр</th><th>WN8</th><th>%&nbsp;побед</th><th>Награды</th><th>Смерть</th><th class="nosort">Оценка</th><th class="nosort"></th>'+
     '</tr></thead><tbody>'+(rows||'<tr><td colspan="10" class="empty">нет данных</td></tr>')+'</tbody></table></div>';
 }
@@ -4728,6 +4868,7 @@ function sharedBattlesTableHtml(rows){
 }
 function openPlayer(aid,fromHistory){
   var root=document.getElementById("main");
+  rememberScroll();   // the list we leave (no-op when a battle / player page is what we leave)
   if(!PLAYERS&&LAZY.players){
     // players.js (lazy) not loaded yet - e.g. a profile reached through
     // browser history right after a reload
