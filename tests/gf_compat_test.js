@@ -169,12 +169,67 @@ check('class icon size is ONE variable used in longhands', /\.cls-icon\{[^}]*wid
   const r2 = C.ccResolve([{ id: 'n0', title: 'N' }].concat(defs), old);
   check('cc: a new first id goes to the front', r2.order[0] === 'n0' && r2.order.length === 5, J(r2.order));
   check('cc: junk saved state is ignored', J(C.ccResolve(defs, { order: 'x', hidden: 5 }).order) === '["a","b","c","d"]' && J(C.ccResolve(defs, null).order) === '["a","b","c","d"]');
-  check('cc: hiding everything never leaves an empty list', (() => { const C3 = mkSb(mem()); C3.ccRegister('q', [{ id: 'x', title: 'X' }, { id: 'y', title: 'Y' }]); C3.ccSetShown('q', 'x', false); C3.ccSetShown('q', 'y', false); return C3.ccVisible('q').length === 2; })());
+  // the last shown item cannot be switched off (a place with only optional tiles would otherwise silently fall back to
+  // the default list while the popover said "выкл" everywhere); its toggle looks disabled
+  check('cc: hiding everything keeps the last shown item', (() => { const C3 = mkSb(mem()); C3.ccRegister('q', [{ id: 'x', title: 'X' }, { id: 'y', title: 'Y' }]);
+    C3.ccSetShown('q', 'x', false); const mid = J(C3.ccVisible('q')); const dis = /cc-tog on cc-dis/.test(C3.ccPopHtml('q')); C3.ccSetShown('q', 'y', false);
+    return mid === '["y"]' && dis && J(C3.ccVisible('q')) === '["y"]' && !/выкл[\s\S]*выкл/.test(C3.ccPopHtml('q').replace(/<span class="cc-name">/g, '')); })());
+  check('cc: a hidden item can come back after the guard', (() => { const C3 = mkSb(mem()); C3.ccRegister('q', [{ id: 'x', title: 'X' }, { id: 'y', title: 'Y' }]);
+    C3.ccSetShown('q', 'x', false); C3.ccSetShown('q', 'y', false); C3.ccSetShown('q', 'x', true); C3.ccSetShown('q', 'y', false); return J(C3.ccVisible('q')) === '["x"]'; })());
   // the page has to work without storage (every access throws)
   const bad = { getItem() { throw new Error('no'); }, setItem() { throw new Error('no'); }, removeItem() { throw new Error('no'); } };
   const C4 = mkSb(bad); C4.ccRegister('p', defs); C4.ccSetShown('p', 'b', false); C4.ccMove('p', 'd', -1);
   check('cc: works with a broken localStorage (state kept in memory)', J(C4.ccVisible('p')) === '["a","d"]', J(C4.ccVisible('p')));
   check('cc: gear markup has the label, an inline onclick and no emoji', /cc-gear/.test(C.ccGearHtml('p', 'Колонки')) && /onclick="ccGearClick\('p',this\)"/.test(C.ccGearHtml('p')) && !/[\u{1F300}-\u{1FAFF}⚙]/u.test(C.ccGearHtml('p')));
+}
+// Сводка (task 11): block / tile / column lists on the shared gear - the dashboard's own source
+{
+  const grabVar = (name) => { const m = new RegExp('var ' + name + '=\\[[\\s\\S]*?\\n?\\];\\n').exec(big); return m ? m[0] : ''; };
+  const grabFn = (name) => { const m = new RegExp('function ' + name + '\\([\\s\\S]*?\\n\\}\\n').exec(big); return m ? m[0] : ''; };
+  const ca = big.indexOf('// ---- configurable columns (gear)'), cb = big.indexOf('// ---- end configurable columns ----');
+  const store = (() => { const m = {}; return { m, getItem: k => (k in m ? m[k] : null), setItem: (k, v) => { m[k] = String(v); }, removeItem: k => { delete m[k]; } }; })();
+  const sb = { esc: s => String(s), localStorage: store, TAB: 'summary', OPEN_BATTLE_ID: null, OPEN_PLAYER_ID: null, rendered: 0, render() { sb.rendered++; } };
+  vm.createContext(sb);
+  const lists = ['SUM_BLOCKS', 'SUM_ACCT_TILES', 'SUM_SEL_TILES', 'SUM_MARK_TILES', 'SUM_BUCKET_COLS'];
+  const src = big.slice(ca, cb) + lists.map(grabVar).join('') + grabFn('sumDefs') + grabFn('sumChanged') + grabFn('sumRows') + grabFn('sumHead') +
+    lists.map((l, i) => 'ccRegister(' + JSON.stringify(['sum_blocks', 'sum_acct', 'sum_sel', 'sum_marks', 'sum_bucket'][i]) + ',sumDefs(' + l + '),sumChanged);').join('') +
+    '\nthis.__s={SUM_BLOCKS,SUM_ACCT_TILES,SUM_SEL_TILES,SUM_MARK_TILES,SUM_BUCKET_COLS,sumRows,sumHead,ccVisible,ccSetShown,ccMove,ccReset,ccIsDefault,ccGearHtml,ccPopHtml};';
+  let Z = null; try { vm.runInContext(src, sb); Z = sb.__s; } catch (e) { check('summary gear source loads', false, String(e)); }
+  if (Z) {
+    const J = x => JSON.stringify(x);
+    const half = {}; Z.SUM_BLOCKS.forEach(b => { if (b.half) half[b.id] = true; });
+    const ids = a => a.map(d => d.id);
+    check('summary gear: every list has unique ids', lists.every(l => { const a = ids(Z[l]); return new Set(a).size === a.length && a.length > 0; }));
+    check('summary gear: default order = the old page (account, filters, selection, marks, tables, hours, awards)',
+      J(Z.ccVisible('sum_blocks')) === J(ids(Z.SUM_BLOCKS)) && ids(Z.SUM_BLOCKS).join() === 'account,filters,selection,marks,byMap,byTier,byClass,byMode,byTank,byServer,byWeekday,hours,iKilled,killedMe,awards');
+    check('summary gear: default rows reproduce the old grids (pairs map+tier, class+mode, server+weekday, killed+killedMe)',
+      J(Z.sumRows(Z.ccVisible('sum_blocks'), half)) === '[["account"],["filters"],["selection"],["marks"],["byMap","byTier"],["byClass","byMode"],["byTank"],["byServer","byWeekday"],["hours"],["iKilled","killedMe"],["awards"]]',
+      J(Z.sumRows(Z.ccVisible('sum_blocks'), half)));
+    check('summary gear: a half block without a half neighbour gets a full-width row (no empty half)',
+      J(Z.sumRows(['byMap', 'byTank', 'byServer'], half)) === '[["byMap"],["byTank"],["byServer"]]' && J(Z.sumRows(['byMap', 'byTier', 'byClass'], half)) === '[["byMap","byTier"],["byClass"]]' && J(Z.sumRows([], half)) === '[]');
+    Z.ccSetShown('sum_blocks', 'byTier', false); Z.ccSetShown('sum_blocks', 'filters', false); Z.ccMove('sum_blocks', 'filters', 1); Z.ccMove('sum_blocks', 'awards', -1);
+    const v = Z.ccVisible('sum_blocks');
+    check('summary gear: hide / move whole blocks; the filter bar cannot be hidden but can move', !v.includes('byTier') && v.includes('filters') && v.indexOf('filters') === 2 && v.indexOf('awards') === v.length - 2, v.join());
+    check('summary gear: after hiding a table the rest re-pairs without a hole', J(Z.sumRows(v, half)).indexOf('["byMap"],["byClass","byMode"]') > 0 || J(Z.sumRows(v, half)).indexOf('["byMap","byClass"]') > 0, J(Z.sumRows(v, half)));
+    Z.ccSetShown('sum_sel', 'n', false); Z.ccMove('sum_sel', 'wn8', -1); Z.ccMove('sum_sel', 'wn8', -1); Z.ccMove('sum_sel', 'wn8', -1); Z.ccSetShown('sum_bucket', 'wn8', false); Z.ccSetShown('sum_bucket', 'name', false);
+    check('summary gear: tiles / columns follow their own lists; the first column of the tables cannot be hidden',
+      Z.ccVisible('sum_sel').length === Z.SUM_SEL_TILES.length - 1 && !Z.ccVisible('sum_sel').includes('n') && Z.ccVisible('sum_sel').indexOf('wn8') === 5 &&
+      J(Z.ccVisible('sum_bucket')) === '["name","n","wr","dmg","best"]', J(Z.ccVisible('sum_sel')) + ' ' + J(Z.ccVisible('sum_bucket')));
+    check('summary gear: a change redraws the tab (the callback calls render())', sb.rendered > 0);
+    sb.TAB = 'battles'; const r0 = sb.rendered; Z.ccSetShown('sum_acct', 'wrAll', false);
+    check('summary gear: no redraw while another tab / a battle page is on screen', sb.rendered === r0);
+    ['sum_blocks', 'sum_acct', 'sum_sel', 'sum_marks', 'sum_bucket'].forEach(p => Z.ccReset(p));
+    check('summary gear: reset restores every list and removes the saved keys', ['sum_blocks', 'sum_acct', 'sum_sel', 'sum_marks', 'sum_bucket'].every(p => Z.ccIsDefault(p)) && Object.keys(store.m).length === 0, J(Object.keys(store.m)));
+    check('summary gear: header line = the old <h3> + a gear, popover title is the gear label',
+      /<h3>По картам<\/h3>/.test(Z.sumHead('По картам', Z.ccGearHtml('sum_bucket', 'Колонки'))) && /cc-gear/.test(Z.sumHead('x', Z.ccGearHtml('sum_bucket'))));
+    // renderSummary builds only what the config lists: every block id has its builder and every tile id its closure
+    const rs = grabFn('renderSummary');
+    check('summary gear: renderSummary has a builder for every block id and tile id',
+      rs.length > 0 && Z.SUM_BLOCKS.every(b => new RegExp('\\n    ' + b.id + ':function').test(rs)) &&
+      Z.SUM_SEL_TILES.concat(Z.SUM_ACCT_TILES, Z.SUM_MARK_TILES).every(t => new RegExp('\\n    ' + t.id + ':function').test(rs)));
+    check('summary gear: renderSummary asks ccVisible for the blocks and builds per-group buckets only for shown ones',
+      /ccVisible\("sum_blocks"\)/.test(rs) && /if\(want\.byMap\)bucket\(byMap/.test(rs) && /if\(want\.byWeekday\)bucket\(byWeekday/.test(rs));
+  }
 }
 // battle page: platoon grouping (task 14) is a pure function of the record - run the dashboard's own source
 {
