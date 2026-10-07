@@ -769,5 +769,97 @@ check('maps css: dot ring is a border (box-shadow is dropped), tooltip is a body
   check('base plates: a missing file stays null for good (fallback plate), no more callbacks', sb2.__i.baseIcon('enemy', 0, cb) === null && sb2.__i.BASE_ICONS.enemy_0.cbs.length === 0);
 }
 
+// ---- B2: filter chips like the site + the social logos ----
+{
+  const ha = big.indexOf('function hexToRgb'), hb = big.indexOf('function rgbToHex');
+  const ea = big.indexOf('function esc('), ca2 = big.indexOf('var CLASS_COLOR='), cb2 = big.indexOf('function classBadge');
+  const na = big.indexOf('function classFillStyle'), nb = big.indexOf('function chipRow');
+  check('chips: helper functions found in the dashboard script', ha > 0 && hb > ha && ea > 0 && ca2 > 0 && cb2 > ca2 && na > 0 && nb > na);
+  const mkc = (flagCdn) => {
+    const sb = { window: { __SC_BASE: 'http://127.0.0.1:1/t/' }, document: {} }; vm.createContext(sb);
+    vm.runInContext(big.slice(ha, big.indexOf('\n}', hb) + 2) + '\n' + big.slice(ea, big.indexOf('\n', ea)) + '\n' +
+      'var NATION_FLAG_CDN=' + JSON.stringify(flagCdn) + ';\n' + GF.localIcons(big.slice(ca2, cb2)) + '\n' + big.slice(na, nb) +
+      '\nthis.__c={chipClass,chipNation,classFillStyle};', sb);
+    return sb.__c;
+  };
+  const GAME = 'http://127.0.0.1:1/t/gi/nation/', GCLS = 'http://127.0.0.1:1/t/gi/class/';
+  const C = mkc(GAME);
+  const hc = C.chipClass('class', 'heavyTank', 'ТТ', true);
+  const st = (/style="([^"]*)"/.exec(hc) || [])[1] || '';
+  check('class chip: the fill is explicit inline LONGHANDS with literal values (background-color + gradient background-image), no var()',
+    /(^|;)background-color:#524638(;|$)/.test(st) && /(^|;)background-image:linear-gradient\(to top,#[0-9a-f]{6},#[0-9a-f]{6}\)/.test(st) &&
+    !/(^|;)background:/.test(st) && !/background-(color|image):[^;]*var\(/.test(st), st);
+  check('class chip: no custom property / var() in the style attribute (one more thing the engine may choke on), class icon from the class route, selected state kept',
+    !/--cc|var\(/.test(st) && hc.indexOf('class="chip chip-class on"') > 0 && hc.indexOf('src="' + GCLS + 'heavyTank.png"') > 0);
+  check('class chip css: the stylesheet no longer feeds a gradient through var() into background-color',
+    !/\.chip-class[^{]*\{[^}]*var\(--cc/.test(css) && !/var\(--cc/.test(styles.join('\n')));
+  check('class chip: every class has its own fill (AT-SPG is the blue one), an unknown class gets the plain colour and no gradient',
+    /background-color:#40404a/.test(C.chipClass('class', 'AT-SPG', 'ПТ', false)) && C.classFillStyle('zzz') === 'background-color:#5a6472' &&
+    C.classFillStyle('SPG').indexOf('background-image:linear-gradient(to top,') > 0);
+  const hn = C.chipNation('nation', 'ussr', 'СССР', false);
+  check('nation chip: a real <img class="chip-flag"> with the flag route (the _131x31 name is mapped to the bright client flag by the server) + the browser background variable',
+    hn.indexOf('<img class="chip-flag" src="' + GAME + 'ussr_131x31.png"') > 0 && hn.indexOf('class="chip chip-nation has-flag"') > 0 && /--flag:url\(http:\/\/127\.0\.0\.1:1\/t\/gi\/nation\/ussr_131x31\.png\)/.test(hn), hn);
+  const hn0 = C.chipNation('nation', '', 'Все', false);
+  check('nation chip: no value = no flag, no has-flag class', hn0.indexOf('chip-flag') < 0 && hn0.indexOf('has-flag') < 0);
+  check('nation chips in the game build: the CDN root constant is rewritten to the gi/nation route',
+    /var NATION_FLAG_CDN=\(window\.__SC_BASE\|\|""\)\+"gi\/nation\/"/.test(js) && /var CLASS_ICON_CDN=\(window\.__SC_BASE\|\|""\)\+"gi\/class\/"/.test(js));
+  check('chip css (game): flex row for class / nation chips beats `.chip{display:block}`; flag shown at 26x16, background flag dropped, selected class chip = 2px border',
+    /\.chip\.chip-class,\.chip\.chip-nation\{display:flex;flex-direction:row;flex-wrap:nowrap;align-items:center\}/.test(css) &&
+    /\.chip-flag\{display:block;width:26px;height:16px;margin-right:6px\}/.test(css) && /\.chip-nation\.has-flag,\.chip-nation\.has-flag\.on\{background-image:none;padding-left:8px\}/.test(css) &&
+    /\.chip\.chip-class\.on\{border-top-width:2px;/.test(css));
+  check('chip css: the browser keeps the background flag (the img is hidden there) - .chip-flag{display:none} comes BEFORE the game override',
+    /\.chip-flag\{display:none;?\}/.test(css) && css.indexOf('.chip-flag{display:none') < css.indexOf('.chip-flag{display:block'));
+
+  // social logos
+  const sa = big.indexOf('// ---- social logos ----'), sb2 = big.indexOf('// ---- end social logos ----');
+  check('social: block found', sa > 0 && sb2 > sa);
+  const store = {};
+  const mkEl = () => { const cl = new Set(); return { className: '', innerHTML: '', _cl: cl, classList: { toggle: (k, on) => { if (on) cl.add(k); else cl.delete(k); } }, getAttribute(k) { return this['_' + k]; } }; };
+  const box = mkEl(), btns = ['bw', 'mono', 'color'].map(k => { const b = mkEl(); b['_data-logo-style'] = k; return b; });
+  const sandbox = { window: {}, localStorage: { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } },
+    document: { getElementById: id => (id === 'donate-links' ? box : null), querySelectorAll: () => btns, addEventListener() {} }, openLink() {} };
+  vm.createContext(sandbox);
+  vm.runInContext(big.slice(ea, big.indexOf('\n', ea)) + '\n' + big.slice(sa, sb2) +
+    '\nthis.__s={SOCIAL_LINKS,LOGO_STYLES,logoStyleNorm,logoStyleGet,logoStyleSet,logoStyleApply,logoStyleControlHtml,socialLinksHtml,socialLinkHtml,socialLinksRender};', sandbox);
+  const S = sandbox.__s;
+  check('social: exactly Boosty, Patreon, Telegram, VK, GitHub, in this order', S.SOCIAL_LINKS.map(l => l.id).join() === 'boosty,patreon,telegram,vk,github' &&
+    S.SOCIAL_LINKS.map(l => l.name).join() === 'Boosty,Patreon,Telegram,VK,GitHub');
+  check('social: ONE config object; GitHub has its URL, the others have none (nothing invented)',
+    S.SOCIAL_LINKS.filter(l => l.url).map(l => l.id + '=' + l.url).join() === 'github=https://github.com/Maxastish/wot-stat-collector');
+  check('social: every logo is a plain 24x24 path (simple-icons), no filter / shadow / gradient / emoji / external file',
+    S.SOCIAL_LINKS.every(l => /^[Mm][-\d.\sA-Za-z,]+$/.test(l.path) && l.path.length > 200) && !/filter|shadow|gradient|<image|href="http[^"]*svg|[\u{1F300}-\u{1FAFF}☀-➿]/u.test(S.socialLinksHtml().replace(/<a [^>]*>/g, '')));
+  const hs = S.socialLinksHtml();
+  check('social: five anchors; only GitHub has an href (new tab, noopener); the rest are dimmed anchors without href',
+    (hs.match(/<a /g) || []).length === 5 && (hs.match(/ href="/g) || []).length === 1 && /<a class="soc soc-github" href="https:\/\/github\.com\/Maxastish\/wot-stat-collector" target="_blank" rel="noopener"/.test(hs) &&
+    (hs.match(/soc-off/g) || []).length === 4 && !/<a class="soc soc-boosty soc-off" href/.test(hs), hs.slice(0, 160));
+  check('social: a url that is not http(s) is ignored (no javascript: links)', S.socialLinkHtml({ id: 'x', name: 'X', url: 'javascript:alert(1)', path: 'M0 0' }).indexOf('href') < 0);
+  check('social: unknown / missing saved value = "mono"; the three values are accepted',
+    S.logoStyleGet() === 'mono' && S.logoStyleNorm('x') === 'mono' && S.logoStyleNorm('bw') === 'bw' && S.logoStyleNorm('color') === 'color' && S.LOGO_STYLES.join() === 'bw,mono,color');
+  const ch = S.logoStyleControlHtml();
+  check('social: the control is 3 buttons (one per look), the current one marked, no <select> / checkbox',
+    (ch.match(/<button /g) || []).length === 3 && /data-logo-style="bw"/.test(ch) && /data-logo-style="mono"/.test(ch) && /data-logo-style="color"/.test(ch) &&
+    /class="seg-btn seg-n on" data-logo-style="mono"/.test(ch) && !/<select|checkbox/.test(ch), ch);
+  S.logoStyleSet('color');
+  check('social: the choice is stored in localStorage sc_logo_style and applied (class on the container, "on" on the buttons)',
+    store.sc_logo_style === 'color' && box.className === 'donate-links soc-color' && btns[2]._cl.has('on') && !btns[1]._cl.has('on') && /seg-btn seg-n on" data-logo-style="color"/.test(S.logoStyleControlHtml()));
+  S.logoStyleSet('nonsense');
+  check('social: a bad value is stored as the default', store.sc_logo_style === 'mono' && box.className === 'donate-links soc-mono');
+  store.sc_logo_style = 'bw'; S.logoStyleApply();
+  check('social: logoStyleApply() on load restores the saved look', box.className === 'donate-links soc-bw' && btns[0]._cl.has('on'));
+  S.socialLinksRender();
+  check('social: without window.SC_SETTINGS_PANEL the control is rendered next to the logos',
+    (box.innerHTML.match(/data-logo-style=/g) || []).length === 3 && (box.innerHTML.match(/<a /g) || []).length === 5);
+  sandbox.window.SC_SETTINGS_PANEL = {}; S.socialLinksRender();
+  check('social: with the settings panel present the header holds the logos only', (box.innerHTML.match(/data-logo-style=/g) || []).length === 0 && (box.innerHTML.match(/<a /g) || []).length === 5);
+  const hdr = html.slice(html.indexOf('<header>'), html.indexOf('</header>'));
+  check('social: the old header buttons (emoji, Ko-fi, DonationAlerts) are gone; the container exists and starts in the default look',
+    !/[\u{1F300}-\u{1FAFF}☕]/u.test(hdr) && !/ko-fi|donationalerts/i.test(hdr) && /<div class="donate-links soc-mono" id="donate-links"><\/div>/.test(hdr));
+  const rawCss2 = styles.join('\n');
+  check('social css: three looks (bw / mono / color) + brand colours, GitHub follows the text colour; no shadow / filter / grid / inset on the new rules',
+    /\.donate-links\.soc-bw a\.soc\{color:var\(--fg\)\}/.test(rawCss2) && /\.donate-links\.soc-mono a\.soc:hover\{color:var\(--accent\)/.test(rawCss2) &&
+    /soc-boosty\{color:#f15f2c\}/.test(rawCss2) && /soc-patreon\{color:#ff424d\}/.test(rawCss2) && /soc-telegram\{color:#26a5e4\}/.test(rawCss2) && /soc-vk\{color:#0077ff\}/.test(rawCss2) &&
+    !/\.(soc|seg)[^{]*\{[^}]*(box-shadow|filter|grid|inset)/.test(rawCss2));
+}
+
 if (fails.length) { console.log('FAIL\n  ' + fails.join('\n  ')); process.exit(1); }
 console.log('OK ' + rules.length + ' css rules, ' + Object.keys(GF.grids).length + ' grids');
