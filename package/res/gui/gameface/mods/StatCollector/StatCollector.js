@@ -188,8 +188,38 @@
     sz('paddingsRem', function () { return JSON.stringify(viewEnv.getExternalPaddingsRem()); });
     o.inner = window.innerWidth + 'x' + window.innerHeight;
     try { o.dash = dash.offsetWidth + 'x' + dash.offsetHeight; } catch (e) { o.dash = 'n/a'; }
+    try {
+      o.k = window.GF && GF.k; o.remMode = !!(window.GF && GF.remMode);
+      o.rootFont = document.documentElement.style.fontSize + ' / ' + getComputedStyle(document.documentElement).fontSize;
+      o.hdr = (function () { var h = dash.querySelector('header'); return h ? h.offsetWidth + 'x' + h.offsetHeight : 'no header'; })();
+    } catch (eK) { o.k = 'n/a'; }
     try { var m = dash.querySelector('main'); o.mainLeft = m ? m.style.marginLeft + ' / ' + m.offsetWidth : 'no main'; } catch (e2) { o.mainLeft = 'n/a'; }
     L('view probe ' + tag + ': ' + JSON.stringify(o));
+  }
+
+  // does `rem` follow the root font-size in this engine? A hidden 100rem box must be 100 * k px wide. If it is not (the page
+  // would be unusable: every length 16x off), the setting is switched to `off` so the NEXT F10 opens the old fixed-px page,
+  // and a visible note says so. Logged either way (python.log: `scale probe`).
+  function remProbe(dash, n) {
+    setTimeout(function () {
+      try {
+        if (!window.GF || !GF.remMode) { return; }
+        var p = document.createElement('div');
+        p.style.cssText = 'position:fixed;left:0px;top:0px;width:100rem;height:1px;visibility:hidden';
+        document.body.appendChild(p);
+        var w = p.offsetWidth || 0, want = 100 * GF.k;
+        if (p.parentNode) { p.parentNode.removeChild(p); }
+        L('scale probe #' + n + ': 100rem = ' + w + ' px, expected ' + want + ' (k=' + GF.k + ')');
+        if (!w && n < 3) { remProbe(dash, n + 1); return; }
+        if (w && Math.abs(w - want) > want * 0.08) {
+          GF.scale.set('off');
+          var b = document.createElement('div');
+          b.style.cssText = 'position:fixed;left:0px;top:0px;width:100%;padding:10px;background-color:#8a2a1a;color:#ffffff;font-size:16px;z-index:200000';
+          b.textContent = 'Масштаб страницы не поддерживается этой версией движка: при следующем открытии (F10) страница откроется как раньше.';
+          document.body.appendChild(b);
+        }
+      } catch (eP) { L('scale probe failed: ' + eP); }
+    }, n === 0 ? 700 : 1200);
   }
 
   // modal things inside the page (gear editor, dialogs) tell the mod so that Escape closes THEM and not the whole dashboard
@@ -220,6 +250,17 @@
     var head = document.head || document.getElementsByTagName('head')[0];
     L('stage 1: gf css transform');
     GF.installHooks();
+    // the mod-backed localStorage first: the scale setting (sc_scale) is read before the css is converted
+    window.__scStore = makeStore(base, prefs || {});
+    // scale mode (gf_scale.js): decides rem mode + the root font-size BEFORE GF.css / GF.html convert the page's px to rem.
+    // Any failure leaves the old fixed-px page (GF.remMode false).
+    try {
+      if (GF.scale) { GF.scale.init(); L('scale: ' + JSON.stringify(GF.scale.info())); }
+    } catch (eS) {
+      GF.remMode = false; GF.k = 1;
+      try { document.documentElement.style.fontSize = ''; } catch (eS2) { /* nothing */ }
+      L('scale init failed, fixed-px page: ' + eS);
+    }
     var css = GF.css(styles.join('\n'));
     L('css transformed: ' + css.length + ' chars, ' + JSON.stringify(GF.cssStats));
     L('stage 2: style element');
@@ -233,7 +274,6 @@
     window.__SC_BASE = base;
     // the account the game is logged into (gameface_widget -> model.dashAcc): the dashboard opens on it
     window.__SC_ACC = String((window.model && window.model.dashAcc) || '');
-    window.__scStore = makeStore(base, prefs || {});
     // every lazy data file goes through here: timed, so a stall shows up in python.log next to its cause
     window.__SC_FETCH = function (url, okCb, failCb) {
       var t = Date.now();
@@ -286,6 +326,7 @@
     GF.center(dashEl);
     GF.watchView(dashEl);
     viewProbe('mount', dashEl);
+    remProbe(dashEl, 0);
     [300, 1200, 3500].forEach(function (ms) { setTimeout(function () { viewProbe('+' + ms + 'ms', dashEl); }, ms); });
     try { engine.on('clientResized', function () { viewProbe('clientResized', dashEl); }); engine.on('self.onScaleUpdated', function () { viewProbe('scaleUpdated', dashEl); }); } catch (e5) { /* ok */ }
     GF.installWheel(dashEl);

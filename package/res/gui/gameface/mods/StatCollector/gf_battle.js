@@ -73,9 +73,9 @@
       cells = rows[r].children;
       if (cells.length !== cols.length) { continue; }       // "нет данных" row (one colspan cell)
       for (c = 0; c < cells.length; c++) {
-        if (cols[c].w) { cells[c].style.flex = '0 0 auto'; cells[c].style.width = cols[c].w + 'px'; }
+        if (cols[c].w) { cells[c].style.flex = '0 0 auto'; cells[c].style.width = GF.u(cols[c].w); }
         else { cells[c].style.flex = cols[c].f + ' 1 0'; cells[c].style.width = ''; }
-        if (pad != null) { cells[c].style.paddingLeft = pad + 'px'; cells[c].style.paddingRight = pad + 'px'; }
+        if (pad != null) { cells[c].style.paddingLeft = GF.u(pad); cells[c].style.paddingRight = GF.u(pad); }
       }
     }
   }
@@ -85,7 +85,8 @@
     if (!row || !row.children.length) { return 0; }
     var last = row.children[row.children.length - 1].getBoundingClientRect();
     var box = card.getBoundingClientRect();
-    return Math.round(last.right - (box.right - 16));       // .card has 16px side padding
+    var K = GF.remMode ? (GF.k || 1) : 1;                  // design px: the layout is in rem, the rects are real px
+    return Math.round((last.right - (box.right - 16 * K)) / K);       // .card has 16px side padding
   }
   var fitTimer = null;
   function fitRosters() {
@@ -149,7 +150,7 @@
   function spaceChildren(node, px) {
     if (!node || !node.children) { return; }
     var kids = node.children, i;
-    for (i = 0; i < kids.length; i++) { kids[i].style.marginRight = (i < kids.length - 1 ? px : 0) + 'px'; }
+    for (i = 0; i < kids.length; i++) { kids[i].style.marginRight = GF.u(i < kids.length - 1 ? px : 0); }
   }
 
   function fixStream() {
@@ -158,7 +159,7 @@
     var mapCol = box.children[0];
     if (!mapCol.__gfb) {
       mapCol.__gfb = true;
-      mapCol.style.marginRight = '20px';        // inline `gap:20px` of #battle-stream is not rewritten
+      mapCol.style.marginRight = GF.u(20);        // inline `gap:20px` of #battle-stream is not rewritten
       mapCol.style.flex = '0 0 auto';
     }
     // inline gap:4px / 4px / 8px of the control bars

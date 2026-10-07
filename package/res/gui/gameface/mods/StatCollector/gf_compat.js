@@ -15,6 +15,7 @@
 (function () {
   'use strict';
   var GF = window.GF = window.GF || {};
+  if (!GF.u) { GF.u = function (n) { return n + 'px'; }; }   // gf_scale.js redefines it (rem in scale mode)
 
   // ------------------------------------------------------------------ polyfills
   // Cohtml has no window.open / prompt / confirm (calling them throws). The dashboard itself no longer calls the two
@@ -285,7 +286,8 @@
       if (slash) { return '</div>'; }
       return '<div' + withClass(attrs, TABLE_MAP[tag]) + ' data-gf-tag="' + tag + '">';
     });
-    return html.replace(BR_RE, '<span class="gf-br"></span>');
+    html = html.replace(BR_RE, '<span class="gf-br"></span>');
+    return (GF.remMode && GF.remMarkup) ? GF.remMarkup(html) : html;   // scale mode: design px -> rem (gf_scale.js)
   };
   // selectors written against the original markup (th[data-k], tbody tr, closest("tr"), ...)
   var SEL_RE = /(^|[\s>+~,(])(table|thead|tbody|tfoot|tr|td|th)(?![-\w])/g;
@@ -358,15 +360,17 @@
   function layoutGrid(el, spec) {
     var W = el.clientWidth || el.offsetWidth;
     if (!W) { return false; }
-    var n = spec.cols || Math.max(1, Math.floor((W + spec.gx) / (spec.min + spec.gx)));
-    var itemW = Math.floor((W - (n - 1) * spec.gx) / n);
+    // the spec is in design px, W is the real width: in scale mode the gaps / min width are multiplied by k
+    var K = GF.remMode ? (GF.k || 1) : 1, gx = spec.gx * K, gy = spec.gy * K;
+    var n = spec.cols || Math.max(1, Math.floor((W + gx) / (spec.min * K + gx)));
+    var itemW = Math.floor((W - (n - 1) * gx) / n);
     var kids = el.children, i;
     for (i = 0; i < kids.length; i++) {
       var k = kids[i];
       k.style.width = itemW + 'px';
       k.style.flex = '0 0 auto';
-      k.style.marginRight = ((i + 1) % n === 0 ? 0 : spec.gx) + 'px';
-      k.style.marginBottom = spec.gy + 'px';
+      k.style.marginRight = ((i + 1) % n === 0 ? 0 : gx) + 'px';
+      k.style.marginBottom = gy + 'px';
     }
     return true;
   }
@@ -484,23 +488,39 @@
   GF.center = function (dash) {
     var W = GF.viewSize(dash).w;
     if (!W) { return; }
-    var max = 1320;
-    var m = W > max ? Math.floor((W - max) / 2) : 0;
+    var m, cw = 0;
+    if (GF.remMode && GF.scale) {
+      // scale mode: the column is min(1320 design px, 92 % of the view), in real px (rem = k px); a change of k is picked up here
+      GF.scale.apply();
+      var cm = GF.colMetrics(W, GF.k || 1);
+      m = cm.margin; cw = cm.colW;
+    } else {
+      m = W > 1320 ? Math.floor((W - 1320) / 2) : 0;
+    }
     ['header', 'nav', 'main'].forEach(function (tag) {
-      var el = dash.querySelector(tag);
-      if (!el || el.__gfMargin === m) { return; }
-      el.__gfMargin = m;
+      var el = dash.querySelector(tag), key = m + ':' + cw;
+      if (!el || el.__gfMargin === key) { return; }
+      el.__gfMargin = key;
       el.style.marginLeft = m + 'px';
       el.style.marginRight = '0px';
+      if (cw) { el.style.width = cw + 'px'; }
     });
-  };
-  GF.watchView = function (dash) {
+  };  GF.watchView = function (dash) {
     if (GF.viewWatched) { return; }
     GF.viewWatched = true;
     var last = '';
     function tick() {
       var s = GF.viewSize(dash), k = s.w + 'x' + s.h;
+      if (GF.remMode && GF.scale) { GF.scale.apply(); }    // also puts the root font-size back if the engine rewrote it
       if (k !== last) { last = k; GF.center(dash); }
+    }
+    // the factor changed (view resized / the setting button): re-centre, re-run the px-computing helpers once the layout settled
+    if (GF.scale && GF.scale.listeners) {
+      GF.scale.listeners.push(function () {
+        GF.center(dash);
+        setTimeout(function () { GF.post(dash); }, 120);
+        setTimeout(function () { GF.post(dash); GF.center(dash); }, 500);
+      });
     }
     setInterval(tick, 250);
     try { engine.on('clientResized', tick); engine.on('self.onScaleUpdated', tick); } catch (e) { /* not an engine view */ }
@@ -532,7 +552,7 @@
     function sgn(x) { return x > 0 ? 1 : x < 0 ? -1 : 0; }
     function scrollBy(dy) {
       var max = Math.max(0, dash.scrollHeight - dash.offsetHeight);
-      dash.scrollTop = Math.max(0, Math.min(max, dash.scrollTop + learned * sgn(dy) * STEP));
+      dash.scrollTop = Math.max(0, Math.min(max, dash.scrollTop + learned * sgn(dy) * Math.round(STEP * (GF.remMode ? (GF.k || 1) : 1))));
     }
     function onWheel(e) {
       var now = Date.now();
@@ -585,11 +605,11 @@
         while (p && p.nodeType === 1) { if (p.className && String(p.className).indexOf('bt-table') >= 0) { inTable = true; break; } p = p.parentNode; }
         var ins = String(im.className).indexOf('gm-ins') >= 0;
         var h = inTable ? 24 : (ins ? 30 : 34);
-        im.style.height = h + 'px';
-        im.style.width = h + 'px';   // until the real size is known: a square (the nation art is 180x180)
+        im.style.height = GF.u(h);
+        im.style.width = GF.u(h);   // until the real size is known: a square (the nation art is 180x180)
         function fit() {
           var nw = im.naturalWidth, nh = im.naturalHeight;
-          if (nw && nh) { im.style.width = Math.round(nw * h / nh) + 'px'; }
+          if (nw && nh) { im.style.width = GF.u(Math.round(nw * h / nh)); }
         }
         if (im.complete && im.naturalWidth) { fit(); }
         im.addEventListener('load', fit, false);
@@ -934,7 +954,7 @@
         var tv = sel === ':root' ? GF.themeVars.dark : GF.themeVars.light;
         b.body.split(';').forEach(function (dd) {
           var cc = dd.indexOf(':');
-          if (cc > 0 && dd.trim().slice(0, 2) === '--') { tv[dd.slice(0, cc).trim()] = dd.slice(cc + 1).trim(); }
+          if (cc > 0 && dd.trim().slice(0, 2) === '--') { tv[dd.slice(0, cc).trim()] = (GF.remMode && GF.remVal) ? GF.remVal(dd.slice(cc + 1).trim()) : dd.slice(cc + 1).trim(); }
         });
         if (sel !== ':root') { stats.dropped++; continue; }
       }
@@ -965,7 +985,8 @@
     GF.cssStats = stats;
     var areaCss = '';
     Object.keys(GF.areas || {}).forEach(function (k) { areaCss += '\n' + (GF.areas[k].css || ''); });
-    return out + extra + GF.EXTRA_CSS + areaCss;
+    var all = out + extra + GF.EXTRA_CSS + areaCss;
+    return (GF.remMode && GF.remSheet) ? GF.remSheet(all) : all;   // scale mode: every design px becomes rem (gf_scale.js)
   };
   GF.EXTRA_CSS = [
     '.gf-table{display:flex;flex-direction:column;width:100%}',

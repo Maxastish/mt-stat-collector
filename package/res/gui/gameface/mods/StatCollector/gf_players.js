@@ -28,7 +28,7 @@
     for (i = 0; i < rows.length; i++) {
       cells = rows[i].children;
       // a divider / "show more" row is one wide cell: left alone; every row with the full set of cells gets the fixed width
-      if (cells.length === probe) { cells[probe - 1].style.flex = '0 0 ' + ACTIONS_W + 'px'; }
+      if (cells.length === probe) { cells[probe - 1].style.flex = '0 0 ' + GF.u(ACTIONS_W); }
     }
   }
 

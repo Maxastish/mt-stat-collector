@@ -265,6 +265,19 @@
   .dlg-in:focus{border-color:var(--accent);outline:none}
   .dlg-btns{display:flex;flex-direction:row;justify-content:flex-end}
   .dlg-btns .btn{margin-left:8px}
+  /* settings panel (scSettingsOpen): a flat solid panel on a dim layer, like the dialogs; sections come from scSettingsRegister */
+  .set-back{position:fixed;left:0;top:0;width:100vw;height:100vh;z-index:8900;background-color:rgba(0,0,0,.5)}
+  .set-panel{position:absolute;left:0;top:0;width:560px;background-color:var(--panel);border:1px solid var(--accent);
+    color:var(--fg);font-size:13px}
+  .set-head{display:flex;flex-direction:row;align-items:center;justify-content:space-between;padding:12px 18px;
+    border-bottom:1px solid var(--line)}
+  .set-head b{font-family:var(--font-head);font-size:15px;text-transform:uppercase;letter-spacing:.04em}
+  .set-body{padding:4px 18px 12px;overflow-y:auto}
+  .set-sec{padding:12px 0;border-bottom:1px solid var(--line)}
+  .set-title{font-weight:600;margin-bottom:8px}
+  .set-row{display:flex;flex-direction:row;flex-wrap:wrap;align-items:center}
+  .set-row .chip{margin-right:8px;margin-bottom:6px}
+  .set-note{color:var(--muted);font-size:12px;line-height:1.5;margin-top:4px}
   table{border-collapse:collapse;width:100%;font-size:13px}
   th,td{padding:6px 9px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
   th:first-child,td:first-child{text-align:left}
@@ -659,6 +672,7 @@
   <span class="title">Stat Collector</span>
   <span class="meta" id="meta"></span>
   <button type="button" class="btn ghost" id="sync-btn" style="display:none;margin-right:10px" onclick="syncReport()">Обновить данные</button>
+  <button type="button" class="btn ghost" id="settings-btn" style="margin-right:10px" onclick="scSettingsOpen()">Настройки</button>
   <div class="acc-switch" id="acc-switch"></div>
   <div class="donate-links">
     <span class="muted" style="font-size:11px">Поддержать:</span>
@@ -1464,14 +1478,30 @@ function dlgClose(){
   DLG=null;
   scModal(!!(typeof CC_OPEN!=="undefined"&&CC_OPEN));   // Escape belongs to the dialog while it is open (the gear editor may still be)
 }
+// scale mode of the in-game page (gf_scale.js): design lengths are rem there. SK() = real px per design px (1 elsewhere), PX(n) = a
+// design length for script-assigned styles ("13rem" in the game, "13px" in a browser), CT(css) = a cssText string written in design
+// px converted the same way. Lengths that come from getBoundingClientRect / clientX / innerWidth are real px and stay px.
+function SK(){return (window.GF&&GF.remMode&&GF.k)||1;}
+function PX(n){return (window.GF&&GF.u)?GF.u(n):n+"px";}
+function CT(css){return (window.GF&&GF.remMode&&GF.remDecls)?GF.remDecls(css):css;}
+// canvas back buffer: shown k x bigger in the game, so the bitmap is drawn at ceil(k) x and stays sharp; the drawing code keeps its
+// design units (ctx.scale). 1 x outside the game (and when the context cannot scale): exactly the old canvas.
+function cvCtx(cv,size){
+  var B=Math.max(1,Math.ceil(SK()-0.05));
+  cv.width=cv.height=size*B;
+  var ctx=cv.getContext("2d");
+  if(B>1){try{if(ctx&&typeof ctx.scale==="function")ctx.scale(B,B);else{cv.width=cv.height=size;}}catch(e){cv.width=cv.height=size;}}
+  return ctx;
+}
 // the panel is placed by hand (margin:auto and the late layout of the game view): centred, a bit above the middle
+// (computed in design px: the view is vw / k design px wide, the box is sized in rem)
 function dlgPlace(d){
   if(!d||DLG!==d)return;
-  var vw=window.innerWidth||1274,vh=window.innerHeight||800;
-  var W=Math.min(420,Math.round(vw*0.92)),h=d.box.offsetHeight||150;
-  d.box.style.width=W+"px";
-  d.box.style.left=Math.max(0,Math.round((vw-W)/2))+"px";
-  d.box.style.top=Math.max(16,Math.round((vh-h)/2.4))+"px";
+  var K=SK(),vw=(window.innerWidth||1274)/K,vh=(window.innerHeight||800)/K;
+  var W=Math.min(420,Math.round(vw*0.92)),h=d.box.offsetHeight?d.box.offsetHeight/K:150;
+  d.box.style.width=PX(W);
+  d.box.style.left=PX(Math.max(0,Math.round((vw-W)/2)));
+  d.box.style.top=PX(Math.max(16,Math.round((vh-h)/2.4)));
 }
 // o: {text, input:bool, def, ok:label, onOk(value)}  (the value is "" without an input)
 function uiDialog(o){
@@ -1533,6 +1563,125 @@ function openLink(url){
   window.open(url,"_blank","noopener");
 }
 // ---- end dialogs ----
+// ---- settings panel ------------------------------------------------------------------------------------------------
+// The "Настройки" button of the header opens a flat panel; other features add their own section with
+//   scSettingsRegister({id, title, html(), bind(root)})
+// (html() -> markup string, called every time the section is drawn; bind(root) wires it once that markup is in the page; root = the
+// section's body element). scSettingsRefresh(id) redraws one section (after a change). The panel is modal: the mod is told
+// (scModal) so Escape closes the panel and not the whole in-game dashboard. window.SC_SETTINGS_PANEL tells other scripts that
+// the registry exists.
+window.SC_SETTINGS_PANEL=true;
+var SC_SETTINGS=[],SETP=null;
+function scSettingsRegister(sec){
+  if(!sec||!sec.id)return;
+  for(var i=0;i<SC_SETTINGS.length;i++){if(SC_SETTINGS[i].id===sec.id){SC_SETTINGS[i]=sec;return;}}
+  SC_SETTINGS.push(sec);
+}
+function setPlace(p){
+  if(!p||SETP!==p)return;
+  var K=SK(),vw=(window.innerWidth||1274)/K,vh=(window.innerHeight||800)/K;     // design px
+  var W=Math.min(560,Math.round(vw*0.92));
+  p.box.style.width=PX(W);
+  p.box.style.left=PX(Math.max(0,Math.round((vw-W)/2)));
+  var maxH=Math.max(220,vh-96);
+  p.body.style.maxHeight=PX(Math.max(120,maxH-60));
+  var h=p.box.offsetHeight?p.box.offsetHeight/K:300;
+  p.box.style.top=PX(Math.max(16,Math.round((vh-h)/3)));
+}
+function scSettingsClose(){
+  if(!SETP)return;
+  document.removeEventListener("keydown",SETP.onKey,true);
+  if(SETP.back.parentNode)SETP.back.parentNode.removeChild(SETP.back);
+  SETP=null;
+  scModal(!!(typeof CC_OPEN!=="undefined"&&CC_OPEN));
+}
+function scSettingsBindSec(sec,el){try{if(sec.bind)sec.bind(el);}catch(e){}}
+function scSettingsRefresh(id){
+  if(!SETP)return;
+  for(var i=0;i<SC_SETTINGS.length;i++){
+    if(SC_SETTINGS[i].id!==id)continue;
+    var el=document.getElementById("set-sec-"+id);
+    if(!el)return;
+    var h="";try{h=SC_SETTINGS[i].html();}catch(e){h="";}
+    el.innerHTML=h;
+    scSettingsBindSec(SC_SETTINGS[i],el);
+    setPlace(SETP);
+    return;
+  }
+}
+function scSettingsOpen(){
+  if(SETP){scSettingsClose();return;}
+  var back=document.createElement("div");back.className="set-back";
+  var box=document.createElement("div");box.className="set-panel";
+  var head=document.createElement("div");head.className="set-head";
+  var ttl=document.createElement("b");ttl.textContent="Настройки";
+  var x=document.createElement("button");x.type="button";x.className="btn ghost";x.textContent="Закрыть";
+  head.appendChild(ttl);head.appendChild(x);box.appendChild(head);
+  var body=document.createElement("div");body.className="set-body";box.appendChild(body);
+  back.appendChild(box);
+  var p={back:back,box:box,body:body,onKey:null};
+  var i,secEls=[];
+  for(i=0;i<SC_SETTINGS.length;i++){
+    var sec=SC_SETTINGS[i],wrap=document.createElement("div");
+    wrap.className="set-sec";
+    var t=document.createElement("div");t.className="set-title";t.textContent=sec.title||sec.id;
+    var inner=document.createElement("div");inner.id="set-sec-"+sec.id;
+    wrap.appendChild(t);wrap.appendChild(inner);body.appendChild(wrap);
+    secEls.push([sec,inner]);
+  }
+  p.onKey=function(e){
+    var k=e&&e.key,c=e&&(e.keyCode||e.which);
+    if(!(k==="Escape"||k==="Esc"||c===27))return;
+    if(typeof DLG!=="undefined"&&DLG)return;           // a confirm / prompt opened from a section owns Escape
+    if(e.preventDefault)e.preventDefault();
+    scSettingsClose();
+  };
+  x.onclick=function(e){if(e&&e.stopPropagation)e.stopPropagation();scSettingsClose();};
+  back.onclick=function(e){if(e&&e.target===back)scSettingsClose();};
+  SETP=p;
+  scModal(true);
+  document.body.appendChild(back);
+  document.addEventListener("keydown",p.onKey,true);
+  for(i=0;i<secEls.length;i++){
+    var h="";try{h=secEls[i][0].html();}catch(err){h="";}
+    secEls[i][1].innerHTML=h;
+    scSettingsBindSec(secEls[i][0],secEls[i][1]);
+  }
+  setPlace(p);
+  setTimeout(function(){setPlace(p);},60);              // the game lays out a couple of frames late
+  setTimeout(function(){setPlace(p);},250);
+}
+// section "Масштаб" (in-game scale, gf_scale.js). In a plain browser the page follows the browser's own zoom.
+function scaleSecHtml(){
+  var G=window.GF&&GF.scale;
+  if(!G)return '<div class="set-note">В браузере размер страницы меняется масштабом самого браузера (Ctrl и колесо мыши, Ctrl +, Ctrl −).</div>';
+  var inf=G.info(),h='<div class="set-row">',i,ch=GF.SCALE_CHOICES;
+  for(i=0;i<ch.length;i++)h+='<button type="button" class="chip'+(inf.setting===ch[i].id?' on':'')+'" data-scale="'+ch[i].id+'">'+ch[i].label+'</button>';
+  h+='<button type="button" class="chip'+(inf.setting==="off"?' on':'')+'" data-scale="off">выкл.</button></div>';
+  var f=Math.round(inf.k*100)/100;
+  h+='<div class="set-note">'+(inf.on?'Сейчас: масштаб ×'+f+' (экран '+inf.w+'×'+inf.h+', колонка страницы '+inf.col.colW+' px'
+      +(inf.gameScale?', масштаб интерфейса игры ×'+(Math.round(inf.gameScale*100)/100):'')+').':
+      'Сейчас: масштабирование выключено, страница в фиксированных пикселях (экран '+inf.w+'×'+inf.h+').')+'</div>';
+  h+='<div class="set-note">авто и 100 % = высота экрана / 1080 (экран 1920×1080 даёт ×1, 2560×1440 даёт ×1,33, 3840×2160 даёт ×2); 125 % и 150 % '
+    +'крупнее этого. Колонка страницы не шире 1320 условных пикселей и не шире 92 % экрана. «выкл.» - как раньше, вступает в силу '
+    +'после повторного открытия (F10).</div>';
+  return h;
+}
+function scaleSecBind(root){
+  var bs=root.querySelectorAll("[data-scale]"),i;
+  for(i=0;i<bs.length;i++){
+    bs[i].onclick=function(){
+      var id=this.getAttribute("data-scale"),r=window.GF&&GF.scale?GF.scale.set(id):null;
+      scSettingsRefresh("scale");
+      if(r&&r.reload){
+        var el=document.getElementById("set-sec-scale");
+        if(el){var n=document.createElement("div");n.className="set-note";n.textContent="Вступит в силу после повторного открытия окна (F10).";el.appendChild(n);}
+      }
+    };
+  }
+}
+scSettingsRegister({id:"scale",title:"Масштаб",html:scaleSecHtml,bind:scaleSecBind});
+// ---- end settings panel ----
 // ---- configurable columns (gear) ----------------------------------------------------------------------------
 // ONE shared "show / hide + reorder" machinery for every place that lists fields (a table's columns, a block row's
 // tiles ...). A place is described once by a list of defs; the gear button + the settings popover, the per-place
@@ -1948,18 +2097,19 @@ function ccClose(){
 function ccPlace(recompute){
   var pop=document.getElementById("cc-pop");
   if(!pop)return;
-  var vw=window.innerWidth||1274,vh=window.innerHeight||800;
+  var K=SK(),vw=(window.innerWidth||1274)/K,vh=(window.innerHeight||800)/K;       // design px
   var W=Math.max(320,Math.min(720,Math.round(vw*0.9)));
   var left=Math.max(0,Math.round((vw-W)/2)),top=48;
-  pop.style.width=W+"px";
-  pop.style.maxHeight=Math.max(200,vh-top-16)+"px";
-  var h=pop.offsetHeight||0;
+  pop.style.width=PX(W);
+  pop.style.maxHeight=PX(Math.max(200,vh-top-16));
+  var h=(pop.offsetHeight||0)/K;
   if(h&&(recompute||CC_SIDE==="")){                    // decided once per opening (a chip move must not make the panel jump)
     CC_SIDE="top";
-    if(CC_POS&&CC_POS.bottom+4<top+h+8&&CC_POS.top<top+h+8&&vh-h-12>CC_POS.bottom+8)CC_SIDE="bottom";
+    var gb=CC_POS?CC_POS.bottom/K:0,gt=CC_POS?CC_POS.top/K:0;   // the gear's rect is in real px
+    if(CC_POS&&gb+4<top+h+8&&gt<top+h+8&&vh-h-12>gb+8)CC_SIDE="bottom";
   }
   if(CC_SIDE==="bottom"&&h)top=vh-h-12;
-  pop.style.left=left+"px";pop.style.top=top+"px";
+  pop.style.left=PX(left);pop.style.top=PX(top);
 }
 function ccGearClick(placeId,anchor){
   if(CC_OPEN===placeId){ccClose();return;}
@@ -3694,7 +3844,7 @@ function heatCanvas(hm, layers, size){
   size=size||460;
   var g=hm.grid||64;
   var wrap=document.createElement("div");
-  wrap.style.cssText="position:relative;width:"+size+"px;height:"+size+"px;background:#0c0f14;border:1px solid var(--line);overflow:hidden";
+  wrap.style.cssText=CT("position:relative;width:"+size+"px;height:"+size+"px;background:#0c0f14;border:1px solid var(--line);overflow:hidden");
   var img=new Image();
   img.src=minimapURL(hm.geometry);
   img.style.cssText="position:absolute;inset:0;width:100%;height:100%;opacity:.55;object-fit:cover";
@@ -3703,7 +3853,7 @@ function heatCanvas(hm, layers, size){
   var cv=document.createElement("canvas");cv.width=cv.height=size;
   cv.style.cssText="position:absolute;inset:0;width:100%;height:100%";
   wrap.appendChild(cv);
-  var ctx=cv.getContext("2d");
+  var ctx=cvCtx(cv,size);
   (layers||["route"]).forEach(function(name){
     var arr=hm[name];if(!arr)return;
     var max=1;for(var i=0;i<arr.length;i++)if(arr[i]>max)max=arr[i];
@@ -3725,8 +3875,8 @@ function markerLayer(wrap,spots,color,label,size){
   spots.forEach(function(s){
     var d=document.createElement("div");
     d.title=label+(s[2]?": "+s[2]:"");
-    d.style.cssText="position:absolute;width:9px;height:9px;margin:-5px 0 0 -5px;"+
-      "left:"+(s[0]*100)+"%;top:"+(s[1]*100)+"%;background:"+color+";box-shadow:0 0 4px "+color;
+    d.style.cssText=CT("position:absolute;width:9px;height:9px;margin:-5px 0 0 -5px;"+
+      "left:"+(s[0]*100)+"%;top:"+(s[1]*100)+"%;background:"+color+";box-shadow:0 0 4px "+color);
     if(label.indexOf("смерт")>=0){d.style.borderRadius="50%";}
     wrap.appendChild(d);
   });
@@ -3943,7 +4093,7 @@ function renderMaps(root){
     if(HM_LAYERS.kill)markerLayer(w,b.killSpots||[],"#7ee0c0","убийство");
     box.appendChild(w);
     var leg=document.createElement("div");
-    leg.style.cssText="font-size:13px;color:var(--muted);max-width:260px";
+    leg.style.cssText=CT("font-size:13px;color:var(--muted);max-width:260px");
     leg.innerHTML='<b style="color:var(--fg)">'+esc(geoName(cur))+'</b><br><br>'+
       '<span style="color:#5aa9e6">▮</span> где ты ездишь (плотность)<br>'+
       '<span style="color:#e2604f">●</span> где тебя убивали ('+(b.deathSpots||[]).length+')<br>'+
@@ -4948,14 +5098,14 @@ function drawBattleStream(box,rec,onMapSelect){
   // image + canvas together) scaled/panned inside it - lets tight spots on
   // the map be told apart instead of everything collapsing into one pixel.
   var viewport=document.createElement("div");
-  viewport.style.cssText="position:relative;width:"+size+"px;height:"+size+"px;overflow:hidden;background:#0c0f14;border:1px solid var(--line)";
+  viewport.style.cssText=CT("position:relative;width:"+size+"px;height:"+size+"px;overflow:hidden;background:#0c0f14;border:1px solid var(--line)");
   var wrap=document.createElement("div");
-  wrap.style.cssText="position:absolute;top:0;left:0;width:"+size+"px;height:"+size+"px;transform-origin:50% 50%";
+  wrap.style.cssText=CT("position:absolute;top:0;left:0;width:"+size+"px;height:"+size+"px;transform-origin:50% 50%");
   if(geo){var img=new Image();img.src=minimapURL(geo);
     img.style.cssText="position:absolute;inset:0;width:100%;height:100%;opacity:.5";img.onerror=function(){img.style.display="none";};wrap.appendChild(img);}
   var cv=document.createElement("canvas");cv.width=cv.height=size;cv.style.cssText="position:absolute;inset:0;width:100%;height:100%";wrap.appendChild(cv);
   viewport.appendChild(wrap);
-  var ctx=cv.getContext("2d");
+  var ctx=cvCtx(cv,size);
   var b=st.mapBounds;
   function xy(x,z){
     if(!b)return null;
@@ -4969,27 +5119,27 @@ function drawBattleStream(box,rec,onMapSelect){
   // flex row like zoomBar means its buttons stretch vertically too (real
   // bug: zoom buttons rendered as ~380px-tall bars).
   var mapCol=document.createElement("div");
-  mapCol.style.cssText="width:"+size+"px";
+  mapCol.style.cssText=CT("width:"+size+"px");
   box.appendChild(mapCol);
 
   // "Один игрок" (existing click-to-select behaviour) vs "Все сразу" (an
   // animated everyone-at-once playback, built entirely from stream data
   // that's already collected - no new capture needed).
   var modeBar=document.createElement("div");
-  modeBar.style.cssText="display:flex;gap:4px;margin-bottom:6px";
+  modeBar.style.cssText=CT("display:flex;gap:4px;margin-bottom:6px");
   modeBar.innerHTML='<button type="button" class="btn" data-mode="single">Один игрок</button>'+
     '<button type="button" class="btn ghost" data-mode="all">Все сразу</button>';
   mapCol.appendChild(modeBar);
 
   var zoomBar=document.createElement("div");
-  zoomBar.style.cssText="display:flex;gap:4px;margin-bottom:6px";
+  zoomBar.style.cssText=CT("display:flex;gap:4px;margin-bottom:6px");
   zoomBar.innerHTML='<button type="button" class="btn ghost" data-zoom="out">−</button>'+
     '<button type="button" class="btn ghost" data-zoom="reset">100%</button>'+
     '<button type="button" class="btn ghost" data-zoom="in">+</button>';
   mapCol.appendChild(zoomBar);
 
   var infoBar=document.createElement("div");
-  infoBar.style.cssText="display:flex;gap:8px;align-items:center;margin-bottom:6px;flex-wrap:wrap";
+  infoBar.style.cssText=CT("display:flex;gap:8px;align-items:center;margin-bottom:6px;flex-wrap:wrap");
   mapCol.appendChild(infoBar);
 
   mapCol.appendChild(viewport);
@@ -5170,7 +5320,7 @@ function drawBattleStream(box,rec,onMapSelect){
     });
   }
 
-  var legend=document.createElement("div");legend.className="muted";legend.style.cssText="max-width:"+size+"px;margin-top:6px;font-size:11px;line-height:1.6";
+  var legend=document.createElement("div");legend.className="muted";legend.style.cssText=CT("max-width:"+size+"px;margin-top:6px;font-size:11px;line-height:1.6");
   legend.innerHTML='<span style="color:#5aa9e6">━</span> маршрут (виден всегда) · '+
     '<span style="color:#e5453a">┄</span> только пока засвечен (противник) · '+
     '<span style="color:#7ee0c0">●</span> респаун/начало трека · '+
@@ -5183,7 +5333,7 @@ function drawBattleStream(box,rec,onMapSelect){
       ((st.neutralPoints||[]).length?' · <span style="color:rgba(170,170,170,.9)">●</span> нейтральная точка':''):'')+
     ' · «Все сразу»: противники красные, жёлтая точка в центре - засвечен сейчас или потерян меньше '+SPOT_AFTER_S+' с назад (по снимкам раз в секунду)';
   mapCol.appendChild(legend);
-  if(!b){var w=document.createElement("div");w.className="muted";w.style.maxWidth="300px";
+  if(!b){var w=document.createElement("div");w.className="muted";w.style.maxWidth=PX(300);
     w.textContent="Границы карты не считались - маршрут не наложить. Появятся со следующих боёв.";mapCol.appendChild(w);}
 
   // real finding (2026-09, "в маршруте игроков не показываются маршруты
@@ -5201,7 +5351,7 @@ function drawBattleStream(box,rec,onMapSelect){
   // say why once a player with no captured route turns out to be one of
   // these.
   var anonNote=document.createElement("div");anonNote.className="muted";
-  anonNote.style.cssText="max-width:"+size+"px;margin-top:6px;display:none";
+  anonNote.style.cssText=CT("max-width:"+size+"px;margin-top:6px;display:none");
   anonNote.textContent="🕵 Маршрут недоступен: этот игрок скрыл боевую статистику - WG не "+
     "показывает его настоящий номер аккаунта другим клиентам во время боя, поэтому мод не "+
     "может привязать к нему позицию на карте. Это не баг мода - защита от статчекеров работает "+
@@ -5215,7 +5365,7 @@ function drawBattleStream(box,rec,onMapSelect){
   // room on action-dense moments) so the shared timeline slider can draw a
   // moving playhead on it, and clicking the chart itself can scrub exactly
   // like dragging the slider.
-  var tl=document.createElement("div");tl.style.cssText="flex:1;min-width:280px";
+  var tl=document.createElement("div");tl.style.cssText=CT("flex:1;min-width:280px");
   box.appendChild(tl);
   var hpChart=buildHpHtml(rec,r,st,box,size);
 
@@ -5607,7 +5757,7 @@ function playerInfoById(rec,id){
 // with, not a naive linear guess. px/timeAtPx/maxT are null when there's no
 // HP data to chart at all (nothing to scrub against in that case).
 function buildHpHtml(rec,r,st,box,size){
-  var W=Math.max(280, box.clientWidth-size-40), H=140;
+  var W=Math.max(280, Math.round((box.clientWidth||box.offsetWidth||0)/SK())-size-40), H=140;   // design px: the box width is real px, the layout is in rem in the game
   var hp=r.filter(function(p){return p[3]!=null;});
   if(!hp.length)return {html:'<div class="muted">HP по времени не собран (нужен трекинг боя, v0.2+).</div>',px:null,timeAtPx:null,maxT:0,W:W};
   var maxT=r[r.length-1][0]||1;

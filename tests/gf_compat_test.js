@@ -729,5 +729,90 @@ check('maps css: dot ring is a border (box-shadow is dropped), tooltip is a body
   check('base plates: a missing file stays null for good (fallback plate), no more callbacks', sb2.__i.baseIcon('enemy', 0, cb) === null && sb2.__i.BASE_ICONS.enemy_0.cbs.length === 0);
 }
 
+// ---- in-game scale (gf_scale.js): px -> rem, the factor, the page column, the settings panel ------------------------------------
+{
+  check('gf_scale: loaded before gf_compat in StatCollector.html', pageHtml.indexOf('gf_scale.js') > 0 && pageHtml.indexOf('gf_scale.js') < pageHtml.indexOf('gf_compat.js'));
+  check('gf_scale: the setting parser (unknown / empty -> auto)', GF.scaleSetting('125') === '125' && GF.scaleSetting('150 %') === '150' && GF.scaleSetting('OFF') === 'off' &&
+    GF.scaleSetting('auto') === 'auto' && GF.scaleSetting(null) === 'auto' && GF.scaleSetting('999') === 'auto' && GF.scaleSetting(undefined) === 'auto');
+  const f = (w, h, s) => GF.scaleFactor(w, h, s);
+  check('scale factor: height / 1080 (HD clamped to 0.75, FullHD 1, 2K 1.333, 4K 2)', f(1366, 768, 'auto') === 0.75 && f(1920, 1080, 'auto') === 1 &&
+    f(2560, 1440, 'auto') === 1.333 && f(3840, 2160, 'auto') === 2, [f(1366, 768, 'auto'), f(1920, 1080, 'auto'), f(2560, 1440, 'auto'), f(3840, 2160, 'auto')].join());
+  check('scale factor: 100 % = auto, 125 / 150 % multiply it, off = 1', f(2560, 1440, '100') === f(2560, 1440, 'auto') && f(1920, 1080, '125') === 1.25 &&
+    f(1920, 1080, '150') === 1.5 && f(3840, 2160, 'off') === 1);
+  check('scale factor: clamp 0.75 .. 2.5 before the setting, and the page never gets less than ~900 design px of width',
+    f(7680, 4320, 'auto') === 2.5 && f(800, 600, 'auto') === 0.75 && f(1000, 1080, '150') === Math.round(1000 / 900 * 1000) / 1000 && f(0, 0, 'auto') === 1);
+  const cm = GF.colMetrics;
+  check('page column: min(1320 design px, 92 % of the view), centred (real px)', cm(1920, 1).colW === 1320 && cm(1920, 1).margin === 300 && cm(2560, 1.333).designW === 1320 &&
+    cm(3840, 2).colW === 2640 && cm(3840, 2).margin === 600 && cm(1000, 1).colW === 920 && cm(1000, 1).margin === 40 && cm(1366, 0.75).colW === 990, JSON.stringify([cm(1920, 1), cm(1000, 1), cm(2560, 1.333)]));
+  // px -> rem
+  check('remVal: px -> rem, zero and hairline borders stay, url() untouched, var() fallbacks converted',
+    GF.remVal('13px') === '13rem' && GF.remVal('0 8px -5px .5px') === '0 8rem -5rem .5rem' && GF.remVal('0px') === '0px' &&
+    GF.remVal('1px', 'border-top-width') === '1px' && GF.remVal('2px', 'border-top-width') === '2rem' && GF.remVal('0.5px', 'outline-width') === '0.5px' &&
+    GF.remVal('1px', 'margin-top') === '1rem' && GF.remVal('url(a/12px.png) 4px') === 'url(a/12px.png) 4rem' && GF.remVal('var(--r,8px)') === 'var(--r,8rem)' &&
+    GF.remVal('radial-gradient(900px 500px at 15% 8%,rgba(1,2,3,.5),transparent 60%)').indexOf('900rem 500rem') > 0 && GF.remVal('1.5em 12pt 3vh') === '1.5em 12pt 3vh',
+    [GF.remVal('0 8px -5px .5px'), GF.remVal('var(--r,8px)')].join(' | '));
+  check('remDecls / remSheet: whole declaration lists and flat sheets', GF.remDecls('width:20px;border-top-width:1px;margin:0 4px;color:#fff') === 'width:20rem;border-top-width:1px;margin:0 4rem;color:#fff' &&
+    GF.remSheet('.a{width:20px}\n.b,.c{height:3px;border-left-width:1px}') === '.a{width:20rem}\n.b,.c{height:3rem;border-left-width:1px}');
+  check('remMarkup: style attributes (both quotes) and the width / height of <svg>',
+    GF.remMarkup('<div style="margin-top:6px;gap:8px">x</div><i style=\'width:10px\'></i>') === '<div style="margin-top:6rem;gap:8rem">x</div><i style=\'width:10rem\'></i>' &&
+    GF.remMarkup('<svg viewBox="0 0 10 10" width="14" height="12"><path d="M1 1"/></svg>') === '<svg viewBox="0 0 10 10" width="14" height="12" style="width:14rem;height:12rem;"><path d="M1 1"/></svg>' &&
+    GF.remMarkup('<svg width="8" height="5" style="color:red"></svg>').indexOf('style="width:8rem;height:5rem;color:red"') > 0 &&
+    GF.remMarkup('<svg viewBox="0 0 5 5" style="width:100%;height:140px;background:var(--p)"></svg>') === '<svg viewBox="0 0 5 5" style="width:100%;height:140rem;background:var(--p)"></svg>' &&
+    GF.remMarkup('plain text 12px') === 'plain text 12px', GF.remMarkup('<svg width="8" height="5" style="color:red"></svg>'));
+  // GF.css / GF.html in rem mode
+  GF.remMode = true; GF.k = 1;
+  const cssRem = GF.css(styles.join('\n'));
+  const leftPx = [];
+  cssRem.split('}').forEach(r => r.slice(r.indexOf('{') + 1).split(';').forEach(d => {
+    const c = d.indexOf(':'); if (c < 0) return;
+    const p = d.slice(0, c).trim(), v = d.slice(c + 1);
+    if (/[\d.]+px/.test(v) && !(/^border(-(top|right|bottom|left))?-width$/.test(p) && /^\s*1px\s*$/.test(v)) && !/(^|[\s(,:])0px/.test(v)) leftPx.push(p + ':' + v);
+  }));
+  check('rem mode: no design px is left in the stylesheet (only 1px hairline borders and zeros)', leftPx.length === 0, leftPx.slice(0, 4).join(' | '));
+  check('rem mode: the stylesheet keeps its structure (same rule count, no empty rule, grids registered)', !/\{\s*\}/.test(cssRem) && cssRem.split('}').length === css.split('}').length && !!GF.grids.kpis,
+    [cssRem.split('}').length, css.split('}').length].join(' '));
+  check('rem mode: tile / cell heights and the scrollbar strip are rem', /\.mt-img\{height:\d+rem\}/.test(cssRem) && /\.cal-cell\{height:\d+rem\}/.test(cssRem) && /\.gf-vtrack\{[^}]*width:18rem/.test(cssRem));
+  check('rem mode: GF.html converts inline styles, the symbol svgs and GF.u gives rem',
+    GF.html('<div style="margin-top:6px">a</div>').indexOf('margin-top:6rem') > 0 && /class="gf-sym" width="8" height="6" viewBox="0 0 8 6" style="width:8rem;height:6rem;"/.test(GF.html('<b>▼</b>')) && GF.u(13) === '13rem');
+  GF.remMode = false;
+  check('plain mode: GF.html / GF.css / GF.u are unchanged (px)', GF.html('<div style="margin-top:6px">a</div>').indexOf('margin-top:6px') > 0 && GF.u(13) === '13px' && GF.css(styles.join('\n')) === css);
+  // GF.scale.init / apply / set against a mocked viewEnv + store
+  {
+    const sdoc = global.document, sv = global.viewEnv, ss = global.__scStore;
+    global.document = { documentElement: { style: {} }, getElementById: () => null, createElement: sdoc.createElement };
+    let size = { width: 2560, height: 1440 };
+    global.viewEnv = { getClientSizePx: () => size, getViewSizePx: () => ({ width: size.width, height: size.height - 64 }), getScale: () => 1.25 };
+    const st = {}; global.__scStore = { getItem: k => (k in st ? st[k] : null), setItem: (k, v) => { st[k] = String(v); } };
+    GF.scale.init();
+    check('GF.scale.init: k from the CLIENT height (1440 -> 1.333, not the 64 px shorter view), rem mode on, root font-size = k px',
+      GF.scale.k === 1.333 && GF.remMode === true && GF.k === 1.333 && document.documentElement.style.fontSize === '1.333px', JSON.stringify([GF.scale.k, document.documentElement.style.fontSize]));
+    let moved = 0; GF.scale.listeners.push(() => { moved++; });
+    size = { width: 3840, height: 2160 };
+    check('GF.scale.apply: a bigger screen moves k (once) and the listeners run', GF.scale.apply() === true && GF.k === 2 && moved === 1 && document.documentElement.style.fontSize === '2px' && GF.scale.apply() === false);
+    document.documentElement.style.fontSize = '1.25px';     // the engine's own bootstrap rewrites the root size
+    check('GF.scale.apply: puts the root font-size back when the engine rewrote it (k unchanged -> no listener call)', GF.scale.apply() === false && document.documentElement.style.fontSize === '2px' && moved === 1);
+    const r1 = GF.scale.set('150');
+    check('GF.scale.set: persists sc_scale and applies live (k = 2 x 1.5 = 3 capped by 3840 / 900)', r1.reload === false && st.sc_scale === '150' && GF.k === 3 && GF.scale.setting === '150' && GF.scale.info().col.colW === 3532, JSON.stringify([GF.k, st.sc_scale, GF.scale.info().col]));
+    const r2 = GF.scale.set('off');
+    check('GF.scale.set(off): needs a reopen (rem mode is decided at mount); the next init is plain px', r2.reload === true && st.sc_scale === 'off' && (GF.scale.init(), GF.remMode === false && GF.k === 1 && GF.u(5) === '5px'));
+    st.sc_scale = 'auto'; GF.scale.init();
+    check('GF.scale.init after auto: rem mode again', GF.remMode === true && GF.u(5) === '5rem');
+    GF.remMode = false; GF.k = 1; GF.scale.on = false; GF.scale.k = 1;
+    global.document = sdoc; global.viewEnv = sv; global.__scStore = ss;
+    if (sv === undefined) { delete global.viewEnv; } if (ss === undefined) { delete global.__scStore; }
+  }
+  // the loader and the dashboard
+  const loader =fs.readFileSync(path.join(root, 'package/res/gui/gameface/mods/StatCollector/StatCollector.js'), 'utf-8');
+  check('loader: the store exists and GF.scale.init() runs BEFORE GF.css', loader.indexOf('makeStore(base, prefs') < loader.indexOf('GF.scale.init()') && loader.indexOf('GF.scale.init()') < loader.indexOf('GF.css(styles'));
+  check('loader: the rem probe switches the setting off when 100rem is not 100 * k px', /scale probe/.test(loader) && /GF\.scale\.set\('off'\)/.test(loader));
+  const dashSrc = scripts.join('\n');
+  check('settings panel: registry, modal tell, Escape, window.SC_SETTINGS_PANEL, the scale section, the header button',
+    /window\.SC_SETTINGS_PANEL=true/.test(dashSrc) && /function scSettingsRegister\(sec\)/.test(dashSrc) && /function scSettingsOpen\(\)/.test(dashSrc) &&
+    /scModal\(true\);\s*document\.body\.appendChild\(back\)/.test(dashSrc) && /scSettingsRegister\(\{id:"scale"/.test(dashSrc) && /id="settings-btn"[^>]*onclick="scSettingsOpen\(\)"/.test(html));
+  check('dashboard: placement helpers work in design px (SK / PX / CT) and script cssText with px goes through CT',
+    /function SK\(\)/.test(dashSrc) && /function PX\(n\)/.test(dashSrc) && /function CT\(css\)/.test(dashSrc) && /d\.box\.style\.width=PX\(W\)/.test(dashSrc) && /pop\.style\.width=PX\(W\)/.test(dashSrc) &&
+    !/style\.cssText="[^"]*"\+size\+"px/.test(dashSrc));
+}
+
 if (fails.length) { console.log('FAIL\n  ' + fails.join('\n  ')); process.exit(1); }
 console.log('OK ' + rules.length + ' css rules, ' + Object.keys(GF.grids).length + ' grids');

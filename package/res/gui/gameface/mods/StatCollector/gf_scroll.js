@@ -23,6 +23,8 @@
   // width of the strip that covers the native vertical bar (the Chromium bar is 15 px; the engine's own is not measured)
   GF.scrollGutter = GF.scrollGutter || 18;
   var THUMB_W = 12, HBAR_H = 5, MIN_THUMB = 28, PAD = 4;
+  // design px -> real px (scale mode: GF.k; the css above is rem, these are set from script)
+  function K(n) { return GF.remMode ? Math.max(1, Math.round(n * (GF.k || 1))) : n; }
 
   var dash = null, vtrack = null, vthumb = null, installed = false;
   var col = { bg: '#111111', thumb: '#6b6b6b', hot: '#8b8eac', line: '#333333' };
@@ -100,7 +102,7 @@
   function vGeom() {
     var oh = dash.offsetHeight || 0, sh = dash.scrollHeight || 0, r = rectOf(dash);
     var th = r.height || oh;                       // the track spans the view
-    var thumbH = sh > 0 ? Math.max(MIN_THUMB, Math.round(th * oh / sh)) : th;
+    var thumbH = sh > 0 ? Math.max(K(MIN_THUMB), Math.round(th * oh / sh)) : th;
     if (thumbH > th) { thumbH = th; }
     return { oh: oh, sh: sh, top: r.top, th: th, thumbH: thumbH, maxScroll: Math.max(0, sh - oh), free: Math.max(1, th - thumbH) };
   }
@@ -125,15 +127,19 @@
     dash.scrollTop = Math.round(frac * g.maxScroll);
     updateV();
   }
+  function sizeV() {
+    if (!vtrack) { return; }
+    vtrack.style.width = K(GF.scrollGutter) + 'px';
+    vthumb.style.width = K(THUMB_W) + 'px';
+    vthumb.style.right = Math.max(1, Math.round((K(GF.scrollGutter) - K(THUMB_W)) / 2)) + 'px';
+  }
   function buildV() {
     vtrack = mk('gf-vtrack');
     vthumb = mk('gf-vthumb');
     vtrack.appendChild(vthumb);
     document.body.appendChild(vtrack);
     hover(vthumb);
-    vtrack.style.width = GF.scrollGutter + 'px';
-    vthumb.style.width = THUMB_W + 'px';
-    vthumb.style.right = Math.max(1, Math.round((GF.scrollGutter - THUMB_W) / 2)) + 'px';
+    sizeV();
     vtrack.addEventListener('mousedown', function (e) {
       if (e.preventDefault) { e.preventDefault(); }
       var g = vGeom(), tr = rectOf(vtrack);
@@ -176,13 +182,13 @@
     var can = !en.off && ow > 0 && sw > ow + 2;
     en.bar.style.display = can ? 'block' : 'none';
     if (!can) { return; }
-    var tw = ow - 2 * PAD;
+    var tw = ow - 2 * K(PAD);
     if (tw < 20) { en.bar.style.display = 'none'; return; }
-    var thumbW = Math.max(MIN_THUMB, Math.round(tw * ow / sw));
+    var thumbW = Math.max(K(MIN_THUMB), Math.round(tw * ow / sw));
     if (thumbW > tw) { thumbW = tw; }
     var maxScroll = sw - ow, frac = Math.max(0, Math.min(1, sl / maxScroll));
     // the bar lives inside the scrolling box: shift it by the scroll offset to keep it in view
-    en.bar.style.left = Math.round(sl + PAD) + 'px';
+    en.bar.style.left = Math.round(sl + K(PAD)) + 'px';
     en.bar.style.width = tw + 'px';
     en.thumb.style.width = thumbW + 'px';
     en.thumb.style.left = Math.round(frac * (tw - thumbW)) + 'px';
@@ -200,8 +206,8 @@
     }
     en.bar.addEventListener('mousedown', function (e) {
       if (e.preventDefault) { e.preventDefault(); }
-      var tr = rectOf(en.bar), tw = tr.width || (card.offsetWidth - 2 * PAD);
-      var thumbW = rectOf(en.thumb).width || en.thumb.offsetWidth || MIN_THUMB, free = Math.max(1, tw - thumbW);
+      var tr = rectOf(en.bar), tw = tr.width || (card.offsetWidth - 2 * K(PAD));
+      var thumbW = rectOf(en.thumb).width || en.thumb.offsetWidth || K(MIN_THUMB), free = Math.max(1, tw - thumbW);
       var maxScroll = Math.max(0, card.scrollWidth - card.offsetWidth), grab;
       function setTo(x) {
         card.scrollLeft = Math.round(Math.max(0, Math.min(1, x / free)) * maxScroll);
@@ -276,6 +282,7 @@
     refreshColors();
     try { sweepH(); } catch (e) { GF.scrollInfo.err = String(e); }
     vtrack.style.backgroundColor = col.bg;
+    sizeV();
     vthumb.__gfPaint();
     updateV();
   }
