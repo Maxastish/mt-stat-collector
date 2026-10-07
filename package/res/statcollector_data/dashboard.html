@@ -445,7 +445,7 @@
   .badge.kill{background:rgba(113,152,127,.2);color:var(--accent2)}
   .badge.death{background:rgba(168,67,43,.2);color:var(--lose)}
   /* platoon chip (task 14): same platoon = same colour + number, visible without hover (the game view has no
-     title tooltips); the number is the same one the battle header's "Взводы:" line uses */
+     title tooltips); the number is the one platoonInfo() gives each group */
   .plt{display:inline-block;min-width:14px;padding:0 4px;margin-right:6px;font-size:10px;font-weight:700;line-height:15px;text-align:center;color:#101214;background-color:#888888}
   .plt-c0{background-color:#e0c847}
   .plt-c1{background-color:#5aa9e6}
@@ -462,9 +462,6 @@
   .roster-head{display:flex;align-items:flex-start}
   .roster-head h3{flex:1 1 0;min-width:0}
   .roster-gear{flex:0 0 auto;margin-left:10px}
-  .plt-sum{margin-top:6px}
-  .plt-sum .plt{margin-left:2px;margin-right:3px}
-  .plt-sum .plt-team{margin-left:10px;margin-right:4px;color:var(--fg)}
   .medals{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px}
   .medal{background:var(--panel2);border:1px solid var(--line);padding:8px 10px;display:flex;align-items:center;gap:10px}
   .medal-icon{width:56px;height:56px;object-fit:contain;flex:none}
@@ -1358,8 +1355,16 @@ function bindThemeDrawer(){
     COLOR_BY_TANK=!COLOR_BY_TANK;
     saveColorByTank(COLOR_BY_TANK);
     colorByTankBtn.classList.toggle("on",COLOR_BY_TANK);
-    render();
+    rerenderView();
   };
+}
+// redraw what is on screen after a view setting changed: the open battle page / player profile / the tab's list
+// (render() alone would replace a battle page by the list); the scroll position stays
+function rerenderView(){
+  var y=getScrollY();
+  if(OPEN_BATTLE_ID){openBattle(OPEN_BATTLE_ID,true);applyScroll(y,NAV_EPOCH);}
+  else if(OPEN_PLAYER_ID){openPlayer(OPEN_PLAYER_ID,true);applyScroll(y,NAV_EPOCH);}
+  else render();
 }
 function bindDrag(el, onMove){
   function point(e){
@@ -2096,11 +2101,12 @@ function masteryBadge(m,short,big){
 // ACHIEVEMENT_BLOCK.TOTAL, "damageRating")). Garage-only data, so it's only
 // loosely time-correlated with any one battle - brackets the battle's
 // timestamp between the nearest snapshot before and after it.
-function gunMarksStars(n){
+// Text form of the mark count. It used to be three stars (filled / empty), but the game view has no star glyphs: gf_compat
+// turns BOTH of them into "*", so 0 marks and 3 marks both read "***" (the "three asterisks" in the mark tile of a battle
+// with no marks at all, task A1.6). A word cannot be misread.
+function gunMarksText(n){
   n=n||0;
-  var s="";
-  for(var i=0;i<3;i++)s+=(i<n?"★":"☆");
-  return s;
+  return n<=0?"нет отметок":n+(n===1?" отметка":" отметки");
 }
 // per-nation "отличительная отметка" icons from the tanki.su encyclopedia
 // (achievement marksOnGun, options 1/2/3, size 95x85 - confirmed live). They
@@ -2146,9 +2152,11 @@ function gmInsErr(img){
 }
 // style: optional, a key from markStyleOf() or a style id (number); without it (or without its art) the nation art
 function gunMarksIcon(n,nation,style){
-  var stars=gunMarksStars(n);
+  var stars=gunMarksText(n);
   var key=typeof style==="number"?(style>0?"s"+style:null):(style||null);
-  if(!n||(!nation&&!key))return stars;
+  // 0 marks: the game has no art for it (the icons are the 1 / 2 / 3 mark badges) - say so in words
+  if(!n)return '<span class="muted">'+stars+'</span>';
+  if(!nation&&!key)return stars;
   var nat=nation?MARKS_ICON_CDN+encodeURIComponent(nation)+'_'+n+(n===1?'_mark':'_marks')+'.png':"";
   var ttl=n+' '+(n===1?'отметка':'отметки')+' на орудии';
   if(key&&!INSIGNIA_BAD[key]&&/^[A-Za-z0-9_.\-]+$/.test(key)){
@@ -2411,6 +2419,15 @@ function tankValCell(v,wn8v){
   var c=tankValColor(wn8v);
   return c?('<span style="color:'+c+'">'+num(v)+'</span>'):num(v);
 }
+// the same for an AVERAGE over several battles (Сводка tiles, the "По ..." tables, map tiles): colour by the mean WN8 of
+// those battles (wn8Sum over wn8N battles that have one) - for the "По танкам" table that is exactly "good for this tank"
+function tankAvgColor(wn8Sum,wn8N){
+  return (COLOR_BY_TANK && wn8N>0) ? wn8Color(wn8Sum/wn8N) : null;
+}
+function tankAvgCell(html,wn8Sum,wn8N){
+  var c=tankAvgColor(wn8Sum,wn8N);
+  return c?('<span style="color:'+c+'">'+html+'</span>'):html;
+}
 
 /* ---------- filter state ---------- */
 // Defaults to "Случайный бой" rather than blending every mode together -
@@ -2599,7 +2616,7 @@ function mtStatsHtml(c,ms,vis){
     else if(!ms)return;
     else if(id==="wr")h+='<div class="mt-row">побед<b style="color:'+wrColor(ms.wr)+'">'+Math.round(ms.wr)+'%</b></div>';
     else if(id==="wn8")h+='<div class="mt-row">WN8<b style="color:'+wn8Color(ms.avgWn8)+'">'+(ms.avgWn8==null?"—":num(ms.avgWn8))+'</b></div>';
-    else if(id==="dmg")h+='<div class="mt-row">урон<b>'+(ms.avgDmg==null?"—":num(ms.avgDmg))+'</b></div>';
+    else if(id==="dmg")h+='<div class="mt-row">урон<b'+(COLOR_BY_TANK&&ms.avgWn8!=null?' style="color:'+wn8Color(ms.avgWn8)+'"':'')+'>'+(ms.avgDmg==null?"—":num(ms.avgDmg))+'</b></div>';
   });
   return h;
 }
@@ -3247,11 +3264,28 @@ function applyScroll(y,epoch){
 }
 function restoreListScroll(y){applyScroll(y||0,NAV_EPOCH);}
 (function(){
-  function onScroll(){rememberScroll();}
+  function onScroll(){rememberScroll();if(NAV_CUR)NAV_CUR.scroll=getScrollY();}
   try{window.addEventListener("scroll",onScroll);}catch(e){}
   try{var sc=scrollBox();if(sc)sc.addEventListener("scroll",onScroll);}catch(e){}
 })();
+// Own navigation stack (task A1.4): the browser history is NOT trusted for "back" - in the game view history.back() / popstate
+// are unverified (the "back to the list" button did nothing there). NAV_CUR = the state on screen, NAV_STACK = the states we
+// came from, {tab,battleId,playerId,acc,scroll} each. Every forward navigation goes through pushNavState(), which also
+// records the departing state here. pushState / popstate stay as a secondary path: the browser's own Back button (and the
+// mouse side button) still work through popstate, which keeps NAV_STACK in step; the page's own back button uses the stack
+// (see navBackClick()).
+var NAV_STACK=[], NAV_CUR=null, NAV_POPS=0;
+function navSame(a,b){
+  return !!a&&!!b&&String(a.tab||"")===String(b.tab||"")&&String(a.battleId||"")===String(b.battleId||"")&&
+    String(a.playerId||"")===String(b.playerId||"")&&String(a.acc||"")===String(b.acc||"");
+}
 function pushNavState(){
+  var prev=NAV_CUR;
+  NAV_CUR=navState();
+  if(prev&&!navSame(prev,NAV_CUR)){
+    NAV_STACK.push(prev);
+    if(NAV_STACK.length>100)NAV_STACK.shift();
+  }
   try{history.pushState(navState(),"");}catch(e){}
 }
 function applyNavState(st){
@@ -3270,7 +3304,54 @@ function applyNavState(st){
     render();restoreListScroll(y);
   }
 }
-window.addEventListener("popstate",function(e){applyNavState(e.state);});
+// popstate (browser Back / Forward): bring NAV_STACK in step with the entry we landed on, then show it
+window.addEventListener("popstate",function(e){
+  NAV_POPS++;
+  var st=e.state||{tab:"battles",battleId:null,playerId:null};
+  var k=-1;
+  for(var i=NAV_STACK.length-1;i>=0;i--)if(navSame(NAV_STACK[i],st)){k=i;break;}
+  var entry=null;
+  if(k>=0){entry=NAV_STACK[k];NAV_STACK.length=k;}                       // went back: drop that entry and everything above it
+  else if(NAV_CUR&&!navSame(NAV_CUR,st))NAV_STACK.push(NAV_CUR);          // forward (or an unknown entry): where we were becomes "back"
+  NAV_CUR={tab:st.tab||"battles",battleId:st.battleId||null,playerId:st.playerId||null,acc:st.acc,scroll:entry?entry.scroll:0};
+  applyNavState(st);
+  navRestoreDetailScroll(entry);
+});
+// a battle / player page we come back to gets its old scroll offset (a list restores SCROLL_POS[tab] in applyNavState)
+function navRestoreDetailScroll(entry){
+  if(entry&&(entry.battleId||entry.playerId)&&entry.scroll>0)applyScroll(entry.scroll,NAV_EPOCH);
+}
+// the page's own back buttons (battle page, player profile, "not saved", "loading" placeholders)
+function navBackClick(){
+  var st=NAV_STACK.length?NAV_STACK[NAV_STACK.length-1]:null;
+  if(!st){
+    // nothing of ours to go back to (the page was opened straight on a detail view): the list of the current tab
+    OPEN_BATTLE_ID=null;OPEN_PLAYER_ID=null;
+    NAV_CUR=navState();
+    applyNavState({tab:TAB,battleId:null,playerId:null,acc:ACC});
+    return;
+  }
+  // a plain browser keeps its history entries tidy: ask it to go back and let popstate do the work; if no popstate comes
+  // (history disabled or silent, as it may be in Cohtml) the stack does it. In the game view history.back() is never called.
+  var pops=NAV_POPS;
+  if(!window.GF){
+    var ok=false;
+    try{if(history.state&&navSame(history.state,NAV_CUR)){history.back();ok=true;}}catch(e){}
+    if(ok){
+      setTimeout(function(){if(NAV_POPS===pops&&NAV_STACK[NAV_STACK.length-1]===st)navGoBack();},250);
+      return;
+    }
+  }
+  navGoBack();
+}
+function navGoBack(){
+  var st=NAV_STACK.pop();
+  if(!st)return;
+  NAV_CUR={tab:st.tab,battleId:st.battleId,playerId:st.playerId,acc:st.acc,scroll:st.scroll};
+  applyNavState(st);
+  navRestoreDetailScroll(st);
+}
+
 
 // feedback (2026-09, "прокрутка боев мешает"): rendering every matching
 // battle in one giant table made the Бои tab scroll forever at a few hundred
@@ -3459,7 +3540,7 @@ function render(){
   NAV_EPOCH++;
   document.getElementById("meta").textContent =
     "v"+(D.version||"?")+" · сформировано "+fmtDate(D.generatedAt)+" ("+ageText(D.generatedAt)+") · боёв: "+IDX.length+
-    (D.apiEnabled?"":" · API Lesta выключен")+SYNC_NOTE;
+    SYNC_NOTE;
   var m=document.getElementById("main");
   if(TAB==="battles")renderBattles(m);
   else if(TAB==="summary")renderSummary(m);
@@ -4041,12 +4122,38 @@ function battlesLimitSuggestHtml(){
     '<button type="button" class="dmg-chip" data-limit="all">Все</button>'+
   '</div>';
 }
+// a hand-typed limit: positive integer, or empty = all; null = invalid (the caller puts the old value back).
+// (type=number gives "" for text it cannot parse - badInput tells that apart from a really empty field)
+function parseLimitInput(raw,badInput){
+  if(badInput)return null;
+  raw=String(raw==null?"":raw).replace(/^\s+|\s+$/g,"");
+  if(raw==="")return {v:null};
+  if(!/^\d+$/.test(raw))return null;
+  var n=parseInt(raw,10);
+  return n>0?{v:n}:null;
+}
+var BT_LIMIT_REFOCUS=false;   // set by a typed (debounced) apply: the rebuilt input takes the focus back
 function bindBattlesLimitBar(){
   var input=document.getElementById("bt-limit-input");
-  function applyLimit(v){
+  var timer=null;
+  function cur(){return BATTLES_LIMIT_MODE==="sessions"?BATTLES_LIMIT_SESSIONS:BATTLES_LIMIT;}
+  function applyLimit(v,keepFocus){
+    if(timer){clearTimeout(timer);timer=null;}
     if(BATTLES_LIMIT_MODE==="sessions"){BATTLES_LIMIT_SESSIONS=v;saveBattlesLimitSessions(v);}
     else{BATTLES_LIMIT=v;saveBattlesLimit(v);}
+    BT_LIMIT_REFOCUS=!!keepFocus;
     render();
+  }
+  // persist + apply what is typed now (input debounce / change / blur / Enter); nothing to do when it equals the current limit
+  function commit(keepFocus){
+    if(timer){clearTimeout(timer);timer=null;}
+    if(!document.body.contains(input))return;
+    var r=parseLimitInput(input.value,input.validity&&input.validity.badInput);
+    if(!r){input.value=cur()!=null?cur():"";return;}   // invalid text: back to the value in effect
+    if(r.v===cur())return;
+    var pop=document.getElementById("bt-limit-pop");
+    if(pop)pop.style.display="none";
+    applyLimit(r.v,keepFocus);
   }
   document.querySelectorAll('[data-limit-mode]').forEach(function(b){
     b.onclick=function(){
@@ -4063,20 +4170,31 @@ function bindBattlesLimitBar(){
     pop.querySelectorAll(".dmg-chip").forEach(function(b){
       b.onclick=function(){
         pop.style.display="none";
-        applyLimit(b.dataset.limit==="all"?null:parseInt(b.dataset.limit,10));
+        applyLimit(b.dataset.limit==="all"?null:parseInt(b.dataset.limit,10));   // also cancels a pending blur commit
       };
     });
   }
+  if(BT_LIMIT_REFOCUS){   // before the focus listener below is attached, so the suggestions do not pop up again
+    BT_LIMIT_REFOCUS=false;
+    try{input.focus();var t=input.value;input.value="";input.value=t;}catch(e){}   // caret to the end
+  }
   input.addEventListener("focus",showPop);
   input.addEventListener("click",function(e){e.stopPropagation();showPop();});
+  input.addEventListener("input",function(){
+    if(timer)clearTimeout(timer);
+    timer=setTimeout(function(){timer=null;commit(true);},700);
+  });
+  input.addEventListener("change",function(){commit(false);});
+  // the blur comes before the click on a suggestion chip: wait a little so that click still lands (applyLimit cancels this timer)
+  input.addEventListener("blur",function(){
+    if(timer)clearTimeout(timer);
+    timer=setTimeout(function(){timer=null;commit(false);},250);
+  });
   input.addEventListener("keydown",function(e){
     if(e.key!=="Enter")return;
     var pop=document.getElementById("bt-limit-pop");
     if(pop)pop.style.display="none";
-    var raw=input.value.trim();
-    if(raw===""){applyLimit(null);return;}
-    var v=parseInt(raw,10);
-    if(v>0)applyLimit(v);
+    commit(true);
   });
   document.addEventListener("click",function(e){
     var pop=document.getElementById("bt-limit-pop");
@@ -4315,7 +4433,7 @@ function openBattle(id,fromHistory,highlightAid){
   function notSaved(){
     root.innerHTML='<button class="back">← назад</button><div class="empty">Полная запись этого боя не сохранена (хранятся только последние '+
       FULL_COUNT+'). Сводные данные есть во вкладках «Бои» и «Сводка».</div>';
-    root.querySelector(".back").onclick=function(){history.back();};
+    root.querySelector(".back").onclick=navBackClick;
   }
   var ie=IDX_BY_ID[String(id)];
   if(!ie||!ie.day){notSaved();return;}
@@ -4323,7 +4441,7 @@ function openBattle(id,fromHistory,highlightAid){
   // players.js - show «загрузка…» until both are in memory
   if(BATTLES[String(id)]&&(PLAYERS||!playersInfo())){renderBattleView(id,highlightAid);return;}
   root.innerHTML='<button class="back">← назад</button>'+lazyPlaceholder("Загрузка боя…");
-  root.querySelector(".back").onclick=function(){history.back();};
+  root.querySelector(".back").onclick=navBackClick;
   ensureBattlesWithStats([id]).then(function(){
     if(epoch!==NAV_EPOCH)return;
     if(!BATTLES[String(id)]){notSaved();return;}
@@ -4331,7 +4449,7 @@ function openBattle(id,fromHistory,highlightAid){
   },function(){
     if(epoch!==NAV_EPOCH)return;
     root.innerHTML='<button class="back">← назад</button>'+lazyFailedHtml("запись боя");
-    root.querySelector(".back").onclick=function(){history.back();};
+    root.querySelector(".back").onclick=navBackClick;
     bindLazyRetry(root,function(){openBattle(id,true,highlightAid);});
   });
 }
@@ -4361,6 +4479,7 @@ function renderBattleView(id,highlightAid){
   var killedIds={};(rec.iKilled||[]).forEach(function(k){if(k&&k.accountId)killedIds[k.accountId]=1;});
   var killerId=rec.killedMeBy&&rec.killedMeBy.accountId;
   var pinfo=platoonInfo(rec,myTeam);
+  ROSTER_ME_WN8=p.wn8!=null?p.wn8:null;
 
   var h='<button class="back">← назад к списку</button>';
   h+='<div class="card"><h2>'+esc(rec.map.name)+' · '+esc(rec.map.modeName||"")+' '+resultCell(rec.result)+'</h2>'+
@@ -4368,7 +4487,7 @@ function renderBattleView(id,highlightAid){
      ' · респ: команда '+esc(rec.spawn&&rec.spawn.team||"?")+(rec.spawn&&rec.spawn.point?", точка "+rec.spawn.point:"")+
      (rec.spawn&&rec.spawn.pos?' <span class="muted">['+rec.spawn.pos.join(", ")+']</span>':"")+'</div>'+
      (rec.partial?'<div class="muted" style="margin-top:6px">≈ Вышли до конца боя - игра прислала только итог: результат, опыт, серебро, отметку и награды. Урон, ассист, блок и WN8 для этого боя неизвестны (в средних не учитываются).</div>':'')+
-     platoonSummaryHtml(pinfo)+replayInfoHtml(id)+'</div>';
+     replayInfoHtml(id)+'</div>';
 
   // shared order everywhere a KPI row shows these stats together: combat
   // stats first, then серебро/опыт/боны as a block, WN8 second-to-last,
@@ -4377,7 +4496,7 @@ function renderBattleView(id,highlightAid){
   var creditsSub=(p.creditsSpent?"заработано "+num(p.creditsEarned)+" − ремонт/снаряды "+num(p.creditsSpent):null);
   var gmPrev=prevGunMarks(rec);
   var gmSub=gmPrev==null?"первый бой на этом танке в нашей истории":
-    (p.marksOnGun===gmPrev?"без изменений":"было "+gunMarksStars(gmPrev)+" → "+(p.marksOnGun>gmPrev?"+":"")+(p.marksOnGun-gmPrev));
+    (p.marksOnGun===gmPrev?"без изменений":"было "+gunMarksText(gmPrev)+" → "+(p.marksOnGun>gmPrev?"+":"")+(p.marksOnGun-gmPrev));
   // real % (from the vehicle's dossier in the garage) brackets this battle's
   // timestamp when we have snapshots on both sides of it - only possible
   // for battles played after moe_snapshot.py started capturing, and only if
@@ -4464,7 +4583,7 @@ function renderBattleView(id,highlightAid){
   }
 
   root.innerHTML=h;
-  root.querySelector(".back").onclick=function(){history.back();};
+  root.querySelector(".back").onclick=navBackClick;
   // came here from a specific player's "Совместные бои" list (openPlayer())
   // - pick their row out of the roster tables so it isn't just "one of 14-30
   // names" on arrival. Not threaded through navState/popstate: this is a
@@ -5393,25 +5512,13 @@ function platoonInfo(rec,myTeam){
 function platoonChip(g){
   return g?'<span class="plt plt-c'+((g.n-1)%PLATOON_COLORS)+'">'+g.n+'</span>':"";
 }
-// "Взводы: наши 1 · 3 + 2 · 2 ..." line of the battle header; nothing for tiny rosters without platoons
-function platoonSummaryHtml(info){
-  function side(mine){
-    var gs=info.groups.filter(function(g){return g.mine===mine;});
-    if(!gs.length)return "нет";
-    return gs.map(function(g){return platoonChip(g)+" "+g.size;}).join(" + ");
-  }
-  if(!info.groups.length)
-    return info.totalPlayers>4?'<div class="muted plt-sum">Взводы: ни у нас, ни у противника</div>':"";
-  return '<div class="muted plt-sum">Взводы: <span class="plt-team">наши</span> '+side(true)+
-    ' · <span class="plt-team">противник</span> '+side(false)+'</div>';
-}
 // The roster columns (both team tables share ONE configuration, place id "roster", see the gear block above). The player
 // column (always first) and the "⋮" actions column (always last, it opens the player menu) are NOT in the list: they are
 // pinned, so the gear only offers the columns in between. th = header html, cell(pl,me) = cell html (default order =
 // the order of the table before the gear existed).
 var ROSTER_COLS=[
   {id:"tank",title:"Танк",th:function(){return "Танк";},cell:function(pl){return roman(pl.tier)+' '+esc(pl.vehicleName||pl.vehicle||"");}},
-  {id:"damage",title:"Урон",th:function(){return statIcon("damage")+"Урон";},cell:function(pl){return tankValCell(pl.damage,pl.wn8);}},
+  {id:"damage",title:"Урон",th:function(){return statIcon("damage")+"Урон";},cell:function(pl,me){return tankValCell(pl.damage,pl.wn8!=null?pl.wn8:(me?ROSTER_ME_WN8:null));}},
   {id:"frags",title:"Фр",name:"Фраги",th:function(){return statIcon("frags")+"Фр";},cell:function(pl){return num(pl.frags);}},
   // Рейтинг (globalRating) and Боёв (battles) columns removed (2026-10-01): same dead-field cleanup as the Сводка
   // "Аккаунт целиком" tile below - kttc_api.py (the free fallback used whenever the Lesta API isn't configured)
@@ -5434,6 +5541,9 @@ function rosterVisibleCols(){
 }
 // the battle page sets this to a function that redraws both tables (and rebinds their handlers); a no-op elsewhere
 var ROSTER_REDRAW=null;
+// the viewer's own battle WN8 (the roster record has none per player; the personal block has): set by renderBattleView()
+// so the "Урон" cell of the own row can be coloured by tank like everywhere else
+var ROSTER_ME_WN8=null;
 function rosterColsChanged(){if(ROSTER_REDRAW)ROSTER_REDRAW();}
 function teamTable(title,team,meId,killedIds,killerId,pinfo,tk){
   team=team||{players:[]};
@@ -5587,10 +5697,10 @@ function renderSummary(root){
     wins:function(){return kpi("Побед",pct(wr),wins+" П / "+(n-wins-draws)+" Пор"+(draws?" / "+draws+" Н":""),wrColor(wr));},
     surv:function(){return kpi("Выжил",pct(n?100*surv/n:null));},
     medals:function(){return kpi("Наград в выборке",num(medals));},
-    dmg:function(){return kpi("Ср. урон",dmgn?num(dmg/dmgn):"—",null,null,"damage");},
+    dmg:function(){return kpi("Ср. урон",dmgn?num(dmg/dmgn):"—",null,tankAvgColor(wn8s,wn8n),"damage");},
     assist:function(){return kpi("Ср. ассист",asstn?num(asst/asstn):"—",null,null,"assist");},
     credits:function(){return kpi("Ср. серебро",n?num(cr/n):"—",null,null,"credits");},
-    xp:function(){return kpi("Ср. опыт",n?num(xp/n):"—",n?"чистый "+num(xpc/n):null,null,"xp");},
+    xp:function(){return kpi("Ср. опыт",n?num(xp/n):"—",n?"чистый "+num(xpc/n):null,tankAvgColor(wn8s,wn8n),"xp");},
     bonds:function(){return kpi("Ср. боны",n?num(bn/n):"—",null,null,"bonds");},
     wn8:function(){return kpi("WN8 (ср. за бой)",wn8n?num(wn8s/wn8n):"—",wn8n+" боёв с оценкой",wn8Color(wn8n?wn8s/wn8n:null));}
   };
@@ -5667,7 +5777,7 @@ function bucket(o,key,e){
   key=key||"?";
   var b=o[key]||(o[key]={n:0,w:0,dmg:0,dn:0,wn8s:0,wn8n:0,best:null,bestId:null});
   b.n++;if(e.result==="win")b.w++;if(e.dmg!=null){b.dmg+=e.dmg;b.dn++;}if(e.wn8!=null){b.wn8s+=e.wn8;b.wn8n++;}
-  if(e.dmg!=null&&(b.best==null||e.dmg>b.best)){b.best=e.dmg;b.bestId=e.id;}
+  if(e.dmg!=null&&(b.best==null||e.dmg>b.best)){b.best=e.dmg;b.bestId=e.id;b.bestWn8=e.wn8;}
 }
 // orderKeys lets a caller (e.g. weekdays) force Пн..Вс order instead of the
 // default sort-by-battle-count - missing keys still render as an empty row
@@ -5679,9 +5789,10 @@ function bucketTable(title,o,orderKeys){
   var BC={
     n:{h:"Боёв",c:function(b){return b.n;}},
     wr:{h:"% побед",c:function(b){return wrCell(b.n?100*b.w/b.n:null);}},
-    dmg:{h:"Ср. урон",c:function(b){return num(b.dn?b.dmg/b.dn:0);}},
+    dmg:{h:"Ср. урон",c:function(b){return tankAvgCell(num(b.dn?b.dmg/b.dn:0),b.wn8s,b.wn8n);}},
     wn8:{h:"Ср. WN8",c:function(b){return b.wn8n?wn8Cell(b.wn8s/b.wn8n):"—";}},
-    best:{h:"Лучший бой",c:function(b){return b.best!=null?'<span class="clickable" data-open-battle="'+esc(b.bestId)+'" style="text-decoration:underline;cursor:pointer">'+num(b.best)+'</span>':"—";}}
+    best:{h:"Лучший бой",c:function(b){return b.best!=null?'<span class="clickable" data-open-battle="'+esc(b.bestId)+'" style="text-decoration:underline;cursor:pointer'+
+      (COLOR_BY_TANK&&b.bestWn8!=null?';color:'+wn8Color(b.bestWn8):'')+'">'+num(b.best)+'</span>':"—";}}
   };
   var rows=keys.map(function(k){var b=o[k]||{n:0,w:0,dmg:0,dn:0,wn8s:0,wn8n:0,best:null,bestId:null};
     return '<tr>'+cols.map(function(id){return '<td>'+(id==="name"?esc(k):BC[id]?BC[id].c(b):"")+'</td>';}).join("")+'</tr>';}).join("");
@@ -6245,13 +6356,13 @@ function openPlayer(aid,fromHistory){
     if(!fromHistory)pushNavState();
     var epoch=++NAV_EPOCH;
     root.innerHTML='<button class="back">← назад</button>'+lazyPlaceholder("Загрузка профиля игрока…");
-    root.querySelector(".back").onclick=function(){history.back();};
+    root.querySelector(".back").onclick=navBackClick;
     playersPromise().then(function(){
       if(epoch===NAV_EPOCH)openPlayer(aid,true);
     },function(){
       if(epoch!==NAV_EPOCH)return;
       root.innerHTML='<button class="back">← назад</button>'+lazyFailedHtml("профиль игрока");
-      root.querySelector(".back").onclick=function(){history.back();};
+      root.querySelector(".back").onclick=navBackClick;
       bindLazyRetry(root,function(){openPlayer(aid,true);});
     });
     return;
@@ -6312,7 +6423,7 @@ function openPlayer(aid,fromHistory){
     var ep=++NAV_EPOCH;
     SH_ROWS=null;SH_AID=aid;
     root.innerHTML=h;
-    root.querySelector(".back").onclick=function(){history.back();};
+    root.querySelector(".back").onclick=navBackClick;
     var fCount=document.getElementById("f-count");
     if(fCount)fCount.textContent="Совместных боёв: …";
     ensureBattlesWithStats(sharedBattleIds()).then(function(){
@@ -6372,7 +6483,7 @@ function openPlayer(aid,fromHistory){
         pop.style.display="none";
         uiConfirm("Удалить "+name+" из списка игроков? Это нельзя отменить из интерфейса.",function(){
           setPlayerDeleted(bAid);
-          history.back();
+          navBackClick();
         });
       };
     };});
@@ -6389,6 +6500,7 @@ function openPlayer(aid,fromHistory){
 bindThemeDrawer();
 renderAccSwitch();
 render();
+NAV_CUR=navState();
 try{history.replaceState(navState(),"");}catch(e){}
 // once the first screen is up, quietly fetch what the next click most likely
 // needs (the newest day with full records, players.js) - never blocks anything
