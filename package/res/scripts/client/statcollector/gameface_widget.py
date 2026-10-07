@@ -20,6 +20,7 @@ _ih_bound = False
 _bind_attempts = 0
 _accessor = None
 _is_open = False
+_modal_state = [False]   # the page has a modal (gear editor / dialog) open: Escape belongs to it
 _space_bound = False
 _in_lobby = True
 _dash_url = None   # loopback address of the report folder, handed to the page as model.dashUrl
@@ -454,6 +455,7 @@ if _FRAMEWORK_AVAILABLE:
             self._addStringProperty("dashAcc", u"")
             self.close = self._addCommand("close")
             self.log = self._addCommand("log")
+            self.modal = self._addCommand("modal")
             try:
                 gf_mod_inject = _openwg().gf_mod_inject
                 gf_mod_inject(
@@ -480,8 +482,15 @@ if _FRAMEWORK_AVAILABLE:
             try:
                 self.viewModel.close += self._onClose
                 self.viewModel.log += self._onLog
+                self.viewModel.modal += self._onModal
             except Exception:
                 logs.exception("gameface_widget: view _initialize")
+            try:
+                import BigWorld
+                for delay in (1.0, 3.5):
+                    BigWorld.callback(delay, self._logWindow)
+            except Exception:
+                pass
             try:
                 from gui import InputHandler
                 InputHandler.g_instance.onKeyDown += self._onEscDown
@@ -492,8 +501,10 @@ if _FRAMEWORK_AVAILABLE:
             try:
                 self.viewModel.close -= self._onClose
                 self.viewModel.log -= self._onLog
+                self.viewModel.modal -= self._onModal
             except Exception:
                 pass
+            _modal_state[0] = False
             try:
                 from gui import InputHandler
                 InputHandler.g_instance.onKeyDown -= self._onEscDown
@@ -527,10 +538,38 @@ if _FRAMEWORK_AVAILABLE:
             except Exception:
                 logs.exception("gameface_widget: _onLog")
 
+        def _onModal(self, *args, **kwargs):
+            # the page has a gear editor / dialog open: Escape must not close the whole dashboard under it
+            try:
+                is_open = None
+                for a in list(args) + list(kwargs.values()):
+                    if hasattr(a, "get"):
+                        is_open = a.get("open")
+                    elif a is not None:
+                        is_open = a
+                    if is_open is not None:
+                        break
+                _modal_state[0] = bool(is_open)
+            except Exception:
+                logs.exception("gameface_widget: _onModal")
+
+        def _logWindow(self):
+            # layout research (E1): is the view's surface the size of the screen? compare with the page's "view probe" lines
+            try:
+                import GUI
+                w = self.getParentWindow()
+                logs.note("gameface_widget: view window size={0} position={1} globalPosition={2} screen={3}",
+                          getattr(w, "size", None), getattr(w, "position", None),
+                          getattr(w, "globalPosition", None), GUI.screenResolution())
+            except Exception:
+                logs.exception("gameface_widget: _logWindow")
+
         def _onEscDown(self, event):
             try:
                 import Keys
                 if getattr(event, "key", None) == Keys.KEY_ESCAPE:
+                    if _modal_state[0]:
+                        return
                     close_widget()
             except Exception:
                 pass

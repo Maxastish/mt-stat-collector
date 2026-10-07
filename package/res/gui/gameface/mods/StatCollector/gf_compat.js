@@ -464,17 +464,40 @@
     }, false);
     paint();
   }
-  // margin:auto is ignored by Cohtml: centre the page column by hand
+  // margin:auto is ignored by Cohtml: centre the page column by hand. The width comes from the NATIVE view size when the engine
+  // offers it (viewEnv, no 2-frame layout lag) and is re-checked whenever it changes (GF.watchView): the one-shot measurement
+  // at mount used to catch a half-laid-out page now and then -> "sometimes centred, sometimes at the left" (user, 2026-10-07)
+  GF.viewSize = function (dash) {
+    var s, w = 0, h = 0;
+    try { s = (typeof viewEnv !== 'undefined') && viewEnv.getViewSizePx && viewEnv.getViewSizePx(); if (s && s.width) { w = s.width; h = s.height; } } catch (e1) { /* no viewEnv */ }
+    if (!w) { try { s = (typeof viewEnv !== 'undefined') && viewEnv.getClientSizePx && viewEnv.getClientSizePx(); if (s && s.width) { w = s.width; h = s.height; } } catch (e2) { /* no viewEnv */ } }
+    if (!w) { w = window.innerWidth || (dash && (dash.offsetWidth || dash.clientWidth)) || 0; h = window.innerHeight || 0; }
+    return { w: w, h: h };
+  };
   GF.center = function (dash) {
-    var W = dash.offsetWidth || dash.clientWidth || 0;
+    var W = GF.viewSize(dash).w;
+    if (!W) { return; }
+    var max = 1320;
+    var m = W > max ? Math.floor((W - max) / 2) : 0;
     ['header', 'nav', 'main'].forEach(function (tag) {
       var el = dash.querySelector(tag);
-      if (!el) { return; }
-      var max = 1320;
-      var m = W > max ? Math.floor((W - max) / 2) : 0;
+      if (!el || el.__gfMargin === m) { return; }
+      el.__gfMargin = m;
       el.style.marginLeft = m + 'px';
       el.style.marginRight = '0px';
     });
+  };
+  GF.watchView = function (dash) {
+    if (GF.viewWatched) { return; }
+    GF.viewWatched = true;
+    var last = '';
+    function tick() {
+      var s = GF.viewSize(dash), k = s.w + 'x' + s.h;
+      if (k !== last) { last = k; GF.center(dash); }
+    }
+    setInterval(tick, 250);
+    try { engine.on('clientResized', tick); engine.on('self.onScaleUpdated', tick); } catch (e) { /* not an engine view */ }
+    tick();
   };
   // theme background presets: the full-screen #bg-layer stays hidden; plain gradients go onto the view itself
   GF.setBg = function (v) { /* no theme backgrounds in the game: the view keeps its translucent dark panel */ };

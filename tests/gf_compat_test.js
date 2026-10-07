@@ -242,8 +242,8 @@ check('class icon size is ONE variable used in longhands', /\.cls-icon\{[^}]*wid
   check('cc editor: a placeholder in the hidden pool', dh2.indexOf('cc-ph') > dh2.indexOf('id="cc-pool-off"') && (dh2.match(/cc-ph/g) || []).length === 1);
   Cf.setDrag(null);
   const src = big.slice(ca, cb), srcNoComments = src.replace(/\/\/[^\n]*/g, '');
-  check('cc editor: no Escape handler, no HTML5 drag events, no pointer capture / MutationObserver, no title tooltips, no emoji / geometric glyphs, no Element.remove()/append()',
-    !/Escape|"Esc"/.test(srcNoComments) && !/dragstart|dragover|ondrop|draggable|MutationObserver|setPointerCapture/.test(srcNoComments) && !/title="/.test(srcNoComments) &&
+  check('cc editor: no HTML5 drag events, no pointer capture / MutationObserver, no title tooltips, no emoji / geometric glyphs, no Element.remove()/append()',
+    !/dragstart|dragover|ondrop|draggable|MutationObserver|setPointerCapture/.test(srcNoComments) && !/title="/.test(srcNoComments) &&
     !/[\u{1F300}-\u{1FAFF}■-◿]/u.test(src) && !/\.remove\(\)|\.append\(/.test(srcNoComments));
   check('cc editor: the drag is wired with document-level mouse listeners', /document\.addEventListener\("mousemove",ccDragMove/.test(srcNoComments) && /document\.addEventListener\("mouseup",ccDragUp/.test(srcNoComments) && /removeEventListener\("mouseup"/.test(srcNoComments));
   check('cc: gear markup has the label, an inline onclick and no emoji', /cc-gear/.test(C.ccGearHtml('p', 'Колонки')) && /onclick="ccGearClick\('p',this\)"/.test(C.ccGearHtml('p')) && !/[\u{1F300}-\u{1FAFF}⚙]/u.test(C.ccGearHtml('p')));

@@ -178,6 +178,28 @@
     };
   }
 
+  // what size does the view really have? (log lines "view probe ..." next to the python-side "view window ..." line)
+  function viewProbe(tag, dash) {
+    var o = {};
+    function sz(name, fn) { try { var r = fn(); o[name] = r && r.width !== undefined ? r.width + 'x' + r.height : r; } catch (e) { o[name] = 'n/a'; } }
+    sz('viewSizePx', function () { return viewEnv.getViewSizePx(); });
+    sz('clientSizePx', function () { return viewEnv.getClientSizePx(); });
+    sz('scale', function () { return viewEnv.getScale(); });
+    sz('paddingsRem', function () { return JSON.stringify(viewEnv.getExternalPaddingsRem()); });
+    o.inner = window.innerWidth + 'x' + window.innerHeight;
+    try { o.dash = dash.offsetWidth + 'x' + dash.offsetHeight; } catch (e) { o.dash = 'n/a'; }
+    try { var m = dash.querySelector('main'); o.mainLeft = m ? m.style.marginLeft + ' / ' + m.offsetWidth : 'no main'; } catch (e2) { o.mainLeft = 'n/a'; }
+    L('view probe ' + tag + ': ' + JSON.stringify(o));
+  }
+
+  // modal things inside the page (gear editor, dialogs) tell the mod so that Escape closes THEM and not the whole dashboard
+  window.__SC_MODAL = function (on) {
+    try {
+      var m = window.model;
+      if (m && typeof m.modal === 'function') { m.modal({ open: !!on }); }
+    } catch (e) { /* the mod simply closes the dashboard on Escape */ }
+  };
+
   // ---- mount the dashboard page ----
   function mount(text, base, prefs) {
     var styles = [];
@@ -255,6 +277,10 @@
     dashEl.style.display = 'block';
     // Cohtml lays out a couple of frames late: grids / table column weights need the real widths
     GF.center(dashEl);
+    GF.watchView(dashEl);
+    viewProbe('mount', dashEl);
+    [300, 1200, 3500].forEach(function (ms) { setTimeout(function () { viewProbe('+' + ms + 'ms', dashEl); }, ms); });
+    try { engine.on('clientResized', function () { viewProbe('clientResized', dashEl); }); engine.on('self.onScaleUpdated', function () { viewProbe('scaleUpdated', dashEl); }); } catch (e5) { /* ok */ }
     GF.installWheel(dashEl);
     setTimeout(function () { GF.center(dashEl); GF.post(dashEl); }, 300);
     setTimeout(function () { GF.post(dashEl); }, 1200);

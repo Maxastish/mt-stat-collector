@@ -1803,9 +1803,13 @@ function ccDragStop(cancel){
   }
 }
 function ccDragUp(){ccDragStop(false);}
+// the game's Escape closes the whole dashboard unless the mod knows a modal thing is open (window.__SC_MODAL is set by the
+// in-game loader; a plain browser has no such thing)
+function scModal(on){try{if(window.__SC_MODAL)window.__SC_MODAL(!!on);}catch(e){}}
 function ccClose(){
   ccDragStop(true);
   CC_OPEN=null;
+  scModal(false);
   var pop=document.getElementById("cc-pop");
   if(pop)pop.style.display="none";
 }
@@ -1833,7 +1837,11 @@ function ccGearClick(placeId,anchor){
   if(!CC[placeId])return;
   if(!CC_READY){
     CC_READY=true;
-    // outside click closes. NOT Escape: the game closes the whole dashboard view on it, so nothing here may rely on it.
+    // outside click closes; Escape too when the view gets the key (the mod is told via scModal, so the game does not close
+    // the whole dashboard under the editor - but never rely on Escape alone)
+    document.addEventListener("keydown",function(e){
+      if(CC_OPEN&&(e.key==="Escape"||e.keyCode===27))ccClose();
+    });
     document.addEventListener("click",function(e){
       if(!CC_OPEN||Date.now()-CC_DRAG_END<120)return;   // a drag released outside the panel ends with a click on <body>
       var el=e.target;
@@ -1857,6 +1865,7 @@ function ccGearClick(placeId,anchor){
   CC_POS=r?{top:r.top,bottom:r.bottom}:null;
   CC_OPEN=placeId;
   CC_SIDE="";
+  scModal(true);
   pop.style.display="block";
   ccRenderPop();
   setTimeout(function(){if(CC_OPEN===placeId)ccPlace(true);},80);
