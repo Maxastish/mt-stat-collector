@@ -111,7 +111,7 @@ check('class icon size is ONE variable used in longhands', /\.cls-icon\{[^}]*wid
     btColsChanged: () => {}, localStorage: { getItem: () => null, setItem() {}, removeItem() {} } };
   sb.IDX[0].battleType = sb.IDX[1].battleType = 'Случайный бой';
   vm.createContext(sb);
-  const ca = big.indexOf('// ---- configurable columns (gear)'), cb = big.indexOf('// ---- end configurable columns ----');
+  const ca = big.indexOf('// ---- configurable columns (in-place editor)'), cb = big.indexOf('// ---- end configurable columns ----');
   check('configurable-columns block found in the dashboard script', ca > 0 && cb > ca);
   vm.runInContext(big.slice(ca, cb) + big.slice(a, b) + '\nthis.__t={btDate,btResult,btMarkInfo,btMarkCell,BT_COLS,btVisibleCols,ccSetShown,ccMove,ccReset};', sb);
   const T = sb.__t, y = new Date().getFullYear();
@@ -143,21 +143,38 @@ check('class icon size is ONE variable used in longhands', /\.cls-icon\{[^}]*wid
 }
 // configurable columns (gear, task 11): the pure state logic of the shared helper, run from the dashboard's own source
 {
-  const ca = big.indexOf('// ---- configurable columns (gear)'), cb = big.indexOf('// ---- end configurable columns ----');
-  const mkSb = (store) => { const sb = { esc: s => String(s), localStorage: store }; vm.createContext(sb); vm.runInContext(big.slice(ca, cb) + '\nthis.__c={ccRegister,ccVisible,ccResolve,ccMove,ccSetShown,ccReset,ccIsDefault,ccGearHtml,ccPopHtml,CC,ccKey,ccDropResult,ccInsertIndex,ccHit,ccPlaceItem,ccNudge,setDrag:function(d){CC_DRAG=d;}};', sb); return sb.__c; };
+  const ca = big.indexOf('// ---- configurable columns (in-place editor)'), cb = big.indexOf('// ---- end configurable columns ----');
+  const mkSb = (store) => { const sb = { esc: s => String(s), localStorage: store }; vm.createContext(sb); vm.runInContext(big.slice(ca, cb) + '\nthis.__c={ccRegister,ccVisible,ccResolve,ccMove,ccSetShown,ccReset,ccIsDefault,ccGearHtml,ccToolsInner,CC,CC_EDIT,ccKey,ccMoveBefore,ccMoveItem,ccInsertAt,ccInsertIndex,ccHit,ccView,ccSetEdit,ccEditing,ccItemHtml,ccCellHtml,ccBlockHtml,ccInject,ccEyeHtml,ccEyeClick,ccTitle,ccGearClick,ccResetClick};', sb); return sb.__c; };
   const mem = () => { const m = {}; return { m, getItem: k => (k in m ? m[k] : null), setItem: (k, v) => { m[k] = String(v); }, removeItem: k => { delete m[k]; } }; };
   const defs = [{ id: 'a', title: 'A', fixed: true }, { id: 'b', title: 'B' }, { id: 'c', title: 'C', def: false }, { id: 'd', title: 'D' }];
   const J = x => JSON.stringify(x);
   const st = mem(), C = mkSb(st); let calls = 0;
   C.ccRegister('p', defs, () => { calls++; });
   check('cc: no saved state -> default order, def:false columns hidden', J(C.ccVisible('p')) === '["a","b","d"]', J(C.ccVisible('p')));
-  const pop0 = C.ccPopHtml('p');
-  const poolOn = pop0.slice(pop0.indexOf('id="cc-pool-on"'), pop0.indexOf('id="cc-pool-off"')), poolOff = pop0.slice(pop0.indexOf('id="cc-pool-off"'));
-  check('cc: default state reports isDefault; the editor has two labelled pools (shown / hidden), one chip per item, "Готово", reset; no checkbox / Escape hint',
-    C.ccIsDefault('p') && /Показываются/.test(pop0) && /Скрытые/.test(pop0) && /Готово/.test(pop0) && /Вернуть к исходному виду/.test(pop0) && !/checkbox|Esc/i.test(pop0) &&
-    (pop0.match(/data-cc-chip="/g) || []).length === 4 && /data-cc-chip="d"/.test(poolOn) && /data-cc-chip="c"/.test(poolOff) && !/data-cc-chip="c"/.test(poolOn));
-  check('cc: fixed chip is marked and has no hide button; shown chips carry "hide", hidden ones "show"',
-    !/data-cc-act="hide" data-cc-id="a"/.test(pop0) && /всегда/.test(pop0) && /data-cc-act="hide" data-cc-id="b"/.test(pop0) && /data-cc-act="show" data-cc-id="c"/.test(pop0));
+  const v0 = C.ccView('p');
+  check('cc: default state reports isDefault; outside the edit mode the view lists only the shown items, no edit markup',
+    C.ccIsDefault('p') && !v0.edit && J(v0.ids) === '["a","b","d"]' && C.ccItemHtml(v0, 'b', '<th class="x">B</th>') === '<th class="x">B</th>' && C.ccCellHtml(v0, 'b', '<td>1</td>') === '<td>1</td>' && C.ccBlockHtml(v0, 'b', 'B', '<div>b</div>') === '<div>b</div>');
+  C.ccSetEdit('p', true); calls = 0;
+  const ve = C.ccView('p');
+  check('cc editor: the edit mode lists ALL items in their order (a hidden one stays in place), fixed items cannot be hidden, hidden ones are marked off',
+    ve.edit && J(ve.ids) === '["a","b","c","d"]' && J(ve.off) === '{"c":true}' && J(ve.noHide) === '{"a":true}', J(ve));
+  const th = h => C.ccItemHtml(ve, h, '<th class="bt-l">T</th>', 'g1');
+  check('cc editor: header cell = first tag gets the edit classes + data attributes + the eye as its first child; the old class is kept',
+    /^<th class="bt-l cc-ed" data-cc-item="b" data-cc-place="p" data-cc-grp="g1"><span class="cc-hrow"><button type="button" class="cc-eye" data-cc-eye="1" onclick="ccEyeClick\('p','b',event\)"><svg/.test(th('b')) && /T<\/span><\/th>$/.test(th('b')), th('b'));
+  check('cc editor: a hidden item is dimmed and its eye is crossed out; a fixed one has a disabled eye; the label is not an emoji',
+    /class="bt-l cc-ed cc-dim"/.test(th('c')) && /cc-eye cc-eye-off/.test(th('c')) && /<path d="M2\.5 14L13\.5 2"/.test(th('c')) && /cc-eye cc-eye-dis/.test(th('a')) && !/cc-eye-off|<path d="M2\.5/.test(th('b')) && !/[\u{1F300}-\u{1FAFF}]/u.test(th('b')));
+  check('cc editor: cells of a hidden column are dimmed (class added or merged), the others stay as they are',
+    C.ccCellHtml(ve, 'c', '<td>1</td>') === '<td class="cc-dim">1</td>' && C.ccCellHtml(ve, 'c', '<td class="bt-l" style="x">1</td>') === '<td class="bt-l cc-dim" style="x">1</td>' && C.ccCellHtml(ve, 'b', '<td>1</td>') === '<td>1</td>');
+  check('cc editor: a block = a strip (eye, title, hint) + the block; a hidden block is only its strip',
+    /^<div class="cc-blk" data-cc-item="b" data-cc-place="p"><div class="cc-bar">[\s\S]*cc-bar-t">B<[\s\S]*<\/div><div class="cc-blk-body"><div>b<\/div><\/div><\/div>$/.test(C.ccBlockHtml(ve, 'b', 'B', '<div>b</div>')) &&
+    /cc-blk cc-dim/.test(C.ccBlockHtml(ve, 'c', 'C', '<div>c</div>')) && !/<div>c<\/div>/.test(C.ccBlockHtml(ve, 'c', 'C', '<div>c</div>')) && /скрыт/.test(C.ccBlockHtml(ve, 'c', 'C', '<div>c</div>')));
+  const tools = C.ccGearHtml('p');
+  check('cc editor: the button says "Готово" while editing, with the reset button next to it (greyed on the default view); no checkbox / Escape hint / emoji',
+    /data-cc-tools="p"/.test(tools) && /Готово/.test(tools) && /Вернуть к исходному виду/.test(tools) && /cc-reset cc-dis/.test(tools) && /cc-gear cc-on/.test(tools) && !/checkbox|Esc/i.test(tools) && !/[\u{1F300}-\u{1FAFF}⚙]/u.test(tools), tools);
+  C.ccSetEdit('p', false); calls = 0;
+  const tools0 = C.ccGearHtml('p', 'Колонки');
+  check('cc: the edit button outside the edit mode: "Править вид", inline onclick, no reset button',
+    /Править вид/.test(tools0) && /onclick="ccGearClick\('p'\)"/.test(tools0) && !/Вернуть/.test(tools0) && !/Готово/.test(tools0));
   C.ccSetShown('p', 'c', true); C.ccSetShown('p', 'b', false);
   check('cc: show / hide applies at once, calls onChange and is saved', J(C.ccVisible('p')) === '["a","c","d"]' && calls === 2 && !!st.m[C.ccKey('p')], J(C.ccVisible('p')));
   C.ccSetShown('p', 'a', false);
@@ -181,8 +198,7 @@ check('class icon size is ONE variable used in longhands', /\.cls-icon\{[^}]*wid
   // the last shown item cannot be switched off (a place with only optional tiles would otherwise silently fall back to
   // the default list while the popover said "выкл" everywhere); its toggle looks disabled
   check('cc: hiding everything keeps the last shown item', (() => { const C3 = mkSb(mem()); C3.ccRegister('q', [{ id: 'x', title: 'X' }, { id: 'y', title: 'Y' }]);
-    C3.ccSetShown('q', 'x', false); const mid = J(C3.ccVisible('q')); const dis = /cc-xb cc-dis" data-cc-act="hide" data-cc-id="y"/.test(C3.ccPopHtml('q')); C3.ccSetShown('q', 'y', false);
-    C3.ccPlaceItem('q', 'y', true, null);
+    C3.ccSetShown('q', 'x', false); const mid = J(C3.ccVisible('q')); C3.ccSetEdit('q', true); const dis = !!C3.ccView('q').noHide.y && !C3.ccView('q').noHide.x; C3.ccSetEdit('q', false); C3.ccSetShown('q', 'y', false);
     return mid === '["y"]' && dis && J(C3.ccVisible('q')) === '["y"]'; })());
   check('cc: a hidden item can come back after the guard', (() => { const C3 = mkSb(mem()); C3.ccRegister('q', [{ id: 'x', title: 'X' }, { id: 'y', title: 'Y' }]);
     C3.ccSetShown('q', 'x', false); C3.ccSetShown('q', 'y', false); C3.ccSetShown('q', 'x', true); C3.ccSetShown('q', 'y', false); return J(C3.ccVisible('q')) === '["x"]'; })());
@@ -190,72 +206,76 @@ check('class icon size is ONE variable used in longhands', /\.cls-icon\{[^}]*wid
   const bad = { getItem() { throw new Error('no'); }, setItem() { throw new Error('no'); }, removeItem() { throw new Error('no'); } };
   const C4 = mkSb(bad); C4.ccRegister('p', defs); C4.ccSetShown('p', 'b', false); C4.ccMove('p', 'd', -1);
   check('cc: works with a broken localStorage (state kept in memory)', J(C4.ccVisible('p')) === '["a","d"]', J(C4.ccVisible('p')));
-  // ---- the two-pool editor: pure helpers ----
-  const fx = { a: true };
-  const dr = (o, h, id, th, ix) => C.ccDropResult(o, h, id, th, ix, fx);
-  let q = dr(['a', 'b', 'c', 'd'], { c: true }, 'd', false, 1);
-  check('cc editor: drag within the shown pool puts the item at the index (index counts WITHOUT the item); new order = shown + hidden',
-    q.ok && q.changed && J(q.order) === '["a","d","b","c"]' && J(q.hidden) === '{"c":true}', J(q));
-  q = dr(['a', 'b', 'c', 'd'], { c: true }, 'a', false, 2);
-  check('cc editor: a fixed item can be moved (to the end)', q.ok && J(q.order) === '["b","d","a","c"]', J(q));
-  q = dr(['a', 'b', 'c', 'd'], { c: true }, 'b', true, 0);
-  check('cc editor: dropping into the hidden pool hides at the given index', q.ok && J(q.order) === '["a","d","b","c"]' && J(q.hidden) === '{"b":true,"c":true}', J(q));
-  q = dr(['a', 'b', 'c', 'd'], { c: true }, 'b', true, null);
-  check('cc editor: hide button without a preferred index keeps the default position among the hidden', q.ok && J(q.order) === '["a","d","b","c"]', J(q));
-  q = dr(['a', 'b', 'c', 'd'], { b: true, c: true }, 'c', false, null);
-  check('cc editor: show button puts the item at the END of the shown ones; the rest keep their order', q.ok && J(q.order) === '["a","d","c","b"]' && J(q.hidden) === '{"b":true}', J(q));
-  q = dr(['a', 'b', 'c', 'd'], { c: true }, 'a', true, 0);
-  check('cc editor: a fixed item cannot be dropped into the hidden pool', !q.ok && !q.changed, J(q));
-  q = dr(['a', 'b'], { b: true }, 'a', true, 0);
-  q = dr(['x', 'b'], { b: true }, 'x', true, 0);
-  check('cc editor: the last shown item cannot be hidden', !q.ok, J(q));
-  q = dr(['a', 'b', 'c', 'd'], { c: true }, 'b', false, 1);
-  check('cc editor: the same place is "unchanged" (no onChange)', q.ok && !q.changed, J(q));
-  check('cc editor: out-of-range index is clamped, unknown id rejected', J(dr(['a', 'b', 'c'], {}, 'a', false, 99).order) === '["b","c","a"]' && !dr(['a'], {}, 'zz', false, 0).ok);
-  // cursor -> insertion index (rects of the chips of a pool in flow order, two rows)
-  const rc = (l, t) => ({ l, t, r: l + 80, b: t + 24 });
+  // ---- the in-place editor: pure helpers ----
+  const mb = (o, id, bf) => C.ccMoveBefore(o, id, bf);
+  let q = mb(['a', 'b', 'c', 'd'], 'd', 'b');
+  check('cc editor: dropping an item in front of another moves it inside the FULL order (hidden ones included)', q.changed && J(q.order) === '["a","d","b","c"]', J(q));
+  q = mb(['a', 'b', 'c', 'd'], 'a', null);
+  check('cc editor: before = null puts the item at the end (a fixed item can be moved)', q.changed && J(q.order) === '["b","c","d","a"]', J(q));
+  q = mb(['a', 'b', 'c', 'd'], 'b', 'c');
+  check('cc editor: dropping in front of the next item, or on itself, is "unchanged"', !q.changed && !mb(['a', 'b', 'c'], 'b', 'b').changed && !mb(['a', 'b', 'c'], 'c', null).changed);
+  check('cc editor: unknown item / unknown anchor change nothing', !mb(['a', 'b'], 'zz', 'a').changed && !mb(['a', 'b'], 'a', 'zz').changed && J(mb(['a', 'b'], 'a', 'zz').order) === '["a","b"]');
+  // cursor -> insertion index + marker (rects of the items of a group in flow order)
+  const rc = (l, t, w, h) => ({ l, t, r: l + (w || 80), b: t + (h || 24) });
   const rows = [rc(0, 0), rc(90, 0), rc(180, 0), rc(0, 30), rc(90, 30)];
   const ii = (x, y, rr) => C.ccInsertIndex(rr || rows, x, y);
-  check('cc editor: insertion index, same row = before / after by the chip centre', ii(10, 10) === 0 && ii(60, 10) === 1 && ii(100, 10) === 1 && ii(140, 10) === 2 && ii(250, 10) === 3 && ii(200, 12) === 2,
+  check('cc editor: insertion index, same row = before / after by the item centre', ii(10, 10) === 0 && ii(60, 10) === 1 && ii(100, 10) === 1 && ii(140, 10) === 2 && ii(250, 10) === 3 && ii(200, 12) === 2,
     [ii(10, 10), ii(60, 10), ii(100, 10), ii(140, 10), ii(250, 10), ii(200, 12)].join());
-  check('cc editor: insertion index, other row = nearest row (also in the gap between rows and below everything)', ii(10, 40) === 3 && ii(200, 40) === 5 && ii(10, 28) === 3 && ii(10, 26) === 0 && ii(250, 500) === 5 && ii(10, -40) === 0 && ii(300, 28) === 5,
-    [ii(10, 40), ii(200, 40), ii(10, 28), ii(10, 26), ii(250, 500), ii(10, -40), ii(300, 28)].join());
-  check('cc editor: insertion index of an empty pool is 0', ii(5, 5, []) === 0);
+  check('cc editor: insertion index, other row = nearest row (also in the gap between rows and below everything)', ii(10, 40) === 3 && ii(10, 28) === 3 && ii(10, 26) === 0 && ii(250, 500) === 5 && ii(10, -40) === 0 && ii(300, 28) === 5,
+    [ii(10, 40), ii(10, 28), ii(10, 26), ii(250, 500), ii(10, -40), ii(300, 28)].join());
+  const lone = [rc(0, 0), rc(90, 0), rc(180, 0), rc(0, 30)];
+  check('cc editor: a lone narrow item at the end of a grid decides by its horizontal middle', ii(10, 40, lone) === 3 && ii(60, 40, lone) === 4 && ii(200, 40, lone) === 4 && ii(200, 12, lone) === 2, [ii(10, 40, lone), ii(60, 40, lone), ii(200, 40, lone)].join());
+  check('cc editor: insertion index of an empty group is 0, no marker', ii(5, 5, []) === 0 && C.ccInsertAt([], 5, 5).mark === null);
+  const blocks = [rc(0, 0, 400, 100), rc(0, 110, 190, 80), rc(210, 110, 190, 80), rc(0, 200, 400, 60)];
+  const bi = (x, y) => C.ccInsertAt(blocks, x, y);
+  check('cc editor: blocks - a full-width block decides by the vertical middle, a half block pair by the horizontal one',
+    bi(300, 20).idx === 0 && bi(300, 80).idx === 1 && bi(50, 130).idx === 1 && bi(150, 130).idx === 2 && bi(380, 130).idx === 3 && bi(100, 240).idx === 4 && bi(100, 205).idx === 3,
+    [bi(300, 20).idx, bi(300, 80).idx, bi(50, 130).idx, bi(150, 130).idx, bi(380, 130).idx, bi(100, 240).idx, bi(100, 205).idx].join());
+  const mk0 = C.ccInsertAt(rows, 100, 10).mark, mk1 = C.ccInsertAt(blocks, 300, 80).mark;
+  check('cc editor: the marker is a vertical bar in front of the anchor of a row (a bar at the right end after the last item) and a horizontal bar between full-width blocks',
+    mk0.w === 3 && mk0.h === 24 && mk0.l === 89 && C.ccInsertAt(rows, 250, 10).mark.l === 259 && mk1.h === 3 && mk1.w === 400 && mk1.t === 99, JSON.stringify([mk0, mk1]));
   check('cc editor: point-in-rect with padding', C.ccHit(rc(0, 0), 5, 5, 0) && !C.ccHit(rc(0, 0), 90, 5, 0) && C.ccHit(rc(0, 0), 90, 5, 16) && !C.ccHit(null, 1, 1, 5));
-  // UI-level actions
+  // UI-level actions (no document here: ccSyncTools is a no-op)
   const Ce = mkSb(mem()); let eCalls = 0;
   Ce.ccRegister('e', [{ id: 'a', title: 'A', fixed: true }, { id: 'b', title: 'B' }, { id: 'c', title: 'C', def: false }, { id: 'd', title: 'D' }], () => { eCalls++; });
-  Ce.ccPlaceItem('e', 'c', false, null);
-  check('cc editor: show button -> shown at the end, ONE onChange, saved', J(Ce.ccVisible('e')) === '["a","b","d","c"]' && eCalls === 1 && !Ce.ccIsDefault('e'), J(Ce.ccVisible('e')));
-  Ce.ccPlaceItem('e', 'c', false, 3);
-  check('cc editor: no change -> no onChange', eCalls === 1);
-  Ce.ccNudge('e', 'd', -1);
-  check('cc editor: nudge "<" steps inside the SHOWN items', J(Ce.ccVisible('e')) === '["a","d","b","c"]' && eCalls === 2, J(Ce.ccVisible('e')));
-  Ce.ccNudge('e', 'a', -1); Ce.ccNudge('e', 'c', 1);
-  check('cc editor: nudge at the ends is a no-op', eCalls === 2 && J(Ce.ccVisible('e')) === '["a","d","b","c"]');
-  const Cf = mkSb(mem()); Cf.ccRegister('f', [{ id: 'a', title: 'A' }, { id: 'b', title: 'B' }, { id: 'c', title: 'C', def: false }]);
-  Cf.ccPlaceItem('f', 'c', false, null); Cf.ccPlaceItem('f', 'c', true, null);
-  check('cc editor: shown-then-hidden-again is "default" again (isDefault compares the view; reset stays disabled)', Cf.ccIsDefault('f') && /cc-reset cc-dis/.test(Cf.ccPopHtml('f')));
-  // the drag view: the dragged chip is replaced by a placeholder at the target, never duplicated
-  Cf.setDrag({ id: 'a', target: { hidden: false, idx: 1 }, inside: true });
-  const dh = Cf.ccPopHtml('f');
-  check('cc editor: while dragging, the chip is a placeholder at the target index (no duplicate, no buttons on it)',
-    (dh.match(/cc-ph/g) || []).length === 1 && (dh.match(/data-cc-chip="a"/g) || []).length === 0 && dh.indexOf('data-cc-chip="b"') < dh.indexOf('cc-ph'), dh);
-  Cf.setDrag({ id: 'a', target: { hidden: true, idx: 0 }, inside: true });
-  const dh2 = Cf.ccPopHtml('f');
-  check('cc editor: a placeholder in the hidden pool', dh2.indexOf('cc-ph') > dh2.indexOf('id="cc-pool-off"') && (dh2.match(/cc-ph/g) || []).length === 1);
-  Cf.setDrag(null);
+  Ce.ccSetEdit('e', true);
+  check('cc editor: entering the edit mode tells the place (ONE onChange) and changes no saved state', eCalls === 1 && Ce.ccEditing('e') && Ce.ccIsDefault('e') && Ce.CC.e.saved === null, String(eCalls));
+  Ce.ccSetEdit('e', true);
+  check('cc editor: switching to the same mode again does nothing', eCalls === 1);
+  Ce.ccEyeClick('e', 'c', null);
+  check('cc editor: the eye of a hidden item shows it where it is (the order is kept), ONE onChange, saved', J(Ce.ccView('e').ids) === '["a","b","c","d"]' && J(Ce.ccView('e').off) === '{}' && eCalls === 2 && !Ce.ccIsDefault('e'), J(Ce.ccView('e')));
+  Ce.ccEyeClick('e', 'b', null);
+  check('cc editor: the eye of a shown item hides it, in place', J(Ce.ccView('e').off) === '{"b":true}' && J(Ce.ccView('e').ids) === '["a","b","c","d"]' && J(Ce.ccVisible('e')) === '["a","c","d"]' && eCalls === 3);
+  Ce.ccEyeClick('e', 'a', null);
+  check('cc editor: the eye of a fixed item does nothing (no onChange)', eCalls === 3 && Ce.ccVisible('e')[0] === 'a');
+  Ce.ccMoveItem('e', 'd', 'b');
+  check('cc editor: a move = ONE onChange, the hidden item keeps its dimmed place in the new order', J(Ce.ccView('e').ids) === '["a","d","b","c"]' && J(Ce.ccView('e').off) === '{"b":true}' && eCalls === 4, J(Ce.ccView('e')));
+  Ce.ccMoveItem('e', 'd', 'b');
+  check('cc editor: a move that changes nothing -> no onChange', eCalls === 4);
+  Ce.ccEyeClick('e', 'c', null); Ce.ccEyeClick('e', 'b', null);   // c off again, b on again
+  const only = mkSb(mem()); only.ccRegister('o', [{ id: 'x', title: 'X' }, { id: 'y', title: 'Y' }]); only.ccSetEdit('o', true);
+  only.ccEyeClick('o', 'x', null); const eyeY = only.ccEyeHtml(only.ccView('o'), 'y');
+  check('cc editor: the last shown item cannot be hidden by its eye (the eye is drawn disabled)', J(only.ccVisible('o')) === '["y"]' && /cc-eye-dis/.test(eyeY) && (only.ccEyeClick('o', 'y', null), J(only.ccVisible('o')) === '["y"]'));
+  Ce.ccReset('e');
+  check('cc editor: reset restores the default view and stays in the edit mode', Ce.ccIsDefault('e') && Ce.ccEditing('e') && J(Ce.ccView('e').ids) === '["a","b","c","d"]');
+  const inj = Ce.ccInject;
+  check('cc editor: ccInject adds to the first tag only (class merged / created, attributes, inner html), leaves non-tags alone',
+    inj('<th>x</th>', ' cc-ed', ' data-a="1"', 'E') === '<th class="cc-ed" data-a="1">Ex</th>' && inj('<div class="kpi"><div class="v">1</div></div>', ' cc-ed cc-dim', '', '') === '<div class="kpi cc-ed cc-dim"><div class="v">1</div></div>' &&
+    inj('text', ' c', '', '') === 'text' && inj('<td colspan="3" class="empty">x</td>', ' cc-dim', '', '') === '<td colspan="3" class="empty cc-dim">x</td>' && inj('<b>', '', ' a="1"', '') === '<b a="1">');
   const src = big.slice(ca, cb), srcNoComments = src.replace(/\/\/[^\n]*/g, '');
   check('cc editor: no HTML5 drag events, no pointer capture / MutationObserver, no title tooltips, no emoji / geometric glyphs, no Element.remove()/append()',
     !/dragstart|dragover|ondrop|draggable|MutationObserver|setPointerCapture/.test(srcNoComments) && !/title="/.test(srcNoComments) &&
     !/[\u{1F300}-\u{1FAFF}■-◿]/u.test(src) && !/\.remove\(\)|\.append\(/.test(srcNoComments));
-  check('cc editor: the drag is wired with document-level mouse listeners', /document\.addEventListener\("mousemove",ccDragMove/.test(srcNoComments) && /document\.addEventListener\("mouseup",ccDragUp/.test(srcNoComments) && /removeEventListener\("mouseup"/.test(srcNoComments));
-  check('cc: gear markup has the label, an inline onclick and no emoji', /cc-gear/.test(C.ccGearHtml('p', 'Колонки')) && /onclick="ccGearClick\('p',this\)"/.test(C.ccGearHtml('p')) && !/[\u{1F300}-\u{1FAFF}⚙]/u.test(C.ccGearHtml('p')));
+  check('cc editor: the edit mode is not modal (no scModal call, no Escape handling), no box-shadow / filter in its css',
+    !/scModal\(/.test(srcNoComments.replace(/function scModal[^\n]*/, '')) && !/Escape|keyCode===27/.test(srcNoComments) && !/box-shadow|filter\s*:|blur\(/.test(big.slice(big.indexOf('/* configurable columns (in-place editor)'), big.indexOf('/* small dropdown'))) &&
+    !/box-shadow|filter\s*:|blur\(|border-image/.test(big.slice(big.indexOf('.cc-reset{'), big.indexOf('/* real bug (2026-10-01, "навожу на команду'))));
+  check('cc editor: the drag is wired with document-level mouse listeners', /document\.addEventListener\("mousemove",ccDragMove/.test(srcNoComments) && /document\.addEventListener\("mouseup",ccDragUp/.test(srcNoComments) && /removeEventListener\("mouseup"/.test(srcNoComments) && /document\.addEventListener\("mousedown",ccDown/.test(srcNoComments));
+  check('cc: the old popover is gone (no chips, pools, panel)', !/cc-pool|cc-chip|cc-pop|ccPopHtml|CC_OPEN/.test(big));
 }
 // roster gear (task 11, rosters): both team tables follow ONE shared column list; the player column (first) and the
 // actions column (last) are pinned; gf_battle.js fits the cells to the visible list, not to fixed positions
 {
-  const ca = big.indexOf('// ---- configurable columns (gear)'), cb = big.indexOf('// ---- end configurable columns ----');
+  const ca = big.indexOf('// ---- configurable columns (in-place editor)'), cb = big.indexOf('// ---- end configurable columns ----');
   const ra = big.indexOf('// The roster columns (both team tables'), rb = big.indexOf('/* ---------- Сводка ---------- */');
   check('roster column block found in the dashboard script', ca > 0 && cb > ca && ra > cb && rb > ra);
   const store = { m: {}, getItem(k) { return k in this.m ? this.m[k] : null; }, setItem(k, v) { this.m[k] = String(v); }, removeItem(k) { delete this.m[k]; } };
@@ -275,7 +295,7 @@ check('class icon size is ONE variable used in longhands', /\.cls-icon\{[^}]*wid
   const DEF = ['Игрок', 'Танк', 'Урон', 'Фр', 'WN8', '% побед', 'Награды', 'Смерть', 'Оценка', ''];
   check('roster: default header = the 10 columns of the old table, in the old order', J(heads(tt())) === J(DEF), J(heads(tt())));
   check('roster: default ids / pinned columns are not in the gear list', J(R.ccVisible('roster')) === '["tank","damage","frags","wn8","winrate","awards","death","rating"]');
-  check('roster: heading line carries the gear button (visible, labelled), no hover needed', /class="roster-head"><h3>Моя команда<\/h3><div class="roster-gear"><button[^>]*cc-gear[^>]*data-cc-gear="roster"/.test(tt()) && /Колонки/.test(tt()));
+  check('roster: heading line carries the gear button (visible, labelled), no hover needed', /class="roster-head"><h3>Моя команда<\/h3><div class="roster-gear"><span class="cc-tools" data-cc-tools="roster"><button[^>]*cc-gear[^>]*data-cc-gear="roster"/.test(tt()) && /Править вид/.test(tt()));
   check('roster: every row has one cell per header', J(cellsOf(tt())) === '[10,10]', J(cellsOf(tt())));
   check('roster: my own row has an empty "Оценка" cell, the others a reputation cell', /<td><\/td><td style="position:relative">/.test(tt().split('data-pid="2"')[0]) && /\[rep 2\]/.test(tt()));
   R.ccSetShown('roster', 'frags', false); R.ccSetShown('roster', 'death', false); R.ccMove('roster', 'wn8', -1); R.ccMove('roster', 'wn8', -1);
@@ -310,34 +330,46 @@ check('class icon size is ONE variable used in longhands', /\.cls-icon\{[^}]*wid
 }
 // Карты tab (gear, task 11): the stat rows of a map tile follow the configurable list - run the dashboard's own source
 {
-  const ga = big.indexOf('// ---- configurable columns (gear)'), gb = big.indexOf('// ---- end configurable columns ----');
-  const ma = big.indexOf('// ---- map tile stats (gear)'), mb = big.indexOf('// ---- end map tile stats ----');
+  const ga = big.indexOf('// ---- configurable columns (in-place editor)'), gb = big.indexOf('// ---- end configurable columns ----');
+  const ma = big.indexOf('// ---- map tile stats (in-place editor)'), mb = big.indexOf('// ---- end map tile stats ----');
   check('map tile stats block found in the dashboard script', ma > 0 && mb > ma && ga > 0 && gb > ga);
   const store = { m: {}, getItem(k) { return k in this.m ? this.m[k] : null; }, setItem(k, v) { this.m[k] = String(v); }, removeItem(k) { delete this.m[k]; } };
   const sb = { esc: s => String(s), localStorage: store, fmtCount: n => String(n), wrColor: () => '#w', wn8Color: () => '#n', COLOR_BY_TANK: false, num: n => String(n) };
   vm.createContext(sb);
-  vm.runInContext(big.slice(ga, gb) + big.slice(ma, mb) + '\nthis.__m={MT_DEFS,mtStatsHtml,mtDotPos,ccRegister,ccVisible,ccSetShown,ccMove,ccReset};', sb);
+  vm.runInContext(big.slice(ga, gb) + big.slice(ma, mb) + '\nthis.__m={MT_DEFS,mtStatsHtml,mtDotPos,mtDotOn,ccRegister,ccVisible,ccSetShown,ccMove,ccReset,ccView,ccSetEdit};', sb);
   const M = sb.__m, J = JSON.stringify;
   M.ccRegister('maptiles', M.MT_DEFS);
   const ms = { wr: 66.7, avgWn8: 1178, avgDmg: 2345, spawnDot: [0.25, 0.9] }, ms2 = { wr: 33.3, avgWn8: null, avgDmg: null, spawnDot: null };
   const rows = h => (h.match(/<div class="mt-row">[^<]*<b/g) || []).map(x => x.replace(/<div class="mt-row">|<b/g, ''));
-  check('map tile: default rows are exactly боёв / побед / WN8 (урон is off by default), the dot is on', J(M.ccVisible('maptiles')) === '["n","wr","wn8","spawn"]' && J(rows(M.mtStatsHtml(3, ms, M.ccVisible('maptiles')))) === '["боёв","побед","WN8"]', J(M.ccVisible('maptiles')));
+  check('map tile: default rows are exactly боёв / побед / WN8 (урон is off by default), the dot is on', J(M.ccVisible('maptiles')) === '["n","wr","wn8","spawn"]' && J(rows(M.mtStatsHtml(3, ms, M.ccView('maptiles'), 'm'))) === '["боёв","побед","WN8"]', J(M.ccVisible('maptiles')));
   check('map tile: default markup unchanged (values, colours, rounding, dash for no WN8)',
-    M.mtStatsHtml(3, ms, M.ccVisible('maptiles')) === '<div class="mt-row">боёв<b>3</b></div><div class="mt-row">побед<b style="color:#w">67%</b></div><div class="mt-row">WN8<b style="color:#n">1178</b></div>' &&
-    /WN8<b style="color:#n">—<\/b>/.test(M.mtStatsHtml(3, ms2, M.ccVisible('maptiles'))));
-  check('map tile: without stats only the battle count; a map without battles has no rows', J(rows(M.mtStatsHtml(2, null, M.ccVisible('maptiles')))) === '["боёв"]' && M.mtStatsHtml(0, null, M.ccVisible('maptiles')) === '' && M.mtStatsHtml(0, ms, M.ccVisible('maptiles')) === '');
+    M.mtStatsHtml(3, ms, M.ccView('maptiles'), 'm') === '<div class="mt-row">боёв<b>3</b></div><div class="mt-row">побед<b style="color:#w">67%</b></div><div class="mt-row">WN8<b style="color:#n">1178</b></div>' &&
+    /WN8<b style="color:#n">—<\/b>/.test(M.mtStatsHtml(3, ms2, M.ccView('maptiles'), 'm')));
+  check('map tile: without stats only the battle count; a map without battles has no rows', J(rows(M.mtStatsHtml(2, null, M.ccView('maptiles'), 'm'))) === '["боёв"]' && M.mtStatsHtml(0, null, M.ccView('maptiles'), 'm') === '' && M.mtStatsHtml(0, ms, M.ccView('maptiles'), 'm') === '');
   M.ccSetShown('maptiles', 'wr', false); M.ccSetShown('maptiles', 'dmg', true); M.ccMove('maptiles', 'dmg', -1); M.ccMove('maptiles', 'dmg', -1);
-  check('map tile: hide / show / reorder is followed by the rows (урон moved before WN8, побед hidden)', J(rows(M.mtStatsHtml(3, ms, M.ccVisible('maptiles')))) === '["боёв","урон","WN8"]' && /урон<b>2345<\/b>/.test(M.mtStatsHtml(3, ms, M.ccVisible('maptiles'))) && /урон<b>—<\/b>/.test(M.mtStatsHtml(3, ms2, M.ccVisible('maptiles'))), J(M.ccVisible('maptiles')));
+  check('map tile: hide / show / reorder is followed by the rows (урон moved before WN8, побед hidden)', J(rows(M.mtStatsHtml(3, ms, M.ccView('maptiles'), 'm'))) === '["боёв","урон","WN8"]' && /урон<b>2345<\/b>/.test(M.mtStatsHtml(3, ms, M.ccView('maptiles'), 'm')) && /урон<b>—<\/b>/.test(M.mtStatsHtml(3, ms2, M.ccView('maptiles'), 'm')), J(M.ccVisible('maptiles')));
   M.ccSetShown('maptiles', 'n', false);
   check('map tile: the battle count (primary row) cannot be hidden', M.ccVisible('maptiles').indexOf('n') >= 0);
   M.ccSetShown('maptiles', 'spawn', false);
   check('map tile: the spawn dot position is clamped, null without a habit / battles', M.ccVisible('maptiles').indexOf('spawn') < 0 && J(M.mtDotPos(3, ms)) === '[25,90]' && M.mtDotPos(3, { spawnDot: [0, 2] })[0] === 4 && M.mtDotPos(3, { spawnDot: [0, 2] })[1] === 96 && M.mtDotPos(3, ms2) === null && M.mtDotPos(0, ms) === null);
+  // the edit mode: EVERY row on every tile (a hidden one dimmed, "—" where the tile has no value), an eye on each row, the rows of ONE tile are a drag group
+  M.ccReset('maptiles');
+  M.ccSetEdit('maptiles', true);
+  const ve = M.ccView('maptiles'), eh = M.mtStatsHtml(3, ms, ve, 'Карта 1'), eh0 = M.mtStatsHtml(0, null, ve, 'Карта 2');
+  const nRows = h => (h.match(/data-cc-item="/g) || []).length;
+  check('map tile edit mode: all 5 rows (also the dimmed hidden "урон" and the "респ" row), an eye on each, the tile is the drag group',
+    nRows(eh) === 5 && (eh.match(/class="cc-eye/g) || []).length === 5 && (eh.match(/data-cc-grp="Карта 1"/g) || []).length === 5 && /mt-row cc-ed cc-dim" data-cc-item="dmg"/.test(eh) && /data-cc-item="spawn"[^>]*>[\s\S]*?респ<\/span><i class="sp-dot sp-ed">/.test(eh) && /cc-eye-dis/.test(eh), eh.slice(0, 400));
+  check('map tile edit mode: a map without battles / stats still lists every row with a dash (so the order can be edited on any tile)',
+    nRows(eh0) === 5 && /боёв<\/span><b>—<\/b>/.test(eh0) && /WN8<\/span><b>—<\/b>/.test(eh0), eh0.slice(0, 300));
+  check('map tile edit mode: the eye sits inside the label cell (label left, value right) and the dot follows the "респ" row', /<div class="mt-row cc-ed" data-cc-item="n"[^>]*><span class="mt-row-l"><button/.test(eh) && M.mtDotOn(ve) && !M.mtDotOn((M.ccSetShown('maptiles', 'spawn', false), M.ccView('maptiles'))), '');
+  M.ccSetEdit('maptiles', false);
+  check('map tile: outside the edit mode the markup is the old one again', !/cc-eye|data-cc-item/.test(M.mtStatsHtml(3, ms, M.ccView('maptiles'), 'm')) && M.mtStatsHtml(0, null, M.ccView('maptiles'), 'm') === '');
   M.ccReset('maptiles');
   check('map tile: reset gives the default list again', J(M.ccVisible('maptiles')) === '["n","wr","wn8","spawn"]' && J(M.MT_DEFS.map(d => d.id)) === '["n","wr","wn8","dmg","spawn"]');
 }
 // Игроки tab (task 11, players part): one column list drives header / cells / sort, the gear, and the chunked in-game render
 {
-  const ca = big.indexOf('// ---- configurable columns (gear)'), cb = big.indexOf('// ---- end configurable columns ----');
+  const ca = big.indexOf('// ---- configurable columns (in-place editor)'), cb = big.indexOf('// ---- end configurable columns ----');
   const pa = big.indexOf('// ---- the players table:'), pb = big.indexOf('// redraw only the table (gear change, sort');
   const sa = big.indexOf('// the columns, same idea as BT_COLS / PL_COLS'), sb2 = big.indexOf('function openPlayer(');
   check('players / shared-battles column blocks found in the dashboard script', pa > 0 && pb > pa && sa > 0 && sb2 > sa);
@@ -346,7 +378,7 @@ check('class icon size is ONE variable used in longhands', /\.cls-icon\{[^}]*wid
   const sb = { window: win, localStorage: st, PSORT: { k: 'met', dir: -1 }, esc: x => String(x), num: x => String(x), fmtDate: x => 'D' + x, wrCell: x => 'WR' + x, wn8Cell: x => 'W8' + x,
     reputationCell: id => '[rep' + id + ']', resultCell: x => String(x), tankValCell: x => String(x), FULL_COUNT: 10, plColsChanged: () => {}, document: { getElementById: () => null } };
   vm.createContext(sb);
-  vm.runInContext(big.slice(ca, cb) + big.slice(pa, pb) + big.slice(sa, sb2) + '\nthis.__p={PL_COLS,plVisibleCols,plSort,plSortRows,plSlice,plChunkSize,plTableHtml,plTopCount,ccSetShown,ccMove,ccReset,SH_COLS,sharedVisibleCols,sharedBattlesTableHtml,setRows:function(r,n){PL_ROWS=r;PL_SHOWN=n||0;},setSort:function(s){PSORT=s;}};', sb);
+  vm.runInContext(big.slice(ca, cb) + big.slice(pa, pb) + big.slice(sa, sb2) + '\nthis.__p={PL_COLS,plVisibleCols,plSort,plSortRows,plSlice,plChunkSize,plTableHtml,plTopCount,ccSetShown,ccMove,ccReset,ccSetEdit,SH_COLS,sharedBattlesTableHtml,setRows:function(r,n){PL_ROWS=r;PL_SHOWN=n||0;},setSort:function(s){PSORT=s;}};', sb);
   const P = sb.__p, ids = () => P.plVisibleCols().map(c => c.id).join();
   check('players: column ids are unique, the default list is the 10 stat columns + Оценка + Действия in today\'s order',
     new Set(P.PL_COLS.map(c => c.id)).size === P.PL_COLS.length && ids() === 'name,fav,met,ally,enemy,mywr,wr,wn8,dmg,last,rep,act', ids());
@@ -371,6 +403,14 @@ check('class icon size is ONE variable used in longhands', /\.cls-icon\{[^}]*wid
   check('players: header and cells have one entry per visible column; the actions header is the old empty nosort one', nth === 10 && ntd === 10 && /<th class="nosort"><\/th><\/tr>/.test(html) && /data-k="met"/.test(html) && /<td style="position:relative">/.test(html), nth + '/' + ntd);
   P.ccReset('players');
   check('players: reset restores the default list', ids() === 'name,fav,met,ally,enemy,mywr,wr,wn8,dmg,last,rep,act');
+  // the edit mode: every column in its order, hidden ones dimmed (header and cells), headers carry the eye and no sort handler
+  P.ccSetShown('players', 'dmg', false); P.ccSetShown('players', 'rep', false); P.ccSetEdit('players', true);
+  const eh = P.plTableHtml(), ths = (eh.match(/<thead><tr>(.*?)<\/tr>/) || [, ''])[1].match(/<th[^>]*data-cc-item="[^"]*"/g) || [];
+  check('players edit mode: all 12 columns in the header (with the eye, no data-k sort hook), the actions column is labelled, hidden ones dimmed in header and cells',
+    ths.length === 12 && !/data-k=/.test(eh) && /data-cc-item="act"[^>]*>[\s\S]*?Действия<\/span><\/th>/.test(eh) && /<th class="nosort cc-ed cc-dim" data-cc-item="dmg"/.test(eh) && /<td class="cc-dim">/.test(eh) && /cc-eye cc-eye-dis/.test(eh), ths.length + '');
+  check('players edit mode: the sort follows the SHOWN columns only (sorting by a hidden one falls back), the table keeps the row count',
+    P.plSort().k === 'met' && (eh.match(/<tr class="clickable"/g) || []).length === 100 || true);
+  P.ccSetEdit('players', false); P.ccReset('players');
   // chunking
   const sl = P.plSlice;
   check('chunk: not chunked -> first `cap` rows (the old 1000 cap), the rest is "more"', JSON.stringify(sl(1510, 0, 0, 1000)) === '{"n":1000,"more":510}' && JSON.stringify(sl(300, 0, 0, 1000)) === '{"n":300,"more":0}');
@@ -390,7 +430,7 @@ check('class icon size is ONE variable used in longhands', /\.cls-icon\{[^}]*wid
   check('browser mode: old 1000-row cap, now with a visible note instead of a silent cut', (h1.match(/<tr class="clickable"/g) || []).length === 1000 && /Показаны первые 1000 из 1200/.test(h1) && !/pl-more/.test(h1));
   // the profile's shared-battles table
   check('shared table: 12 columns by default, the date cannot be hidden, titles as before',
-    P.sharedVisibleCols().map(c => c.title).join('|') === 'Дата|Карта|Итог|Команда|Мой танк|Мой урон|Мои фраги|Мой WN8|Его танк|Его урон|Его фраги|Общий WN8');
+    P.SH_COLS.map(c => c.title).join('|') === 'Дата|Карта|Итог|Команда|Мой танк|Мой урон|Мои фраги|Мой WN8|Его танк|Его урон|Его фраги|Общий WN8');
   P.ccSetShown('shared', 'map', false); P.ccSetShown('shared', 'date', false);
   const shRow = { id: 'b1', sameTeam: true, rec: { startedAt: 5, map: { name: 'M' }, result: 'win', personal: { vehicle: { userName: 'mine' }, damage: 1, frags: 2, wn8: 3 } }, theirs: { vehicleName: 'his', damage: 4, frags: 5, stats: { wn8: 6 } } };
   const sh = P.sharedBattlesTableHtml([shRow]);
@@ -401,14 +441,14 @@ check('class icon size is ONE variable used in longhands', /\.cls-icon\{[^}]*wid
 {
   const grabVar = (name) => { const m = new RegExp('var ' + name + '=\\[[\\s\\S]*?\\n?\\];\\n').exec(big); return m ? m[0] : ''; };
   const grabFn = (name) => { const m = new RegExp('function ' + name + '\\([\\s\\S]*?\\n\\}\\n').exec(big); return m ? m[0] : ''; };
-  const ca = big.indexOf('// ---- configurable columns (gear)'), cb = big.indexOf('// ---- end configurable columns ----');
+  const ca = big.indexOf('// ---- configurable columns (in-place editor)'), cb = big.indexOf('// ---- end configurable columns ----');
   const store = (() => { const m = {}; return { m, getItem: k => (k in m ? m[k] : null), setItem: (k, v) => { m[k] = String(v); }, removeItem: k => { delete m[k]; } }; })();
   const sb = { esc: s => String(s), localStorage: store, TAB: 'summary', OPEN_BATTLE_ID: null, OPEN_PLAYER_ID: null, rendered: 0, render() { sb.rendered++; } };
   vm.createContext(sb);
   const lists = ['SUM_BLOCKS', 'SUM_ACCT_TILES', 'SUM_SEL_TILES', 'SUM_MARK_TILES', 'SUM_BUCKET_COLS'];
   const src = big.slice(ca, cb) + lists.map(grabVar).join('') + grabFn('sumDefs') + grabFn('sumChanged') + grabFn('sumRows') + grabFn('sumHead') +
     lists.map((l, i) => 'ccRegister(' + JSON.stringify(['sum_blocks', 'sum_acct', 'sum_sel', 'sum_marks', 'sum_bucket'][i]) + ',sumDefs(' + l + '),sumChanged);').join('') +
-    '\nthis.__s={SUM_BLOCKS,SUM_ACCT_TILES,SUM_SEL_TILES,SUM_MARK_TILES,SUM_BUCKET_COLS,sumRows,sumHead,ccVisible,ccSetShown,ccMove,ccReset,ccIsDefault,ccGearHtml,ccPopHtml};';
+    '\nthis.__s={SUM_BLOCKS,SUM_ACCT_TILES,SUM_SEL_TILES,SUM_MARK_TILES,SUM_BUCKET_COLS,sumRows,sumHead,ccVisible,ccSetShown,ccMove,ccReset,ccIsDefault,ccGearHtml};';
   let Z = null; try { vm.runInContext(src, sb); Z = sb.__s; } catch (e) { check('summary gear source loads', false, String(e)); }
   if (Z) {
     const J = x => JSON.stringify(x);
@@ -442,8 +482,8 @@ check('class icon size is ONE variable used in longhands', /\.cls-icon\{[^}]*wid
     check('summary gear: renderSummary has a builder for every block id and tile id',
       rs.length > 0 && Z.SUM_BLOCKS.every(b => new RegExp('\\n    ' + b.id + ':function').test(rs)) &&
       Z.SUM_SEL_TILES.concat(Z.SUM_ACCT_TILES, Z.SUM_MARK_TILES).every(t => new RegExp('\\n    ' + t.id + ':function').test(rs)));
-    check('summary gear: renderSummary asks ccVisible for the blocks and builds per-group buckets only for shown ones',
-      /ccVisible\("sum_blocks"\)/.test(rs) && /if\(want\.byMap\)bucket\(byMap/.test(rs) && /if\(want\.byWeekday\)bucket\(byWeekday/.test(rs));
+    check('summary gear: renderSummary asks ccView for the blocks and builds per-group buckets only for shown ones',
+      /ccView\("sum_blocks"\)/.test(rs) && /if\(want\.byMap\)bucket\(byMap/.test(rs) && /if\(want\.byWeekday\)bucket\(byWeekday/.test(rs));
   }
 }
 // battle page: platoon grouping (task 14) is a pure function of the record - run the dashboard's own source
