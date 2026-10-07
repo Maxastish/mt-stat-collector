@@ -11,7 +11,27 @@
   var A = 'rgba(113,116,152,';   // --accent-a (top-left half of the frame)
   var B = 'rgba(113,152,127,';   // --accent-b (bottom-right half)
   var BOXES = '.card,.kpi,.maptile';
+  // Tested LIVE in the game (2026-10-07, experiments 21-24 on the real dashboard): these rules were added as a <style> element AFTER
+  // the first render and the client did not crash - shadows / a gradient border-image on the real `.card`, drop shadow, inset
+  // highlight. (The earlier "any box-shadow crashes" finding came from the page-wide CSS present at parse time; GF.css still drops
+  // those, so only THIS late, small set is applied.) Nothing else may be added here without a live experiment.
+  var LATE = [
+    '.card{box-shadow:inset 0 1px 0 rgba(255,255,255,0.06),0 8px 18px rgba(0,0,0,0.35)}',
+    '.card,.kpi{border-image:linear-gradient(135deg,rgba(113,116,152,0.35),rgba(113,152,127,0.35)) 1}'
+  ].join('\n');
+  var lateTimer = null, lateDone = false;
+  function addLate() {
+    if (lateDone) { return; }
+    lateDone = true;
+    try {
+      var st = document.createElement('style');
+      st.id = 'gf-look-late';
+      st.textContent = LATE;
+      document.head.appendChild(st);
+    } catch (e) { /* the page just keeps the plain frames */ }
+  }
   GF.areas.look = {
+    lateCss: LATE,
     css: [
       BOXES + '{border-top-color:' + A + '.55);border-left-color:' + A + '.55);border-bottom-color:' + B + '.5);border-right-color:' + B + '.5)}',
       '.card{background-image:linear-gradient(180deg,rgba(255,255,255,0.055) 0%,rgba(255,255,255,0) 70px)}',
@@ -22,6 +42,7 @@
     ].join('\n'),
     post: function (root) {
       if (!root || root.nodeType !== 1 || !root.querySelectorAll) { return; }
+      if (!lateTimer && !lateDone && root.querySelector('.card')) { lateTimer = setTimeout(addLate, 1500); }
       var list = root.querySelectorAll('.card,.kpi,.maptile,nav button'), i, el;
       var all = [];
       for (i = 0; i < list.length; i++) { all.push(list[i]); }

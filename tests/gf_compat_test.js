@@ -75,6 +75,10 @@ check('plain-text assignments get ASCII fallbacks', GF.glyphText('Дата ▼ �
 global.window.__SC_BASE = 'http://127.0.0.1:1/t/';
 check('dashboard localStorage goes through the mod-backed store (the engine origin changes at every game start)',
   GF.js('var a=localStorage.getItem("k");window.localStorage.setItem("k",1);try{typeof localStorage}catch(e){}') === 'var a=__scStore.getItem("k");window.__scStore.setItem("k",1);try{typeof __scStore}catch(e){}' && GF.js('var myLocalStorageX=1') === 'var myLocalStorageX=1');
+check('gf_look: the late style holds exactly the shadow / border-image rules that were tested live (experiments 21-23) and nothing else',
+  !!GF.areas.look && GF.areas.look.lateCss.split(String.fromCharCode(10)).join('|') === '.card{box-shadow:inset 0 1px 0 rgba(255,255,255,0.06),0 8px 18px rgba(0,0,0,0.35)}|.card,.kpi{border-image:linear-gradient(135deg,rgba(113,116,152,0.35),rgba(113,152,127,0.35)) 1}',
+  GF.areas.look && GF.areas.look.lateCss);
+check('gf_look: no shadow / border-image in the parse-time css (only the late style may have them)', !/box-shadow|border-image/.test(GF.areas.look.css || ''));
 const li = GF.js(scripts[scripts.length - 1]);
 check('script: the six CDN image roots are rewritten to the local icon pack',
       ['ach', 'nation', 'class', 'map', 'loading', 'marks'].every(k => li.indexOf('"gi/' + k + '/"') > 0));
