@@ -350,6 +350,7 @@ def _on_account_show_gui(*args):
             snapshot.ensure_baseline(_my_account_id)   # per account: one KTTC pull each, ever
         backup.maybe_backup()
         _refresh_report_soon(30.0)   # bring the report file up to date after a start (also after a crash)
+        _log_browser_whitelist()
     except Exception:
         logs.exception("main: _on_account_show_gui")
 
@@ -633,6 +634,28 @@ def _notify(text, good=True):
         notify.garage_message(u"Stat Collector: " + text, good=good)
     except Exception:
         pass
+
+
+_whitelist_logged = [False]
+
+
+def _log_browser_whitelist():
+    """Read-only research (experiment B of the browser study): what does the login server allow the client's built-in browser to
+    open? Logged once per run so the format and entries are known (is 127.0.0.1 / localhost ever on the list?)."""
+    if _whitelist_logged[0]:
+        return
+    _whitelist_logged[0] = True
+    try:
+        from Account import g_accountRepository
+        ss = getattr(g_accountRepository, "serverSettings", None) or {}
+        for key in ("igbWhitelist", "whitelistUrl", "defaultWhitelist"):
+            try:
+                val = ss.get(key) if hasattr(ss, "get") else None
+            except Exception:
+                val = None
+            logs.note("main: browser whitelist {0} = {1}", key, repr(val)[:600])
+    except Exception:
+        logs.exception("main: browser whitelist probe")
 
 
 def _refresh_report_soon(seconds=12.0):
