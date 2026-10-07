@@ -314,7 +314,7 @@ check('class icon size is ONE variable used in longhands', /\.cls-icon\{[^}]*wid
   const ma = big.indexOf('// ---- map tile stats (gear)'), mb = big.indexOf('// ---- end map tile stats ----');
   check('map tile stats block found in the dashboard script', ma > 0 && mb > ma && ga > 0 && gb > ga);
   const store = { m: {}, getItem(k) { return k in this.m ? this.m[k] : null; }, setItem(k, v) { this.m[k] = String(v); }, removeItem(k) { delete this.m[k]; } };
-  const sb = { esc: s => String(s), localStorage: store, fmtCount: n => String(n), wrColor: () => '#w', wn8Color: () => '#n', num: n => String(n) };
+  const sb = { esc: s => String(s), localStorage: store, fmtCount: n => String(n), wrColor: () => '#w', wn8Color: () => '#n', COLOR_BY_TANK: false, num: n => String(n) };
   vm.createContext(sb);
   vm.runInContext(big.slice(ga, gb) + big.slice(ma, mb) + '\nthis.__m={MT_DEFS,mtStatsHtml,mtDotPos,ccRegister,ccVisible,ccSetShown,ccMove,ccReset};', sb);
   const M = sb.__m, J = JSON.stringify;
@@ -449,7 +449,7 @@ check('class icon size is ONE variable used in longhands', /\.cls-icon\{[^}]*wid
 // battle page: platoon grouping (task 14) is a pure function of the record - run the dashboard's own source
 {
   const grab = (name) => { const m = new RegExp('function ' + name + '\\([\\s\\S]*?\\n\\}\\n').exec(big); return m ? m[0] : ''; };
-  const src = 'var PLATOON_COLORS=8;\n' + grab('platoonInfo') + grab('platoonChip') + grab('platoonSummaryHtml') + '\n({platoonInfo:platoonInfo,platoonChip:platoonChip,platoonSummaryHtml:platoonSummaryHtml})';
+  const src = 'var PLATOON_COLORS=8;\n' + grab('platoonInfo') + grab('platoonChip') + '\n({platoonInfo:platoonInfo,platoonChip:platoonChip})';
   let P = null; try { P = (0, eval)(src); } catch (e) { check('platoon functions load', false, String(e)); }
   if (P) {
     const pl = (id, pb) => ({ accountId: id, prebattleId: pb });
@@ -462,11 +462,67 @@ check('class icon size is ONE variable used in longhands', /\.cls-icon\{[^}]*wid
           info.groups[1].team === '1' && info.groups[1].size === 3 && info.groups[2].size === 2, JSON.stringify(info.groups));
     check('platoons: id 0 and a lone id are not platoons', !info.byKey['1|0'] && !info.byKey['1|55'] && info.byKey['1|77'].n === 2);
     check('platoons: chip shows the number, colour class cycles', /plt-c1">2</.test(P.platoonChip(info.byKey['1|77'])) && P.platoonChip(null) === '');
-    check('platoons: header line sizes like "3 + 2"', /наши[\s\S]*2[\s\S]*противник[\s\S]*3 ?[\s\S]*\+[\s\S]*2/.test(P.platoonSummaryHtml(info)), P.platoonSummaryHtml(info));
-    const none = P.platoonInfo({ teams: { '1': { players: [pl(1, 0), pl(2, 0), pl(3, 0)] }, '2': { players: [pl(4, 0), pl(5, 0), pl(6, 0)] } } }, '1');
-    check('platoons: none -> explicit "no platoons" line for a real roster, nothing for a tiny one',
-          /ни у нас/.test(P.platoonSummaryHtml(none)) && P.platoonSummaryHtml(P.platoonInfo({ teams: { '1': { players: [pl(1, 0)] }, '2': { players: [] } } }, '1')) === '');
+    check('platoons: the summary line "Взводы:" is gone from the header (chips in the rosters stay)', !/Взводы:/.test(big) && !/platoonSummaryHtml/.test(big) && /platoonChip\(/.test(big));
+    check('platoons: header meta no longer says "API Lesta выключен"', !/API Lesta выключен/.test(big));
     check('platoons: record without teams does not throw', P.platoonInfo({}, '1').groups.length === 0);
+  }
+}
+
+// A1 quick fixes: typed limit, own navigation stack, colour by tank, mark tile text
+{
+  const grab = (name) => { const m = new RegExp('function ' + name + '\\([\\s\\S]*?\\n\\}\\n').exec(big); return m ? m[0] : ''; };
+  // 3: a hand-typed "показывать боёв" value
+  let L = null; try { L = (0, eval)(grab('parseLimitInput') + '\n(parseLimitInput)'); } catch (e) { check('parseLimitInput loads', false, String(e)); }
+  if (L) {
+    const J = JSON.stringify;
+    check('limit input: empty = all, a positive integer is taken (spaces ignored)', J(L('', false)) === '{"v":null}' && L('50').v === 50 && L(' 7 ').v === 7 && L(300, false).v === 300);
+    check('limit input: zero / negative / decimal / text / unparsable number field are invalid',
+      L('0') === null && L('-3') === null && L('5.5') === null && L('abc') === null && L('', true) === null && L('1e3') === null);
+    const bl = grab('bindBattlesLimitBar');
+    check('limit input: persisted on input (debounced) / change / blur / Enter, the suggestion click still applies at once',
+      /addEventListener\("input"/.test(bl) && /addEventListener\("change"/.test(bl) && /addEventListener\("blur"/.test(bl) && /e\.key!=="Enter"/.test(bl) &&
+      /data-limit|dataset\.limit/.test(bl) && /applyLimit\(b\.dataset\.limit==="all"/.test(bl));
+  }
+  // 4: own navigation stack
+  let NV = null; try { NV = (0, eval)(grab('navSame') + '\n({navSame:navSame})'); } catch (e) { check('navSame loads', false, String(e)); }
+  if (NV) {
+    check('nav: states are compared by tab / battle / player / account', NV.navSame({ tab: 'battles', battleId: '5' }, { tab: 'battles', battleId: 5, playerId: null }) &&
+      !NV.navSame({ tab: 'battles' }, { tab: 'maps' }) && !NV.navSame({ tab: 'players', playerId: 1 }, { tab: 'players' }) && !NV.navSame({ tab: 'x', acc: '1' }, { tab: 'x', acc: '2' }) && !NV.navSame(null, { tab: 'x' }));
+  }
+  const hb = big.split('\n').filter(l => !/^\s*\/\//.test(l)).join('\n').match(/history\.back\(\)/g) || [];
+  check('nav: history.back() is called only inside navBackClick, in a plain browser (never when window.GF exists)',
+    hb.length === 1 && /if\(!window\.GF\)\{[\s\S]{0,200}history\.back\(\)/.test(grab('navBackClick')) && grab('navBackClick').indexOf('history.back()') > 0);
+  check('nav: every back button goes through navBackClick', !/\.back"\)\.onclick=function\(\)\{history/.test(big) && (big.match(/\.back"\)\.onclick=navBackClick/g) || []).length >= 7);
+  // 5: colour by tank
+  {
+    const a = big.indexOf('var RATING_COLORS'), b = big.indexOf('/* ---------- filter state');
+    const sb = { COLOR_BY_TANK: false, num: (n) => String(n) }; vm.createContext(sb);
+    vm.runInContext(big.slice(a, b) + '\nthis.__t={wn8Color:wn8Color,tankValColor:tankValColor,tankValCell:tankValCell,tankAvgColor:tankAvgColor,tankAvgCell:tankAvgCell};', sb);
+    const T = sb.__t;
+    check('colour by tank: off -> plain values everywhere', T.tankValColor(2000) === null && T.tankAvgColor(4000, 2) === null && T.tankAvgCell('1500', 4000, 2) === '1500' && T.tankValCell(900, 2000) === '900');
+    sb.COLOR_BY_TANK = true;
+    check('colour by tank: on -> the battle WN8 colour; an average uses the mean WN8; no WN8 -> plain',
+      T.tankValColor(2000) === T.wn8Color(2000) && T.tankAvgColor(4000, 2) === T.wn8Color(2000) && T.tankAvgColor(0, 0) === null && T.tankValColor(null) === null &&
+      T.tankAvgCell('1500', 4000, 2) === '<span style="color:' + T.wn8Color(2000) + '">1500</span>' && T.tankAvgCell('1500', 0, 0) === '1500');
+    const bt = grab('bucketTable') + grab('bucket');
+    check('colour by tank: the "По ..." tables colour Ср. урон / Лучший бой, the Сводка tiles Ср. урон / Ср. опыт, the roster the own damage',
+      /tankAvgCell\(num\(b\.dn/.test(bt) && /bestWn8/.test(big) && /Ср\. урон",dmgn\?num\(dmg\/dmgn\):"—",null,tankAvgColor/.test(big) &&
+      /Ср\. опыт",n\?num\(xp\/n\):"—",n\?"чистый "\+num\(xpc\/n\):null,tankAvgColor/.test(big) && /ROSTER_ME_WN8/.test(big) && /rerenderView\(\);\s*\};/.test(big));
+  }
+  // 6: the mark tile text
+  {
+    const a = big.indexOf('function gunMarksText'), b = big.indexOf('// marks the tank had BEFORE this battle');
+    const sb = { window: {}, encodeURIComponent: encodeURIComponent }; vm.createContext(sb);
+    vm.runInContext(big.slice(a, b) + '\nthis.__g={gunMarksText:gunMarksText,gunMarksIcon:gunMarksIcon,markStyleOf:markStyleOf};', sb);
+    const G = sb.__g;
+    check('mark tile: words, not stars (the game draws both star glyphs as "*")',
+      G.gunMarksText(0) === 'нет отметок' && G.gunMarksText(1) === '1 отметка' && G.gunMarksText(3) === '3 отметки' && !/[★☆*]/.test(G.gunMarksIcon(0, 'france', 's140')) && /нет отметок/.test(G.gunMarksIcon(0, 'france', null)));
+    check('mark tile: 1-3 marks give the nation art, or the own-style art, and only without any art the text',
+      /<img class="gm-icon" src="[^"]*france_3_marks\.png/.test(G.gunMarksIcon(3, 'france', null)) && /gm-ins" src="[^"]*t_F68_AMX_Chasseur_de_char_46_02_3\.png/.test(G.gunMarksIcon(3, 'france', 't_F68_AMX_Chasseur_de_char_46_02')) &&
+      G.gunMarksIcon(3, '', null) === '3 отметки');
+    check('mark tile: Mortelle -> locked style key unless the record says style 0; a recorded style wins',
+      G.markStyleOf({ tank: 'france:F68_AMX_Chasseur_de_char_46_02' }) === 't_F68_AMX_Chasseur_de_char_46_02' && G.markStyleOf({ tank: 'france:F68_AMX_Chasseur_de_char_46_02', markBefore: { style: 0 } }) === null &&
+      G.markStyleOf({ tank: 'france:F68_AMX_Chasseur_de_char_46_02', markBefore: { style: 140 } }) === 's140');
   }
 }
 
