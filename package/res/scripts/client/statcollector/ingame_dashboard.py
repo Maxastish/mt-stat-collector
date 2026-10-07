@@ -81,6 +81,34 @@ class _Server(ThreadingMixIn, HTTPServer):
     allow_reuse_address = True
 
 
+# Font types for the static file route (Python 2.7's mimetypes table has none; Python 3 may or may not).
+_FONT_TYPES = {".ttf": "font/ttf", ".otf": "font/otf", ".woff": "font/woff", ".woff2": "font/woff2"}
+
+# The opt-in symbol font of the in-game page (gf_font.js, "Шрифт для символов" in the settings panel): GET <base>font/symbols.ttf.
+# A symbols.ttf the user dropped into mods/configs/statcollector/ wins over the one bundled in the mod
+# (res/statcollector_data/symbols.ttf, a subset of DejaVu Sans, see THIRD_PARTY_NOTICES.md). Nothing is read until the page asks.
+SYMBOLS_FONT_URL = "font/symbols.ttf"
+_FONT_MAX = 2 * 1024 * 1024
+
+
+def symbols_font_bytes():
+    """The bytes of the symbol font (the user's file first, else the bundled subset) or None."""
+    try:
+        user = os.path.join(paths.config_dir(), "symbols.ttf")
+        if os.path.isfile(user) and 0 < os.path.getsize(user) <= _FONT_MAX:
+            with open(user, "rb") as fh:
+                return fh.read()
+    except Exception:
+        logs.exception("ingame_dashboard: cannot read the user's symbols.ttf")
+    try:
+        data = paths.read_bundled("symbols.ttf")
+        if data and len(data) <= _FONT_MAX:
+            return data
+    except Exception:
+        logs.exception("ingame_dashboard: cannot read the bundled symbols.ttf")
+    return None
+
+
 _icon_lock = threading.Lock()
 _stats = {"requests": 0, "slow": 0, "icons": 0, "icon_s": 0.0}
 _SLOW_S = 1.0
@@ -272,6 +300,11 @@ class _Handler(BaseHTTPRequestHandler):
             rel = unquote(rel)
             if rel.startswith("gi/"):
                 return self._send_icon(rel[3:])
+            if rel == SYMBOLS_FONT_URL:
+                data = symbols_font_bytes()
+                if not data:
+                    return self._send(404, b"not found")
+                return self._send(200, data, "font/ttf")
             if rel == "kv":
                 from statcollector import ui_prefs
                 return self._send(200, ui_prefs.dump().encode("utf-8"), "application/json")
@@ -315,6 +348,7 @@ class _Handler(BaseHTTPRequestHandler):
             with open(full, "rb") as fh:
                 body = fh.read()
             ctype = mimetypes.guess_type(full)[0] or "application/octet-stream"
+            ctype = _FONT_TYPES.get(os.path.splitext(full)[1].lower(), ctype)   # Python 2.7 has no font types in its table
             if full.endswith(".js"):
                 ctype = "application/javascript"
             self._send(200, body, ctype)

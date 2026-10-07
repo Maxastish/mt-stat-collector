@@ -1947,6 +1947,44 @@ if(window.GF&&GF.theme){
   scSettingsRegister({id:"page",title:"Таблицы и фильтры",html:function(){return '<div data-theme-host="1"></div>';},
     bind:function(root){themeHostFill(root,"page");}});
 }
+// section "Шрифт для символов" (Wave 9 C2, gf_font.js): an OPT-IN experiment of the in-game page, default off. The engine font cannot draw
+// triangles / dots / stars; with the switch on the mod serves a small symbol font (a subset of DejaVu Sans) and the page uses it for those
+// characters only. Everything is decided in gf_font.js (GF.fontSym); this is just the switch and the status line.
+function fontSecHtml(){
+  var G=window.GF&&GF.fontSym;
+  if(!window.GF)return '<div class="set-note">В браузере символы рисует сам браузер, отдельный шрифт нужен только в игре.</div>';
+  if(!G)return '<div class="set-note">Шрифт для символов не загружен (файл gf_font.js отсутствует).</div>';
+  var inf=G.info(),on=!!inf.on,h='<div class="set-row">';
+  h+='<button type="button" class="chip'+(on?'':' on')+'" data-fontsym="0">выкл.</button>';
+  h+='<button type="button" class="chip'+(on?' on':'')+'" data-fontsym="1">вкл.</button></div>';
+  var t;
+  if(inf.phase==="tripped")t='Выключен автоматически: в прошлый раз игра не дошла до конца загрузки шрифта (метка осталась). Если включить заново, попытка повторится.';
+  else if(inf.phase==="loading"||inf.phase==="wait")t='Шрифт загружается и проверяется, это занимает несколько секунд.';
+  else if(inf.phase==="ready")t='Шрифт работает: символы ниже нарисованы им (проверено измерением ширины).'+(inf.stackOk?' Обычный текст тоже берёт символы из него.':' В обычном тексте остаются запасные знаки.')
+    +' Если кликнуть «выкл.», страница вернётся к картинкам после повторного открытия окна (F10).';
+  else if(inf.phase==="noeffect")t='Шрифт загрузился, но не изменил ширину символов, движок его не применил. Остаются картинки и знаки, как раньше.';
+  else if(inf.phase==="error")t='Не получилось: '+esc(inf.why||'ошибка')+'. Остаются картинки и знаки, как раньше.';
+  else t=on?'Включено, вступит в силу при открытии окна (F10).':'Выключено: символы рисуются маленькими картинками и знаками, шрифт не загружается.';
+  h+='<div class="set-note">Сейчас: '+t+'</div>';
+  h+='<div class="set-note">Образец: ▲ ▼ ▶ ● ◉ ▮ ★ ☆ ✕ ⋮ − (если здесь пустые квадраты, а не знаки, выключите шрифт).</div>';
+  h+='<div class="set-note">Это эксперимент: шрифт загружается с локального адреса мода, и применяется только к этим знакам, остальной текст не меняется. '
+    +'Если игра закроется во время загрузки, при следующем запуске он выключится сам. Свой файл можно положить как symbols.ttf в mods/configs/statcollector/.</div>';
+  return h;
+}
+function fontSecBind(root){
+  var bs=root.querySelectorAll("[data-fontsym]"),i;
+  for(i=0;i<bs.length;i++){
+    bs[i].onclick=function(){
+      var r=window.GF&&GF.fontSym?GF.fontSym.set(this.getAttribute("data-fontsym")==="1"):null;
+      scSettingsRefresh("font");
+      if(r&&r.reload){
+        var el=document.getElementById("set-sec-font");
+        if(el){var n=document.createElement("div");n.className="set-note";n.textContent="Вступит в силу после повторного открытия окна (F10).";el.appendChild(n);}
+      }
+    };
+  }
+}
+scSettingsRegister({id:"font",title:"Шрифт для символов",html:fontSecHtml,bind:fontSecBind});
 // ---- end settings panel ----
 // ---- configurable columns (in-place editor) -----------------------------------------------------------------
 // ONE shared "show / hide + reorder" machinery for every place that lists fields (a table's columns, a block row's

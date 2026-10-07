@@ -255,15 +255,19 @@
   };
   var EMOJI_DROP = /[\u2699\u2615\uFE0F\u200D]|\uD83D[\uDD75\uDDBC\uDDFA\uDC99\uDCC5\uDD50\uDC80\uDEE0]|\uD83E[\uDDE1]|\uD83C[\uDF81\uDFAC\uDFAF]/g;
   var GLYPH_RE = /[\u25BC\u25B2\u25B6\u23F8\u25CF\u25C9\u25AE\u2605\u2606\u2212\u2715\u22EE\u22EF\u2502\u250A\u2501\u2504]|\uD83D[\uDC4D\uDC4E]/g;
+  // gf_font.js (opt-in, default off): once the symbol font is VERIFIED in the engine, the characters it carries are written as
+  // <span class="gf-fs">c</span> (that class uses the font); everything else keeps the stand-ins below.
   GF.glyphs = function (str) {
-    return str.replace(GLYPH_RE, function (c) { return GLYPH_HTML[c]; }).replace(EMOJI_DROP, '');
+    var FS = GF.fontSym && GF.fontSym.ready() ? GF.fontSym : null;
+    return str.replace(GLYPH_RE, function (c) { return FS && FS.has(c) ? FS.span(c) : GLYPH_HTML[c]; }).replace(EMOJI_DROP, '');
   };
   var ASCII_RE = /[\u25BC\u25B2\u25B6\u23F8\u25CF\u25C9\u25AE\u2605\u2606\u2212\u2715\u22EE\u22EF\u2502\u250A\u2501\u2504\u2699\u2615\uFE0F\u200D]|\uD83D[\uDC4D\uDC4E\uDD75\uDDBC\uDDFA\uDC99\uDCC5\uDD50\uDC80]|\uD83E[\uDDE1]|\uD83C[\uDF81\uDFAC\uDFAF]/g;
   var ASCII_MAP = { '\u25BC': 'v', '\u25B2': '^', '\u25B6': '>', '\u23F8': '||', '\u25CF': '*', '\u25C9': '*', '\u25AE': '|', '\u2605': '*', '\u2606': '*',
                     '\u2212': '-', '\u2715': 'x', '\u22EE': '...', '\u22EF': '...', '\u2502': '|', '\u250A': '|', '\u2501': '-', '\u2504': '-',
                     '\uD83D\uDC4D': '+', '\uD83D\uDC4E': '-' };
   GF.glyphText = function (str) {
-    return str.replace(ASCII_RE, function (c) { return ASCII_MAP[c] !== undefined ? ASCII_MAP[c] : ''; });
+    var FS = GF.fontSym && GF.fontSym.ready() ? GF.fontSym : null;      // plain text keeps a symbol only if the engine falls through the stack to the font
+    return str.replace(ASCII_RE, function (c) { return FS && FS.keepText(c) ? c : (ASCII_MAP[c] !== undefined ? ASCII_MAP[c] : ''); });
   };
   GF.html = function (html) {
     if (typeof html !== 'string' || html.indexOf('<') < 0) { return html; }

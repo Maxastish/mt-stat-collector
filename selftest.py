@@ -2461,6 +2461,40 @@ def main():
                   urlopen(url, timeout=5).getcode() == 200 and time.time() - t0 < 3)
         finally:
             stuck.close()
+        # the opt-in symbol font (gf_font.js): bundled subset served as font/ttf, a user's symbols.ttf wins, a font file in the
+        # report folder gets a font mime type (py2.7's table has none)
+        fr = urlopen(base + "/font/symbols.ttf", timeout=5)
+        fbody = fr.read()
+        check("ingame_dashboard: GET font/symbols.ttf serves the bundled subset font (TrueType header, a few KB, font/ttf)",
+              fr.getcode() == 200 and fr.headers.get("Content-Type") == "font/ttf" and fbody[:4] == b"\x00\x01\x00\x00"
+              and 1000 < len(fbody) < 100 * 1024 and fr.headers.get("Access-Control-Allow-Origin") == "*", len(fbody))
+        user_font = os.path.join(paths.config_dir(), "symbols.ttf")
+        try:
+            with open(user_font, "wb") as fh:
+                fh.write(b"\x00\x01\x00\x00USERFONT")
+            check("ingame_dashboard: a symbols.ttf in the config folder wins over the bundled font",
+                  urlopen(base + "/font/symbols.ttf", timeout=5).read() == b"\x00\x01\x00\x00USERFONT")
+            with open(user_font, "wb") as fh:
+                fh.write(b"")
+            check("ingame_dashboard: an empty user font file is ignored (the bundled one is served)",
+                  urlopen(base + "/font/symbols.ttf", timeout=5).read() == fbody)
+        finally:
+            try:
+                os.remove(user_font)
+            except OSError:
+                pass
+        with open(os.path.join(rdir, "t.woff2"), "wb") as fh:
+            fh.write(b"wOF2")
+        try:
+            check("ingame_dashboard: static font files get a font content type",
+                  urlopen(base + "/t.woff2", timeout=5).headers.get("Content-Type") == "font/woff2")
+        finally:
+            os.remove(os.path.join(rdir, "t.woff2"))
+        try:
+            code = urlopen(base.rsplit("/", 1)[0] + "/wrongtoken/font/symbols.ttf", timeout=5).getcode()
+        except HTTPError as he:
+            code = he.code
+        check("ingame_dashboard: the font needs the secret path too", code == 404, code)
         # reveal: only <digits>.mtreplay inside the replays folder can be named
         check("ingame_dashboard: reveal refuses a non-numeric / traversal id",
               not ingame_dashboard.reveal_replay("..\\..\\config") and not ingame_dashboard.reveal_replay("12a")
