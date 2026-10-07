@@ -1916,6 +1916,9 @@ function ccDragStop(cancel){
 function ccDragUp(){ccDragStop(false);}
 // the game's Escape closes the whole dashboard unless the mod knows a modal thing is open (window.__SC_MODAL is set by the
 // in-game loader; a plain browser has no such thing)
+// Cohtml's canvas has no setLineDash (a no-op stand-in installed by gf_compat is not always honoured by its context object):
+// a missing method must never abort a whole redraw (it blanked the battle page's route / minimap panel)
+function scDash(ctx,a){try{if(ctx&&typeof ctx.setLineDash==="function")ctx.setLineDash(a);}catch(e){}}
 function scModal(on){try{if(window.__SC_MODAL)window.__SC_MODAL(!!on);}catch(e){}}
 function ccClose(){
   ccDragStop(true);
@@ -4710,14 +4713,14 @@ function drawBattleStream(box,rec,onMapSelect){
       });
       if(cur.length)runs.push(cur);
       ctx.lineWidth=2;ctx.strokeStyle=route.full?"rgba(90,169,230,.9)":"rgba(229,69,58,.85)";
-      if(!route.full)ctx.setLineDash([4,4]);
+      if(!route.full)scDash(ctx,[4,4]);
       runs.forEach(function(run){
         if(run.length<2)return;
         ctx.beginPath();
         run.forEach(function(p,i){if(i===0)ctx.moveTo(p.x,p.y);else ctx.lineTo(p.x,p.y);});
         ctx.stroke();
       });
-      ctx.setLineDash([]);
+      scDash(ctx,[]);
       if(!route.full){
         // sparse/spotted-only trail - mark each known sighting too, since a
         // lone sighting (run length 1) wouldn't get a line at all otherwise
@@ -4989,8 +4992,8 @@ function drawBattleStream(box,rec,onMapSelect){
           // ring instead of a solid fill, so a stale sighting never reads as
           // "still visible right now". Never invented beyond the last real
           // sample: if there's no prior sample at all, nothing is drawn.
-          ctx.strokeStyle="rgba(229,69,58,.65)";ctx.lineWidth=1.5;ctx.setLineDash([2,2]);
-          ctx.beginPath();ctx.arc(q[0],q[1],rad,0,7);ctx.stroke();ctx.setLineDash([]);
+          ctx.strokeStyle="rgba(229,69,58,.65)";ctx.lineWidth=1.5;scDash(ctx,[2,2]);
+          ctx.beginPath();ctx.arc(q[0],q[1],rad,0,7);ctx.stroke();scDash(ctx,[]);
           var icon=vehicleIcon(tr.cls);
           if(icon&&icon.complete&&icon.naturalWidth){
             ctx.globalAlpha=.5;var s=rad*1.3;ctx.drawImage(icon,q[0]-s/2,q[1]-s/2,s,s);ctx.globalAlpha=1;
