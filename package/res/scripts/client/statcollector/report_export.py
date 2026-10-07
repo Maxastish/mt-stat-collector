@@ -153,6 +153,9 @@ def _make_plan():
         e2 = dict(e)
         e2["acc"] = accounts.norm(e.get("acc")) or accounts.UNKNOWN
         e2.pop("accName", None)   # names are in D.accounts; not repeated on every row
+        if e2.get("pts") is None:   # Натиск rating points: the keys are in the report only for battles that have them
+            e2.pop("pts", None)
+            e2.pop("rating", None)
         if id(e) in full_ids and e.get("ts"):
             path = storage.battle_file(e.get("file") or e.get("id"), base)
             ss = _stat_sig(path) if path else None

@@ -4563,7 +4563,7 @@ function battlesSummaryKpis(list){
     tile("Ср. урон","dmg",undefined,"damage")+tile("Ср. фраги","frags",undefined,"frags")+tile("Ср. ассист","assist",undefined,"assist")+
     winTile+tile("Ср. уровень боя","tier",1)+
     sumTile("Серебро","credits","credits")+xpTile()+sumTile("Боны","bonds","bonds")+
-    tile("Ср. WN8","wn8")+
+    tile("Ср. WN8","wn8")+ptsTile(list)+
   '</div>';
 }
 // Sessions are a break of >1h between battles, computed from the *entire*
@@ -4690,6 +4690,8 @@ function sessionStatsText(sess){
   var wr=Math.round(100*wins/n);
   var parts=[wr+"% побед","ср. урон "+(dmgN?num(Math.round(dmgSum/dmgN)):"—")];
   if(wn8N)parts.push("ср. WN8 "+num(Math.round(wn8Sum/wn8N)));
+  var ps=ptsStats(b);
+  if(ps)parts.push("Натиск "+ptsFmt(ps.sum)+" оч.");
   return parts.join(" · ");
 }
 function ruBattlesWord(n){
@@ -4967,6 +4969,27 @@ function btMarkInfo(e){
   return r;
 }
 function btDeltaColor(d){return d>0?"#4caf7d":d<0?"#e2604f":"var(--muted)";}
+// Натиск (comp7) rating points of a battle: e.pts = the change (+41 / -26), e.rating = the rating after the battle. The key
+// is missing on every other mode's battle (and on Натиск battles saved before the points were captured).
+function ptsFmt(v){return (v==null||isNaN(v))?"—":(v>0?"+":v<0?"-":"")+num(Math.abs(v));}
+function ptsCell(v){return (v==null||isNaN(v))?'':'<b style="color:'+btDeltaColor(v)+'">'+ptsFmt(v)+'</b>';}
+// sum of the points over a list of index entries + the rating after the newest of them; null when none has points
+function ptsStats(list){
+  var sum=0,n=0,rating=null,last=-1;
+  list.forEach(function(e){
+    if(e.pts==null||isNaN(e.pts))return;
+    sum+=e.pts;n++;
+    if(e.rating!=null&&(e.ts||0)>=last){last=e.ts||0;rating=e.rating;}
+  });
+  return n?{sum:sum,n:n,rating:rating}:null;
+}
+// the tile of a selection / the battle list: "" (no tile at all) when the selection has no Натиск points
+function ptsTile(list){
+  var r=ptsStats(list);
+  if(!r)return "";
+  return kpi("Натиск: очки",ptsFmt(r.sum),(r.rating!=null?"рейтинг: "+num(r.rating)+" · ":"")+r.n+" "+ruBattlesWord(r.n),btDeltaColor(r.sum));
+}
+var BT_HAS_PTS=(typeof IDX_ALL!=="undefined")&&IDX_ALL.some(function(e){return e.pts!=null;});
 function btMarkCell(e){
   var m=btMarkInfo(e);
   if(m.pct==null&&!m.marks)return '<span class="muted">—</span>';
@@ -5011,12 +5034,13 @@ var BT_COLS=[
   {id:"blocked",k:"blocked",title:"Заблок.",name:"Заблокировано",icon:"blocked",w:56,cell:function(e){return num(e.blocked);}},
   {id:"xp",k:"xp",title:"Опыт",icon:"xp",w:50,cell:function(e){return tankValCell(e.xp,e.wn8);}},
   {id:"wn8",k:"wn8",title:"WN8",w:46,cell:function(e){return wn8Cell(e.wn8);}},
+  {id:"pts",k:"pts",title:"Очки Н.",name:"Натиск: очки за бой",w:54,cell:function(e){return ptsCell(e.pts);}},
   {id:"credits",k:"credits",title:"Серебро",icon:"credits",w:70,cell:function(e){return num(e.credits);}},
   {id:"mastery",k:"mastery",title:"Знак",name:"Знак мастерства",w:40,cell:function(e){return masteryBadge(e.mastery,true);}},
   {id:"moe",k:"moe",title:"Отметка",name:"Отметка на орудии",w:120,cell:btMarkCell}
 ];
 // the gear (shared helper above): every column is configurable, the date column (the row's identity) cannot be hidden
-ccRegister("battles",BT_COLS.map(function(c){return {id:c.id,title:c.title,name:c.name,def:true,fixed:c.id==="date"};}),btColsChanged);
+ccRegister("battles",BT_COLS.map(function(c){return {id:c.id,title:c.title,name:c.name,def:c.id!=="pts"||BT_HAS_PTS,fixed:c.id==="date"};}),btColsChanged);
 // the columns the table draws NOW, in the user's order (saved order / hidden state on top of the BT_COLS defaults); while the
 // table is edited that is EVERY column (gf_battles.js reads this list for the cell weights of what is on screen)
 function btVisibleCols(){
@@ -5219,8 +5243,8 @@ function renderBattleView(id,highlightAid){
     wn8:function(){return kpi("WN8 за бой",p.wn8==null?"—":num(p.wn8),p.wn8==null?"нет в таблице WN8 (спец./коллекционный танк)":null,wn8Color(p.wn8));},
     // Натиск (comp7) rating points - bug report (2026-10-01, "в Натиске
     // не показываются очки"), only present on that mode's battles.
-    comp7:function(){return p.comp7?kpi("Натиск: очки",(p.comp7.ratingDelta>=0?"+":"")+num(p.comp7.ratingDelta),
-      "рейтинг: "+num(p.comp7.rating),p.comp7.ratingDelta>=0?"#4caf7d":"#e2604f"):"";},
+    comp7:function(){return p.comp7?kpi("Натиск: очки",ptsFmt(p.comp7.ratingDelta),
+      "рейтинг: "+num(p.comp7.rating),btDeltaColor(p.comp7.ratingDelta)):"";},
     mastery:function(){return kpi("Знак классности",masteryBadge(p.markOfMastery,false,true));},
     gunmark:function(){return kpi("Отметка на орудии",gmValue,gmSub);}
   };
@@ -6381,12 +6405,13 @@ var SUM_BLOCKS=[
 ];
 var SUM_ACCT_TILES=[
   {id:"wrAll",title:"% побед - всего"},{id:"wrMonth",title:"% побед - 30 дней"},{id:"wrSession",title:"% побед - сессия"},
-  {id:"wn8All",title:"WN8 - всего"},{id:"wn8Month",title:"WN8 - 30 дней"},{id:"wn8Session",title:"WN8 - сессия"}
+  {id:"wn8All",title:"WN8 - всего"},{id:"wn8Month",title:"WN8 - 30 дней"},{id:"wn8Session",title:"WN8 - сессия"},
+  {id:"ptsMonth",title:"Натиск: очки - 30 дней"},{id:"ptsSession",title:"Натиск: очки - сессия"}
 ];
 var SUM_SEL_TILES=[
   {id:"n",title:"Боёв"},{id:"wins",title:"Побед"},{id:"surv",title:"Выжил"},{id:"medals",title:"Наград в выборке"},
   {id:"dmg",title:"Ср. урон"},{id:"assist",title:"Ср. ассист"},{id:"credits",title:"Ср. серебро"},{id:"xp",title:"Ср. опыт"},
-  {id:"bonds",title:"Ср. боны"},{id:"wn8",title:"WN8 (ср. за бой)"}
+  {id:"bonds",title:"Ср. боны"},{id:"wn8",title:"WN8 (ср. за бой)"},{id:"pts",title:"Натиск: очки",name:"Натиск: очки (сумма за выборку)"}
 ];
 var SUM_MARK_TILES=[{id:"m4",title:"Мастер"},{id:"m3",title:"1 класс"},{id:"m2",title:"2 класс"},{id:"m1",title:"3 класс"}];
 var SUM_BUCKET_COLS=[
@@ -6423,6 +6448,11 @@ function sumRows(order,half){
 // cannot scroll it out of view)
 function sumHead(titleHtml,gearHtml){
   return '<div class="sum-hd"><h3>'+titleHtml+'</h3>'+(gearHtml||"")+'</div>';
+}
+function sumPtsTile(label,w){
+  if(!w||w.pts==null)return "";
+  var n=w.ptsBattles||0;
+  return kpi(label,ptsFmt(w.pts),n?n+" "+ruBattlesWord(n):null,btDeltaColor(w.pts));
 }
 function renderSummary(root){
   var list=applyFilters(IDX.slice());
@@ -6475,7 +6505,10 @@ function renderSummary(root){
     wrSession:function(){return kpi("% побед - сессия",pct(acc(S.session,"winRate")),acc(S.session,"battles")?acc(S.session,"battles")+" боёв":"—",wrColor(acc(S.session,"winRate")));},
     wn8All:function(){return kpi("WN8 - всего",acc(S.overall,"wn8")==null?"—":num(acc(S.overall,"wn8")),null,wn8Color(acc(S.overall,"wn8")));},
     wn8Month:function(){return kpi("WN8 - 30 дней",acc(S.month,"wn8")==null?"—":num(acc(S.month,"wn8")),null,wn8Color(acc(S.month,"wn8")));},
-    wn8Session:function(){return kpi("WN8 - сессия",acc(S.session,"wn8")==null?"—":num(acc(S.session,"wn8")),null,wn8Color(acc(S.session,"wn8")));}
+    wn8Session:function(){return kpi("WN8 - сессия",acc(S.session,"wn8")==null?"—":num(acc(S.session,"wn8")),null,wn8Color(acc(S.session,"wn8")));},
+    // Натиск points of the window (snapshot.py): no tile at all when the window has no battle with points
+    ptsMonth:function(){return sumPtsTile("Натиск: очки - 30 дней",S.month);},
+    ptsSession:function(){return sumPtsTile("Натиск: очки - сессия",S.session);}
     // Рейтинг WG (globalRating) removed from this tile (2026-10-01): it
     // came from lesta_api.py's own account/info fetch, which no longer
     // runs - snapshot.py's baseline+own-data redesign deliberately doesn't
@@ -6493,7 +6526,8 @@ function renderSummary(root){
     credits:function(){return kpi("Ср. серебро",n?num(cr/n):"—",null,null,"credits");},
     xp:function(){return kpi("Ср. опыт",n?num(xp/n):"—",n?"чистый "+num(xpc/n):null,tankAvgColor(wn8s,wn8n),"xp");},
     bonds:function(){return kpi("Ср. боны",n?num(bn/n):"—",null,null,"bonds");},
-    wn8:function(){return kpi("WN8 (ср. за бой)",wn8n?num(wn8s/wn8n):"—",wn8n+" боёв с оценкой",wn8Color(wn8n?wn8s/wn8n:null));}
+    wn8:function(){return kpi("WN8 (ср. за бой)",wn8n?num(wn8s/wn8n):"—",wn8n+" боёв с оценкой",wn8Color(wn8n?wn8s/wn8n:null));},
+    pts:function(){return ptsTile(list);}
   };
   var markTiles={
     m4:function(){return kpi("Мастер",num(mom[4]),null,MASTERY_COLOR[4]);},

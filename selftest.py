@@ -1514,6 +1514,53 @@ def main():
     check("storage: reindex_missing puts a battle file that index.json lost back", storage.reindex_missing() == 1
           and lost_id in [str(e["id"]) for e in storage.read_index()])
     check("storage: reindex_missing is a no-op when nothing is missing", storage.reindex_missing() == 0)
+    # ---- Натиск (comp7) rating points in the index: pts / rating (task N1) ----
+    import copy
+    from statcollector import report_export as _rx
+    nat = u"Натиск"
+    r_pts = copy.deepcopy(rec); r_pts["id"] = "9990001"
+    r_pts["map"]["modeName"] = nat; r_pts["personal"]["comp7"] = {"ratingDelta": -26, "rating": 2225, "qualBattleIndex": 0, "qualActive": False}
+    r_old = copy.deepcopy(rec); r_old["id"] = "9990002"
+    r_old["map"]["modeName"] = nat; r_old["personal"]["comp7"] = None      # a Натиск battle saved before the block existed
+    e_pts, e_old, e_rnd = storage._index_entry(r_pts, "x/a"), storage._index_entry(r_old, "x/b"), storage._index_entry(rec, "x/c")
+    check("pts: a Натиск battle's index entry carries the points and the rating after it",
+          e_pts.get("pts") == -26 and e_pts.get("rating") == 2225, (e_pts.get("pts"), e_pts.get("rating")))
+    check("pts: a Натиск battle without the block gets pts None (checked, nothing there), no rating",
+          "pts" in e_old and e_old["pts"] is None and "rating" not in e_old)
+    check("pts: an ordinary battle's entry has neither key", "pts" not in e_rnd and "rating" not in e_rnd)
+    # backfill: an old index (no pts key) + the battle files -> only pts / rating are added
+    month_dir = storage.paths.battles_dir("2026-09")
+    p1 = os.path.join(month_dir, "9990001.json.gz"); p2 = os.path.join(month_dir, "9990002.json.gz")
+    storage._write_battle_file(p1, r_pts); storage._write_battle_file(p2, r_old)
+    old_entries = []
+    for r_, rel_ in ((r_pts, "2026-09/9990001.json.gz"), (r_old, "2026-09/9990002.json.gz")):
+        e_ = storage._index_entry(r_, rel_)
+        e_.pop("pts", None); e_.pop("rating", None)       # how an index written before this field looks
+        old_entries.append(e_)
+    idx_now = storage.read_index()
+    storage._write_json(storage.paths.index_file(), idx_now + old_entries)
+    got = storage.backfill_points()
+    idx_after = dict((str(e["id"]), e) for e in storage.read_index())
+    check("pts: backfill_points fills pts / rating from the battle file, touching nothing else",
+          got == 1 and idx_after["9990001"].get("pts") == -26 and idx_after["9990001"].get("rating") == 2225
+          and idx_after["9990001"]["dmg"] == old_entries[0]["dmg"], got)
+    check("pts: backfill marks a Натиск battle without the block as checked (pts None), no rating",
+          "pts" in idx_after["9990002"] and idx_after["9990002"]["pts"] is None and "rating" not in idx_after["9990002"])
+    check("pts: backfill leaves the other battles' entries as they were",
+          all("pts" not in e for i_, e in idx_after.items() if i_ not in ("9990001", "9990002")))
+    check("pts: a second backfill has nothing to do", storage.backfill_points() == 0)
+    rows = dict((str(e["id"]), e) for e in _rx._make_plan()["index"])
+    check("pts: report rows keep pts / rating only where there are points",
+          rows["9990001"].get("pts") == -26 and rows["9990001"].get("rating") == 2225
+          and "pts" not in rows["9990002"] and "rating" not in rows["9990002"] and "pts" not in rows[str(rec["id"])])
+    from statcollector import snapshot as _sn
+    w_all = _sn._own_totals_since(0)
+    check("pts: snapshot window sums the points of its battles (the key is absent without points)",
+          w_all.get("pts") == -26 and w_all.get("ptsBattles") == 1 and _sn._window_block(w_all).get("pts") == -26)
+    check("pts: a window without points has no pts keys", "pts" not in _sn._window_block(
+          {"battles": 2, "wins": 1, "damage_dealt": 10, "wn8": None}))
+    storage._write_json(storage.paths.index_file(), idx_now)   # back to the state the following checks expect
+    os.remove(p1); os.remove(p2)
     with open(storage.paths.index_file(), "wb") as fh:
         fh.write(b"{not json")
     ok, val = storage._read_json_retry(storage.paths.index_file())

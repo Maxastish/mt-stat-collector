@@ -132,6 +132,7 @@ def _own_totals_since(ts_from, acc=None, index=None):
     (wn8Sum/wn8Count), not damage-weighted."""
     acc = accounts.norm(acc) or accounts.default_id()
     battles = wins = damage = wn8_sum = wn8_count = 0
+    pts_sum = pts_count = 0
     for e in _entries(acc, index):
         if (e.get("ts") or 0) < ts_from:
             continue
@@ -142,22 +143,33 @@ def _own_totals_since(ts_from, acc=None, index=None):
         if e.get("wn8") is not None:
             wn8_sum += e["wn8"]
             wn8_count += 1
-    return {
+        if e.get("pts") is not None:   # Натиск rating points (storage.py index entry)
+            pts_sum += e["pts"]
+            pts_count += 1
+    out = {
         "battles": battles, "wins": wins, "damage_dealt": damage,
         "wn8": round(wn8_sum / float(wn8_count), 1) if wn8_count else None,
     }
+    if pts_count:   # the keys exist only when the window has Натиск battles with points
+        out["pts"] = pts_sum
+        out["ptsBattles"] = pts_count
+    return out
 
 
 def _window_block(totals):
     if not totals["battles"]:
         return None
     b = totals["battles"]
-    return {
+    out = {
         "battles": b,
         "winRate": round(100.0 * totals["wins"] / b, 2),
         "avgDamage": round(float(totals["damage_dealt"]) / b, 1) if totals["damage_dealt"] else None,
         "wn8": totals["wn8"],
     }
+    if totals.get("pts") is not None:   # only when the window has Натиск battles with points
+        out["pts"] = totals["pts"]
+        out["ptsBattles"] = totals.get("ptsBattles") or 0
+    return out
 
 
 def summary(account_id=None, index=None):

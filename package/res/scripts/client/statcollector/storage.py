@@ -218,6 +218,18 @@ def _index_entry(record, rel):
     return e
 
 
+_NATISK = u"Натиск"   # modeName of the comp7 queue (results._GAMEPLAY_RU)
+
+
+def _comp7_fields(record):
+    """(pts, rating) of a Натиск battle: the rating-points delta of the battle and the rating after it, or (None, None)
+    when the record has no comp7 block (not a Натиск battle, or saved before the block was captured)."""
+    c = (record.get("personal") or {}).get("comp7")
+    if not isinstance(c, dict) or c.get("ratingDelta") is None:
+        return None, None
+    return c.get("ratingDelta"), c.get("rating")
+
+
 def _index_entry_base(record, rel):
     p = record.get("personal", {})
     veh = p.get("vehicle", {})
@@ -268,6 +280,12 @@ def _index_entry_base(record, rel):
         # other players), so this stays a bare number until one's confirmed.
         "server": record.get("peripheryID"),
     }
+    pts, rating = _comp7_fields(record)
+    if pts is not None:
+        out["pts"] = pts          # Натиск rating points of the battle (+41 / -26) and the rating after it
+        out["rating"] = rating
+    elif out["modeName"] == _NATISK:
+        out["pts"] = None         # "looked, there is none" - backfill_points() does not re-read this file at every start
     if record.get("accGuess"):
         out["accGuess"] = True   # the owner was not in the record: the logged-in account was assumed
     if not out["accName"]:
@@ -311,6 +329,7 @@ def reindex_missing():
                     bid = fn[:-len(".json.gz")]
                     if bid not in known:
                         found.append((month + "/" + fn, bid))
+        backfill_points()   # older Натиск entries get their rating points (does not count as "added")
         added = 0
         for rel, bid in found:
             record = _read_battle_file(os.path.join(base, rel.replace("/", os.sep)))
@@ -324,6 +343,47 @@ def reindex_missing():
     except Exception:
         logs.exception("storage: reindex_missing failed")
         return 0
+
+
+def backfill_points():
+    """Fill ``pts`` / ``rating`` of the Натиск entries that predate the fields (the key is missing) from their battle
+    files. Entries whose file has no comp7 block (saved before it was captured) or is gone get ``pts: None`` so they
+    are not read again. Only those keys are touched; the index is rewritten only when something was filled. Returns the
+    number of entries that got real points."""
+    try:
+        idx = read_index()
+        todo = [e for e in idx if e.get("modeName") == _NATISK and "pts" not in e]
+        if not todo:
+            return 0
+        base = paths.sub("battles")
+        got = 0
+        for e in todo:
+            record = None
+            fp = battle_file(e.get("file") or e.get("id"), base)
+            if fp:
+                record = _read_battle_file(fp)
+            pts, rating = _comp7_fields(record or {})
+            e["pts"] = pts
+            if pts is not None:
+                e["rating"] = rating
+                got += 1
+        # re-read right before the write: a battle saved meanwhile must not be lost; patch by id
+        ok, fresh = _read_json_retry(paths.index_file())
+        if not ok or not isinstance(fresh, list):
+            return 0
+        by_id = dict((str(e.get("id")), e) for e in todo)
+        for e in fresh:
+            t = by_id.get(str(e.get("id")))
+            if t is not None and "pts" not in e:
+                e["pts"] = t["pts"]
+                if "rating" in t:
+                    e["rating"] = t["rating"]
+        if _write_json(paths.index_file(), fresh):
+            logs.note("storage: Natisk points backfilled for {0} of {1} battles", got, len(todo))
+            return got
+    except Exception:
+        logs.exception("storage: backfill_points failed")
+    return 0
 
 
 def read_index():

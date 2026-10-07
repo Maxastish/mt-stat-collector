@@ -105,6 +105,7 @@ check('class icon size is ONE variable used in longhands', /\.cls-icon\{[^}]*wid
   check('battle-list cell helpers found in the dashboard script', a > 0 && b > a);
   const sb = { MOE: [{ tank: 't', ts: 100, damageRating: 50 }, { tank: 't', ts: 300, damageRating: 51.5 }],
     IDX: [{ id: 'a', tank: 't', ts: 150 }, { id: 'b', tank: 't', ts: 200 }, { id: 'c', tank: 't', ts: 400, battleType: 'Случайный бой' }],
+    IDX_ALL: [{ id: 'p', pts: 5 }], kpi: (l, v, sub, col) => '[kpi ' + l + '|' + v + '|' + sub + '|' + col + ']', ruBattlesWord: n => 'b',
     num: n => String(n), esc: s => String(s), roman: s => s, classBadge: s => '', nationFlag: s => '', masteryBadge: s => '', wn8Cell: s => '', tankValCell: s => s,
     partialMark: () => '', battleTypeSuffix: () => '', statIcon: () => '', CLASS_COLOR: {}, classFill: () => '',
     marksFromPct: x => x >= 95 ? 3 : x >= 85 ? 2 : x >= 65 ? 1 : 0, gunMarksIcon: (n, nat) => '[gm' + n + ']', prevGunMarks: () => 1,
@@ -113,7 +114,7 @@ check('class icon size is ONE variable used in longhands', /\.cls-icon\{[^}]*wid
   vm.createContext(sb);
   const ca = big.indexOf('// ---- configurable columns (in-place editor)'), cb = big.indexOf('// ---- end configurable columns ----');
   check('configurable-columns block found in the dashboard script', ca > 0 && cb > ca);
-  vm.runInContext(big.slice(ca, cb) + big.slice(a, b) + '\nthis.__t={btDate,btResult,btMarkInfo,btMarkCell,BT_COLS,btVisibleCols,ccSetShown,ccMove,ccReset};', sb);
+  vm.runInContext(big.slice(ca, cb) + big.slice(a, b) + '\nthis.__t={btDate,btResult,btMarkInfo,btMarkCell,BT_COLS,btVisibleCols,ccSetShown,ccMove,ccReset,ptsFmt,ptsCell,ptsStats,ptsTile,btDeltaColor};', sb);
   const T = sb.__t, y = new Date().getFullYear();
   check('battle list date: dd.mm hh:mm, year only when not the current one',
     T.btDate(new Date(y, 9, 6, 12, 13).getTime() / 1000) === '06.10 12:13' && T.btDate(new Date(2020, 0, 2, 3, 4).getTime() / 1000) === '02.01.20 03:04');
@@ -140,6 +141,29 @@ check('class icon size is ONE variable used in longhands', /\.cls-icon\{[^}]*wid
   check('game build: flex weights follow the visible / reordered columns', f2.children.every((c, i) => c.style.flex === vis[i].w + ' 1 0') && s2.children[0].style.flex === vis.reduce((x, c) => x + c.w, 0) + ' 1 0', f2.children.map(c => c.style.flex).join());
   T.ccReset('battles');
   check('gear: reset restores the full default list', T.btVisibleCols().map(c => c.id).join() === T.BT_COLS.map(c => c.id).join());
+  // Натиск points (comp7): the column, the formatting and the sums
+  const ptsCol = T.BT_COLS.find(c => c.id === 'pts');
+  check('pts: the column exists, sorts by e.pts, shown by default when the data has points', !!ptsCol && ptsCol.k === 'pts' && T.btVisibleCols().some(c => c.id === 'pts'));
+  check('pts: cell is green for +, red for -, empty without points', /#4caf7d[^>]*>\+41</.test(ptsCol.cell({ pts: 41 })) && /#e2604f[^>]*>-26</.test(ptsCol.cell({ pts: -26 })) && ptsCol.cell({}) === '' && ptsCol.cell({ pts: null }) === '', ptsCol.cell({ pts: -26 }));
+  check('pts: format +N / -N / 0', T.ptsFmt(41) === '+41' && T.ptsFmt(-26) === '-26' && T.ptsFmt(0) === '0' && T.ptsFmt(null) === '—');
+  const L = [{ pts: 41, rating: 2200, ts: 10 }, { pts: -26, rating: 2174, ts: 20 }, { ts: 30 }, { pts: 10, rating: 2184, ts: 25 }];
+  const ps = T.ptsStats(L);
+  check('pts: sum over the list, rating after the NEWEST battle with points, battles without points ignored', ps && ps.sum === 25 && ps.n === 3 && ps.rating === 2184, JSON.stringify(ps));
+  check('pts: nothing summed without points', T.ptsStats([{ ts: 1 }, { pts: null }]) === null && T.ptsTile([{ ts: 1 }]) === '');
+  check('pts: tile = sum, latest rating, battles, delta colour', /\[kpi Натиск: очки\|\+25\|рейтинг: 2184 · 3 b\|#4caf7d\]/.test(T.ptsTile(L)), T.ptsTile(L));
+  // the Сводка window tile (snapshot.py: S.session / S.month carry pts / ptsBattles only when there are points)
+  {
+    const sb2 = Object.assign({}, { kpi: sb.kpi, ruBattlesWord: sb.ruBattlesWord, num: sb.num, ptsFmt: T.ptsFmt, btDeltaColor: T.btDeltaColor }); vm.createContext(sb2);
+    vm.runInContext(big.slice(big.indexOf('function sumPtsTile'), big.indexOf('function renderSummary')) + ';\nthis.f=sumPtsTile;', sb2);
+    check('pts: window tile shows the sum, none without points', /\|-30\|2 b\|#e2604f\]/.test(sb2.f('Натиск: очки - сессия', { battles: 5, pts: -30, ptsBattles: 2 })) && sb2.f('x', { battles: 5 }) === '' && sb2.f('x', undefined) === '');
+  }
+  // no Натиск points in the data: the column is OFF by default (and can be switched on)
+  {
+    const sb3 = Object.assign({}, sb, { IDX_ALL: [{ id: 'q', pts: null }, { id: 'r' }] }); delete sb3.__t; vm.createContext(sb3);
+    vm.runInContext(big.slice(ca, cb) + big.slice(a, b) + '\nthis.__t={BT_COLS,btVisibleCols,ccSetShown};', sb3);
+    const ids = () => sb3.__t.btVisibleCols().map(c => c.id);
+    check('pts: hidden by default when no battle has points; the gear can show it', !ids().includes('pts') && ids().length === sb3.__t.BT_COLS.length - 1 && (sb3.__t.ccSetShown('battles', 'pts', true), ids().includes('pts')));
+  }
 }
 // configurable columns (gear, task 11): the pure state logic of the shared helper, run from the dashboard's own source
 {
