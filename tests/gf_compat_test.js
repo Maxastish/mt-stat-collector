@@ -946,5 +946,155 @@ check('maps css: dot ring is a border (box-shadow is dropped), tooltip is a body
     !/\.(soc|seg)[^{]*\{[^}]*(box-shadow|filter|grid|inset)/.test(rawCss2));
 }
 
+// ---- gf_font.js (Wave 9 C2): the opt-in symbol font. Everything below runs against a FAKE document / store / timers - it proves the
+// state machine (default off, marker, verification, fallbacks, self-switch-off), NOT that the Cohtml engine can load a font.
+{
+  const FS = GF.fontSym, S = FS._state;
+  const base = path.join(root, 'package/res/gui/gameface/mods/StatCollector');
+  const fontSrc = fs.readFileSync(path.join(base, 'gf_font.js'), 'utf-8');
+  const ttf = fs.readFileSync(path.join(root, 'package/res/statcollector_data/symbols.ttf'));
+  // the font file: a TrueType file, small, and its cmap holds exactly the characters gf_font.js claims (cmap format 4 read by hand)
+  const u16 = o => ttf.readUInt16BE(o), u32 = o => ttf.readUInt32BE(o);
+  let cmapOff = 0; for (let i = 0; i < u16(4); i++) { const o = 12 + i * 16; if (ttf.toString('latin1', o, o + 4) === 'cmap') cmapOff = u32(o + 8); }
+  const inFont = new Set();
+  for (let i = 0; i < u16(cmapOff + 2); i++) {
+    const so = cmapOff + u32(cmapOff + 4 + i * 8 + 4), plat = u16(cmapOff + 4 + i * 8);
+    if (u16(so) !== 4 || plat !== 3) continue;
+    const segs = u16(so + 6) / 2, endO = so + 14, startO = endO + segs * 2 + 2;
+    for (let s = 0; s < segs; s++) { const a = u16(startO + s * 2), b = u16(endO + s * 2); if (a === 0xFFFF) continue; for (let c = a; c <= b; c++) inFont.add(String.fromCharCode(c)); }
+  }
+  check('symbols.ttf: a TrueType file of a few KB (a subset, not a whole font)', ttf.readUInt32BE(0) === 0x00010000 && ttf.length > 2000 && ttf.length < 50 * 1024, ttf.length);
+  check('symbols.ttf: carries exactly the characters gf_font.js claims (COVERED)', [...inFont].sort().join('') === FS.COVERED.split('').sort().join(''), [...inFont].map(c => c.charCodeAt(0).toString(16)).join());
+  const mk = fs.readFileSync(path.join(root, 'tools/make_symbols_font.py'), 'utf-8');
+  const mkCps = (/CODEPOINTS = \[([^\]]*)\]/.exec(mk) || [0, ''])[1].match(/0x[0-9A-Fa-f]+/g) || [];
+  check('tools/make_symbols_font.py: the codepoint list equals COVERED', mkCps.map(h => String.fromCharCode(parseInt(h, 16))).sort().join('') === FS.COVERED.split('').sort().join(''));
+  check('every covered character is one that gf_compat.js really replaces (no useless glyphs in the file)', FS.COVERED.split('').every(c => GF.glyphText(c) !== c));
+  const ttfUtf16 = [...Array(ttf.length >> 1)].map((_, i) => String.fromCharCode(u16(i * 2))).join('');
+  const ttfAscii = ttf.toString('latin1').replace(/\0/g, '');
+  check('symbols.ttf: renamed (no Bitstream / Vera in a family name) and still carries the copyright notice (licence condition)',
+    /SCSym/.test(ttfUtf16) && /Copyright \(c\) 2003 by Bitstream/.test(ttfUtf16) && !/DejaVu Sans|Bitstream Vera Sans/.test(ttfUtf16 + ttfAscii));
+  check('late css: @font-face from the given url + one .gf-fs rule, nothing else (no empty rule, shadow, filter, unicode-range)',
+    FS.fontCss('http://h/t/font/symbols.ttf') === '@font-face{font-family:"SCSym";src:url("http://h/t/font/symbols.ttf") format("truetype")}\n.gf-fs{font-family:"SCSym"}');
+  check('gf_font.js: none of the crash-list constructs (MutationObserver, shadows, filters, fetch, XHR, Element.remove, border-image)', !/MutationObserver|box-shadow|filter\s*:|fetch\(|XMLHttpRequest|\.remove\(\)|border-image/.test(fontSrc.replace(/\/\/.*$/gm, '')));
+  check('gf_font.js is loaded by StatCollector.html AFTER gf_compat.js (GF.glyphs reads GF.fontSym lazily)', pageHtml.indexOf('gf_compat.js') < pageHtml.indexOf('gf_font.js'));
+
+  // fake environment
+  const saved = { doc: global.document, st: global.__scStore, base: global.__SC_BASE, to: global.setTimeout, log: global.__scLog, ref: global.scSettingsRefresh };
+  let timers = [], worldFont = true, worldFallback = true, refreshed = 0;
+  const flush = (n) => { let i = 0; while (timers.length && (n === undefined || i < n)) { timers.shift().fn(); i++; } };
+  global.setTimeout = (fn, ms) => { timers.push({ fn, ms }); return timers.length; };
+  global.scSettingsRefresh = () => { refreshed++; };
+  const rootStyle = { _v: {}, getPropertyValue(k) { return this._v[k] || ''; }, setProperty(k, v) { this._v[k] = v; }, removeProperty(k) { delete this._v[k]; } };
+  const textOf = el => (el.children[0] && el.children[0].text) || '';
+  const widthOf = el => {
+    const t = textOf(el); if (!t) return 0;
+    const inFam = el.style.fontFamily === 'SCSym' || (!el.style.fontFamily && worldFallback && /SCSym/.test(rootStyle._v['--font-body'] || ''));
+    return inFam && worldFont ? 31 + (t.charCodeAt(0) % 5) : 24;       // 24 = the engine's missing-glyph box
+  };
+  const mkNode = tag => {
+    const el = { nodeType: 1, tag, style: {}, children: [], parentNode: null, text: '',
+      appendChild(c) { c.parentNode = el; el.children.push(c); return c; },
+      removeChild(c) { el.children = el.children.filter(x => x !== c); c.parentNode = null; return c; },
+      querySelector(sel) { return el._card && sel === '.card' ? {} : null; } };
+    Object.defineProperty(el, 'offsetWidth', { get() { return widthOf(el); } });
+    return el;
+  };
+  const fakeDoc = () => ({ head: mkNode('head'), body: mkNode('body'), documentElement: { style: rootStyle }, createElement: mkNode,
+    createTextNode: t => ({ nodeType: 3, text: t }), getElementById: () => null });
+  const newStore = init => { const d = Object.assign({}, init || {}); return { d, getItem: k => (k in d ? d[k] : null), setItem: (k, v) => { d[k] = String(v); }, removeItem: k => { delete d[k]; } }; };
+  const blank = { decided: false, armed: false, on: false, tripped: false, phase: 'off', ready: false, stackOk: false, why: '', probe: null, oldStack: null, styleEl: null, armTimer: null };
+  const reset = (init) => {
+    timers = []; refreshed = 0; worldFont = true; worldFallback = true; rootStyle._v = {};
+    Object.assign(S, blank);
+    global.document = fakeDoc(); global.__scStore = newStore(init); global.__SC_BASE = 'http://127.0.0.1:1/t/';
+  };
+  const card = () => { const r = mkNode('div'); r._card = true; return r; };
+  const heads = () => global.document.head.children;
+  const sample = '<i>▼ ▲ ▶ ● ★ ✕ ⋮ −</i><b>⏸</b><u>👍</u>';
+
+  // 1. default: OFF - nothing is written, nothing is inserted, the stand-ins stay
+  reset();
+  GF.areas.font.post(card()); flush();
+  check('font: default OFF - no style, no store write, no marker; stand-ins unchanged', heads().length === 0 && Object.keys(global.__scStore.d).length === 0 && S.phase === 'off' && !FS.ready() &&
+    (GF.html(sample).match(/gf-sym/g) || []).length === 5 && GF.html(sample).indexOf('gf-fs') < 0 && GF.glyphText('▼ 👍') === 'v +', JSON.stringify(Object.keys(global.__scStore.d)) + GF.html(sample));
+  reset(); GF.areas.font.post(mkNode('div'));
+  const noCard = timers.length;
+  GF.areas.font.post(card());
+  check('font: the late work waits for the first render (a root without .card arms nothing, the first .card schedules one timer at 1500 ms)', noCard === 0 && timers.length === 1 && timers[0].ms === 1500);
+
+  // 2. ON: marker first, style second, clear after verification
+  reset({ sc_font_symbols: '1' });
+  GF.areas.font.post(card()); flush(1);                // arm()
+  check('font: ON - the pending marker is written BEFORE the style exists (and the style waits for it to reach the disk)', global.__scStore.d.sc_font_pending === '1' && heads().length === 0 && S.phase === 'loading' && timers[0].ms === 600, S.phase);
+  flush(1);                                            // insertAndLoad()
+  const stEl = heads()[0];
+  check('font: the late style is the @font-face from the loopback server; marker still set; glyphs still the stand-ins until verified',
+    heads().length === 1 && stEl.id === 'gf-font-late' && /url\("http:\/\/127\.0\.0\.1:1\/t\/font\/symbols\.ttf"\)/.test(stEl.textContent) && global.__scStore.d.sc_font_pending === '1' && !FS.ready() && GF.html('<i>▼</i>').indexOf('gf-sym') > 0);
+  flush();
+  const d1 = global.__scStore.d;
+  check('font: verified by measured widths -> ready, marker cleared, switch stays on', S.phase === 'ready' && FS.ready() && !('sc_font_pending' in d1) && d1.sc_font_symbols === '1' && S.probe.differ === 5 && refreshed > 0, S.phase + ' ' + S.why);
+  const gh = GF.html(sample);
+  check('font: ready - covered characters become <span class="gf-fs">; pause (not in the font) and thumbs keep their stand-ins',
+    (gh.match(/<span class="gf-fs">/g) || []).length === 8 && gh.indexOf('<span class="gf-fs">▼</span>') >= 0 && (gh.match(/gf-sym/g) || []).length === 1 && />\+<\/u>/.test(gh) && gh.indexOf('⏸') < 0, gh);
+  check('font: the page font stacks get ,"SCSym" at the END; the fallback works -> plain text keeps the symbol, thumbs stay +',
+    /^"Segoe UI",Roboto,system-ui,sans-serif,"SCSym"$/.test(rootStyle._v['--font-body']) && /,"SCSym"$/.test(rootStyle._v['--font-head']) && S.stackOk && GF.glyphText('Дата ▼ 👍') === 'Дата ▼ +' && GF.glyphText('⏸') === '||', JSON.stringify(rootStyle._v) + GF.glyphText('Дата ▼ 👍'));
+  check('font: the measuring box is gone again', global.document.body.children.length === 0);
+  const off = FS.set(false);
+  check('font: switching off while in use is stored and needs F10 again; switching on again re-arms nothing while ready', off.reload === true && global.__scStore.d.sc_font_symbols === '0' && FS.set(true).reload === false && global.__scStore.d.sc_font_symbols === '1' && timers.length === 0);
+
+  // 3. the engine does not fall through the stack -> plain text stays ASCII, the stacks are restored
+  reset({ sc_font_symbols: '1' }); worldFallback = false;
+  GF.areas.font.post(card()); flush();
+  check('font: no stack fallback in the engine - markup uses the font, plain text keeps ASCII, stacks restored', S.phase === 'ready' && !S.stackOk && GF.glyphText('▼') === 'v' && GF.html('<i>▼</i>').indexOf('gf-fs') > 0 && !rootStyle._v['--font-body'] && !rootStyle._v['--font-head'], JSON.stringify(rootStyle._v));
+
+  // 4. the engine ignores the font -> style removed, stand-ins stay, marker cleared (the page is alive)
+  reset({ sc_font_symbols: '1' }); worldFont = false;
+  GF.areas.font.post(card()); flush();
+  check('font: the engine did not apply the font -> noeffect, style removed, stand-ins stay, marker cleared', S.phase === 'noeffect' && heads().length === 0 && !FS.ready() && !('sc_font_pending' in global.__scStore.d) &&
+    GF.html('<i>▼</i>').indexOf('gf-sym') > 0 && GF.glyphText('▼') === 'v' && global.__scStore.d.sc_font_symbols === '1', S.phase);
+
+  // 5. SAFETY NET: the marker survived a start -> the switch turns itself off, nothing is loaded
+  reset({ sc_font_symbols: '1', sc_font_pending: '1' });
+  GF.areas.font.post(card()); flush();
+  const d2 = global.__scStore.d;
+  check('font: marker still set at the next start -> switch off, tripped note, marker gone, NOTHING loaded', S.phase === 'tripped' && d2.sc_font_symbols === '0' && d2.sc_font_tripped === '1' && !('sc_font_pending' in d2) && heads().length === 0 && !FS.ready() && FS.info().tripped === true, JSON.stringify(d2));
+  reset({ sc_font_symbols: '0', sc_font_tripped: '1' });
+  GF.areas.font.post(card()); flush();
+  check('font: a later start stays off (the tripped note remains until the user switches it on again)', S.phase === 'off' && heads().length === 0 && global.__scStore.d.sc_font_tripped === '1' && FS.info().tripped === true);
+  const onAgain = FS.set(true);
+  check('font: switching on again clears the tripped note and starts a fresh attempt (marker first)', onAgain.ok && !('sc_font_tripped' in global.__scStore.d) && global.__scStore.d.sc_font_symbols === '1' && global.__scStore.d.sc_font_pending === '1' && S.phase === 'loading');
+  flush();
+  check('font: ... which can succeed live from the panel switch', S.phase === 'ready' && !('sc_font_pending' in global.__scStore.d));
+
+  // 6. no loopback address / no store -> an error state, never an exception, stand-ins stay
+  reset({ sc_font_symbols: '1' }); global.__SC_BASE = '';
+  GF.areas.font.post(card()); flush();
+  check('font: no loopback address -> error state, marker cleared, nothing inserted', S.phase === 'error' && !('sc_font_pending' in global.__scStore.d) && heads().length === 0 && !FS.ready());
+  reset(); global.__scStore = undefined;
+  check('font: without a store set() refuses and info() does not throw', FS.set(true).ok === false && FS.info().phase === 'off');
+
+  // 7. the dashboard's settings section
+  const ds = scripts.join('\n'), fa = ds.indexOf('function fontSecHtml'), fb = ds.indexOf('scSettingsRegister({id:"font"');
+  check('settings panel: section "font" is registered next to scale / logos', fa > 0 && fb > fa);
+  const fsb = { window: {}, esc: s => String(s), scSettingsRefresh() {}, document: {} };
+  vm.createContext(fsb);
+  vm.runInContext(ds.slice(fa, fb) + '\nthis.__f={fontSecHtml,fontSecBind};', fsb);
+  const secH = () => fsb.__f.fontSecHtml();
+  check('panel: plain browser -> a note, no switch', /только в игре/.test(secH()) && secH().indexOf('data-fontsym') < 0);
+  fsb.window.GF = { fontSym: { info: () => ({ on: false, phase: 'off' }), set() {} } };
+  fsb.GF = fsb.window.GF;
+  const ph = secH();
+  check('panel: off -> two chips (выкл. is the lit one), default text says nothing is loaded', /class="chip on" data-fontsym="0"/.test(ph) && /class="chip" data-fontsym="1"/.test(ph) && /не загружается/.test(ph), ph);
+  fsb.window.GF.fontSym.info = () => ({ on: false, phase: 'tripped', tripped: true });
+  check('panel: the tripped state explains the self-switch-off', /Выключен автоматически/.test(secH()));
+  fsb.window.GF.fontSym.info = () => ({ on: true, phase: 'ready', ready: true, stackOk: true });
+  check('panel: ready -> вкл. lit, "работает"', /class="chip on" data-fontsym="1"/.test(secH()) && /Шрифт работает/.test(secH()));
+  fsb.window.GF.fontSym.info = () => ({ on: true, phase: 'noeffect' });
+  check('panel: noeffect -> says the engine ignored the font', /не применил/.test(secH()));
+
+  global.document = saved.doc; global.__scStore = saved.st; global.__SC_BASE = saved.base; global.setTimeout = saved.to; global.__scLog = saved.log; global.scSettingsRefresh = saved.ref;
+  if (saved.doc === undefined) delete global.document; if (saved.st === undefined) delete global.__scStore; if (saved.base === undefined) delete global.__SC_BASE; if (saved.ref === undefined) delete global.scSettingsRefresh; if (saved.log === undefined) delete global.__scLog;
+  Object.assign(S, blank);
+}
 if (fails.length) { console.log('FAIL\n  ' + fails.join('\n  ')); process.exit(1); }
 console.log('OK ' + rules.length + ' css rules, ' + Object.keys(GF.grids).length + ' grids');
