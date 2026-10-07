@@ -20,9 +20,9 @@ const sb = {
   esc: (s) => String(s), num: (v) => String(v),
 };
 vm.createContext(sb);
-const src = grabLine(/var VIEW=\{[^\n]*\n/) + grabFn('viewMounted') + grabFn('viewMark') + grabFn('viewPart') +
+const src = grabLine(/var VIEW=\{[^\n]*\n/) + grabFn('viewMounted') + grabFn('viewBarIn') + grabFn('viewMark') + grabFn('viewPart') +
   'var FB_SIG="",FB_TANKS="";\n' + grabFn('filtersSig') + grabFn('playersSig') + grabFn('mtTip') +
-  '\nthis.__v={VIEW,viewMounted,viewMark,viewPart,filtersSig,playersSig,mtTip,getSig:()=>FB_SIG};';
+  '\nthis.__v={VIEW,viewMounted,viewBarIn,viewMark,viewPart,filtersSig,playersSig,mtTip,getSig:()=>FB_SIG};';
 let V = null;
 try { vm.runInContext(src, sb); V = sb.__v; } catch (e) { check('view helper source loads', false, String(e)); }
 if (V) {
@@ -41,6 +41,10 @@ if (V) {
   check('bar detached from #main (innerHTML replaced by another page) -> not mounted', !V.viewMounted('battles'));
   const bar2 = node('f-bar', main);
   check('a NEW bar node with the same id is not the mounted shell (identity, not id)', !V.viewMounted('battles') && bar2 !== V.VIEW.bar);
+  // the Сводка edit mode puts the filter bar into the wrapper of its block (a child of #main): still the same shell
+  const wrap = { id: 'w', parentNode: main, getAttribute: (k) => k === 'data-cc-place' ? 'sum_blocks' : null }, plain = { id: 'p', parentNode: main, getAttribute: () => null };
+  const inWrap = { id: 'f-bar', parentNode: wrap }, inPlain = { id: 'f-bar', parentNode: plain };
+  check('viewBarIn: the bar inside an edit-mode block wrapper counts as being in #main, inside any other node it does not', V.viewBarIn(inWrap, main) && !V.viewBarIn(inPlain, main) && !V.viewBarIn({ parentNode: null }, main) && !V.viewBarIn(null, main));
   V.viewMark('summary', 'filters|byMap+byTier', 'f-bar');
   check('summary shell with a row structure', V.viewMounted('summary', 'filters|byMap+byTier') && !V.viewMounted('summary', 'filters'));
   V.viewMark('players', 'n|c|t', 'pl-bar');
