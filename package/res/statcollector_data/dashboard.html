@@ -1779,6 +1779,14 @@ function scaleSecBind(root){
   }
 }
 scSettingsRegister({id:"scale",title:"Масштаб",html:scaleSecHtml,bind:scaleSecBind});
+// section "Логотипы" (B2): look of the five social buttons in the page header; the click handling is the delegated listener
+// logoStyleBind, so only the markup is needed here. The in-game page hides the header buttons (the mod opens only kttc.ru / tanki.su).
+scSettingsRegister({id:"logos",title:"Логотипы соцсетей",
+  html:function(){
+    if(window.GF)return '<div class="set-note">В игре кнопки соцсетей скрыты (мод открывает во внешнем браузере только kttc.ru и tanki.su). Вид логотипов (Ч/Б, моно, цвета) настраивается на странице статистики в браузере.</div>';
+    return logoStyleControlHtml()+'<div class="set-note">Ч/Б - белые, моно - в цвет кнопок, цвета - оригинальные цвета сервисов.</div>';
+  },
+  bind:function(){logoStyleBind();}});
 // ---- end settings panel ----
 // ---- configurable columns (gear) ----------------------------------------------------------------------------
 // ONE shared "show / hide + reorder" machinery for every place that lists fields (a table's columns, a block row's
