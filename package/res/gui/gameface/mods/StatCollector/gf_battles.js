@@ -29,7 +29,21 @@
   }
   GF.areas.battles = {
     css: [
-      // '.example{display:block}',
+      // ---- filter chips like the site (B2) ----
+      // gf_compat's `.chip{display:block}` comes after `.gf-flow{display:flex}` (same specificity) and made the class / nation
+      // chips (icon + text) block boxes: an explicit flex row, with higher specificity, puts the icon / flag beside the label
+      '.chip.chip-class,.chip.chip-nation{display:flex;flex-direction:row;flex-wrap:nowrap;align-items:center}',
+      '.chip-ico,.chip-flag{flex:none}',
+      // class chips: the fill (gradient + colour) comes from inline LONGHANDS set by chipClass() (the stylesheet's
+      // `background:var(--cc-fill,..)` became a background-color that cannot hold a gradient = an empty chip). The selected chip
+      // had a 1px accent border + an inset 1px accent ring (box-shadow, dropped here): a 2px border does the same, the padding
+      // is reduced by 1px so the chip keeps its size
+      '.chip.chip-class.on{border-top-width:2px;border-right-width:2px;border-bottom-width:2px;border-left-width:2px;padding-top:2px;padding-right:7px;padding-bottom:2px;padding-left:7px}',
+      // nation chips: the site paints the flag as a layered background-image with var() inside a gradient and a url() in a custom
+      // property - none of that reaches the pixels in the game. The page also emits a real <img class="chip-flag"> (the client's
+      // bright 26x16 flag, via the gi/nation route): shown here, the background is dropped
+      '.chip-nation.has-flag,.chip-nation.has-flag.on{background-image:none;padding-left:8px}',
+      '.chip-flag{display:block;width:26px;height:16px;margin-right:6px}',
     ].join('\n'),
     post: function (root) {
       if (!root || !root.querySelectorAll) { return; }
