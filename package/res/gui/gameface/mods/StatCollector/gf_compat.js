@@ -526,10 +526,14 @@
     try { engine.on('clientResized', tick); engine.on('self.onScaleUpdated', tick); } catch (e) { /* not an engine view */ }
     tick();
   };
-  // theme background presets: the full-screen #bg-layer stays hidden; plain gradients go onto the view itself
-  GF.setBg = function (v) { /* no theme backgrounds in the game: the view keeps its translucent dark panel */ };
-  // a theme saved by an earlier version / the drawer is dropped: the in-game page always runs the default dark one
+  // theme background presets: the full-screen #bg-layer stays hidden (a no-op filter on it crashed the client). applyTheme()'s
+  // `bgLayer.style.backgroundImage = X` ends up here (GF.js): gf_theme.js takes the value and paints
+  // #sc-dash with it only if the user chose a background; without gf_theme.js the view keeps its translucent dark panel.
+  GF.setBg = function (v) { if (GF.theme && GF.theme.noteBg) { GF.theme.noteBg(v); } };
+  // a theme saved by an earlier version / the drawer is dropped: the in-game page ran the default dark one. Since gf_theme.js
+  // (C1) the saved theme is real and persisted (statcollector_theme_v1, sc_theme_*), so nothing is dropped any more.
   GF.resetTheme = function () {
+    if (GF.theme) { return; }
     try {
       var del = [], i, k;
       var st = window.__scStore || localStorage;
@@ -1004,6 +1008,10 @@
     // Cohtml leaves <button> / <input> as display:inline (padding and height are then ignored)
     // no themes in the game (design decision): the gear, the drawer and the placeholder donation links (empty boxes: emoji) are hidden
     '#theme-gear,.theme-drawer,.theme-backdrop,.donate-links{display:none}',
+    // C1: the drawer's controls live in the settings panel ("Оформление"); web-only ones (colour wheel, file upload, blur / brightness
+    // sliders: filters crashed the client) stay hidden, game-only ones (hue / saturation bars, accent presets) show
+    '.theme-web-only,.chip.theme-web-only,.btn.theme-web-only{display:none}',
+    '.theme-gf-only{display:block}',
     // solid column: only the area around the blocks (outside the page column) stays transparent over the hangar
     'header,nav,main{background-color:var(--bg)}',
     // client flags are 26x16 (the CDN's dark 131x31 stripes were sampled into a 40x20 box before)

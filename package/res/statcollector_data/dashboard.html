@@ -660,6 +660,11 @@
   .theme-color-fields input{background:var(--panel2);color:var(--fg);border:1px solid var(--line);
     padding:5px 6px;font-size:12px;width:0;flex:1;min-width:0}
   .theme-color-fields .swatch-preview{width:26px;height:26px;border:1px solid var(--line);flex:none}
+  /* the in-game page (gf_theme.js) shows the drawer's controls inside the settings panel: .theme-web-only ones (colour wheel, file
+     upload, blur / brightness sliders) are hidden there, .theme-gf-only ones (hue / saturation bars, accent presets) shown;
+     in a browser the drawer is unchanged */
+  .theme-gf-only{display:none}
+  .theme-bar-label{font-size:11px;color:var(--muted);margin-bottom:4px}
 
   /* ---------- card styles (Оформление -> Стиль карточек, part of templates) ----------
      data-style on <html> is set by applyTheme(). "square" is the original look
@@ -724,30 +729,41 @@
     <button type="button" class="theme-drawer-close" id="theme-close">×</button>
   </div>
   <div class="theme-drawer-body">
-    <div class="theme-section">
+    <div class="theme-section" data-tgrp="tpl">
       <span class="theme-section-label">Шаблоны</span>
       <div class="theme-tpl-grid" id="theme-tpl-grid"></div>
       <button type="button" class="btn ghost theme-upload-btn" id="theme-tpl-save" style="margin-top:10px">Сохранить текущее как шаблон…</button>
     </div>
-    <div class="theme-section">
+    <div class="theme-section" data-tgrp="color">
       <span class="theme-section-label">Режим</span>
       <div class="theme-mode-row" id="theme-mode-row">
         <button type="button" class="chip" data-mode="dark">Тёмный</button>
         <button type="button" class="chip" data-mode="light">Светлый</button>
-        <button type="button" class="chip" data-mode="system">Как в системе</button>
+        <button type="button" class="chip theme-web-only" data-mode="system">Как в системе</button>
       </div>
     </div>
-    <div class="theme-section">
+    <div class="theme-section" data-tgrp="color">
       <span class="theme-section-label">Акцентный цвет</span>
-      <div class="wheel-wrap" id="theme-wheel"><div class="wheel-dot" id="theme-wheel-dot"></div></div>
+      <div class="wheel-wrap theme-web-only" id="theme-wheel"><div class="wheel-dot" id="theme-wheel-dot"></div></div>
+      <div class="theme-gf-only">
+        <div class="theme-bar-label">Оттенок</div>
+        <div class="value-bar" id="theme-hue-bar"><div class="value-dot" id="theme-hue-dot"></div></div>
+        <div class="theme-bar-label">Насыщенность</div>
+        <div class="value-bar" id="theme-sat-bar"><div class="value-dot" id="theme-sat-dot"></div></div>
+        <div class="theme-bar-label">Яркость</div>
+      </div>
       <div class="value-bar" id="theme-value-bar"><div class="value-dot" id="theme-value-dot"></div></div>
       <div class="theme-color-fields">
         <div class="swatch-preview" id="theme-swatch-preview"></div>
         <input type="text" id="theme-hex" maxlength="7" placeholder="#8b8eac">
         <button type="button" class="btn ghost theme-upload-btn" id="theme-accent-reset">Сброс</button>
       </div>
+      <div class="theme-gf-only" style="margin-top:10px">
+        <div class="theme-bar-label">Готовые цвета</div>
+        <div class="theme-swatch-row" id="theme-accent-presets"></div>
+      </div>
     </div>
-    <div class="theme-section">
+    <div class="theme-section" data-tgrp="color">
       <span class="theme-section-label">Шрифт</span>
       <div class="theme-font-row" id="theme-font-row">
         <button type="button" class="chip" data-font="system">Системный</button>
@@ -755,7 +771,7 @@
         <button type="button" class="chip" data-font="compact">Компакт</button>
       </div>
     </div>
-    <div class="theme-section">
+    <div class="theme-section" data-tgrp="style">
       <span class="theme-section-label">Стиль карточек</span>
       <div class="theme-font-row" id="theme-style-row">
         <button type="button" class="chip" data-style="square">Прямые</button>
@@ -764,7 +780,7 @@
         <button type="button" class="chip" data-style="neon">Неон</button>
       </div>
     </div>
-    <div class="theme-section">
+    <div class="theme-section" data-tgrp="bg">
       <span class="theme-section-label">Фон</span>
       <div class="theme-swatch-row" id="theme-bg-row">
         <button type="button" class="theme-swatch" data-bg="default"
@@ -781,14 +797,15 @@
           style="background:radial-gradient(circle at 80% 0%,rgba(226,166,79,.5),transparent 60%),linear-gradient(160deg,#241218,#14100f)" title="Закат"></button>
         <button type="button" class="theme-swatch theme-swatch-none" data-bg="none" title="Без градиента">—</button>
       </div>
+      <div class="theme-gf-only theme-bar-label" id="theme-bg-note"></div>
       <input type="file" id="theme-bg-file" accept="image/*" style="display:none">
-      <button type="button" class="btn ghost theme-upload-btn" id="theme-bg-upload">Своё изображение…</button>
-      <button type="button" class="btn ghost theme-upload-btn" id="theme-bg-clear-custom" style="display:none">Убрать своё изображение</button>
-      <div class="theme-range-row">
+      <button type="button" class="btn ghost theme-upload-btn theme-web-only" id="theme-bg-upload">Своё изображение…</button>
+      <button type="button" class="btn ghost theme-upload-btn theme-web-only" id="theme-bg-clear-custom" style="display:none">Убрать своё изображение</button>
+      <div class="theme-range-row theme-web-only">
         <label><span>Размытие</span><span id="theme-blur-val">0px</span></label>
         <input type="range" id="theme-blur" min="0" max="20" step="1" value="0">
       </div>
-      <div class="theme-range-row">
+      <div class="theme-range-row theme-web-only">
         <label><span>Яркость</span><span id="theme-brightness-val">100%</span></label>
         <input type="range" id="theme-brightness" min="40" max="160" step="5" value="100">
       </div>
@@ -1169,10 +1186,11 @@ function applyTemplate(t){
 function templatePreviewHtml(t){
   var dark=t.mode!=="light";
   var bgCss=(t.bg==="default"||!BG_GRADIENTS[t.bg])?BG_GRADIENTS.default[dark?"dark":"light"]:BG_GRADIENTS[t.bg];
+  if(window.GF&&GF.theme)bgCss=GF.theme.previewBg(bgCss);       // the game: never a radial / multi-layer preview in the visible panel
   var card=dark?"rgba(255,255,255,.12)":"rgba(20,22,30,.12)";
   var rad=(t.style==="square")?"0":(t.style==="glass"?"7px":"4px");
   var glow=(t.style==="neon")?";box-shadow:0 0 6px "+t.accent:"";
-  return '<span class="tpl-prev" style="background:'+bgCss+'">'+
+  return '<span class="tpl-prev" style="background-image:'+bgCss+'">'+
     '<i class="a" style="background:'+t.accent+'"></i>'+
     '<i style="background:'+card+';border-radius:'+rad+glow+'"></i>'+
     '<i style="background:'+card+';border-radius:'+rad+glow+'"></i></span>';
@@ -1187,43 +1205,47 @@ function renderTemplateGrid(){
 }
 
 function applyTheme(){
-  var mode = THEME.mode;
+  // In the game (gf_theme.js) GF.theme.effective() returns what may be applied of the saved THEME: the defaults
+  // while the theme is switched off or nothing was chosen, steps that are switched off fall back to their defaults. In a browser T is THEME.
+  var GT = window.GF && GF.theme, T = GT ? GT.effective(THEME, THEME_DEFAULTS) : THEME;
+  var mode = T.mode;
   if(mode === "system"){
     mode = (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches) ? "light" : "dark";
   }
   document.documentElement.setAttribute("data-theme", mode);
 
-  var rgb = hexToRgb(THEME.accent) || hexToRgb(THEME_DEFAULTS.accent);
+  var rgb = hexToRgb(T.accent) || hexToRgb(THEME_DEFAULTS.accent);
   var hsv = rgbToHsv(rgb.r,rgb.g,rgb.b);
   var b2 = hsvToRgb((hsv.h+40)%360, hsv.s, hsv.v);
   var lum = 0.299*rgb.r+0.587*rgb.g+0.114*rgb.b;
   var ink = lum > 150 ? "#14151c" : "#f2f3f6";
   var rs = document.documentElement.style;
-  rs.setProperty("--accent", THEME.accent);
+  rs.setProperty("--accent", T.accent);
   rs.setProperty("--accent-ink", ink);
-  rs.setProperty("--accent-a", THEME.accent);
+  rs.setProperty("--accent-a", T.accent);
   rs.setProperty("--accent-b", rgbToHex(b2.r,b2.g,b2.b));
   rs.setProperty("--accent-rgb", rgb.r+","+rgb.g+","+rgb.b);
-  document.documentElement.setAttribute("data-style", THEME.style||"square");
+  document.documentElement.setAttribute("data-style", T.style||"square");
 
   var fontMap = {
     system:'"Segoe UI",Roboto,system-ui,sans-serif',
     mono:'"Consolas","Cascadia Mono","SF Mono",monospace',
     compact:'Tahoma,Verdana,Arial,sans-serif'
   };
-  rs.setProperty("--font-body", fontMap[THEME.font] || fontMap.system);
+  rs.setProperty("--font-body", fontMap[T.font] || fontMap.system);
 
   var bgLayer = document.getElementById("bg-layer");
   if(bgLayer){
-    if(THEME.bg === "custom" && THEME.bgCustom){
-      bgLayer.style.backgroundImage = 'url("'+THEME.bgCustom+'")';
-    } else if(THEME.bg === "default" || !BG_GRADIENTS[THEME.bg]){
+    if(T.bg === "custom" && T.bgCustom){
+      bgLayer.style.backgroundImage = 'url("'+T.bgCustom+'")';
+    } else if(T.bg === "default" || !BG_GRADIENTS[T.bg]){
       bgLayer.style.backgroundImage = BG_GRADIENTS.default[mode] || BG_GRADIENTS.default.dark;
     } else {
-      bgLayer.style.backgroundImage = BG_GRADIENTS[THEME.bg];
+      bgLayer.style.backgroundImage = BG_GRADIENTS[T.bg];
     }
-    bgLayer.style.filter = "blur("+(THEME.bgBlur||0)+"px) brightness("+((THEME.bgBrightness||100)/100)+")";
+    bgLayer.style.filter = "blur("+(T.bgBlur||0)+"px) brightness("+((T.bgBrightness||100)/100)+")";
   }
+  if(GT)GT.commit(T, THEME_DEFAULTS, {a:T.accent, b:rgbToHex(b2.r,b2.g,b2.b)});
   syncThemeUI();
 }
 
@@ -1281,6 +1303,46 @@ function syncThemeUI(){
   }
   var colorByTankBtn = document.getElementById("settings-color-by-tank");
   if(colorByTankBtn)colorByTankBtn.classList.toggle("on", COLOR_BY_TANK);
+  if(window.GF&&GF.theme)themeGfSync();
+}
+
+// ---- the in-game part of the theme controls (gf_theme.js) ----
+// The colour wheel is a radial + conic gradient (the engine does not draw it), so in the game the accent is picked with three
+// linear-gradient bars (hue / saturation / value, the same HSV model and setAccentFromHsv as the wheel) and a row of ready colours.
+var ACCENT_PRESETS=["#8b8eac","#7c8cff","#19e6c1","#9db25a","#e2a64f","#4f6bd8","#e05a4f","#c76bd8","#4fb3d8"];
+var THEME_SW_FIXED=false;
+function themeGfSync(){
+  var rgb=hexToRgb(THEME.accent)||hexToRgb(THEME_DEFAULTS.accent), hsv=rgbToHsv(rgb.r,rgb.g,rgb.b);
+  function hx(c){return rgbToHex(c.r,c.g,c.b);}
+  function bar(id,dotId,grad,frac){
+    var b=document.getElementById(id),d=document.getElementById(dotId);
+    if(b)b.style.backgroundImage="linear-gradient(90deg,"+grad+")";
+    if(d)d.style.left=Math.round(Math.max(0,Math.min(1,frac))*1000)/10+"%";
+  }
+  bar("theme-hue-bar","theme-hue-dot","#ff0000,#ffff00,#00ff00,#00ffff,#0000ff,#ff00ff,#ff0000",hsv.h/360);
+  bar("theme-sat-bar","theme-sat-dot",hx(hsvToRgb(hsv.h,0,hsv.v))+","+hx(hsvToRgb(hsv.h,1,hsv.v)),hsv.s);
+  bar("theme-value-bar","theme-value-dot","#000000,"+hx(hsvToRgb(hsv.h,hsv.s,1)),hsv.v);
+  var row=document.getElementById("theme-accent-presets");
+  if(row){
+    if(!row.firstChild)row.innerHTML=ACCENT_PRESETS.map(function(c){
+      return '<button type="button" class="theme-swatch" data-accent="'+c+'" style="background-color:'+c+'"></button>';
+    }).join("");
+    var sw=row.querySelectorAll(".theme-swatch"),i;
+    for(i=0;i<sw.length;i++)sw[i].classList.toggle("sel",sw[i].getAttribute("data-accent")===String(THEME.accent).toLowerCase());
+  }
+  if(!THEME_SW_FIXED){
+    // the background swatches of the page carry radial gradients (inline): the visible panel shows the safe look of those
+    THEME_SW_FIXED=true;
+    var bgs=document.querySelectorAll("#theme-bg-row .theme-swatch"),k,id,css;
+    for(k=0;k<bgs.length;k++){
+      id=bgs[k].getAttribute("data-bg");
+      if(id==="none")continue;
+      css=id==="default"?"linear-gradient(135deg,#3a4656,#1c232c)":GF.theme.previewBg(BG_GRADIENTS[id]);
+      bgs[k].setAttribute("style","background-image:"+css+";");
+    }
+    var note=document.getElementById("theme-bg-note");
+    if(note)note.textContent="Первый образец - ангар: страница остаётся такой, как раньше, вокруг неё виден ангар. «Аврора» и «Закат» - радиальные градиенты, в игре они ещё не проверялись (шаг «Фон: радиальные градиенты» можно отключить в этом же окне ниже).";
+  }
 }
 
 function setAccentFromHsv(h,s,v){
@@ -1459,6 +1521,21 @@ function bindThemeDrawer(){
     var v=rgbToHsv(rgb.r,rgb.g,rgb.b).v;
     setAccentFromHsv(ang, dist, v);
   });
+  var hbar=document.getElementById("theme-hue-bar");
+  if(hbar)bindDrag(hbar, function(x){
+    var w=hbar.clientWidth||1, rgb=hexToRgb(THEME.accent)||hexToRgb(THEME_DEFAULTS.accent), hsv=rgbToHsv(rgb.r,rgb.g,rgb.b);
+    setAccentFromHsv(Math.max(0,Math.min(359.9, x/w*360)), hsv.s<0.05?0.5:hsv.s, hsv.v<0.2?0.8:hsv.v);   // a grey / black colour has no visible hue
+  });
+  var sbar=document.getElementById("theme-sat-bar");
+  if(sbar)bindDrag(sbar, function(x){
+    var w=sbar.clientWidth||1, rgb=hexToRgb(THEME.accent)||hexToRgb(THEME_DEFAULTS.accent), hsv=rgbToHsv(rgb.r,rgb.g,rgb.b);
+    setAccentFromHsv(hsv.h, Math.max(0,Math.min(1, x/w)), hsv.v);
+  });
+  var presets=document.getElementById("theme-accent-presets");
+  if(presets)presets.onclick=function(e){
+    var b=e.target.closest(".theme-swatch"); if(!b||!b.getAttribute("data-accent"))return;
+    THEME.accent=b.getAttribute("data-accent"); saveTheme(); applyTheme();
+  };
   var vbar=document.getElementById("theme-value-bar");
   if(vbar)bindDrag(vbar, function(x){
     var w=vbar.clientWidth||1;
@@ -1790,6 +1867,86 @@ scSettingsRegister({id:"logos",title:"Логотипы соцсетей",
     return logoStyleControlHtml()+'<div class="set-note">Ч/Б - белые, моно - в цвет кнопок, цвета - оригинальные цвета сервисов.</div>';
   },
   bind:function(){logoStyleBind();}});
+// sections "Оформление" and "Таблицы и фильтры" (C1, the game only): the controls are the theme drawer's own (templates, mode, accent,
+// font, card style, background; the two switches of the drawer's bottom) - the drawer is hidden in the game, so its sections are MOVED
+// into the panel (the nodes keep their ids and handlers, bindThemeDrawer() wired them at start; nothing is duplicated). What the game can
+// apply, how, and the kill switches: gf_theme.js. In a browser the drawer stays as it is and these sections do not exist.
+var THEME_PARTS=null;
+function themeParts(){
+  if(THEME_PARTS)return THEME_PARTS;
+  THEME_PARTS={theme:[],page:[]};
+  var body=document.querySelector("#theme-drawer .theme-drawer-body");
+  if(!body)return THEME_PARTS;
+  var kids=body.childNodes,i,n;
+  for(i=0;i<kids.length;i++){
+    n=kids[i];
+    if(!n||n.nodeType!==1||!/\btheme-section\b/.test(n.className||""))continue;
+    if(n.querySelector("#settings-instant-filters")||n.querySelector("#settings-color-by-tank"))THEME_PARTS.page.push(n);
+    else THEME_PARTS.theme.push(n);
+  }
+  return THEME_PARTS;
+}
+var THEME_TAB="tpl";
+var THEME_TABS=[["tpl","Шаблоны"],["color","Цвет и шрифт"],["style","Стиль карточек"],["bg","Фон"],["steps","Что применяется"]];
+function themeHostFill(root,key){
+  var host=root.querySelector("[data-theme-host]"),p=themeParts()[key],i,g;
+  if(!host)return;
+  for(i=0;i<p.length;i++){
+    host.appendChild(p[i]);
+    g=p[i].getAttribute("data-tgrp");
+    p[i].style.display=(!g||g===THEME_TAB)?"":"none";      // the section is a row of tabs: one group of controls at a time keeps the panel short
+  }
+  syncThemeUI();
+  setTimeout(syncThemeUI,80);          // the game lays out a couple of frames late: the bars' widths
+  setTimeout(syncThemeUI,300);
+}
+function themeSecHtml(){
+  var G=GF.theme,inf=G.info(),on=inf.master==="on",h='<div class="set-row">'+
+    '<button type="button" class="chip'+(on?' on':'')+'" data-tmaster="on">Включено</button>'+
+    '<button type="button" class="chip'+(on?'':' on')+'" data-tmaster="off">Выключено (как раньше)</button></div>';
+  if(inf.note)h+='<div class="set-note" style="color:var(--lose)">'+esc(inf.note)+'</div>';
+  if(!on){
+    return h+'<div class="set-note">Оформление выключено: страница выглядит как в прежних версиях. Это же можно сделать вручную: в файле настроек мода '+
+      'ключ sc_theme_game = "off".</div>';
+  }
+  h+='<div class="set-note">Пока вы ничего не выбрали, страница выглядит как раньше. Выбранное применяется по одному пункту с паузами; если клиент '+
+    'закроется во время применения, при следующем запуске этот пункт будет отключён автоматически.</div>';
+  h+='<div class="set-row" style="margin-top:8px">'+THEME_TABS.map(function(t){
+    return '<button type="button" class="chip'+(THEME_TAB===t[0]?' on':'')+'" data-ttab="'+t[0]+'">'+esc(t[1])+'</button>';
+  }).join("")+'</div>';
+  if(THEME_TAB==="steps"){
+    inf.steps.forEach(function(s){
+      h+='<div class="set-row"><button type="button" class="chip'+(s.on?' on':'')+'" data-tstep="'+s.id+'">'+(s.on?'вкл.':'выкл.')+'</button>'+
+        '<div class="set-note" style="margin-top:0">'+esc(s.name)+' - '+(s.risk==="tested"?'проверено в игре':'экспериментально, в игре ещё не проверялось')+'</div></div>';
+    });
+    h+='<div class="set-note">Каждый пункт можно выключить отдельно: он тогда не применяется, остальное работает.</div>';
+  }
+  return h+'<div data-theme-host="1"></div>';
+}
+function themeSecBind(root){
+  var G=GF.theme,i,bs=root.querySelectorAll("[data-tmaster]"),ss=root.querySelectorAll("[data-tstep]"),ts=root.querySelectorAll("[data-ttab]");
+  for(i=0;i<bs.length;i++)bs[i].onclick=function(){
+    G.setMaster(this.getAttribute("data-tmaster")==="on");
+    applyTheme();
+    scSettingsRefresh("theme");
+  };
+  for(i=0;i<ss.length;i++)ss[i].onclick=function(){
+    var id=this.getAttribute("data-tstep");
+    G.setStep(id,!G.stepOn(id));
+    applyTheme();
+    scSettingsRefresh("theme");
+  };
+  for(i=0;i<ts.length;i++)ts[i].onclick=function(){
+    THEME_TAB=this.getAttribute("data-ttab");
+    scSettingsRefresh("theme");
+  };
+  if(G.masterOn())themeHostFill(root,"theme");
+}
+if(window.GF&&GF.theme){
+  scSettingsRegister({id:"theme",title:"Оформление",html:themeSecHtml,bind:themeSecBind});
+  scSettingsRegister({id:"page",title:"Таблицы и фильтры",html:function(){return '<div data-theme-host="1"></div>';},
+    bind:function(root){themeHostFill(root,"page");}});
+}
 // ---- end settings panel ----
 // ---- configurable columns (in-place editor) -----------------------------------------------------------------
 // ONE shared "show / hide + reorder" machinery for every place that lists fields (a table's columns, a block row's

@@ -946,5 +946,205 @@ check('maps css: dot ring is a border (box-shadow is dropped), tooltip is a body
     !/\.(soc|seg)[^{]*\{[^}]*(box-shadow|filter|grid|inset)/.test(rawCss2));
 }
 
+// ---- in-game appearance (gf_theme.js) ----------------------------------------------------------------------
+// The browser's theme drawer, brought into the game WITHOUT the constructs that crashed the client (a no-op filter on the full-screen
+// #bg-layer, data-style flips on <html>, page-wide box-shadow at parse time, MutationObserver): everything below is checked offline;
+// what the real engine does with it is not known offline (every untested construct has a live-experiment plan).
+{
+  const themeSrc = fs.readFileSync(path.join(root, 'package/res/gui/gameface/mods/StatCollector/gf_theme.js'), 'utf-8');
+  check('gf_theme: loaded after gf_compat and before the loader in StatCollector.html', pageHtml.indexOf('gf_theme.js') > pageHtml.indexOf('gf_compat.js') && pageHtml.indexOf('gf_theme.js') < pageHtml.indexOf('StatCollector/StatCollector.js'));
+  check('gf_theme: no crash trigger in the source (MutationObserver, sync XHR, data-style, universal selector, filter / backdrop)',
+    !/MutationObserver|XMLHttpRequest|setAttribute\(\s*['"]data-style|\*\s*\{|filter\s*:|backdrop-filter|conic-gradient\(|html\[/.test(themeSrc.replace(/\/\/[^\n]*/g, '')));
+  const BGG = (() => { const m = /var BG_GRADIENTS = (\{[\s\S]*?\n\});/.exec(scripts.join('\n')); return m ? (0, eval)('(' + m[1] + ')') : null; })();
+  check('gf_theme: the dashboard\'s BG_GRADIENTS is readable by the tests', BGG && BGG.aurora && BGG.midnight && BGG.default && BGG.none);
+  // ---- pure helpers
+  check('theme steps: the parser keeps only known ids, the joiner is in step order',
+    JSON.stringify(GF.themeParseOff(' glow, bgx ,nonsense,')) === '{"glow":true,"bgx":true}' && GF.themeJoinOff({ glow: true, bgx: true, vars: true }) === 'vars,bgx,glow' && GF.themeJoinOff(GF.themeParseOff(null)) === '');
+  check('theme steps: vars and bg are the tested ones, the rest is marked untested',
+    GF.THEME_STEPS.filter(s => s.risk === 'tested').map(s => s.id).join() === 'vars,bg' && GF.THEME_STEPS.length === 6);
+  const D = { mode: 'dark', accent: '#8b8eac', font: 'system', style: 'square', bg: 'default', bgCustom: null, bgBlur: 0, bgBrightness: 100 };
+  const P = (id, o) => GF.themeBgPlan(id, BGG[id] && BGG[id].dark ? BGG[id].dark : BGG[id], o);
+  check('theme bg: "default" paints nothing (the hangar stays visible = the current look), custom images are not supported', P('default').kind === 'hangar' && GF.themeBgPlan('custom', 'url(x)').kind === 'hangar' && GF.themeBgPlan('', '').kind === 'hangar');
+  check('theme bg: plain gradients are the tested step "bg", a flat colour too', P('midnight').kind === 'linear' && P('midnight').step === 'bg' && P('charcoal').css === BGG.charcoal &&
+    P('none', { solid: '#111111' }).kind === 'solid' && P('none', { solid: '#111111' }).color === '#111111');
+  check('theme bg: radial / multi-layer ones (aurora, sunset) are the UNTESTED step "bgx"', P('aurora').kind === 'complex' && P('aurora').step === 'bgx' && P('sunset').step === 'bgx' && P('aurora').css === BGG.aurora);
+  check('theme bg: with bgx switched off aurora / sunset fall back to their last linear layer (tested construct); with bg also off to nothing',
+    P('aurora', { off: { bgx: true } }).kind === 'linear' && P('aurora', { off: { bgx: true } }).css === 'linear-gradient(#0d0f1a,#0d0f1a)' && P('aurora', { off: { bgx: true } }).fallback === true &&
+    P('sunset', { off: { bgx: true } }).css === 'linear-gradient(160deg,#241218 0%,#14100f 70%)' && P('aurora', { off: { bgx: true, bg: true } }).kind === 'hangar' &&
+    P('midnight', { off: { bg: true } }).kind === 'hangar' && P('none', { off: { bg: true } }).kind === 'hangar');
+  check('theme bg: the preview of a swatch / template never contains a radial gradient', !/radial|conic/.test(GF.themePreviewBg(BGG.aurora)) && !/radial|conic/.test(GF.themePreviewBg(BGG.sunset)) && GF.themePreviewBg(BGG.midnight) === BGG.midnight);
+  const ACC = { a: [124, 140, 255], b: [180, 124, 255], acc: [124, 140, 255], accentDefault: false, mode: 'dark', off: {} };
+  const allSheets = [];
+  ['square', 'rounded', 'glass', 'neon', 'nonsense'].forEach(st => ['dark', 'light'].forEach(mode => [true, false].forEach(def => {
+    const sh = GF.themeSheets(st, Object.assign({}, ACC, { mode, accentDefault: def }));
+    allSheets.push([st, mode, def, sh]);
+  })));
+  const flat = allSheets.map(x => x[3].shape + x[3].frame + x[3].glow).join('\n');
+  check('theme sheets: concrete values only (no var(), no data-style, no :not / pseudo / universal selector, no empty rule)', !/var\(|data-style|:not|::|\*|\{\s*\}/.test(flat) && flat.length > 500);
+  check('theme sheets: every selector is scoped to #sc-dash (an id beats the load order of the late styles)', flat.split('}').map(r => r.trim()).filter(Boolean).every(r => r.slice(0, r.indexOf('{')).split(',').every(s => /^#sc-dash /.test(s.trim()))));
+  check('theme sheets: the properties used are exactly the list of constructs (longhand radius / border colour, border-image, display:none on the brackets, box-shadow)',
+    (() => { const props = new Set(); flat.split('}').forEach(r => { const b = r.slice(r.indexOf('{') + 1); b.split(';').forEach(d => { const c = d.indexOf(':'); if (c > 0) props.add(d.slice(0, c).trim()); }); });
+      const ok = p => /^border-(top|right|bottom|left)-(left-|right-)?(radius|color)$/.test(p) || p === 'border-image' || p === 'display' || p === 'box-shadow';
+      const bad = [...props].filter(p => !ok(p)); return bad.length === 0 && props.has('border-top-left-radius') && props.has('box-shadow') && props.has('border-image'); })());
+  check('theme sheets: no shorthand border / border-radius / border-color / background / inset anywhere', !/(^|[;{\s])(border|border-radius|border-color|background|inset|filter|backdrop-filter|outline)\s*:/.test(flat));
+  check('theme sheets: the default look (square, default accent) generates NOTHING', (() => { const x = GF.themeSheets('square', Object.assign({}, ACC, { accentDefault: true })); return !x.shape && !x.frame && !x.glow; })());
+  check('theme sheets: an unknown style is the square one', JSON.stringify(GF.themeSheets('nonsense', Object.assign({}, ACC, { accentDefault: true }))) === JSON.stringify(GF.themeSheets('square', Object.assign({}, ACC, { accentDefault: true }))));
+  check('theme sheets: rounded = radius 8 + no gradient frame + no brackets; glass 14; neon 10 + glow', (() => {
+    const r = GF.themeSheets('rounded', Object.assign({}, ACC, { accentDefault: true })), g = GF.themeSheets('glass', ACC), n = GF.themeSheets('neon', ACC);
+    return /border-top-left-radius:8px/.test(r.shape) && /border-image:none/.test(r.frame) && /\.gf-cb\{display:none\}/.test(r.frame) && !r.glow &&
+      /border-top-left-radius:14px/.test(g.shape) && /box-shadow:inset 0 1px 0 rgba\(255,255,255,0.06\),0 8px 18px rgba\(0,0,0,0.22\)/.test(g.glow) &&
+      /border-top-left-radius:10px/.test(n.shape) && /box-shadow:0 0 14px 0 rgba\(124,140,255,0.16\)/.test(n.glow) && /nav button\.active/.test(n.glow); })());
+  check('theme sheets: a custom accent recolours the square frame (two-tone from accent-a / accent-b) and the corner brackets, with the tested border-image form', (() => {
+    const s = GF.themeSheets('square', ACC);
+    return !s.shape && !s.glow && /border-top-color:rgba\(124,140,255,0.55\)/.test(s.frame) && /border-bottom-color:rgba\(180,124,255,0.5\)/.test(s.frame) && /\.gf-cb-tl\{/.test(s.frame) &&
+      /border-image:linear-gradient\(135deg,rgba\(124,140,255,0.35\),rgba\(180,124,255,0.35\)\) 1/.test(s.frame); })());
+  check('theme sheets: each step can be switched off on its own', (() => {
+    const n = GF.themeSheets('neon', Object.assign({}, ACC, { off: { shape: true } })), m = GF.themeSheets('neon', Object.assign({}, ACC, { off: { frame: true, glow: true } }));
+    return !n.shape && n.frame && n.glow && m.shape && !m.frame && !m.glow; })());
+  check('theme card fill: glass / neon only (the stylesheet value otherwise)', GF.themeCardBg('glass', 'dark') === 'rgba(255,255,255,0.07)' && GF.themeCardBg('glass', 'light') === 'rgba(255,255,255,0.6)' &&
+    GF.themeCardBg('neon', 'dark', [25, 230, 193]) === 'rgba(25,230,193,0.05)' && GF.themeCardBg('rounded', 'dark') === null && GF.themeCardBg('square', 'dark') === null);
+
+  // ---- the runtime against a fake document, a fake store and a fake clock
+  {
+    const saved = { doc: global.document, st: global.__scStore, to: global.setTimeout, ct: global.clearTimeout, model: global.model, remMode: GF.remMode };
+    GF.remMode = false;
+    let now = 0, seq = 0, q = [];
+    global.setTimeout = (fn, ms) => { const id = ++seq; q.push({ t: now + (ms || 0), fn, id }); return id; };
+    global.clearTimeout = id => { q = q.filter(x => x.id !== id); };
+    const tick = ms => { const end = now + ms; for (;;) { q.sort((a, b) => a.t - b.t || a.id - b.id); const n = q[0]; if (!n || n.t > end) break; q.shift(); now = n.t; n.fn(); } now = end; };
+    let store, logs, dash, els, head, appended, hasCard, throwOnStyle, ruler;
+    function fresh(initial, o) {
+      o = o || {};
+      q = []; store = Object.assign({}, initial || {}); logs = []; els = {}; appended = []; hasCard = o.card !== false; throwOnStyle = false;
+      global.__scStore = { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: k => { delete store[k]; } };
+      global.model = { log: m => logs.push(m.msg) };
+      dash = { style: { backgroundImage: '', backgroundColor: '' } }; els['sc-dash'] = dash;
+      const rs = { _p: {}, setProperty(k, v) { this._p[k] = v; }, removeProperty(k) { delete this._p[k]; }, getPropertyValue(k) { return this._p[k] || ''; } };
+      head = {
+        appendChild(e) { head.children.push(e); e.parentNode = head; els[e.id] = e; appended.push({ id: e.id, css: e.textContent, pending: store.sc_theme_pending || null }); },
+        removeChild(e) { head.children = head.children.filter(x => x !== e); delete els[e.id]; }, children: []
+      };
+      global.document = { documentElement: { style: rs }, head, getElementById: id => els[id] || null,
+        createElement: tag => { if (throwOnStyle && tag === 'style') { throw new Error('boom'); } return { tagName: tag, style: {}, parentNode: null }; },
+        querySelector: sel => (sel === '.card' && hasCard ? {} : null) };
+      (0, eval)(themeSrc);
+      return GF.theme;
+    }
+    const sheetsNow = () => ['gf-theme-shape', 'gf-theme-frame', 'gf-theme-glow'].filter(i => els[i]);
+    const X = { a: '#7c8cff', b: '#b47cff' };
+    const NEON = Object.assign({}, D, { style: 'neon', accent: '#19e6c1', bg: 'midnight', font: 'mono' });
+
+    // 1. nothing chosen = not one change of the page
+    let T = fresh();
+    let eff = T.effective(D, D);
+    check('theme runtime: the defaults pass through effective() untouched and "system" does not exist in the game', JSON.stringify(eff) === JSON.stringify(D) && T.effective(Object.assign({}, D, { mode: 'system' }), D).mode === 'dark');
+    T.noteBg(BGG.default.dark); T.commit(eff, D, X); tick(10000);
+    check('theme runtime: default theme -> no style element, no background, no marker, nothing in the store (the current look)',
+      sheetsNow().length === 0 && dash.style.backgroundImage === '' && dash.style.backgroundColor === '' && !('sc_theme_pending' in store) && !('sc_theme_game' in store) && Object.keys(T.info().applied).length === 0);
+
+    // 2. the user picks a neon theme: tested bg first (no marker), then ONE untested step at a time, each with the marker written before
+    T.noteBg(BGG.midnight); eff = T.effective(NEON, D); T.commit(eff, D, X);
+    check('theme runtime: the vars step is the page\'s own (effective keeps accent / font / mode), the glass / neon card fill is written inline', eff.accent === '#19e6c1' && eff.font === 'mono' && document.documentElement.style._p['--card-bg'] === 'rgba(25,230,193,0.05)');
+    tick(100);
+    check('theme runtime: changes are debounced (a drag of the accent bar does not rebuild the sheets per mouse move)', sheetsNow().length === 0 && dash.style.backgroundImage === '');
+    tick(300);
+    check('theme runtime: the plain gradient (tested) is painted first, with no marker of its own; no untested sheet is there yet, the first one waits for its marker pause',
+      dash.style.backgroundImage === BGG.midnight && sheetsNow().length === 0 && /^shape@/.test(store.sc_theme_pending || '') && !logs.some(l => /^theme: paint .*untested/.test(l)));
+    tick(10000);
+    check('theme runtime: shape -> frame -> glow are added one by one, in this order', appended.map(a => a.id).join() === 'gf-theme-shape,gf-theme-frame,gf-theme-glow', appended.map(a => a.id).join());
+    check('theme runtime: the marker named the step BEFORE it was added (a crash leaves the culprit behind)',
+      appended.every(a => new RegExp('^' + a.id.replace('gf-theme-', '') + '@').test(a.pending || '')), JSON.stringify(appended.map(a => a.pending)));
+    check('theme runtime: the marker is dropped once the client survived', !('sc_theme_pending' in store) && logs.some(l => /survived/.test(l)));
+    check('theme runtime: the log lines name every step (BEGIN before, END after) for python.log', ['paint', 'shape', 'frame', 'glow'].every(a => logs.some(l => l.indexOf('theme: ' + a + ' (') === 0 && /BEGIN/.test(l)) && logs.some(l => l === 'theme: ' + a + ' END')));
+    const n0 = appended.length;
+    T.commit(eff, D, X); tick(5000);
+    check('theme runtime: committing the same theme again changes nothing', appended.length === n0);
+
+    // 3. a change of the style swaps only the sheets that differ
+    const ROUND = Object.assign({}, NEON, { style: 'rounded', accent: '#8b8eac', font: 'system', bg: 'default' });
+    T.noteBg(BGG.default.dark); eff = T.effective(ROUND, D); T.commit(eff, D, { a: '#8b8eac', b: '#8bac8e' }); tick(10000);
+    check('theme runtime: neon -> rounded drops the glow sheet and the background, keeps shape / frame (replaced)',
+      !els['gf-theme-glow'] && els['gf-theme-shape'] && /8px/.test(els['gf-theme-shape'].textContent) && dash.style.backgroundImage === '' && head.children.every(c => c.id !== 'gf-theme-glow'));
+    check('theme runtime: the glass / neon card fill is taken back when the style no longer wants it', document.documentElement.style._p['--card-bg'] !== 'rgba(25,230,193,0.05)');
+
+    // 4. the kill switch
+    T.setMaster(false); eff = T.effective(NEON, D); T.commit(eff, D, X); tick(100);
+    check('theme kill switch: master off -> the defaults are returned, every generated element and the background are removed, the store says off',
+      JSON.stringify(eff) === JSON.stringify(D) && sheetsNow().length === 0 && dash.style.backgroundImage === '' && store.sc_theme_game === 'off' && T.info().master === 'off');
+    T.commit(T.effective(NEON, D), D, X); tick(10000);
+    check('theme kill switch: while it is off a commit never adds anything', sheetsNow().length === 0 && dash.style.backgroundImage === '');
+    T.setMaster(true);
+    check('theme kill switch: master on removes the key (the default is on)', !('sc_theme_game' in store) && T.masterOn());
+    check('theme kill switch: a hand-written sc_theme_game = "off" in the prefs file is honoured at the start', fresh({ sc_theme_game: 'off' }).effective(NEON, D).style === 'square' && fresh({ sc_theme_game: 'off' }).info().master === 'off');
+
+    // 5. per-step switches and the experiments helper
+    T = fresh({ sc_theme_steps_off: 'shape,glow' }); T.noteBg(BGG.midnight); T.commit(T.effective(NEON, D), D, X); tick(10000);
+    check('theme steps: switched-off steps are not applied, the others are', Object.keys(els).filter(i => /gf-theme/.test(i)).join() === 'gf-theme-frame' && dash.style.backgroundImage === BGG.midnight);
+    T = fresh({ sc_theme_steps_off: 'vars' }); eff = T.effective(NEON, D);
+    check('theme steps: with "vars" off the page keeps its default colours / mode / font', eff.accent === D.accent && eff.font === D.font && eff.mode === D.mode && eff.style === 'neon');
+    T = fresh(); T.only(['shape']);
+    check('theme steps: only([...]) (for the live experiments) leaves just those steps on and persists it', store.sc_theme_steps_off === 'vars,bg,bgx,frame,glow' && T.stepOn('shape') && !T.stepOn('glow'));
+    T.only(null); T.setStep('glow', false);
+    check('theme steps: only(null) = all on; setStep persists', store.sc_theme_steps_off === 'glow' && !T.stepOn('glow') && T.stepOn('bgx'));
+    T = fresh(); T.noteBg(BGG.aurora); T.setStep('bgx', true); T.commit(T.effective(Object.assign({}, D, { bg: 'aurora' }), D), D, X); tick(10000);
+    check('theme steps: aurora paints the radial background only through the untested step (marker "bgx")', dash.style.backgroundImage === BGG.aurora && logs.some(l => /paint \(bgx, untested\) BEGIN/.test(l)));
+
+    // 6. startup: a saved theme is applied late (after the first card + 1.5 s), not at parse time
+    T = fresh(); T.noteBg(BGG.midnight); T.commit(T.effective(NEON, D), D, X); tick(1000);
+    check('theme startup: a saved theme waits for the first card (+1.5 s) before it touches the page', dash.style.backgroundImage === '' && sheetsNow().length === 0);
+    tick(1000);
+    check('theme startup: ... and is applied after that', dash.style.backgroundImage === BGG.midnight);
+    tick(10000);
+    T = fresh({}, { card: false }); T.noteBg(BGG.midnight); T.commit(T.effective(NEON, D), D, X); tick(9000);
+    check('theme startup: without any card it still waits (up to 10 s) and does not give up early', dash.style.backgroundImage === '');
+
+    // 7. the vars step has its own startup marker (saved accent / mode / font are written by the page itself, at parse time)
+    T = fresh(); T.effective(NEON, D);
+    check('theme startup: saved colours -> marker "vars" until the client survived', /^vars@/.test(store.sc_theme_pending || ''));
+    tick(4000);
+    check('theme startup: ... cleared after the survival time', !('sc_theme_pending' in store));
+    T = fresh(); T.effective(D, D);
+    check('theme startup: the default theme sets no marker at all', !('sc_theme_pending' in store));
+
+    // 8. a crash: the marker survived -> the step is quarantined, the theme itself stays
+    T = fresh({ sc_theme_pending: 'shape@1791400000000' }); const i1 = T.info();
+    check('theme crash recovery: a leftover marker switches that step off (persisted), drops the marker and explains it', i1.off.shape === true && store.sc_theme_steps_off === 'shape' && !('sc_theme_pending' in store) && /отключён автоматически/.test(i1.note) && i1.master === 'on');
+    T.noteBg(BGG.midnight); T.commit(T.effective(NEON, D), D, X); tick(10000);
+    check('theme crash recovery: the quarantined step is not applied again, the rest is', !els['gf-theme-shape'] && els['gf-theme-frame'] && els['gf-theme-glow']);
+    T.setStep('shape', true);
+    check('theme crash recovery: switching the step on again clears the note', T.info().note === '' && !('sc_theme_steps_off' in store));
+    T = fresh({ sc_theme_pending: 'vars@1' }); check('theme crash recovery: a crash during "vars" quarantines the colours', T.effective(NEON, D).accent === D.accent && T.info().off.vars === true);
+    T = fresh({ sc_theme_pending: 'weird@1' }); check('theme crash recovery: an unknown marker switches the whole theme off', T.info().master === 'off' && store.sc_theme_game === 'off');
+
+    // 9. the safety net: anything that throws -> the plain look, the theme off, a note
+    T = fresh(); T.noteBg(BGG.midnight); T.commit(T.effective(NEON, D), D, X); tick(1700);
+    check('theme safety net: (the tested bg is on screen, the first untested step is waiting for its pause)', dash.style.backgroundImage === BGG.midnight);
+    throwOnStyle = true; tick(10000);
+    check('theme safety net: a throw while a step is applied restores the plain look, switches the theme off and says why',
+      dash.style.backgroundImage === '' && sheetsNow().length === 0 && T.info().master === 'off' && store.sc_theme_game === 'off' && /boom/.test(T.info().note) && logs.some(l => /FAILED in shape/.test(l)) && !('sc_theme_pending' in store));
+    throwOnStyle = false;
+
+    // 10. the in-game pages hand over to GF.theme
+    check('theme: GF.resetTheme() no longer deletes the saved theme once gf_theme.js exists', (() => { fresh({ statcollector_theme_v1: '{}', sc_theme_game: 'off' }); GF.resetTheme(); return 'statcollector_theme_v1' in store && 'sc_theme_game' in store; })());
+    check('theme: GF.setBg() hands the css to GF.theme (it paints only when a background was chosen)', (() => { const t = fresh(); GF.setBg(BGG.midnight); return t._state.bgCss === BGG.midnight; })());
+
+    global.document = saved.doc; global.__scStore = saved.st; global.setTimeout = saved.to; global.clearTimeout = saved.ct; global.model = saved.model; GF.remMode = saved.remMode;
+  }
+
+  // ---- the page (dashboard.html): same data and functions as the drawer, no copy
+  const dashJs = scripts.join('\n');
+  const ap = dashJs.slice(dashJs.indexOf('function applyTheme(){'), dashJs.indexOf('function syncThemeUI(){'));
+  check('theme page: applyTheme() asks GF.theme what may be applied and commits the result; a browser keeps THEME', /GF\.theme/.test(ap) && /GT\.effective\(THEME, THEME_DEFAULTS\)/.test(ap) && /GT\.commit\(T, THEME_DEFAULTS,/.test(ap) && /: THEME;/.test(ap) && !/THEME\.(mode|accent|font|style|bg)/.test(ap.replace(/\/\/[^\n]*/g, '')));
+  check('theme page: the settings sections "Оформление" / "Таблицы и фильтры" exist only in the game and use the drawer\'s own nodes',
+    /if\(window\.GF&&GF\.theme\)\{\s*scSettingsRegister\(\{id:"theme"/.test(dashJs) && /scSettingsRegister\(\{id:"page"/.test(dashJs) && /function themeParts\(\)/.test(dashJs) && /host\.appendChild\(p\[i\]\)/.test(dashJs));
+  check('theme page: the controls that need filters / a file dialog / the conic wheel are web-only, the hue / saturation bars and presets game-only',
+    /class="wheel-wrap theme-web-only"/.test(html) && /id="theme-bg-upload"/.test(html) && /theme-web-only" id="theme-bg-upload"/.test(html) && /theme-range-row theme-web-only/.test(html) && /class="theme-gf-only"/.test(html) &&
+    /\.theme-gf-only\{display:none\}/.test(styles.join('\n')) && css.indexOf('.theme-gf-only{display:none}') < css.indexOf('.theme-gf-only{display:block}') && css.indexOf('.theme-web-only{display:none}') > 0);
+  check('theme page: the drawer itself stays hidden in the game (its sections are moved out of it)', /#theme-gear,\.theme-drawer,\.theme-backdrop,\.donate-links\{display:none\}/.test(css));
+  const gs = dashJs.slice(dashJs.indexOf('function themeGfSync(){'), dashJs.indexOf('function setAccentFromHsv')).replace(/\/\/[^\n]*/g, '');
+  check('theme page: the in-game accent bars are linear-gradients only (no conic / radial / filter / shadow) and use the same HSV functions', /linear-gradient\(90deg,/.test(gs) && !/radial|conic|filter|shadow/.test(gs) && /hsvToRgb/.test(gs) && /setAccentFromHsv/.test(dashJs.slice(dashJs.indexOf('var hbar='), dashJs.indexOf('var vbar='))));
+  check('theme page: template previews and background swatches show the safe look of radial backgrounds in the game', /GF\.theme\.previewBg\(bgCss\)/.test(dashJs) && /GF\.theme\.previewBg\(BG_GRADIENTS\[id\]\)/.test(dashJs));
+}
+
 if (fails.length) { console.log('FAIL\n  ' + fails.join('\n  ')); process.exit(1); }
 console.log('OK ' + rules.length + ' css rules, ' + Object.keys(GF.grids).length + ' grids');
