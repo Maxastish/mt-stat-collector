@@ -1446,6 +1446,7 @@ function dlgClose(){
   document.removeEventListener("keydown",DLG.onKey,true);
   if(DLG.back.parentNode)DLG.back.parentNode.removeChild(DLG.back);
   DLG=null;
+  scModal(!!(typeof CC_OPEN!=="undefined"&&CC_OPEN));   // Escape belongs to the dialog while it is open (the gear editor may still be)
 }
 // the panel is placed by hand (margin:auto and the late layout of the game view): centred, a bit above the middle
 function dlgPlace(d){
@@ -1491,6 +1492,7 @@ function uiDialog(o){
   no.onclick=function(e){if(e&&e.stopPropagation)e.stopPropagation();finish(false);};
   back.onclick=function(e){if(e&&e.target===back)finish(false);};
   DLG=d;
+  scModal(true);
   document.body.appendChild(back);
   document.addEventListener("keydown",d.onKey,true);
   dlgPlace(d);
