@@ -253,6 +253,17 @@
   .notefield{display:block;width:100%;max-width:640px;background:var(--panel2);color:var(--fg);
     border:1px solid var(--line);padding:7px 9px;font:inherit;font-size:13px;resize:vertical;box-sizing:border-box}
   .notefield:focus{border-color:var(--accent);outline:none}
+  /* in-page confirm / prompt (uiConfirm / uiPrompt): the game view has no native dialogs. A plain solid panel on a dim
+     layer - no shadow / filter / grid / gap, longhand-friendly so the in-game css filter keeps all of it */
+  .dlg-back{position:fixed;left:0;top:0;width:100vw;height:100vh;z-index:9000;background-color:rgba(0,0,0,.5)}
+  .dlg{position:absolute;left:0;top:0;width:420px;padding:16px 18px;background-color:var(--panel);
+    border:1px solid var(--accent);color:var(--fg);font-size:13px}
+  .dlg-text{line-height:1.45;margin-bottom:12px;word-wrap:break-word}
+  .dlg-in{display:block;width:100%;margin-bottom:12px;background-color:var(--panel2);color:var(--fg);
+    border:1px solid var(--line);padding:6px 8px;font-size:13px;line-height:15px}
+  .dlg-in:focus{border-color:var(--accent);outline:none}
+  .dlg-btns{display:flex;flex-direction:row;justify-content:flex-end}
+  .dlg-btns .btn{margin-left:8px}
   table{border-collapse:collapse;width:100%;font-size:13px}
   th,td{padding:6px 9px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
   th:first-child,td:first-child{text-align:left}
@@ -1259,9 +1270,11 @@ function bindThemeDrawer(){
     var del=e.target.closest("[data-tpl-del]");
     if(del){
       var t=allTemplates()[+del.dataset.tplDel];
-      if(t&&t.user&&confirm("Удалить шаблон «"+t.name+"»?")){
-        saveUserTemplates(loadUserTemplates().filter(function(u){return u.name!==t.name;}));
-        renderTemplateGrid();
+      if(t&&t.user){
+        uiConfirm("Удалить шаблон «"+t.name+"»?",function(){
+          saveUserTemplates(loadUserTemplates().filter(function(u){return u.name!==t.name;}));
+          renderTemplateGrid();
+        });
       }
       return;
     }
@@ -1270,11 +1283,13 @@ function bindThemeDrawer(){
   };
   var tplSave=document.getElementById("theme-tpl-save");
   if(tplSave)tplSave.onclick=function(){
-    var name=(prompt("Название шаблона:")||"").trim(); if(!name)return;
-    var t={name:name}; THEME_FIELDS.forEach(function(k){t[k]=THEME[k];});
-    if(t.bg==="custom")t.bg="default"; // uploaded images are not stored inside templates
-    var list=loadUserTemplates().filter(function(u){return u.name!==name;});
-    list.push(t); saveUserTemplates(list); renderTemplateGrid();
+    uiPrompt("Название шаблона:","",function(v){
+      var name=(v||"").trim(); if(!name)return;
+      var t={name:name}; THEME_FIELDS.forEach(function(k){t[k]=THEME[k];});
+      if(t.bg==="custom")t.bg="default"; // uploaded images are not stored inside templates
+      var list=loadUserTemplates().filter(function(u){return u.name!==name;});
+      list.push(t); saveUserTemplates(list); renderTemplateGrid();
+    });
   };
   var bgRow=document.getElementById("theme-bg-row");
   if(bgRow)bgRow.onclick=function(e){
@@ -1407,6 +1422,99 @@ function openFloatingPopup(id,anchorEl){
   // outside-click already closes it correctly.)
   return pop;
 }
+// ---- dialogs (confirm / prompt) and links ---------------------------------------------------------------------
+// window.confirm / prompt / alert / open do not exist in the in-game (Cohtml) view, and the code that used them is
+// straight-line (`if(!confirm(..))return;`). uiConfirm / uiPrompt take the continuation as a CALLBACK instead:
+//   uiConfirm(text, onYes)              onYes() runs after "OK" only
+//   uiPrompt(text, default, onDone)     onDone(text) runs after "OK" (text may be ""), never on cancel
+// In a normal browser they are the native dialogs (as before). In the game (window.GF exists), or with ?dlg=page (to try
+// it in a browser), the page draws its own panel: centred, solid, text + optional <input> + «OK» / «Отмена». Enter
+// confirms; ESC closes the whole in-game window and cannot be intercepted there, so a click on the dim layer around the
+// panel cancels as well. openLink(url) hands a link to the mod (window.__SC_OPEN, the PC browser) when the loader has
+// one, else window.open.
+var DLG_PAGE=(function(){try{return !!window.GF||/[?&]dlg=page(&|$)/.test(String(location.search||""));}catch(e){return !!window.GF;}})();
+var DLG=null;
+// pure: what a key does in an open dialog ("ok" | "cancel" | "")
+function dlgKeyAction(e){
+  var k=e&&e.key, c=e&&(e.keyCode||e.which);
+  if(k==="Enter"||c===13)return "ok";
+  if(k==="Escape"||k==="Esc"||c===27)return "cancel";
+  return "";
+}
+function dlgClose(){
+  if(!DLG)return;
+  document.removeEventListener("keydown",DLG.onKey,true);
+  if(DLG.back.parentNode)DLG.back.parentNode.removeChild(DLG.back);
+  DLG=null;
+}
+// the panel is placed by hand (margin:auto and the late layout of the game view): centred, a bit above the middle
+function dlgPlace(d){
+  if(!d||DLG!==d)return;
+  var vw=window.innerWidth||1274,vh=window.innerHeight||800;
+  var W=Math.min(420,Math.round(vw*0.92)),h=d.box.offsetHeight||150;
+  d.box.style.width=W+"px";
+  d.box.style.left=Math.max(0,Math.round((vw-W)/2))+"px";
+  d.box.style.top=Math.max(16,Math.round((vh-h)/2.4))+"px";
+}
+// o: {text, input:bool, def, ok:label, onOk(value)}  (the value is "" without an input)
+function uiDialog(o){
+  dlgClose();
+  var back=document.createElement("div");back.className="dlg-back";
+  var box=document.createElement("div");box.className="dlg";
+  var tx=document.createElement("div");tx.className="dlg-text";tx.textContent=String(o.text==null?"":o.text);box.appendChild(tx);
+  var inp=null;
+  if(o.input){
+    inp=document.createElement("input");inp.type="text";inp.className="dlg-in";
+    inp.value=o.def==null?"":String(o.def);
+    box.appendChild(inp);
+  }
+  var row=document.createElement("div");row.className="dlg-btns";
+  var no=document.createElement("button");no.type="button";no.className="btn ghost";no.textContent="Отмена";
+  var yes=document.createElement("button");yes.type="button";yes.className="btn";yes.textContent=o.ok||"OK";
+  row.appendChild(no);row.appendChild(yes);box.appendChild(row);back.appendChild(box);
+  var done=false,d={back:back,box:box,onKey:null};
+  function finish(ok){
+    if(done)return;
+    done=true;
+    var v=inp?inp.value:"";
+    dlgClose();                                  // closed BEFORE the callback: that one may open another dialog / redraw
+    if(ok&&o.onOk)o.onOk(v);
+  }
+  d.onKey=function(e){
+    var a=dlgKeyAction(e);
+    if(!a)return;
+    if(a==="ok"&&e.target&&e.target.tagName==="BUTTON")return;     // Enter on a focused button presses that button
+    if(e.preventDefault)e.preventDefault();
+    finish(a==="ok");
+  };
+  yes.onclick=function(e){if(e&&e.stopPropagation)e.stopPropagation();finish(true);};
+  no.onclick=function(e){if(e&&e.stopPropagation)e.stopPropagation();finish(false);};
+  back.onclick=function(e){if(e&&e.target===back)finish(false);};
+  DLG=d;
+  document.body.appendChild(back);
+  document.addEventListener("keydown",d.onKey,true);
+  dlgPlace(d);
+  setTimeout(function(){dlgPlace(d);},60);       // the game lays out a couple of frames late
+  setTimeout(function(){dlgPlace(d);},250);
+  setTimeout(function(){
+    if(DLG!==d)return;
+    try{(inp||yes).focus();if(inp&&inp.select)inp.select();}catch(err){}
+  },30);
+  return d;
+}
+function uiConfirm(text,onYes){
+  if(!DLG_PAGE){if(confirm(text))onYes();return;}
+  uiDialog({text:text,onOk:function(){onYes();}});
+}
+function uiPrompt(text,def,onDone){
+  if(!DLG_PAGE){var v=prompt(text,def==null?"":def);if(v!==null&&v!==undefined)onDone(String(v));return;}
+  uiDialog({text:text,input:true,def:def,onOk:function(v){onDone(v);}});
+}
+function openLink(url){
+  if(typeof window.__SC_OPEN==="function"){window.__SC_OPEN(url);return;}
+  window.open(url,"_blank","noopener");
+}
+// ---- end dialogs ----
 // ---- configurable columns (gear) ----------------------------------------------------------------------------
 // ONE shared "show / hide + reorder" machinery for every place that lists fields (a table's columns, a block row's
 // tiles ...). A place is described once by a list of defs; the gear button + the settings popover, the per-place
@@ -4373,11 +4481,11 @@ function renderBattleView(id,highlightAid){
       if(!pop)return;
       pop.innerHTML=profileActionsHtml(false);
       pop.querySelector('[data-act="kttc"]').onclick=function(){
-        window.open(kttcProfileUrl(name),"_blank","noopener");
+        openLink(kttcProfileUrl(name));
         pop.style.display="none";
       };
       pop.querySelector('[data-act="tankisu"]').onclick=function(){
-        window.open(tankiSuProfileUrl(aid,name),"_blank","noopener");
+        openLink(tankiSuProfileUrl(aid,name));
         pop.style.display="none";
       };
     };});
@@ -5733,21 +5841,20 @@ function bindRepButtons(root){
     btn.onclick=function(e){
       e.stopPropagation();
       var wrap=btn.closest("[data-rep-id]"), aid=wrap.dataset.repId, kind=btn.dataset.repKind;
-      var reason=prompt((kind==="praise"?"Похвалить":"Осудить")+" - причина/комментарий (необязательно):","");
-      if(reason===null)return;
-      addReputation(aid,kind,reason);
-      wrap.outerHTML=reputationCell(aid);
-      bindRepButtons(root);
+      uiPrompt((kind==="praise"?"Похвалить":"Осудить")+" - причина/комментарий (необязательно):","",function(reason){
+        addReputation(aid,kind,reason);
+        if(wrap.parentNode){wrap.outerHTML=reputationCell(aid);bindRepButtons(root);}   // (the page may have been redrawn meanwhile)
+      });
     };
   });
   root.querySelectorAll(".rep-clear").forEach(function(btn){
     btn.onclick=function(e){
       e.stopPropagation();
       var wrap=btn.closest("[data-rep-id]"), aid=wrap.dataset.repId, kind=btn.dataset.repClear;
-      if(!confirm((kind==="praise"?"Убрать похвалу":"Убрать осуждение")+" для этого игрока?"))return;
-      clearReputation(aid,kind);
-      wrap.outerHTML=reputationCell(aid);
-      bindRepButtons(root);
+      uiConfirm((kind==="praise"?"Убрать похвалу":"Убрать осуждение")+" для этого игрока?",function(){
+        clearReputation(aid,kind);
+        if(wrap.parentNode){wrap.outerHTML=reputationCell(aid);bindRepButtons(root);}
+      });
     };
   });
 }
@@ -5883,20 +5990,21 @@ function plBindTable(){
       render();
     };
     pop.querySelector('[data-act="kttc"]').onclick=function(){
-      window.open(kttcProfileUrl(name),"_blank","noopener");
+      openLink(kttcProfileUrl(name));
       pop.style.display="none";
     };
     pop.querySelector('[data-act="tankisu"]').onclick=function(){
-      window.open(tankiSuProfileUrl(aid,name),"_blank","noopener");
+      openLink(tankiSuProfileUrl(aid,name));
       pop.style.display="none";
     };
     pop.querySelector('[data-act="delete"]').onclick=function(){
       // deliberately one-way - see setPlayerDeleted()'s own comment for why
       // this isn't just "hide under a different label".
-      if(!window.confirm("Удалить "+name+" из списка игроков? Это нельзя отменить из интерфейса."))return;
-      setPlayerDeleted(aid);
       pop.style.display="none";
-      render();
+      uiConfirm("Удалить "+name+" из списка игроков? Это нельзя отменить из интерфейса.",function(){
+        setPlayerDeleted(aid);
+        render();
+      });
     };
   };});
   bindRepButtons(root);
@@ -6232,11 +6340,11 @@ function openPlayer(aid,fromHistory){
         renderProfile();
       };
       pop.querySelector('[data-act="kttc"]').onclick=function(){
-        window.open(kttcProfileUrl(name),"_blank","noopener");
+        openLink(kttcProfileUrl(name));
         pop.style.display="none";
       };
       pop.querySelector('[data-act="tankisu"]').onclick=function(){
-        window.open(tankiSuProfileUrl(bAid,name),"_blank","noopener");
+        openLink(tankiSuProfileUrl(bAid,name));
         pop.style.display="none";
       };
       pop.querySelector('[data-act="delete"]').onclick=function(){
@@ -6246,10 +6354,11 @@ function openPlayer(aid,fromHistory){
         // staying on a profile you just asked to delete would be confusing,
         // and openPlayer() itself has no "is this player deleted" guard
         // (only the Игроки tab's own list filters them out).
-        if(!window.confirm("Удалить "+name+" из списка игроков? Это нельзя отменить из интерфейса."))return;
-        setPlayerDeleted(bAid);
         pop.style.display="none";
-        history.back();
+        uiConfirm("Удалить "+name+" из списка игроков? Это нельзя отменить из интерфейса.",function(){
+          setPlayerDeleted(bAid);
+          history.back();
+        });
       };
     };});
   }

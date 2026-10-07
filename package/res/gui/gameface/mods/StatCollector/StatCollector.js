@@ -229,6 +229,13 @@
         function () { if (done) { done(true); } },
         function () { if (done) { done(false); } });
     };
+    // "open this link in the PC browser" (the view has no window.open): the mod starts the default browser (loopback
+    // GET /open?u=..., https + kttc.ru / tanki.su only, anything else answers 403)
+    window.__SC_OPEN = function (url, done) {
+      xhr(base + 'open?u=' + encodeURIComponent(String(url)),
+        function () { if (done) { done(true); } },
+        function (why) { L('open link refused / failed: ' + why); if (done) { done(false); } });
+    };
     watchStalls();
     timePosts();
 

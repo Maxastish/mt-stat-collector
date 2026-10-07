@@ -538,5 +538,95 @@ check('class icon size is ONE variable used in longhands', /\.cls-icon\{[^}]*wid
   check('nothing reads the removed top-level D.aggregate / D.summary / D.moeSnapshots outside the account views', !/D\.aggregate|D\.summary\b/.test(big) && (big.match(/D\.moeSnapshots/g) || []).length <= 3);
 }
 
+// in-game dialogs + links (Wave 6): the native confirm / prompt / alert / open do not exist in the view
+{
+  const a = big.indexOf('// ---- dialogs (confirm / prompt) and links'), b = big.indexOf('// ---- end dialogs ----');
+  check('dialog helper block found in the dashboard script', a > 0 && b > a);
+  const mk = (page, nat) => {
+    const calls = [];
+    const win = { GF: page ? {} : undefined, open: (u, t, f) => { calls.push(['open', u, t, f]); return null; } };
+    const sb = { window: win, location: { search: '' }, document: {}, calls, setTimeout: () => 0,
+      confirm: nat && nat.confirm || (() => false), prompt: nat && nat.prompt || (() => null) };
+    vm.createContext(sb);
+    vm.runInContext(big.slice(a, b) + '\nthis.__d={dlgKeyAction,uiConfirm,uiPrompt,openLink,get DLG_PAGE(){return DLG_PAGE;},setDialog:function(f){uiDialog=f;}};', sb);
+    return sb;
+  };
+  const N = mk(false, { confirm: () => true, prompt: (t, d) => 'abc' });
+  check('dialogs: native in a plain browser, in-page when window.GF exists or ?dlg=page', !N.__d.DLG_PAGE && mk(true).__d.DLG_PAGE);
+  let ran = 0;
+  N.__d.uiConfirm('x', () => ran++);
+  check('uiConfirm (native): OK runs the callback once', ran === 1);
+  const Nc = mk(false, { confirm: () => false });
+  Nc.__d.uiConfirm('x', () => ran++);
+  check('uiConfirm (native): cancel runs nothing', ran === 1);
+  let got = null;
+  N.__d.uiPrompt('x', '', v => { got = v; });
+  check('uiPrompt (native): the typed text reaches the callback', got === 'abc');
+  got = 'untouched';
+  mk(false, { prompt: () => null }).__d.uiPrompt('x', '', v => { got = v; });
+  check('uiPrompt (native): cancel (null) runs nothing', got === 'untouched');
+  got = 'untouched';
+  mk(false, { prompt: () => '' }).__d.uiPrompt('x', '', v => { got = v; });
+  check('uiPrompt (native): an empty answer is still an answer (the reason is optional)', got === '');
+  // in-page: the dialog is asked for, the callback runs only through onOk, with the input value
+  const P = mk(true); let opts = null;
+  P.__d.setDialog(o => { opts = o; });
+  let yes = 0;
+  P.__d.uiConfirm('Удалить?', () => yes++);
+  check('uiConfirm (in-page): asks for a dialog without input, nothing runs before OK', opts && opts.text === 'Удалить?' && !opts.input && yes === 0);
+  opts.onOk('');
+  check('uiConfirm (in-page): OK runs the callback', yes === 1);
+  P.__d.uiPrompt('Причина', 'old', v => { got = v; });
+  check('uiPrompt (in-page): input dialog with the default text', opts.input === true && opts.def === 'old' && opts.text === 'Причина');
+  opts.onOk('мой текст');
+  check('uiPrompt (in-page): the typed text reaches the callback', got === 'мой текст');
+  const K = N.__d.dlgKeyAction;
+  check('dialog keys: Enter confirms, Escape cancels, anything else is ignored',
+    K({ key: 'Enter' }) === 'ok' && K({ keyCode: 13 }) === 'ok' && K({ key: 'Escape' }) === 'cancel' && K({ keyCode: 27 }) === 'cancel' &&
+    K({ key: 'a' }) === '' && K({ keyCode: 65 }) === '' && K({}) === '' && K(null) === '');
+  // links: the loader's __SC_OPEN when there is one, else window.open
+  const L = mk(false); L.window.__SC_OPEN = u => L.calls.push(['sc', u]);
+  L.__d.openLink('https://kttc.ru/x');
+  const L2 = mk(false); L2.__d.openLink('https://kttc.ru/y');
+  check('openLink: __SC_OPEN when the loader has it, window.open otherwise',
+    L.calls.length === 1 && L.calls[0][0] === 'sc' && L.calls[0][1] === 'https://kttc.ru/x' && L2.calls.length === 1 && L2.calls[0][0] === 'open' && L2.calls[0][1] === 'https://kttc.ru/y');
+  // no call site is left on the native, synchronous dialogs / window.open (only the helpers themselves)
+  const rest = (big.slice(0, a) + big.slice(b)).replace(/\/\/[^\n]*/g, '');
+  const nat = /(^|[^.\w])(window\.)?(confirm|prompt)\(|window\.open\(/.exec(rest);
+  check('no native confirm() / prompt() / window.open() outside the helpers (alert() of the hidden theme drawer excepted)', !nat, nat && nat[0]);
+  check('link / delete / reputation buttons use the helpers',
+    (big.match(/openLink\(kttcProfileUrl\(name\)\)/g) || []).length === 3 && (big.match(/openLink\(tankiSuProfileUrl\(/g) || []).length === 3 &&
+    (big.match(/uiConfirm\("Удалить "\+name/g) || []).length === 2 && /uiPrompt\(\(kind==="praise"/.test(big) && /uiConfirm\(\(kind==="praise"\?"Убрать похвалу"/.test(big));
+  check('dialog css: solid panel, no shadow / filter, reaches the game stylesheet',
+    /\.dlg-back\{[^}]*position:fixed[^}]*z-index:9000/.test(css) && /\.dlg\{[^}]*position:absolute[^}]*background-color:var\(--panel\)/.test(css) && /\.dlg-btns\{display:flex/.test(css));
+  // the stand-ins of gf_compat.js: window.open hands https links to __SC_OPEN, prompt / confirm stay harmless
+  const seen = []; global.__SC_OPEN = u => seen.push(u);
+  const ret = window.open('https://tanki.su/ru/x/');
+  check('gf_compat window.open stand-in forwards to __SC_OPEN and returns null', ret === null && seen.length === 1 && seen[0] === 'https://tanki.su/ru/x/');
+  window.open(); window.open('');
+  check('gf_compat window.open stand-in ignores an empty url', seen.length === 1);
+  delete global.__SC_OPEN;
+  check('gf_compat prompt / confirm stand-ins cancel / refuse', window.prompt('x') === null && window.confirm('x') === false);
+  const loaderSrc = fs.readFileSync(path.join(root, 'package/res/gui/gameface/mods/StatCollector/StatCollector.js'), 'utf-8');
+  check('loader: window.__SC_OPEN goes through GET open?u=<encodeURIComponent>', /window\.__SC_OPEN = function \(url, done\)[\s\S]{0,200}'open\?u=' \+ encodeURIComponent\(String\(url\)\)/.test(loaderSrc));
+}
+
+// legend marker colours + inline gap (gf_compat.js, generic)
+{
+  const C = GF.symColor;
+  check('symColor: hex / rgb / rgba -> #rrggbb + opacity, var() and names are left alone',
+    JSON.stringify(C('#e2604f')) === '{"fill":"#e2604f","opacity":1}' && C('#fff').fill === '#ffffff' && C('rgb(226, 96, 79)').fill === '#e2604f' &&
+    C('rgba(170,170,170,.9)').fill === '#aaaaaa' && C('rgba(170,170,170,.9)').opacity === 0.9 && C('rgba(90,169,230,.6)').opacity === 0.6 &&
+    C('var(--win)') === null && C('red') === null && C('') === null && C(undefined) === null);
+  const G = GF.inlineGap;
+  const g1 = G('display:flex;gap:6px'), g2 = G('display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px'), g3 = G('display:flex;flex-direction:column;gap:4px 10px');
+  check('inlineGap: a row gets the column gap on the right only, a wrapping row both, a column the row gap only',
+    g1.mr === '6px' && g1.mb === '0px' && g2.mr === '8px' && g2.mb === '8px' && g3.mr === '0px' && g3.mb === '4px' && G('display:flex') === null && G('margin-top:8px') === null);
+  check('inlineGap: row-gap / column-gap longhands', JSON.stringify(G('display:flex;column-gap:3px;row-gap:5px;flex-wrap:wrap')) === '{"mr":"3px","mb":"5px"}');
+}
+// the Карты tab: own tooltip, frame, dot ring (gf_maps.js)
+check('maps css: dot ring is a border (box-shadow is dropped), tooltip is a body-level fixed div without shadow',
+  /\.sp-dot\{[^}]*border-top-width:2px[^}]*border-top-color:#[0-9a-f]{6}/.test(css) && /#gf-tip\{position:fixed[^}]*display:none/.test(css) && /#mapbox > \*\{margin-right:20px\}/.test(css) && /\.mt-row > b\{margin-right:0px/.test(css));
+
 if (fails.length) { console.log('FAIL\n  ' + fails.join('\n  ')); process.exit(1); }
 console.log('OK ' + rules.length + ' css rules, ' + Object.keys(GF.grids).length + ' grids');

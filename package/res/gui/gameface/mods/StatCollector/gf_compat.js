@@ -17,10 +17,17 @@
   var GF = window.GF = window.GF || {};
 
   // ------------------------------------------------------------------ polyfills
-  // Cohtml has no window.open / prompt / confirm (calling them throws). Safe stand-ins: nothing opens, a prompt is
-  // cancelled, a confirmation is refused - so a destructive button ("remove player", "remove reputation") does nothing
-  // in the game instead of throwing, until it gets an in-page dialog.
-  if (typeof window.open !== 'function') { window.open = function () { return null; }; }
+  // Cohtml has no window.open / prompt / confirm (calling them throws). The dashboard itself no longer calls the two
+  // dialogs (uiConfirm / uiPrompt draw an in-page panel, openLink goes to window.__SC_OPEN); these stand-ins are only
+  // the net under any call that was missed: a prompt is cancelled, a confirmation is refused (so a destructive button
+  // does nothing instead of throwing), and window.open hands an https link to the loader's __SC_OPEN (the mod opens it
+  // in the PC browser, allowlisted hosts only) when there is one.
+  if (typeof window.open !== 'function') {
+    window.open = function (url) {
+      try { if (url && typeof window.__SC_OPEN === 'function') { window.__SC_OPEN(String(url)); } } catch (e) { /* nothing to open with */ }
+      return null;
+    };
+  }
   if (typeof window.prompt !== 'function') { window.prompt = function () { return null; }; }
   if (typeof window.confirm !== 'function') { window.confirm = function () { return false; }; }
   // Cohtml's canvas has no setLineDash (the battle page's route / spot ring threw and drew nothing - real log 2026-10-07):
@@ -566,11 +573,76 @@
       })(imgs[i]);
     }
   }
+  // GF.glyphs draws ● ◉ ▮ ... as GREY svg shapes; a legend marker <span style="color:#e2604f">●</span> has to keep the colour
+  // that says what it means (battle page route legend, heat-map legend): the shapes take the span's INLINE literal colour.
+  // GF.symColor is pure: '#rgb' / '#rrggbb' / 'rgb()' / 'rgba()' -> {fill:'#rrggbb', opacity:0..1}, anything else (var(), names) -> null
+  GF.symColor = function (c) {
+    c = String(c || '').replace(/\s+/g, '').toLowerCase();
+    var m = /^#([0-9a-f]{3})$/.exec(c), a = 1, v;
+    if (m) { return { fill: '#' + m[1].charAt(0) + m[1].charAt(0) + m[1].charAt(1) + m[1].charAt(1) + m[1].charAt(2) + m[1].charAt(2), opacity: 1 }; }
+    if ((m = /^#([0-9a-f]{6})$/.exec(c))) { return { fill: '#' + m[1], opacity: 1 }; }
+    m = /^rgba?\((\d{1,3}),(\d{1,3}),(\d{1,3})(?:,(\d*\.?\d+))?\)$/.exec(c);
+    if (!m) { return null; }
+    if (m[4] !== undefined) { a = Math.max(0, Math.min(1, parseFloat(m[4]))); }
+    v = '#';
+    for (var k = 1; k <= 3; k++) { var n = Math.max(0, Math.min(255, parseInt(m[k], 10))); v += (n < 16 ? '0' : '') + n.toString(16); }
+    return { fill: v, opacity: a };
+  };
+  function colourSyms(root) {
+    var syms = root.querySelectorAll('.gf-sym'), i, j, p, st, cm, col, shapes;
+    for (i = 0; i < syms.length; i++) {
+      if (syms[i].__gfCol) { continue; }
+      p = syms[i].parentNode;
+      st = p && p.nodeType === 1 && p.getAttribute ? (p.getAttribute('style') || '') : '';
+      cm = /(?:^|;)\s*color\s*:\s*([^;]+)/i.exec(st);
+      col = cm ? GF.symColor(cm[1]) : null;
+      if (!col) { continue; }
+      syms[i].__gfCol = true;
+      shapes = syms[i].children;
+      for (j = 0; j < shapes.length; j++) {
+        shapes[j].setAttribute('fill', col.fill);
+        if (col.opacity < 1) { shapes[j].setAttribute('fill-opacity', String(col.opacity)); }
+      }
+    }
+  }
+  // INLINE `gap:` (style="display:flex;gap:6px") is not rewritten by GF.css (it only reads the stylesheet): the same
+  // margins on the children. Along the layout axis only; a wrapping row also gets the row gap. Elements inside the battle
+  // stream are left to gf_battle.js, children that already carry an inline margin are left alone.
+  GF.inlineGap = function (st) {   // pure: the style text -> {mr, mb} (px strings) or null
+    var m = /(?:^|;)\s*gap\s*:\s*([^;]+)/i.exec(st), r = /(?:^|;)\s*row-gap\s*:\s*([^;]+)/i.exec(st),
+        c = /(?:^|;)\s*column-gap\s*:\s*([^;]+)/i.exec(st), rg = null, cg = null, p;
+    if (m) { p = m[1].trim().split(/\s+/); rg = p[0]; cg = p.length > 1 ? p[1] : p[0]; }
+    if (r) { rg = r[1].trim(); }
+    if (c) { cg = c[1].trim(); }
+    if (!rg && !cg) { return null; }
+    var wrap = /flex-wrap\s*:\s*wrap/i.test(st), col = /flex-direction\s*:\s*column/i.test(st);
+    return { mr: (!col || wrap) ? (cg || '0px') : '0px', mb: (col || wrap) ? (rg || '0px') : '0px' };
+  };
+  function inlineGaps(root, all) {
+    var list = [root], i, j, el, st, g, kids;
+    for (i = 0; i < all.length; i++) { list.push(all[i]); }
+    for (i = 0; i < list.length; i++) {
+      el = list[i];
+      st = el.getAttribute('style');
+      if (!st || st.indexOf('gap') < 0 || el.__gfGap) { continue; }
+      if (el.id === 'battle-stream' || (el.closest && el.closest('#battle-stream'))) { continue; }
+      g = GF.inlineGap(st);
+      if (!g) { continue; }
+      el.__gfGap = true;
+      kids = el.children;
+      for (j = 0; j < kids.length; j++) {
+        if (!kids[j].style || kids[j].style.marginRight || kids[j].style.marginBottom) { continue; }
+        kids[j].style.marginRight = g.mr;
+        kids[j].style.marginBottom = g.mb;
+      }
+    }
+  }
   GF.post = function (root) {
     if (!root || root.nodeType !== 1) { return; }
     var all = root.querySelectorAll('*'), i;
     flowify(root);
     for (i = 0; i < all.length; i++) { flowify(all[i]); }
+    inlineGaps(root, all);
     var tbls = root.querySelectorAll('.gf-table');
     for (i = 0; i < tbls.length; i++) { tableWeights(tbls[i]); }
     Object.keys(GF.areas || {}).forEach(function (k) {
@@ -581,6 +653,7 @@
     var ss = root.querySelectorAll('[data-gf-select]');
     for (i = 0; i < ss.length; i++) { initSelect(ss[i]); }
     sizeMarkIcons(root);
+    colourSyms(root);
     gridsIn(root);
     // layout runs a couple of frames late: grids need real widths
     setTimeout(function () { gridsIn(root); }, 160);
@@ -601,6 +674,24 @@
         }
       });
     }
+    // `el.outerHTML = html` (the reputation buttons redraw themselves like that) bypasses the innerHTML hook: the thumbs
+    // came back as the engine's missing-glyph box. Same treatment as innerHTML (the parent is post-processed after).
+    [window.Element && Element.prototype, window.HTMLElement && HTMLElement.prototype].forEach(function (proto) {
+      try {
+        if (!proto || proto.__gfOuter) { return; }
+        var od = Object.getOwnPropertyDescriptor(proto, 'outerHTML');
+        if (!od || !od.set || !od.configurable) { return; }
+        proto.__gfOuter = true;
+        Object.defineProperty(proto, 'outerHTML', {
+          configurable: true, get: od.get,
+          set: function (v) {
+            var par = this.parentNode;
+            od.set.call(this, GF.html(v));
+            if (par && par.nodeType === 1) { GF.post(par); }
+          }
+        });
+      } catch (e) { /* not fatal */ }
+    });
     try {
       var tcDesc = Object.getOwnPropertyDescriptor(Node.prototype, 'textContent');
       if (tcDesc && tcDesc.set && tcDesc.configurable) {

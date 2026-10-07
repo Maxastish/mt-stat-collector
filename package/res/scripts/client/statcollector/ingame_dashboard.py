@@ -134,6 +134,85 @@ def reveal_replay(arena_id):
         return False
 
 
+# ---- "open a link in the PC browser" (GET /open?u=<url-encoded>) -------------------------------------------------
+# The Gameface view has no window.open (and the client's own browser refuses everything that is not on Lesta's list),
+# so the dashboard's link buttons ("KTTC", "tanki.su" in the player menus) ask the mod to start the user's DEFAULT
+# browser. A loopback request must never be able to start anything else: only https URLs of these sites (the host
+# itself or a subdomain of it) are accepted - exactly the sites the dashboard links to. No port, no user info, no
+# other scheme, printable ASCII only (everything else must be percent-encoded), a hard length cap.
+_OPEN_HOSTS = ("kttc.ru", "tanki.su")
+_OPEN_MAX_LEN = 600
+_OPEN_BAD_CHARS = set(' "<>\\^`{}|')
+
+
+def open_url_allowed(url):
+    """The URL as a plain ``str`` if the mod may open it in the PC browser, else None."""
+    try:
+        if not isinstance(url, (type(u""), type(""))) or not url or len(url) > _OPEN_MAX_LEN:
+            return None
+        for ch in url:
+            if not (32 < ord(ch) < 127) or ch in _OPEN_BAD_CHARS:
+                return None
+        url = str(url)
+        if not url.startswith("https://"):
+            return None
+        rest = url[len("https://"):]
+        end = len(rest)
+        for sep in "/?#":
+            k = rest.find(sep)
+            if k >= 0 and k < end:
+                end = k
+        host = rest[:end]
+        if not host or len(host) > 100:
+            return None
+        for ch in host:  # no "@" (user info), ":" (port), "%", "[" (IPv6), upper case, backslash ...
+            if not (ch.islower() or ch.isdigit() or ch in ".-") or ord(ch) > 127:
+                return None
+        labels = host.split(".")
+        for lab in labels:
+            if not lab or lab[0] == "-" or lab[-1] == "-":
+                return None
+        for allowed in _OPEN_HOSTS:
+            if host == allowed or host.endswith("." + allowed):
+                return url
+    except Exception:
+        pass
+    return None
+
+
+def _launch_url(url):
+    """Start the default browser on ``url`` (already validated). os.startfile = ShellExecute, no shell is involved."""
+    if hasattr(os, "startfile"):
+        try:
+            os.startfile(url)
+            return True
+        except Exception:
+            logs.exception("ingame_dashboard: os.startfile failed, trying FileProtocolHandler")
+    try:
+        import subprocess
+        if os.name == "nt":
+            subprocess.Popen(["rundll32.exe", "url.dll,FileProtocolHandler", url], close_fds=True)
+        else:
+            import webbrowser
+            webbrowser.open(url)
+        return True
+    except Exception:
+        logs.exception("ingame_dashboard: could not start the browser")
+        return False
+
+
+def open_external(url):
+    """Open an allowlisted https URL in the PC browser. Returns True when it was started, False when it was refused."""
+    ok = open_url_allowed(url)
+    if not ok:
+        logs.note("ingame_dashboard: refused to open {0}", repr(url)[:120])
+        return False
+    started = _launch_url(ok)
+    if started:
+        logs.note("ingame_dashboard: opened {0} in the PC browser", ok[:120])
+    return started
+
+
 class _Handler(BaseHTTPRequestHandler):
     server_version = "StatCollector"
     timeout = 20  # an idle / half-open connection must not keep a thread forever
@@ -221,6 +300,14 @@ class _Handler(BaseHTTPRequestHandler):
                         arena = part[2:]
                 ok = reveal_replay(arena)
                 return self._send(200 if ok else 404, b"ok" if ok else b"no such replay")
+            if rel == "open":
+                query = self.path.split("?", 1)[1] if "?" in self.path else ""
+                target = ""
+                for part in query.split("&"):
+                    if part.startswith("u="):
+                        target = unquote(part[2:])
+                ok = open_external(target)
+                return self._send(200 if ok else 403, b"ok" if ok else b"refused")
             base = os.path.realpath(paths.report_dir())
             full = os.path.realpath(os.path.join(base, rel.replace("/", os.sep)))
             if not (full == base or full.startswith(base + os.sep)) or not os.path.isfile(full):

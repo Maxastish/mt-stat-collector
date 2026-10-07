@@ -2472,6 +2472,60 @@ def main():
         except HTTPError as he:
             code = he.code
         check("ingame_dashboard: GET /reveal for a missing replay is 404", code == 404, code)
+        # open: the dashboard's link buttons (KTTC / tanki.su) -> the PC browser, https + allowlisted hosts only
+        _ok = ingame_dashboard.open_url_allowed
+        check("ingame_dashboard: open accepts the dashboard's own links",
+              _ok("https://kttc.ru/wot/ru/user/Max_Name/") == "https://kttc.ru/wot/ru/user/Max_Name/"
+              and _ok("https://tanki.su/ru/community/accounts/12002063-Max_Name/")
+              and _ok("https://www.kttc.ru/x") and _ok("https://api.tanki.su/y?a=1&b=2#f")
+              and _ok("https://kttc.ru/wot/ru/user/%D0%B0%D0%B1/"))
+        _bad = (("http://kttc.ru/x", "plain http"), ("HTTPS://kttc.ru/x", "upper-case scheme"),
+                ("https://evil.example/x", "other host"), ("https://kttc.ru.evil.example/x", "allowed name as a prefix"),
+                ("https://evilkttc.ru/x", "allowed name as a suffix of a longer label"),
+                ("https://kttc.ru@evil.example/x", "user info trick"), ("https://evil.example@kttc.ru/x", "user info (host after @)"),
+                ("https://kttc.ru:8443/x", "port"), ("https://kttc.ru%2f@evil.example/", "encoded slash"),
+                ("https://kttc.ru\\evil.example/", "backslash"), ("https://kttc.ru./x", "trailing dot"),
+                ("https://.kttc.ru/x", "leading dot"), ("https://-a.kttc.ru/x", "label with a hyphen edge"),
+                ("https://KTTC.ru/x", "upper-case host"), ("https://[::1]/", "IPv6"), ("https://127.0.0.1/", "IP"),
+                ("javascript:alert(1)", "javascript:"), ("file:///C:/Windows/System32/calc.exe", "file:"),
+                ("https:kttc.ru/x", "no slashes"), ("//kttc.ru/x", "scheme-relative"), ("https://", "empty host"),
+                ("https:///x", "empty host 2"), ("ftp://kttc.ru/x", "ftp"), ("data:text/html,x", "data:"),
+                ("https://kttc.ru/x y", "space"), ("https://kttc.ru/x\r\nHost:e", "control chars"),
+                ('https://kttc.ru/"onmouseover', "quote"), ("https://kttc.ru/<x>", "angle brackets"),
+                (u"https://kttc.ru/\u043f", "non-ASCII"), (u"https://\u043a\u0442\u0442\u0446.ru/", "IDN host"),
+                ("https://kttc.ru/" + "a" * 700, "over-long"), ("", "empty"), (None, "None"), (5, "a number"),
+                (["https://kttc.ru/"], "a list"), (b"https://kttc.ru/x\x00", "NUL"))
+        for u_, why in _bad:
+            check("ingame_dashboard: open refuses " + why, _ok(u_) is None, repr(u_)[:60])
+        _started = []
+        _orig_launch = ingame_dashboard._launch_url
+        ingame_dashboard._launch_url = lambda u_: _started.append(u_) or True
+        try:
+            check("ingame_dashboard: open_external starts an allowed URL and nothing else",
+                  ingame_dashboard.open_external("https://kttc.ru/wot/ru/user/A/") is True
+                  and not ingame_dashboard.open_external("http://kttc.ru/") and not ingame_dashboard.open_external("https://evil.example/")
+                  and _started == ["https://kttc.ru/wot/ru/user/A/"], _started)
+            try:
+                from urllib.parse import quote as _q
+            except ImportError:
+                from urllib import quote as _q
+            del _started[:]
+            code = urlopen(base + "/open?u=" + _q("https://kttc.ru/wot/ru/user/%D0%B0/", safe=""), timeout=5).getcode()
+            check("ingame_dashboard: GET /open starts an allowed link (url-encoded once)",
+                  code == 200 and _started == ["https://kttc.ru/wot/ru/user/%D0%B0/"], (code, _started))
+            for bad_q in ("u=" + _q("https://evil.example/", safe=""), "u=" + _q("file:///C:/x", safe=""), "u=", "x=1", ""):
+                try:
+                    code = urlopen(base + "/open?" + bad_q, timeout=5).getcode()
+                except HTTPError as he:
+                    code = he.code
+                check("ingame_dashboard: GET /open?" + bad_q[:30] + " is refused (403)", code == 403, code)
+            try:
+                code = urlopen(base.rsplit("/", 1)[0] + "/wrongtoken/open?u=" + _q("https://kttc.ru/", safe=""), timeout=5).getcode()
+            except HTTPError as he:
+                code = he.code
+            check("ingame_dashboard: GET /open needs the secret path too", code == 404 and len(_started) == 1, (code, _started))
+        finally:
+            ingame_dashboard._launch_url = _orig_launch
         # the page's settings survive a game restart: GET /kv + POST /kv (ui_prefs.py, a file next to config.json)
         from statcollector import ui_prefs
         ui_prefs.reset_cache_for_tests()
