@@ -632,5 +632,46 @@ check('class icon size is ONE variable used in longhands', /\.cls-icon\{[^}]*wid
 check('maps css: dot ring is a border (box-shadow is dropped), tooltip is a body-level fixed div without shadow',
   /\.sp-dot\{[^}]*border-top-width:2px[^}]*border-top-color:#[0-9a-f]{6}/.test(css) && /#gf-tip\{position:fixed[^}]*display:none/.test(css) && /#mapbox > \*\{margin-right:20px\}/.test(css) && /\.mt-row > b\{margin-right:0px/.test(css));
 
+// battle page: the replay-speed dropdown (no native <select> in the game) and the team-base plates of the route map
+{
+  const a = big.indexOf('// ---- small dropdown'), b = big.indexOf('function drawBattleStream(');
+  check('battle page: dropdown + base plate helpers found in the dashboard script', a > 0 && b > a);
+  const mk = (cdn, base) => { const sb = { MARKS_ICON_CDN: cdn, window: { __SC_BASE: base, innerWidth: 1274, innerHeight: 800 }, document: {}, Image: function () {}, setTimeout: () => 0 };
+    vm.createContext(sb); vm.runInContext(big.slice(a, b) + '\nthis.__b={ddHtml,ddItemText,baseIconUrl,baseIconIndex,BASE_RADIUS,drawBasePlate,baseIcon,get MINIMAP_ART_BASE(){return MINIMAP_ART_BASE},BASE_ICONS};', sb); return sb.__b; };
+  const T = mk('https://api.tanki.su/static/2.80.1/wot/encyclopedia/marksOnGun/95x85/', 'file:///r/');
+  const G = mk('http://127.0.0.1:1/t/gi/marks/', 'http://127.0.0.1:1/t/');
+  const items = [1, 2, 4, 8, 10, 15, 20].map(s => ({ v: s, t: s + '\u00D7' }));
+  const h = T.ddHtml('stream-speed-dd', items, 4);
+  check('dropdown: a button with the current speed + one item per speed, no <select>, the current one marked',
+    !/<select/i.test(h) && (h.match(/class="dd-item/g) || []).length === 7 && /<span class="dd-val">4\u00D7<\/span>/.test(h) && /class="dd-item on" data-v="4"/.test(h) && /id="stream-speed-dd-btn"/.test(h) && /id="stream-speed-dd-list"/.test(h), h.slice(0, 200));
+  check('dropdown: an unknown value falls back to the first item, items without a text show their value',
+    /<span class="dd-val">1\u00D7<\/span>/.test(T.ddHtml('x', items, 99)) && T.ddItemText({ v: 5 }) === '5');
+  const rawCss = styles.join(' ');
+  check('dropdown css: solid panel, absolute under the button, only flex + longhands (no shadow / grid / gap / inset / :not)',
+    /\.dd\{position:relative\}/.test(rawCss) && /\.dd-list\{display:none;position:absolute;z-index:70;top:100%[^}]*background-color:var\(--panel\)/.test(rawCss) &&
+    !/\.dd[a-z-]*\{[^}]*(box-shadow|gap:|grid|inset|filter)/.test(rawCss) && /\.dd-list\{[^}]*position:absolute/.test(css));
+  check('base plates: plain browser reads the copies next to the report, the game reads the loopback route gi/minimap/',
+    T.baseIconUrl('ally', 0) === 'file:///r/game_icons/minimap_ally_0.png' && G.baseIconUrl('enemy', 2) === 'http://127.0.0.1:1/t/gi/minimap/enemy_2.png' && T.MINIMAP_ART_BASE === null && G.MINIMAP_ART_BASE === 'http://127.0.0.1:1/t/gi/minimap/');
+  const bs = [{ team: 1, id: 1 }, { team: 2, id: 1 }, { team: 2, id: 3 }, { team: 2, id: 2 }];
+  check('base plates: the plain flag while a team has one base, numbered by base id within the team otherwise (capped at 3)',
+    T.baseIconIndex(bs, bs[0]) === 0 && T.baseIconIndex(bs, bs[1]) === 1 && T.baseIconIndex(bs, bs[3]) === 2 && T.baseIconIndex(bs, bs[2]) === 3 &&
+    T.baseIconIndex([{ team: 1, id: 7 }], { team: 1, id: 7 }) === 0 && T.baseIconIndex(null, { team: 1 }) === 0 &&
+    (() => { const five = [1, 2, 3, 4, 5].map(i => ({ team: 1, id: i })); return T.baseIconIndex(five, five[4]) === 3; })());
+  check('base plates: twice the old radius (7 -> 14)', T.BASE_RADIUS === 14);
+  const calls = []; const ctx = new Proxy({}, { get: (t, k) => (typeof k === 'string' && /^(arc|beginPath|moveTo|lineTo|closePath|fill|stroke)$/.test(k)) ? (...args) => calls.push([k, ...args]) : undefined, set: () => true });
+  T.drawBasePlate(ctx, [100, 50], 14, 'f', 's');
+  check('base plates fallback: a disc of the full radius with a flag (pole + pennant) when the art is missing',
+    calls.some(c => c[0] === 'arc' && c[1] === 100 && c[2] === 50 && c[3] === 14) && calls.filter(c => c[0] === 'lineTo').length === 3 && calls.filter(c => c[0] === 'fill').length === 2, JSON.stringify(calls.slice(0, 4)));
+  let got = 0; const imgs = []; const sb2 = { Image: function () { imgs.push(this); }, MARKS_ICON_CDN: 'x', window: {}, document: {} };
+  vm.createContext(sb2); vm.runInContext(big.slice(a, b) + '\nthis.__i={baseIcon,BASE_ICONS};', sb2);
+  const cb = () => { got++; };
+  check('base plates: no image until it has loaded; the redraw callback is queued once and runs on load',
+    sb2.__i.baseIcon('ally', 0, cb) === null && sb2.__i.baseIcon('ally', 0, cb) === null && imgs.length === 1 && sb2.__i.BASE_ICONS.ally_0.cbs.length === 1);
+  imgs[0].naturalWidth = 64; imgs[0].onload();
+  check('base plates: after the load the image is returned and the queued redraw ran once', got === 1 && sb2.__i.baseIcon('ally', 0, cb) === imgs[0]);
+  sb2.__i.baseIcon('enemy', 0, cb); imgs[1].onerror();
+  check('base plates: a missing file stays null for good (fallback plate), no more callbacks', sb2.__i.baseIcon('enemy', 0, cb) === null && sb2.__i.BASE_ICONS.enemy_0.cbs.length === 0);
+}
+
 if (fails.length) { console.log('FAIL\n  ' + fails.join('\n  ')); process.exit(1); }
 console.log('OK ' + rules.length + ' css rules, ' + Object.keys(GF.grids).length + ' grids');

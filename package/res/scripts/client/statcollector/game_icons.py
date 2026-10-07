@@ -104,6 +104,11 @@ def ensure_icons(dest_dir, game_dirs=()):
             ensure_insignia(dest_dir, insignia_names_in_use(game_dirs_), game_dirs_)
     except Exception:
         logs.exception("game_icons: insignia copies failed")
+    try:
+        if game_dirs:
+            ensure_minimap(dest_dir, list(game_dirs))
+    except Exception:
+        logs.exception("game_icons: minimap copies failed")
     return present
 
 # ---------------------------------------------------------------------------
@@ -154,6 +159,8 @@ def _pkg_index(dirs):
                                 idx.setdefault(name, pkg)
                             elif name.startswith(_INSIGNIA_DIR) and name.lower().endswith(".dds"):
                                 idx.setdefault(name, pkg)
+                            elif name == _ATLAS_DDS or name == _ATLAS_XML:
+                                idx.setdefault(name, pkg)
                     finally:
                         zf.close()
                 except Exception:
@@ -194,6 +201,8 @@ def read_icon(kind, rest, cache_root, dirs=None):
     """PNG bytes of one icon of the pack, or None. Cached under ``cache_root/<kind>/<rest>``."""
     if kind == "insignia":
         return _read_insignia(rest, cache_root, dirs)
+    if kind == "minimap":
+        return _read_minimap(rest, cache_root, dirs)
     cands = candidates(kind, rest)
     if not cands:
         return None
@@ -280,8 +289,10 @@ def _dxt5_alphas(a0, a1):
     return [a0, a1] + [((5 - i) * a0 + i * a1) // 5 for i in range(1, 5)] + [0, 255]
 
 
-def decode_dds(data):
-    """(width, height, rgba bytes) of the top mip level of a DXT1 / DXT5 .dds file; ValueError for anything else."""
+def decode_dds(data, rect=None):
+    """(width, height, rgba bytes) of the top mip level of a DXT1 / DXT5 .dds file; ValueError for anything else.
+    ``rect`` = (x, y, w, h) decodes only that part of the texture (an atlas: only the blocks that cover it are
+    read) and returns (w, h, rgba) of the part."""
     data = bytes(data)
     if len(data) < 128 or data[:4] != b"DDS ":
         raise ValueError("not a dds file")
@@ -298,10 +309,16 @@ def decode_dds(data):
     bw, bh = (width + 3) // 4, (height + 3) // 4
     if len(data) < 128 + bw * bh * bsize:
         raise ValueError("truncated dds")
-    px = bytearray(width * height * 4)
-    pos = 128
-    for by in range(bh):
-        for bx in range(bw):
+    if rect is None:
+        rx, ry, rw, rh = 0, 0, width, height
+    else:
+        rx, ry, rw, rh = [int(v) for v in rect]
+        if rx < 0 or ry < 0 or rw <= 0 or rh <= 0 or rx + rw > width or ry + rh > height:
+            raise ValueError("rect outside of the texture")
+    px = bytearray(rw * rh * 4)
+    for by in range(ry // 4, (ry + rh - 1) // 4 + 1):
+        for bx in range(rx // 4, (rx + rw - 1) // 4 + 1):
+            pos = 128 + (by * bw + bx) * bsize
             if bsize == 16:
                 a0, a1, lo, hi = struct.unpack_from("<BBHI", data, pos)
                 abits = lo | (hi << 16)
@@ -312,20 +329,19 @@ def decode_dds(data):
                 abits, alphas = 0, None
                 c0, c1, cbits = struct.unpack_from("<HHI", data, pos)
                 colors = _dxt_colors(c0, c1, False)
-            pos += bsize
             for i in range(16):
-                x, y = bx * 4 + (i & 3), by * 4 + (i >> 2)
-                if x >= width or y >= height:
+                x, y = bx * 4 + (i & 3) - rx, by * 4 + (i >> 2) - ry
+                if x < 0 or y < 0 or x >= rw or y >= rh:
                     continue
                 r, g, b, a = colors[(cbits >> (2 * i)) & 3]
                 if alphas is not None:
                     a = alphas[(abits >> (3 * i)) & 7]
-                o = (y * width + x) * 4
+                o = (y * rw + x) * 4
                 px[o] = r
                 px[o + 1] = g
                 px[o + 2] = b
                 px[o + 3] = a
-    return width, height, bytes(px)
+    return rw, rh, bytes(px)
 
 
 def encode_png(width, height, rgba):
@@ -702,4 +718,141 @@ def ensure_insignia(dest_dir, names, dirs=None):
                 done.append(name)
         except Exception:
             logs.exception("game_icons: insignia {0} not written", name)
+    return done
+
+
+# ---------------------------------------------------------------------------
+# minimap art ("minimap"), gi/minimap/<name>.png
+#
+# The in-game minimap's team-base marker (a round plate with a flag, green = ours, red = the enemy's; ``_1.._3`` are the
+# numbered variants of a map with several bases) lives in the battle atlas ``gui/flash/atlases/battleAtlas.dds`` (4096 x
+# 4096 DXT5) next to an XML table of the sub-rectangles. We read the rectangle of the wanted entry out of the atlas,
+# decode only that part to PNG (pure python) and cache it under <cache_root>/minimap/. No Lesta art is shipped.
+# ---------------------------------------------------------------------------
+
+_ATLAS_DDS = "gui/flash/atlases/battleAtlas.dds"
+_ATLAS_XML = "gui/flash/atlases/battleAtlas.xml"
+# request name (without .png) -> entry of the atlas table
+MINIMAP_ENTRIES = {
+    "ally_0": "AllyTeamBaseEntry_green_0",
+    "ally_1": "AllyTeamBaseEntry_green_1",
+    "ally_2": "AllyTeamBaseEntry_green_2",
+    "ally_3": "AllyTeamBaseEntry_green_3",
+    "enemy_0": "EnemyTeamBaseEntry_red_0",
+    "enemy_1": "EnemyTeamBaseEntry_red_1",
+    "enemy_2": "EnemyTeamBaseEntry_red_2",
+    "enemy_3": "EnemyTeamBaseEntry_red_3",
+}
+_SUBTEXTURE = re.compile(r"<SubTexture>(.*?)</SubTexture>", re.S)
+
+
+def parse_atlas_rect(xml_text, entry):
+    """(x, y, w, h) of the sub-texture called ``entry`` in a Scaleform atlas XML, or None."""
+    for m in _SUBTEXTURE.finditer(xml_text):
+        body = m.group(1)
+        nm = re.search(r"<name>\s*(.*?)\s*</name>", body, re.S)
+        if not nm or nm.group(1) != entry:
+            continue
+        vals = []
+        for tag in ("x", "y", "width", "height"):
+            v = re.search(r"<%s>\s*(\d+)\s*</%s>" % (tag, tag), body)
+            if not v:
+                return None
+            vals.append(int(v.group(1)))
+        return tuple(vals)
+    return None
+
+
+def _read_atlas_files(dirs):
+    """(xml text, dds bytes) of the battle atlas from the client packages, or (None, None)."""
+    idx = _pkg_index(dirs if dirs is not None else game_dirs())
+    import zipfile
+    out = []
+    for vfs in (_ATLAS_XML, _ATLAS_DDS):
+        pkg = idx.get(vfs)
+        if not pkg:
+            return None, None
+        try:
+            zf = zipfile.ZipFile(pkg)
+            try:
+                out.append(zf.read(vfs))
+            finally:
+                zf.close()
+        except Exception:
+            return None, None
+    return out[0].decode("utf-8", "replace"), out[1]
+
+
+def cut_minimap(names, dirs=None):
+    """{name: PNG bytes} for the requested minimap icon names the client can supply (the atlas is read once)."""
+    wanted = [n for n in names if n in MINIMAP_ENTRIES]
+    if not wanted:
+        return {}
+    xml_text, dds = _read_atlas_files(dirs)
+    if not xml_text:
+        return {}
+    out = {}
+    for name in wanted:
+        try:
+            rect = parse_atlas_rect(xml_text, MINIMAP_ENTRIES[name])
+            if rect:
+                w, h, rgba = decode_dds(dds, rect)
+                out[name] = encode_png(w, h, rgba)
+        except Exception:
+            logs.exception("game_icons: minimap icon {0} could not be cut", name)
+    return out
+
+
+def _read_minimap(rest, cache_root, dirs):
+    """PNG bytes of one minimap icon, or None; cut once, then served from ``cache_root/minimap/<name>.png``."""
+    if not rest or not _SAFE.match(rest) or "/" in rest:
+        return None
+    stem = rest[:-4] if rest.lower().endswith(".png") else rest
+    if stem not in MINIMAP_ENTRIES:
+        return None
+    cache = os.path.join(cache_root, "minimap", stem + ".png")
+    try:
+        if os.path.isfile(cache) and os.path.getsize(cache) > 0:
+            with open(cache, "rb") as fh:
+                return fh.read()
+    except Exception:
+        pass
+    data = cut_minimap([stem], dirs).get(stem)
+    if data:
+        try:
+            folder = os.path.dirname(cache)
+            if not os.path.isdir(folder):
+                os.makedirs(folder)
+            with open(cache, "wb") as fh:
+                fh.write(data)
+        except Exception:
+            pass
+    return data
+
+
+def ensure_minimap(dest_dir, dirs=None):
+    """Plain-browser report: write ``<dest_dir>/minimap_<name>.png`` for every minimap icon; returns the names
+    written / already there. Reads the atlas only when something is missing."""
+    done = []
+    try:
+        if not os.path.isdir(dest_dir):
+            os.makedirs(dest_dir)
+    except Exception:
+        return done
+    missing = []
+    for name in sorted(MINIMAP_ENTRIES):
+        out = os.path.join(dest_dir, "minimap_%s.png" % name)
+        if os.path.isfile(out) and os.path.getsize(out) > 0:
+            done.append(name)
+        else:
+            missing.append(name)
+    if not missing:
+        return done
+    for name, data in cut_minimap(missing, dirs).items():
+        try:
+            with open(os.path.join(dest_dir, "minimap_%s.png" % name), "wb") as fh:
+                fh.write(data)
+            done.append(name)
+        except Exception:
+            logs.exception("game_icons: minimap icon {0} not written", name)
     return done

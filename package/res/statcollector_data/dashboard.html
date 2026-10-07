@@ -301,6 +301,16 @@
   .cc-gear svg{margin-right:6px}
   .cc-pop{display:none;position:fixed;z-index:60;padding:12px;overflow-y:auto;background-color:var(--panel);
     border:1px solid var(--line);font-size:12px;color:var(--fg)}
+  /* small dropdown (ddHtml / ddBind): a button with the current value + a solid list under it; flex and margins only */
+  .dd{position:relative}
+  .dd-btn{display:flex;align-items:center;white-space:nowrap}
+  .dd-caret{display:block;margin-left:7px}
+  .dd-list{display:none;position:absolute;z-index:70;top:100%;left:0;margin-top:2px;padding:3px 0;
+    background-color:var(--panel);border:1px solid var(--line)}
+  .dd-item{display:block;min-width:64px;margin:0;padding:5px 16px;background-color:transparent;border:0;
+    color:var(--fg);font:inherit;font-size:12px;text-align:left;cursor:pointer;white-space:nowrap}
+  .dd-item:hover{background-color:var(--panel2)}
+  .dd-item.on{color:var(--accent);font-weight:700}
   .cc-head{display:flex;align-items:center;margin-bottom:6px}
   .cc-title{flex:1 1 0;font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--fg);
     font-family:var(--font-head)}
@@ -4557,6 +4567,112 @@ function starPath(ctx,cx,cy,rOuter,rInner){
   ctx.closePath();
 }
 
+// ---- small dropdown: the game has no native <select> (GF turns it into a click-to-cycle button), so this is a button
+// with the current value that opens a solid list under it. Not modal (no scModal); closes on a pick, an outside click or
+// Escape; one list open at a time. ddHtml() makes the markup, ddBind() wires it after it is in the page.
+var DD_OPEN=null,DD_READY=false;
+function ddItemText(it){return it.t!=null?it.t:String(it.v);}
+function ddHtml(id,items,value){
+  var cur=items.filter(function(it){return String(it.v)===String(value);})[0]||items[0]||{v:"",t:""};
+  return '<span class="dd" id="'+id+'"><button type="button" class="btn ghost dd-btn" id="'+id+'-btn"><span class="dd-val">'+ddItemText(cur)+'</span>'+
+    '<svg class="dd-caret" width="8" height="5" viewBox="0 0 8 5"><polygon points="0,0 8,0 4,5" fill="currentColor"/></svg></button>'+
+    '<span class="dd-list" id="'+id+'-list">'+items.map(function(it){
+      return '<button type="button" class="dd-item'+(it===cur?" on":"")+'" data-v="'+it.v+'">'+ddItemText(it)+'</button>';}).join("")+'</span></span>';
+}
+function ddClose(){
+  if(!DD_OPEN)return;
+  var l=document.getElementById(DD_OPEN+"-list");
+  if(l)l.style.display="none";
+  DD_OPEN=null;
+}
+// keep the list inside the view: shifted left when it would stick out on the right, opened upwards when there is no
+// room below (layout runs a couple of frames late in the game, so this runs again a moment after the opening)
+function ddPlace(id){
+  var l=document.getElementById(id+"-list"),root=document.getElementById(id);
+  if(!l||!root||!l.getBoundingClientRect)return;
+  var vw=window.innerWidth||1274,vh=window.innerHeight||800;
+  l.style.left="0px";l.style.top="100%";l.style.bottom="auto";l.style.marginTop="2px";l.style.marginBottom="0px";
+  var r=l.getBoundingClientRect(),a=root.getBoundingClientRect();
+  if(!r||!(r.width>0))return;
+  if(r.right>vw-8)l.style.left=Math.round(vw-8-r.right)+"px";
+  if(r.bottom>vh-8&&a.top-r.height-4>8){l.style.top="auto";l.style.bottom="100%";l.style.marginTop="0px";l.style.marginBottom="2px";}
+}
+function ddBind(id,onPick){
+  var root=document.getElementById(id);
+  if(!root)return;
+  var btn=document.getElementById(id+"-btn"),list=document.getElementById(id+"-list");
+  btn.onclick=function(){
+    if(DD_OPEN===id){ddClose();return;}
+    ddClose();
+    list.style.display="block";DD_OPEN=id;
+    ddPlace(id);
+    setTimeout(function(){if(DD_OPEN===id)ddPlace(id);},80);
+  };
+  root.querySelectorAll(".dd-item").forEach(function(item){
+    item.onclick=function(){
+      var v=item.getAttribute("data-v");
+      root.querySelectorAll(".dd-item").forEach(function(o){o.className="dd-item"+(o===item?" on":"");});
+      var val=root.querySelector(".dd-val");if(val)val.textContent=item.textContent;
+      ddClose();
+      onPick(v);
+    };
+  });
+  if(!DD_READY){
+    DD_READY=true;
+    document.addEventListener("click",function(e){
+      if(!DD_OPEN)return;
+      var el=e.target,root=document.getElementById(DD_OPEN);
+      if(!root){DD_OPEN=null;return;}
+      if(!el||!document.body.contains(el))return;      // the click came from a node a re-render just replaced
+      while(el){if(el===root)return;el=el.parentNode;}
+      ddClose();
+    });
+    document.addEventListener("keydown",function(e){
+      if(DD_OPEN&&(e.key==="Escape"||e.keyCode===27))ddClose();
+    });
+  }
+}
+// ---- team-base plates of the route map: the in-game minimap's own marker (a round plate with a flag; green = ours, red =
+// the enemy's; _1.._3 = the numbered plates of a map with several bases per team). The art is cut out of the client
+// (game_icons.py, kind "minimap"): in the game gi/minimap/<side>_<n>.png from the loopback server, in a plain browser
+// the copies next to the report (game_icons/minimap_<side>_<n>.png). Until it is loaded (or when it is missing) a plate
+// with a flag is drawn by canvas paths, so the base is just as big and recognisable either way.
+var MINIMAP_ART_BASE=/gi\/marks\/$/.test(MARKS_ICON_CDN)?MARKS_ICON_CDN.replace(/gi\/marks\/$/,"gi/minimap/"):null;
+var BASE_RADIUS=14;                       // px on the 380 px route canvas (was 7: plain circles)
+var BASE_ICONS={};
+function baseIconUrl(side,n){
+  return MINIMAP_ART_BASE?MINIMAP_ART_BASE+side+"_"+n+".png":(window.__SC_BASE||"")+"game_icons/minimap_"+side+"_"+n+".png";
+}
+// which plate a base gets: 0 (the plain flag) while its team has a single base, else 1..3 by the base id within the team
+function baseIconIndex(bases,base){
+  var mates=(bases||[]).filter(function(x){return x.team===base.team;});
+  if(mates.length<2)return 0;
+  mates.sort(function(a,c){return (+a.id||0)-(+c.id||0);});
+  return Math.min(3,mates.indexOf(base)+1);
+}
+// the loaded <img> of a plate, or null (not loaded yet / not there); onLoad runs once when it arrives
+function baseIcon(side,n,onLoad){
+  var k=side+"_"+n,e=BASE_ICONS[k];
+  if(!e){
+    e=BASE_ICONS[k]={img:new Image(),ok:false,bad:false,cbs:[]};
+    e.img.onload=function(){e.ok=true;var c=e.cbs;e.cbs=[];c.forEach(function(f){try{f();}catch(x){}});};
+    e.img.onerror=function(){e.bad=true;e.cbs=[];};
+    e.img.src=baseIconUrl(side,n);
+  }
+  if(e.ok&&e.img.naturalWidth)return e.img;
+  if(!e.bad&&onLoad&&e.cbs.indexOf(onLoad)<0)e.cbs.push(onLoad);
+  return null;
+}
+// fallback plate: translucent disc in the team colour with a white flag (pole + pennant), no images needed
+function drawBasePlate(ctx,q,r,fill,stroke){
+  ctx.fillStyle=fill;ctx.strokeStyle=stroke;ctx.lineWidth=1.5;
+  ctx.beginPath();ctx.arc(q[0],q[1],r,0,7);ctx.fill();ctx.stroke();
+  var u=r/14;
+  ctx.strokeStyle="rgba(255,255,255,.92)";ctx.fillStyle="rgba(255,255,255,.92)";ctx.lineWidth=Math.max(1,1.6*u);
+  ctx.beginPath();ctx.moveTo(q[0]-4*u,q[1]+6*u);ctx.lineTo(q[0]-4*u,q[1]-6*u);ctx.stroke();
+  ctx.beginPath();ctx.moveTo(q[0]-4*u,q[1]-6*u);ctx.lineTo(q[0]+6*u,q[1]-2.5*u);ctx.lineTo(q[0]-4*u,q[1]+1*u);ctx.closePath();ctx.fill();
+}
+
 function drawBattleStream(box,rec,onMapSelect){
   onMapSelect=onMapSelect||function(){};
   var st=rec.stream||{}, size=380;
@@ -4670,20 +4786,22 @@ function drawBattleStream(box,rec,onMapSelect){
     // defenders' - so this same mine/enemy rule already gives the right
     // answer there with no special-casing: green while defending, red
     // while attacking it.
+    // 2026-10-07: twice the size, with the in-game plate (the base flag) inside; the canvas-drawn plate is the fallback
     (st.bases||[]).forEach(function(base){
       var q=xy(base.pos[0],base.pos[1]);if(!q)return;
       var mine=base.team===myTeamNum;
-      ctx.fillStyle=mine?"rgba(76,175,125,.4)":"rgba(226,96,79,.4)";
-      ctx.strokeStyle=mine?"rgba(76,175,125,.9)":"rgba(226,96,79,.9)";
-      ctx.lineWidth=1.5;
-      ctx.beginPath();ctx.arc(q[0],q[1],7,0,7);ctx.fill();ctx.stroke();
+      var side=mine?"ally":"enemy";
+      var icon=baseIcon(side,baseIconIndex(st.bases,base),repaintBases);
+      if(icon){ctx.drawImage(icon,q[0]-BASE_RADIUS,q[1]-BASE_RADIUS,BASE_RADIUS*2,BASE_RADIUS*2);return;}
+      drawBasePlate(ctx,q,BASE_RADIUS,mine?"rgba(76,175,125,.55)":"rgba(226,96,79,.55)",mine?"rgba(76,175,125,.95)":"rgba(226,96,79,.95)");
     });
     (st.neutralPoints||[]).forEach(function(pos){
       var q=xy(pos[0],pos[1]);if(!q)return;
-      ctx.fillStyle="rgba(170,170,170,.4)";ctx.strokeStyle="rgba(170,170,170,.9)";ctx.lineWidth=1.5;
-      ctx.beginPath();ctx.arc(q[0],q[1],7,0,7);ctx.fill();ctx.stroke();
+      drawBasePlate(ctx,q,BASE_RADIUS,"rgba(170,170,170,.45)","rgba(170,170,170,.95)");
     });
   }
+  // a plate that arrives after the first draw: draw the current frame again
+  function repaintBases(){renderCurrent(curT);}
 
   // `t` is the scrub cutoff (seconds into the battle, from the timeline
   // slider shared with the HP chart / "Все сразу" playback) - everything
@@ -4919,6 +5037,7 @@ function drawBattleStream(box,rec,onMapSelect){
   // axis. Starts at the end (maxAllT) so a freshly opened battle still shows
   // the complete route/HP curve like before this control existed; drag the
   // slider back - or hit play, which restarts from 0 - to replay it.
+  var STREAM_SPEEDS=[1,2,4,8,10,15,20];
   var playing=false,curT=maxAllT,speed=4,lastFrameTs=null,rafId=null,hoverId=null,dragging2=false;
   function mmss(s){var m=Math.floor(s/60),ss=s%60;return m+":"+(ss<10?"0":"")+ss;}
   function updateTimeUI(t){
@@ -5086,21 +5205,20 @@ function drawBattleStream(box,rec,onMapSelect){
     var html=mode==="single"?'<span class="muted" id="stream-selected-label"></span>':'';
     html+='<button type="button" class="btn ghost" id="stream-playpause">'+(playing?"⏸":"▶")+'</button>'+
       '<input type="range" id="stream-scrub" min="0" max="'+maxAllT+'" step="0.1" value="'+curT+'" style="flex:1;min-width:120px">'+
-      '<select id="stream-speed" class="btn ghost">'+
-        [1,2,4,8,10,15,20].map(function(s){return '<option value="'+s+'"'+(s===speed?" selected":"")+'>'+s+'×</option>';}).join("")+
-      '</select>'+
+      ddHtml("stream-speed-dd",STREAM_SPEEDS.map(function(s){return {v:s,t:s+"×"};}),speed)+
       '<span class="muted" id="stream-time-label" style="min-width:80px">'+mmss(Math.round(curT))+' / '+mmss(Math.round(maxAllT))+'</span>';
     if(mode==="all"){
       html+=layerToggle("stream-show-me","Я",showGroups.me)+
         layerToggle("stream-show-ally","Союзники",showGroups.ally)+
         layerToggle("stream-show-enemy","Противники",showGroups.enemy);
     }
+    ddClose();
     infoBar.innerHTML=html;
     document.getElementById("stream-playpause").onclick=togglePlay;
     document.getElementById("stream-scrub").oninput=function(){
       stopPlayback();curT=parseFloat(this.value);renderCurrent(curT);
     };
-    document.getElementById("stream-speed").onchange=function(){speed=parseFloat(this.value);};
+    ddBind("stream-speed-dd",function(v){speed=parseFloat(v);});
     if(mode==="all"){
       ["me","ally","enemy"].forEach(function(k){
         var el=document.getElementById("stream-show-"+k);

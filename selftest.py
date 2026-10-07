@@ -2966,6 +2966,71 @@ def main():
     finally:
         shutil.rmtree(ins_tmp, ignore_errors=True)
 
+    # ---- minimap art ("minimap" kind): team-base plates cut out of the battle atlas ---------------------------------
+    blk_green = _dxt5_block(255, 0, 0, 0x07E0, 0x0000, 0)
+    blk_blue = _dxt5_block(255, 0, 0, 0x001F, 0x0000, 0)
+    atlas_dds = _mk_dds(8, 8, b"DXT5", [blk_red, blk_green, blk_blue, blk_mix])
+    fw, fh, fpx = game_icons.decode_dds(atlas_dds)
+    rw2, rh2, rpx2 = game_icons.decode_dds(atlas_dds, (2, 3, 4, 3))
+    want = b"".join([fpx[((3 + yy) * 8 + 2) * 4:((3 + yy) * 8 + 6) * 4] for yy in range(3)])
+    check("minimap: decode_dds(rect) equals the crop of the full decode, across block borders",
+          (rw2, rh2) == (4, 3) and rpx2 == want, (rw2, rh2))
+    rect_bad = False
+    for r_ in [(6, 6, 4, 4), (-1, 0, 2, 2), (0, 0, 0, 2)]:
+        try:
+            game_icons.decode_dds(atlas_dds, r_)
+        except ValueError:
+            continue
+        rect_bad = True
+    check("minimap: decode_dds(rect) outside of the texture raises ValueError only", not rect_bad)
+    atlas_xml = u"<root>" + u" ".join([u"<SubTexture><name> Other </name><x> 0 </x><y> 0 </y><width> 1 </width><height> 1 </height></SubTexture>", u"<SubTexture><name> AllyTeamBaseEntry_green_0 </name><x> 2 </x><y> 3 </y><width> 4 </width><height> 3 </height></SubTexture>"]) + u"</root>"
+    check("minimap: atlas table lookup gives (x, y, w, h); unknown entry gives None",
+          game_icons.parse_atlas_rect(atlas_xml, "AllyTeamBaseEntry_green_0") == (2, 3, 4, 3)
+          and game_icons.parse_atlas_rect(atlas_xml, "Nope") is None)
+    mm_tmp = tempfile.mkdtemp()
+    try:
+        mm_dirs = [os.path.join(mm_tmp, "game")]
+        os.makedirs(os.path.join(mm_dirs[0], "res", "packages"))
+        zf = zipfile.ZipFile(os.path.join(mm_dirs[0], "res", "packages", "gui-part1.pkg"), "w")
+        zf.writestr("gui/flash/atlases/battleAtlas.xml", atlas_xml.encode("utf-8"))
+        zf.writestr("gui/flash/atlases/battleAtlas.dds", atlas_dds)
+        zf.close()
+        mm_cache = os.path.join(mm_tmp, "gi")
+        png = game_icons.read_icon("minimap", "ally_0.png", mm_cache, mm_dirs)
+        ok_mm = bool(png) and png[1:4] == b"PNG"
+        if ok_mm:
+            mw, mh, _, mpx = _png_pixels(png)
+            ok_mm = (mw, mh) == (4, 3) and bytes(bytearray(mpx)) == want
+        check("minimap: read_icon cuts the entry's rectangle out of the atlas and decodes it to a PNG", ok_mm)
+        check("minimap: the PNG is cached under <cache>/minimap/",
+              os.path.isfile(os.path.join(mm_cache, "minimap", "ally_0.png")))
+        check("minimap: unknown / unlisted / path-trick names give None",
+              game_icons.read_icon("minimap", "ally_9", mm_cache, mm_dirs) is None
+              and game_icons.read_icon("minimap", "enemy_0", mm_cache, mm_dirs) is None      # not in the fake atlas
+              and game_icons.read_icon("minimap", "../ally_0", mm_cache, mm_dirs) is None
+              and game_icons.read_icon("minimap", "a/ally_0", mm_cache, mm_dirs) is None)
+        check("minimap: no client at all gives None and no crash",
+              game_icons.read_icon("minimap", "ally_0", os.path.join(mm_tmp, "gi2"), [os.path.join(mm_tmp, "nogame")]) is None)
+        wrote = game_icons.ensure_minimap(os.path.join(mm_tmp, "report_icons"), mm_dirs)
+        check("minimap: ensure_minimap writes minimap_<name>.png beside the report (only what the client has)",
+              wrote == ["ally_0"] and os.path.getsize(os.path.join(mm_tmp, "report_icons", "minimap_ally_0.png")) > 0, wrote)
+    finally:
+        shutil.rmtree(mm_tmp, ignore_errors=True)
+    real_game_mm = os.environ.get("STATCOLLECTOR_GAME_DIR") or r"D:\Games\Tanki"
+    if os.path.isfile(os.path.join(real_game_mm, "res", "packages", "gui-part1.pkg")):
+        cut = game_icons.cut_minimap(["ally_0", "enemy_0"], [real_game_mm])
+        ok_real = sorted(cut) == ["ally_0", "enemy_0"]
+        if ok_real:
+            gw, gh, _, gpx = _png_pixels(cut["ally_0"])
+            rw_, rh_, _, rpx_ = _png_pixels(cut["enemy_0"])
+            gp = bytearray(gpx)
+            rp = bytearray(rpx_)
+            # a 64x64 plate: transparent corner, a green (ally) / red (enemy) body, a whitish flag in the middle
+            cc = (32 * 64 + 32) * 4
+            ok_real = ((gw, gh) == (64, 64) and (rw_, rh_) == (64, 64) and gp[3] == 0 and rp[3] == 0
+                       and gp[(32 * 64 + 8) * 4 + 1] > gp[(32 * 64 + 8) * 4] and rp[(32 * 64 + 8) * 4] > rp[(32 * 64 + 8) * 4 + 1])
+        check("minimap: real client: ally_0 / enemy_0 are 64x64 plates (green / red) with transparent corners", ok_real)
+
     # real client files (skipped where there is no installed game): pixel-exact against Pillow when it is around
     real_game = os.environ.get("STATCOLLECTOR_GAME_DIR") or r"D:\Games\Tanki"
     real_pkg = os.path.join(real_game, "res", "packages", "gui-part2.pkg")
