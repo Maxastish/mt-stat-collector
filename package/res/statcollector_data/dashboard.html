@@ -6009,7 +6009,7 @@ function teamTable(title,team,meId,killedIds,killerId,pinfo,tk){
 //   sum_acct / sum_sel / sum_marks   the KPI tiles of the three tile cards, one gear in each card header
 //   sum_bucket  the columns of the seven "По ..." tables - ONE shared setting for all of them (they have the same shape)
 // Every id is stable (never reuse a retired one); a block added later shows up at its default place. Hidden blocks are not
-// rendered at all (renderSummary() only builds what ccVisible() lists). half:true = a block that sits two to a row.
+// rendered outside the edit mode (renderSummary() builds what ccView() lists; the edit mode lists all, a hidden block as its strip). half:true = a block that sits two to a row.
 var SUM_BLOCKS=[
   {id:"account",title:"Аккаунт целиком"},
   {id:"filters",title:"Фильтры выборки",fixed:true},
@@ -6109,7 +6109,7 @@ function renderSummary(root){
   // blended "all modes" view: show every award, noise list is random-battle only
   setNoiseFor(F.types.length===1?F.types[0]:"");
 
-  // tile cards: the tiles are a map of closures, ccVisible() decides which are built and in which order
+  // tile cards: the tiles are a map of closures, ccView() decides which are built (all of them in the edit mode) and in which order
   function tilesHtml(place,map){
     var v=ccView(place);
     return v.ids.map(function(id){
