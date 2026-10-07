@@ -2558,7 +2558,7 @@ function fmtCount(n){return n>=1000?Math.floor(n/1000)+"к+":String(n);}
 // team 1 or 2 - spawnTeam) the battle began at. With exactly one map selected
 // each chip also says which side of that map the base is on (the most common
 // spawnSide of those battles); counts follow every other active filter.
-function spawnFilterHtml(){
+function spawnChipsInfo(){
   var info={};
   applyFilters(IDX,{skipSpawns:true}).forEach(function(e){
     if(!e.spawnTeam)return;
@@ -2573,9 +2573,26 @@ function spawnFilterHtml(){
       if(best)label+=" · "+best;
     }
     if(i)label+=" ("+i.n+")";
-    return chip("spawn",t,label,i?null:"dim",(F.spawns||[]).indexOf(t)>=0);
+    return {t:t,label:label,dim:!i};
+  });
+  return chips;
+}
+function spawnFilterHtml(){
+  var chips=spawnChipsInfo().map(function(c){
+    return chip("spawn",c.t,c.label,c.dim?"dim":null,(F.spawns||[]).indexOf(c.t)>=0);
   }).join("");
   return '<div class="chipgroup" style="margin-top:8px"><label>Респ</label><div class="chiprow" data-group="spawn">'+chips+'</div></div>';
+}
+// the labels / counts of the two "Респ" chips follow the other filters: updated in place (the chips stay)
+function spawnFilterSync(){
+  var row=document.querySelector('#f-bar .chiprow[data-group="spawn"]');
+  if(!row)return;
+  spawnChipsInfo().forEach(function(c){
+    var b=row.querySelector('.chip[data-value="'+c.t+'"]');
+    if(!b)return;
+    if(b.textContent!==c.label)b.textContent=c.label;
+    b.classList.toggle("dim",c.dim);
+  });
 }
 // ---- map tile stats (gear) ----------------------------------------------------------------------------------
 // The stat rows under each map tile (боёв / побед / WN8 ...) and the yellow spawn dot are configurable with the shared
@@ -2616,8 +2633,21 @@ function mapTilesChanged(){
   var pk=document.getElementById("f-maps-picker");
   if(!pk)return;
   var counts=mapCounts(),stats=mapStats(),vis=ccVisible("maptiles"),dotOn=vis.indexOf("spawn")>=0;
-  Array.prototype.forEach.call(pk.querySelectorAll(".maptile"),function(t){
-    var m=t.getAttribute("data-map"),c=counts[m]||0,ms=stats[m];
+  var by={};
+  Array.prototype.forEach.call(pk.querySelectorAll(".maptile"),function(t){by[t.getAttribute("data-map")]=t;});
+  // the same order as the tiles are built in (filtersBar): most battles under the filters first, then by name. A tile that
+  // has to move is moved as a node, so its picture is not loaded again.
+  var order=Object.keys(by).sort(function(a,b){
+    var ca=counts[a]||0,cb=counts[b]||0;
+    if(cb!==ca)return cb-ca;
+    return geoName(a).localeCompare(geoName(b),"ru");
+  });
+  order.forEach(function(m,i){
+    var t=by[m];
+    if(pk.children[i]!==t)pk.insertBefore(t,pk.children[i]||null);
+    var c=counts[m]||0,ms=stats[m];
+    t.classList.toggle("dim",!c);
+    t.setAttribute("title",mtTip(geoName(m),c,ms));
     var st=t.querySelector(".mt-stats");
     if(st)st.innerHTML=mtStatsHtml(c,ms,vis);
     var im=t.querySelector(".mt-img");
@@ -2633,6 +2663,15 @@ function mapTilesChanged(){
   var lg=document.getElementById("map-legend");
   if(lg)lg.style.display=dotOn?"":"none";
 }
+// the tooltip text of one map tile (raw: esc() it for an attribute string)
+function mtTip(nm,c,ms){
+  var tip=nm+(c?" - "+c+" боёв под фильтр":" - нет боёв под текущий фильтр");
+  if(c&&ms){
+    tip+="\nБоёв: "+c+"\nВинрейт (доля побед): "+ms.wr.toFixed(1)+"%\nСредний WN8 на этой карте: "+(ms.avgWn8==null?"нет данных":num(ms.avgWn8))+
+      (ms.spN?"\nЖёлтая точка на карте - где ты чаще всего появляешься в начале боя"+(ms.spawnDot?" ("+ms.spawnShare+"% боёв из "+ms.spN+")":": явного места нет, респы делятся примерно поровну, точки нет"):"");
+  }
+  return tip;
+}
 function mapTiles(maps,mapNames,selected,counts){
   counts=counts||{};
   var urlFn=MAP_ART_MODE?loadingArtURL:minimapURL;
@@ -2642,12 +2681,8 @@ function mapTiles(maps,mapNames,selected,counts){
     var sel=selected.indexOf(m)>=0;
     var c=counts[m]||0, ms=stats[m];
     var nm=mapNames[m]||m;
-    var tip=esc(nm)+(c?" - "+c+" боёв под фильтр":" - нет боёв под текущий фильтр");
+    var tip=esc(mtTip(nm,c,ms));
     var dot="";
-    if(c&&ms){
-      tip+="\nБоёв: "+c+"\nВинрейт (доля побед): "+ms.wr.toFixed(1)+"%\nСредний WN8 на этой карте: "+(ms.avgWn8==null?"нет данных":num(ms.avgWn8))+
-        (ms.spN?"\nЖёлтая точка на карте - где ты чаще всего появляешься в начале боя"+(ms.spawnDot?" ("+ms.spawnShare+"% боёв из "+ms.spN+")":": явного места нет, респы делятся примерно поровну, точки нет"):"");
-    }
     // dot at the average spawn position on the whole square minimap
     var pos=dotOn?mtDotPos(c,ms):null;
     if(pos)dot='<i class="sp-dot" style="left:'+pos[0].toFixed(1)+'%;top:'+pos[1].toFixed(1)+'%"></i>';
@@ -2754,6 +2789,7 @@ function syncFiltersFromForm(){
   F.maps=mapTilesVal();F.tanks=chipVal("tank");F.tiers=chipVal("tier");
   F.types=chipVal("type");F.results=chipVal("result");
   F.classes=chipVal("class");F.nations=chipVal("nation");F.spawns=chipVal("spawn");
+  FB_SIG=filtersSig();   // the form and F say the same now
 }
 // request (2026-10-01, default ON): re-applies the filter immediately
 // instead of waiting for "Применить" - called from bindFilters() below for
@@ -2769,6 +2805,74 @@ function syncFiltersFromForm(){
 // points this at whichever redraw function the calling view actually wants;
 // it always resets back to the default once that view's bar is torn down.
 var FILTERS_RERENDER=null;
+// ---- partial re-render: stable shell + replaceable parts --------------------------------------------------------------
+// Every tab of the main view = a SHELL (the filter bar with its inputs, headings, gears, account chips: built ONCE per tab
+// visit / account switch) + PARTS (the tables, KPI tiles, cards and heat map that depend on the filters). render() builds the
+// shell only when it is not on screen (another tab or a battle / player page was shown, another account, a changed
+// structure = `sig`); otherwise it refreshes only the parts: the filter bar keeps its nodes, so the page scroll, the focus,
+// the caret and the typed text of the inputs survive, and the game's GF.html / GF.post run over the changed part only.
+// State stays in the existing variables (F, SORT, TAB, BATTLES_LIMIT, ACC, ...); the HTML builders are unchanged.
+var VIEW={tab:"",acc:"",sig:"",bar:null,limMode:""};
+// is the shell of `tab` (structure `sig`) of the current account still in #main?
+function viewMounted(tab,sig){
+  var bar=VIEW.bar;
+  return !!bar&&VIEW.tab===tab&&VIEW.acc===ACC&&VIEW.sig===String(sig||"")&&bar.parentNode===document.getElementById("main");
+}
+// the shell was just written into #main: remember it (barId = the id of its first node, the marker)
+function viewMark(tab,sig,barId){
+  VIEW.tab=tab;VIEW.acc=ACC;VIEW.sig=String(sig||"");VIEW.bar=document.getElementById(barId||"f-bar");
+  VIEW.limMode=BATTLES_LIMIT_MODE;
+  FB_SIG=filtersSig();
+}
+// replace the content of one part; no-op when it is not there
+function viewPart(id,html){
+  var el=document.getElementById(id);
+  if(el)el.innerHTML=html;
+  return el;
+}
+// F as one string: what the filter form shows when it matches F
+var FB_SIG="";
+function filtersSig(){return JSON.stringify(F);}
+var FB_GROUPS={tier:"tiers","class":"classes",nation:"nations",type:"types",result:"results",spawn:"spawns"};
+var FB_TANKS="";
+// the filter bar of a mounted shell follows the state: the controls are written only when F changed behind the form's back
+// (Сбросить, a filter set by another view); always: the parts of the bar that depend on the OTHER filters (map tiles, the
+// tank chips on offer, the Респ chips) and the "Применить" button of the instant-filters setting.
+function filtersBarSync(){
+  var bar=document.getElementById("f-bar");
+  if(!bar)return;
+  function setVal(id,v){var el=document.getElementById(id);if(el&&el.value!==v)el.value=v;}
+  if(FB_SIG!==filtersSig()){
+    Array.prototype.forEach.call(bar.querySelectorAll(".chiprow[data-group]"),function(row){
+      var key=FB_GROUPS[row.getAttribute("data-group")];
+      if(!key)return;
+      var sel=F[key]||[];
+      Array.prototype.forEach.call(row.querySelectorAll(".chip"),function(c){
+        c.classList.toggle("on",sel.indexOf(c.getAttribute("data-value"))>=0);
+      });
+    });
+    updateDateRangeTrigger(F.from,F.to);
+    updateTimeRangeTrigger(F.timeFrom,F.timeTo);
+    var sd=document.getElementById("f-session-display");
+    if(sd){sd.dataset.value=F.session;sd.value=sessionDisplayText(F.session);}
+    setVal("f-dmgmin",String(F.dmgMin));setVal("f-dmgmax",String(F.dmgMax));
+    Array.prototype.forEach.call(bar.querySelectorAll("#f-maps-picker .maptile"),function(t){
+      t.classList.toggle("sel",F.maps.indexOf(t.getAttribute("data-map"))>=0);
+    });
+    FB_SIG=filtersSig();
+    FB_TANKS="";
+  }
+  setVal("f-tank-search",TANKQ);
+  // the tank chips: the list on offer follows the other filters (TANK_POOL), the selected ones come first
+  TANK_POOL={};
+  applyFilters(IDX,{skipTanks:true}).forEach(function(e){if(e.tank)TANK_POOL[e.tank]=e.tankName||e.tank;});
+  var th=tankChipsHtml(TANK_POOL,F.tanks,TANKQ);
+  if(th!==FB_TANKS){FB_TANKS=th;viewPart("f-tank-chips",th);}
+  mapTilesChanged();
+  spawnFilterSync();
+  var ap=document.getElementById("f-apply");
+  if(ap)ap.style.display=INSTANT_FILTERS?"none":"";
+}
 function onFilterControlChanged(){
   if(!INSTANT_FILTERS)return;
   syncFiltersFromForm();
@@ -2795,7 +2899,7 @@ function filtersBar(){
   TANK_POOL={};
   applyFilters(IDX,{skipTanks:true}).forEach(function(e){if(e.tank)TANK_POOL[e.tank]=e.tankName||e.tank;});
 
-  var html='<div class="card">'+
+  var html='<div class="card" id="f-bar">'+
     '<div class="rangepair">'+
       '<div class="rangefield" style="position:relative">Даты<div class="rangefield-inputs">'+
         '<button type="button" class="btn ghost range-trigger" id="f-daterange-btn" '+
@@ -2837,7 +2941,7 @@ function filtersBar(){
     '<div class="chipgroup" style="margin-bottom:10px">'+
       '<label>Танк</label>'+
       '<input class="chipsearch" type="text" id="f-tank-search" placeholder="Поиск танка…" value="'+esc(TANKQ)+'">'+
-      '<div class="chipscroll"><div class="chiprow" id="f-tank-chips" data-group="tank">'+tankChipsHtml(TANK_POOL,F.tanks,TANKQ)+'</div></div>'+
+      '<div class="chipscroll"><div class="chiprow" id="f-tank-chips" data-group="tank">'+(FB_TANKS=tankChipsHtml(TANK_POOL,F.tanks,TANKQ))+'</div></div>'+
     '</div>'+
     '<div class="filter-divider"></div>'+
     '<div style="display:flex;align-items:flex-start"><div style="flex:1 1 0;min-width:0">'+
@@ -2895,7 +2999,8 @@ function bindFilters(rerender){
   var ts=document.getElementById("f-tank-search");
   if(ts)ts.addEventListener("input",function(){
     TANKQ=this.value;
-    document.getElementById("f-tank-chips").innerHTML=tankChipsHtml(TANK_POOL,F.tanks,TANKQ);
+    FB_TANKS=tankChipsHtml(TANK_POOL,F.tanks,TANKQ);
+    document.getElementById("f-tank-chips").innerHTML=FB_TANKS;
   });
   var drBtn=document.getElementById("f-daterange-btn");
   if(drBtn)drBtn.onclick=function(e){
@@ -3664,20 +3769,32 @@ function renderMaps(root){
   var cur=cands.indexOf(MAPSEL)>=0?MAPSEL:cands[0];
   MAPSEL=cur||null;
 
-  var h=filtersBar();
-  h+='<div class="card" id="hm-card">';
+  // the shell: the filter bar, the two cards of the heat map (heading + layer toggles / the map itself) and the battle list
+  // card with its "показывать N" bar. Parts: the heat-map heading card, the map, the table, the counters.
+  if(viewMounted("maps")){
+    filtersBarSync();
+    battlesLimitSync(list.length,shown.length);
+    renderBattlesTable(shown);
+  }else{
+    root.innerHTML=filtersBar()+'<div class="card" id="hm-card"></div>'+
+      '<div class="card" id="mapbox" style="display:flex;gap:20px;flex-wrap:wrap"></div>'+battlesListHtml(list,shown);
+    viewMark("maps");
+    bindFilters(render);
+    bindBattlesList(shown);
+  }
+  document.getElementById("f-count").textContent="В выборке: "+list.length+" из "+IDX.length;
+  var box=document.getElementById("mapbox");
   if(!cur){
-    h+=IDX.length?'<div class="empty">Под текущие фильтры нет ни одного боя - тепловую карту строить не из чего.<br>'+
-      'Смягчи фильтры или нажми «Сбросить».</div></div>':
-      '<div class="empty">У аккаунта «'+esc(accName(ACC))+'» пока нет записанных боёв - тепловую карту строить не из чего.</div></div>';
-    root.innerHTML=h+battlesListHtml(list,shown);
-    document.getElementById("f-count").textContent="В выборке: "+list.length+" из "+IDX.length;
-    bindFilters(render);bindBattlesList(shown);
+    viewPart("hm-card",IDX.length?'<div class="empty">Под текущие фильтры нет ни одного боя - тепловую карту строить не из чего.<br>'+
+      'Смягчи фильтры или нажми «Сбросить».</div>':
+      '<div class="empty">У аккаунта «'+esc(accName(ACC))+'» пока нет записанных боёв - тепловую карту строить не из чего.</div>');
+    box.style.display="none";box.innerHTML="";
     return;
   }
+  box.style.display="flex";
   var g=64; // storage._GRID; the heat map file (when there is one) carries its own
 
-  h+='<div class="hm-head" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px">'+
+  var h='<div class="hm-head" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px">'+
     '<b>Тепловая карта: '+esc(geoName(cur))+'</b>';
   if(cands.length>1){
     h+='<span class="muted" style="font-size:12px">'+(selMaps.length?"выбранные карты:":"самые частые карты:")+'</span>'+
@@ -3698,14 +3815,9 @@ function renderMaps(root){
     layerToggle("l-route","маршрут",HM_LAYERS.route)+layerToggle("l-death","смерти",HM_LAYERS.death)+
     layerToggle("l-kill","убийства",HM_LAYERS.kill)+layerToggle("l-ally","союзники",HM_LAYERS.ally)+
     layerToggle("l-enemy","противник светился",HM_LAYERS.enemy)+'</div>'+
-    '<div class="muted" style="margin-top:6px" id="mapcount"></div></div>'+
-    '<div class="card" id="mapbox" style="display:flex;gap:20px;flex-wrap:wrap"></div>';
-  root.innerHTML=h+battlesListHtml(list,shown);
-  document.getElementById("f-count").textContent="В выборке: "+list.length+" из "+IDX.length;
-  bindFilters(render);
-  bindBattlesList(shown);
+    '<div class="muted" style="margin-top:6px" id="mapcount"></div>';
+  viewPart("hm-card",h);
 
-  var box=document.getElementById("mapbox");
   var bucket=null, fast=false, total=0, used=0, hm=null, painted=false;
   var fullKept=FULL_COUNT;
   function note(){
@@ -3767,7 +3879,8 @@ function renderMaps(root){
   // grids from the full records of this map's battles - their day files.
   var mc=document.getElementById("mapcount");
   mc.className="muted lz-status";mc.textContent="Загрузка тепловой карты…";
-  box.innerHTML='<div class="muted lz-status">Загрузка тепловой карты…</div>';
+  // a map already on screen stays until the new one is ready (a blanked box would collapse the page and make it jump)
+  if(!box.querySelector("canvas"))box.innerHTML='<div class="muted lz-status">Загрузка тепловой карты…</div>';
   (heatFiltersBeyondType()?Promise.resolve(null):heatPromise(cur)).then(function(hmLoaded){
     var fb=heatFastBucket(hmLoaded,cur);
     if(fb)return {hm:hmLoaded,bucket:fb,fast:true,total:0,used:0};
@@ -4030,7 +4143,7 @@ function battlesLimitBar(totalCount,shownCount){
       '<input type="number" id="bt-limit-input" min="1" autocomplete="off" placeholder="Все" '+
         'value="'+(curVal!=null?curVal:"")+'">'+
     '</div><div class="dmg-suggest" id="bt-limit-pop" style="display:none"></div></div>'+
-    '<span class="muted">показано '+shownCount+' из '+totalCount+'</span>'+
+    '<span class="muted" id="bt-limit-count">показано '+shownCount+' из '+totalCount+'</span>'+
     '<div style="margin-left:auto">'+ccGearHtml("battles","Колонки")+'</div>'+
   '</div></div>';
 }
@@ -4117,15 +4230,42 @@ function battlesShownSlice(list){
 function renderBattles(root){
   var list=battlesFilteredSorted();
   var shown=battlesShownSlice(list);
-  root.innerHTML=filtersBar()+battlesSummaryKpis(list)+battlesListHtml(list,shown);
+  if(viewMounted("battles")){
+    // the shell (filter bar, "показывать N" bar) stays; the KPI tiles and the table are the parts
+    filtersBarSync();
+    battlesLimitSync(list.length,shown.length);
+    viewPart("bt-kpis",battlesSummaryKpis(list));
+    renderBattlesTable(shown);
+  }else{
+    root.innerHTML=filtersBar()+'<div id="bt-kpis">'+battlesSummaryKpis(list)+'</div>'+battlesListHtml(list,shown);
+    viewMark("battles");
+    bindFilters(render);
+    bindBattlesList(shown);
+  }
   document.getElementById("f-count").textContent="В выборке: "+list.length+" из "+IDX.length;
-  bindFilters(render);
-  bindBattlesList(shown);
 }
 // "показывать N" bar + the (initially empty) table card - used verbatim by
 // the Бои and Карты tabs; bindBattlesList() fills the table in afterwards.
 function battlesListHtml(list,shown){
-  return battlesLimitBar(list.length,shown.length)+'<div class="card scroll" id="bt"></div>';
+  return '<div id="bt-limit-box">'+battlesLimitBar(list.length,shown.length)+'</div><div class="card scroll" id="bt"></div>';
+}
+// the "показывать N" bar of a mounted shell: only the "показано X из Y" text follows the list; the input keeps what is typed
+// (it is written only when it is not focused, e.g. after a preset pick); the bar is rebuilt when the бои / сессии mode changed
+function battlesLimitSync(total,shownN){
+  if(VIEW.limMode!==BATTLES_LIMIT_MODE){
+    viewPart("bt-limit-box",battlesLimitBar(total,shownN));
+    bindBattlesLimitBar();
+    VIEW.limMode=BATTLES_LIMIT_MODE;
+    return;
+  }
+  var sp=document.getElementById("bt-limit-count");
+  if(sp)sp.textContent="показано "+shownN+" из "+total;
+  var inp=document.getElementById("bt-limit-input");
+  if(inp&&document.activeElement!==inp){
+    var cv=BATTLES_LIMIT_MODE==="sessions"?BATTLES_LIMIT_SESSIONS:BATTLES_LIMIT;
+    var t=cv!=null?String(cv):"";
+    if(inp.value!==t)inp.value=t;
+  }
 }
 // ---- battle-list cells -------------------------------------------------------------------------------------
 // Date: "06.10 12:13"; the year only when it is not the current one ("06.10.25 12:13"), so every row stays
@@ -5507,11 +5647,19 @@ var SUM_BUCKET_COLS=[
 function sumDefs(list){return list.map(function(d){return {id:d.id,title:d.title,name:d.name,fixed:!!d.fixed};});}
 // a gear change redraws the tab (not while a battle / player page is open on top of it)
 function sumChanged(){if(TAB==="summary"&&OPEN_BATTLE_ID==null&&OPEN_PLAYER_ID==null)render();}
+// the same, for a change that is about some blocks only: only their rows are redrawn (renderSummary reads SUM_ONLY)
+var SUM_ONLY=null;
+function sumChangedFor(only){
+  return function(){
+    SUM_ONLY=only;
+    try{sumChanged();}finally{SUM_ONLY=null;}
+  };
+}
 ccRegister("sum_blocks",sumDefs(SUM_BLOCKS),sumChanged);
-ccRegister("sum_acct",sumDefs(SUM_ACCT_TILES),sumChanged);
-ccRegister("sum_sel",sumDefs(SUM_SEL_TILES),sumChanged);
-ccRegister("sum_marks",sumDefs(SUM_MARK_TILES),sumChanged);
-ccRegister("sum_bucket",sumDefs(SUM_BUCKET_COLS),sumChanged);
+ccRegister("sum_acct",sumDefs(SUM_ACCT_TILES),sumChangedFor(["account"]));
+ccRegister("sum_sel",sumDefs(SUM_SEL_TILES),sumChangedFor(["selection"]));
+ccRegister("sum_marks",sumDefs(SUM_MARK_TILES),sumChangedFor(["marks"]));
+ccRegister("sum_bucket",sumDefs(SUM_BUCKET_COLS),sumChangedFor(["byMap","byTier","byClass","byMode","byTank","byServer","byWeekday"]));
 // pure: ordered visible block ids + the set of half-width ids -> rows [[id] | [id,id]]. Two neighbouring half blocks share a
 // row; a half block with no half neighbour gets a full-width row of its own (never half a row left empty).
 function sumRows(order,half){
@@ -5648,20 +5796,51 @@ function renderSummary(root){
          '</div></div>';
     }
   };
-  var h='<div class="sum-tools">'+ccGearHtml("sum_blocks","Блоки сводки")+'</div>';
-  sumRows(order,HALF).forEach(function(row){
-    var parts=row.map(function(id){return blk[id]?blk[id]():"";}).join("");
-    h+=row.length>1?'<div class="grid2">'+parts+'</div>':parts;
-  });
-  root.innerHTML=h;
+  // the shell: the gear of the tab + the filter bar; every other row (one card, or two half cards in a .grid2) is a part
+  // that is redrawn on its own. The account snapshot does not depend on the filters: its row is redrawn only by its own gear.
+  var rows=sumRows(order,HALF);
+  var sig=rows.map(function(r){return r.join("+");}).join("|");
+  function rowHtml(row){return row.map(function(id){return blk[id]?blk[id]():"";}).join("");}
+  function bindRow(el){
+    el.querySelectorAll("[data-open-battle]").forEach(function(b){
+      b.onclick=function(){openBattle(this.dataset.openBattle);};
+    });
+    el.querySelectorAll("[data-hour-metric]").forEach(function(btn){
+      btn.onclick=function(){HOUR_METRIC=btn.dataset.hourMetric;render();};
+    });
+  }
+  if(viewMounted("summary",sig)){
+    filtersBarSync();
+    rows.forEach(function(row,i){
+      var mine=SUM_ONLY?row.some(function(id){return SUM_ONLY.indexOf(id)>=0;}):
+        !row.every(function(id){return id==="filters"||id==="account";});
+      if(!mine||row[0]==="filters")return;
+      var el=viewPart("sum-row-"+i,rowHtml(row));
+      if(el)bindRow(el);
+    });
+  }else{
+    // the blocks were shown / hidden / moved by the tab gear (same tab, same account, the filter bar still on screen): the bar
+    // is carried over to its new place as the same node, only the rest of the page is rebuilt
+    var keep=(VIEW.tab==="summary"&&VIEW.acc===ACC&&VIEW.bar&&VIEW.bar.parentNode===root)?VIEW.bar:null;
+    if(keep)root.removeChild(keep);
+    var h='<div class="sum-tools">'+ccGearHtml("sum_blocks","Блоки сводки")+'</div>';
+    rows.forEach(function(row,i){
+      if(row[0]==="filters")h+=keep?'<div id="sum-bar-slot"></div>':blk.filters();
+      else h+='<div'+(row.length>1?' class="grid2"':'')+' id="sum-row-'+i+'">'+rowHtml(row)+'</div>';
+    });
+    root.innerHTML=h;
+    if(keep){
+      var slot=document.getElementById("sum-bar-slot");
+      slot.parentNode.replaceChild(keep,slot);
+      VIEW.sig=sig;
+      filtersBarSync();
+    }else{
+      viewMark("summary",sig);
+      bindFilters(render);
+    }
+    bindRow(root);
+  }
   document.getElementById("f-count").textContent="В выборке: "+list.length+" из "+IDX.length;
-  bindFilters(render);
-  root.querySelectorAll("[data-open-battle]").forEach(function(el){
-    el.onclick=function(){openBattle(this.dataset.openBattle);};
-  });
-  root.querySelectorAll("[data-hour-metric]").forEach(function(btn){
-    btn.onclick=function(){HOUR_METRIC=btn.dataset.hourMetric;render();};
-  });
 }
 function bucket(o,key,e){
   key=key||"?";
@@ -6025,6 +6204,32 @@ function plBindTable(){
   bindRepButtons(root);
   root.querySelectorAll("tr[data-pid]").forEach(function(tr){tr.onclick=function(){openPlayer(tr.dataset.pid);};});
 }
+// the filter card of a mounted Игроки shell follows the state: the controls are written only when the state changed behind
+// the form's back (Сбросить); the search text (not while it is being typed) and the hidden-players button label always
+var PL_FB_SIG="";
+function playersSig(){return JSON.stringify(PLAYER_FILTERS);}
+var PL_GROUPS={pnation:"nations",pclass:"classes",ptype:"types"};
+function playersBarSync(){
+  var bar=document.getElementById("pl-bar");
+  if(!bar)return;
+  function setVal(id,v){var el=document.getElementById(id);if(el&&el.value!==v)el.value=v;}
+  if(PL_FB_SIG!==playersSig()){
+    Array.prototype.forEach.call(bar.querySelectorAll(".chiprow[data-group]"),function(row){
+      var key=PL_GROUPS[row.getAttribute("data-group")];
+      if(!key)return;
+      Array.prototype.forEach.call(row.querySelectorAll(".chip"),function(c){
+        c.classList.toggle("on",PLAYER_FILTERS[key].indexOf(c.getAttribute("data-value"))>=0);
+      });
+    });
+    setVal("p-metmin",String(PLAYER_FILTERS.metMin));setVal("p-metmax",String(PLAYER_FILTERS.metMax));
+    setVal("p-wrmin",String(PLAYER_FILTERS.wrMin));setVal("p-wrmax",String(PLAYER_FILTERS.wrMax));
+    PL_FB_SIG=playersSig();
+  }
+  var q=document.getElementById("pq");
+  if(q&&document.activeElement!==q&&q.value!==PQ)q.value=PQ;
+  var tg=document.getElementById("ptoggle-hidden");
+  if(tg)tg.textContent=PSHOW_HIDDEN?"Показать всех":"Показать скрытых";
+}
 function renderPlayers(root){
   // players_seen + the player stats cache are lazy (players.js)
   if(playersPending()){
@@ -6075,7 +6280,17 @@ function renderPlayers(root){
   plSortRows();
 
   var nationsList=Object.keys(allNations), classesList=Object.keys(allClasses), typesList=Object.keys(allTypes);
-  var h='<div class="card">'+
+  // the shell (search, chips, number inputs, buttons, gear, the popup) stays while the lists of chips are the same; the
+  // counters and the table are the parts
+  var countHtml='Всего игроков встречено: '+Object.keys(seen).length+' · в выборке: '+rows.length+'<span id="pl-top-n">'+plTopCount()+'</span>';
+  var psig=[nationsList,classesList,typesList].map(function(a){return a.join(",");}).join("|");
+  if(viewMounted("players",psig)){
+    playersBarSync();
+    viewPart("pl-count",countHtml);
+    plRenderTable();
+    return;
+  }
+  var h='<div class="card" id="pl-bar">'+
     '<div class="rangepair">'+
       '<label>Поиск по нику<input id="pq" value="'+esc(PQ)+'"></label>'+
       '<button class="btn" id="pgo">Найти</button>'+
@@ -6100,11 +6315,12 @@ function renderPlayers(root){
       '<button class="btn" id="p-apply">Применить</button>'+
       '<button class="btn ghost" id="p-reset">Сбросить</button>'+
     '</div>'+
-    '<div style="display:flex;align-items:center;margin-top:6px"><div class="muted" style="flex:1 1 0">Всего игроков встречено: '+Object.keys(seen).length+
-      ' · в выборке: '+rows.length+'<span id="pl-top-n">'+plTopCount()+'</span></div>'+ccGearHtml("players","Колонки")+'</div>'+
+    '<div style="display:flex;align-items:center;margin-top:6px"><div class="muted" id="pl-count" style="flex:1 1 0">'+countHtml+'</div>'+ccGearHtml("players","Колонки")+'</div>'+
     '</div><div id="ptbl">'+plTableHtml()+'</div>';
   h+='<div class="dmg-suggest" id="player-actions-pop" style="display:none"></div>';
   root.innerHTML=h;
+  viewMark("players",psig,"pl-bar");
+  PL_FB_SIG=playersSig();
   document.getElementById("pgo").onclick=function(){PQ=document.getElementById("pq").value;render();};
   document.getElementById("pq").onkeydown=function(e){if(e.key==="Enter"){PQ=this.value;render();}};
   document.getElementById("ptoggle-hidden").onclick=function(){PSHOW_HIDDEN=!PSHOW_HIDDEN;render();};
@@ -6121,6 +6337,7 @@ function renderPlayers(root){
     PLAYER_FILTERS.types=chipVal("ptype");
     PLAYER_FILTERS.metMin=val("p-metmin");PLAYER_FILTERS.metMax=val("p-metmax");
     PLAYER_FILTERS.wrMin=val("p-wrmin");PLAYER_FILTERS.wrMax=val("p-wrmax");
+    PL_FB_SIG=playersSig();   // the form and the state say the same now
     render();
   };
   document.getElementById("p-reset").onclick=function(){
