@@ -272,6 +272,7 @@
   GF.html = function (html) {
     if (typeof html !== 'string' || html.indexOf('<') < 0) { return html; }
     html = GF.glyphs(GF.sanitize(html));
+    if (window.__SC_DIAG && window.__SC_DIAG.nosvg) { html = html.replace(/<svg\b[\s\S]*?<\/svg>/gi, ''); }   // diagnostic switch (StatCollector.js)
     // <select> is not a form control here (shows all options as a list, value is undefined): a click-to-cycle button
     html = html.replace(/<select\b([^>]*)>([\s\S]*?)<\/select>/gi, function (all, a, inner) {
       inner = inner.replace(/<option\b([^>]*)>([\s\S]*?)<\/option>/gi, function (m, oa, t) {
@@ -513,7 +514,7 @@
     // hangar through the column (user, 2026-10-09: hangar visible above and below the dashboard)
     try {
       var bgEl = document.getElementById('gf-colbg');
-      if (!bgEl && dash.parentNode) {
+      if (!bgEl && dash.parentNode && !(window.__SC_DIAG && window.__SC_DIAG.nocolbg)) {
         bgEl = document.createElement('div');
         bgEl.id = 'gf-colbg';
         dash.parentNode.insertBefore(bgEl, dash);

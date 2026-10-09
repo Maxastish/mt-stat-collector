@@ -8,6 +8,7 @@
 (function () {
   var GF = window.GF = window.GF || {};
   GF.areas = GF.areas || {};
+  if (window.__SC_DIAG && window.__SC_DIAG.nolook) { GF.areas.look = { css: '', lateCss: '', post: function () {} }; return; }   // diagnostic switch
   var A = 'rgba(113,116,152,';   // --accent-a (top-left half of the frame)
   var B = 'rgba(113,152,127,';   // --accent-b (bottom-right half)
   var BOXES = '.card,.kpi,.maptile';

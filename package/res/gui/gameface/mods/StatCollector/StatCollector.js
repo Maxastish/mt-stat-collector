@@ -265,6 +265,15 @@
     GF.installHooks();
     // the mod-backed localStorage first: the scale setting (sc_scale) is read before the css is converted
     window.__scStore = makeStore(base, prefs || {});
+    // DIAGNOSTIC SWITCHES (store key sc_diag, comma list; set by hand in ui_prefs.json with the game closed): nolazy (no lazy data
+    // file), nosvg (every <svg> is dropped from the markup), nolook (gf_look.js does nothing), nowheel, nocolbg. Used to bisect the
+    // native crashes of 2026-10-09 (one callstack hash, no known trigger). Everything is on when the key is empty / absent.
+    try {
+      var dg = String(window.__scStore.getItem('sc_diag') || '').split(','), di;
+      window.__SC_DIAG = {};
+      for (di = 0; di < dg.length; di++) { if (dg[di].trim()) { window.__SC_DIAG[dg[di].trim()] = true; } }
+      if (dg.join('').trim()) { L('DIAG switches: ' + Object.keys(window.__SC_DIAG).join(',')); }
+    } catch (eD) { window.__SC_DIAG = {}; }
     // scale mode (gf_scale.js): decides rem mode + the root font-size BEFORE GF.css / GF.html convert the page's px to rem.
     // Any failure leaves the old fixed-px page (GF.remMode false).
     try {
@@ -289,6 +298,7 @@
     window.__SC_ACC = String((window.model && window.model.dashAcc) || '');
     // every lazy data file goes through here: timed, so a stall shows up in python.log next to its cause
     window.__SC_FETCH = function (url, okCb, failCb) {
+      if (window.__SC_DIAG && window.__SC_DIAG.nolazy) { L('DIAG nolazy: ' + url + ' not loaded'); if (failCb) { failCb('diag nolazy'); } return; }
       var t = Date.now();
       var shortName = String(url).split('?')[0].split('/').pop();
       xhr(base + url, function (text) {
@@ -342,7 +352,7 @@
     remProbe(dashEl, 0);
     [300, 1200, 3500].forEach(function (ms) { setTimeout(function () { viewProbe('+' + ms + 'ms', dashEl); }, ms); });
     try { engine.on('clientResized', function () { viewProbe('clientResized', dashEl); }); engine.on('self.onScaleUpdated', function () { viewProbe('scaleUpdated', dashEl); }); } catch (e5) { /* ok */ }
-    GF.installWheel(dashEl);
+    if (!(window.__SC_DIAG && window.__SC_DIAG.nowheel)) { GF.installWheel(dashEl); }
     setTimeout(function () { GF.center(dashEl); GF.post(dashEl); }, 300);
     setTimeout(function () { GF.post(dashEl); }, 1200);
   }

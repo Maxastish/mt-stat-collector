@@ -1344,6 +1344,16 @@ check('maps css: dot ring is a border (box-shadow is dropped), tooltip is a body
   if (saved.doc === undefined) delete global.document; if (saved.st === undefined) delete global.__scStore; if (saved.base === undefined) delete global.__SC_BASE; if (saved.ref === undefined) delete global.scSettingsRefresh; if (saved.log === undefined) delete global.__scLog;
   Object.assign(S, blank);
 }
+// ---- diagnostic switches (sc_diag): nosvg drops every <svg> from the markup, nothing else changes ----
+{
+  const had = global.__SC_DIAG;
+  global.__SC_DIAG = { nosvg: true };
+  const out = GF.html('<div class="x">a<svg viewBox="0 0 1 1" width="8" height="8"><path d="M0 0"/></svg>b</div><b>▼</b>');
+  check('diag nosvg: every <svg> (also the symbol stand-ins) is removed from GF.html output, the text stays', !/<svg/i.test(out) && /a/.test(out) && /b/.test(out), out);
+  global.__SC_DIAG = {};
+  check('diag: without the switch the svg stays', /<svg/i.test(GF.html('<i><svg width="8" height="8"></svg></i>')));
+  if (had === undefined) { delete global.__SC_DIAG; } else { global.__SC_DIAG = had; }
+}
 // ---- gf_look.js: the late style can be left out by a theme (GF.look.suppress), never after it exists ----
 {
   const lookSrc = fs.readFileSync(path.join(root, 'package/res/gui/gameface/mods/StatCollector/gf_look.js'), 'utf-8');
