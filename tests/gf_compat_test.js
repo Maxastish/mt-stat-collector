@@ -833,7 +833,7 @@ check('maps css: dot ring is a border (box-shadow is dropped), tooltip is a body
     if (/[\d.]+px/.test(v) && !(/^border(-(top|right|bottom|left))?-width$/.test(p) && /^\s*1px\s*$/.test(v)) && !/(^|[\s(,:])0px/.test(v)) leftPx.push(p + ':' + v);
   }));
   check('rem mode: no design px is left in the stylesheet (only 1px hairline borders and zeros)', leftPx.length === 0, leftPx.slice(0, 4).join(' | '));
-  check('rem mode: the stylesheet keeps its structure (same rule count, no empty rule, grids registered)', !/\{\s*\}/.test(cssRem) && cssRem.split('}').length + (GF.svgRulesCss.match(/}/g) || []).length === css.split('}').length && GF.svgRulesCss.length > 0 && !!GF.grids.kpis,
+  check('rem mode: the stylesheet keeps its structure (same rule count, no empty rule, grids registered)', !/\{\s*\}/.test(cssRem) && cssRem.split('}').length + (GF.svgRulesCss.match(/}/g) || []).length - 1 === css.split('}').length && GF.svgRulesCss.length > 0 && !!GF.grids.kpis,
     [cssRem.split('}').length, css.split('}').length].join(' '));
   check('rem mode: tile / cell heights and the scrollbar strip are rem', /\.mt-img\{height:\d+rem\}/.test(cssRem) && /\.cal-cell\{height:\d+rem\}/.test(cssRem) && /\.gf-vtrack\{[^}]*width:18rem/.test(cssRem));
   check('rem mode: GF.html converts inline styles, the symbol svgs and GF.u gives rem',

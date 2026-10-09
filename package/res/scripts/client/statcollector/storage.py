@@ -330,6 +330,7 @@ def reindex_missing():
                     if bid not in known:
                         found.append((month + "/" + fn, bid))
         backfill_points()   # older Натиск entries get their rating points (does not count as "added")
+        relabel_types()     # "Бой #100" -> the name learned later (results._BONUS_TYPE_RU)
         added = 0
         for rel, bid in found:
             record = _read_battle_file(os.path.join(base, rel.replace("/", os.sep)))
@@ -343,6 +344,43 @@ def reindex_missing():
     except Exception:
         logs.exception("storage: reindex_missing failed")
         return 0
+
+
+def relabel_types():
+    """Index entries saved under the raw label "Бой #<bonusType>" get the real name once ``results._BONUS_TYPE_RU`` knows
+    it (the label is only a display name; the entry's other fields are untouched). Returns the number of entries changed."""
+    try:
+        from statcollector import results
+        names = results._BONUS_TYPE_RU
+        pref = u"Бой #"
+        idx = read_index()
+        change = {}
+        for e in idx:
+            bt = e.get("battleType")
+            if isinstance(bt, type(u"")) and bt.startswith(pref):
+                try:
+                    new = names.get(int(bt[len(pref):]))
+                except ValueError:
+                    new = None
+                if new:
+                    change[str(e.get("id"))] = new
+        if not change:
+            return 0
+        ok, fresh = _read_json_retry(paths.index_file())
+        if not ok or not isinstance(fresh, list):
+            return 0
+        n = 0
+        for e in fresh:
+            new = change.get(str(e.get("id")))
+            if new and e.get("battleType") != new and str(e.get("battleType") or u"").startswith(pref):
+                e["battleType"] = new
+                n += 1
+        if n and _write_json(paths.index_file(), fresh):
+            logs.note("storage: {0} battle label(s) renamed from the raw 'Бой #N' form", n)
+            return n
+    except Exception:
+        logs.exception("storage: relabel_types failed")
+    return 0
 
 
 def backfill_points():

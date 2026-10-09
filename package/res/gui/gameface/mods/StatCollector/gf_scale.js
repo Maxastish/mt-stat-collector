@@ -83,7 +83,11 @@
     return out.join(';');
   };
   // a whole flat stylesheet (GF.css output: no nested at-rules)
+  var svgBase = false;
   GF.remSheet = function (css) {
+    // an <svg> inherits the font-size of its parent, which is in rem here -> "Rem units are not supported in SVGs" (live check
+    // 2026-10-09: with this rule the warnings stop): every svg gets a px font-size of its own
+    if (!svgBase) { svgBase = true; svgRuleAdd('svg', 'font-size:12px'); }
     return String(css).replace(/([^{}]*)\{([^{}]*)\}/g, function (all, sel, body) {
       if (svgOnlySel(sel)) { svgRuleAdd(sel, body); return ''; }       // Cohtml: "Rem units are not supported in SVGs"
       return sel + '{' + GF.remDecls(body) + '}';

@@ -125,30 +125,21 @@
     function refreshKeys() { keys = []; var q; for (q in data) { if (Object.prototype.hasOwnProperty.call(data, q)) { keys.push(q); } } }
     refreshKeys();
     var logged = 0;
+    // Cohtml's XMLHttpRequest turns POST into a plain GET (live check 2026-10-09: the answer to a POST kv was the GET dump, status
+    // 200, nothing stored): a POST "succeeds" and the value is lost. So a setting is sent as GET kvset (the answer text is "ok"
+    // when it was stored); only a value too long for a URL still tries POST, and that is logged.
     function push(key, value) {
-      var payload = JSON.stringify({ k: key, v: value });
-      var t0 = Date.now(), settled = false, timer = null;
-      function viaGet(why) {
-        // small values still go through GET
-        if (String(key).length + String(value === null ? '' : value).length < 3000) {
-          xhr(base + 'kvset?k=' + encodeURIComponent(key) + (value === null ? '&d=1' : '&v=' + encodeURIComponent(value)),
-            function () { if (logged < 6) { logged++; L('prefs: ' + key + ' saved through GET kvset (' + why + ')'); } },
-            function (w2) { if (logged < 6) { logged++; L('prefs: ' + key + ' NOT saved: ' + why + ' / ' + w2); } });
-        }
+      var enc = value === null ? '' : encodeURIComponent(value), t0 = Date.now();
+      if (String(key).length + enc.length < 20000) {
+        xhr(base + 'kvset?k=' + encodeURIComponent(key) + (value === null ? '&d=1' : '&v=' + enc),
+          function (text) {
+            if (logged < 6) { logged++; L('prefs: ' + key + (String(text).indexOf('ok') === 0 ? ' saved' : ' NOT saved (' + String(text).slice(0, 40) + ')') + ' (GET kvset, ' + (Date.now() - t0) + ' ms)'); }
+          },
+          function (why) { if (logged < 6) { logged++; L('prefs: ' + key + ' NOT saved: ' + why); } });
+        return;
       }
-      // a POST that neither answers nor fails would silently lose the setting (no ui_prefs.json ever appeared in a real
-      // session): after 2.5 s the value is sent again through GET
-      timer = setTimeout(function () { if (!settled) { settled = true; viaGet('POST gave no answer in 2.5 s'); } }, 2500);
-      xhrPost(base + 'kv', payload, function () {
-        if (settled) { return; }
-        settled = true; clearTimeout(timer);
-        if (logged < 6) { logged++; L('prefs: ' + key + ' saved (POST kv, ' + (Date.now() - t0) + ' ms)'); }
-      }, function (why) {
-        if (settled) { return; }
-        settled = true; clearTimeout(timer);
-        viaGet(why);
-        if (!failedOnce) { failedOnce = true; L('prefs: POST kv failed (' + why + '), using GET kvset for small values'); }
-      });
+      if (!failedOnce) { failedOnce = true; L('prefs: ' + key + ' is too long for GET (' + enc.length + ' chars): POST kv, which this engine may drop'); }
+      xhrPost(base + 'kv', JSON.stringify({ k: key, v: value }), function () {}, function () {});
     }
     return {
       getItem: function (key) { return Object.prototype.hasOwnProperty.call(data, key) ? data[key] : null; },

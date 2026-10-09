@@ -1796,6 +1796,7 @@ function scSettingsOpen(){
   var x=document.createElement("button");x.type="button";x.className="btn ghost";x.textContent="Закрыть";
   head.appendChild(ttl);head.appendChild(x);box.appendChild(head);
   var body=document.createElement("div");body.className="set-body";box.appendChild(body);
+  if(window.GF&&GF.installWheel){try{GF.installWheel(body,true);}catch(eW){}}
   back.appendChild(box);
   var p={back:back,box:box,body:body,onKey:null};
   var i,secEls=[];

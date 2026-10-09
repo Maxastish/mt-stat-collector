@@ -518,9 +518,9 @@
         bgEl.id = 'gf-colbg';
         dash.parentNode.insertBefore(bgEl, dash);
       }
-      if (bgEl) {
-        bgEl.style.left = m + 'px';
-        bgEl.style.width = (cw || (W > 1320 ? 1320 : W)) + 'px';
+      if (bgEl) {      // the whole view (user, 2026-10-09: the hangar showing left and right of the column looks bad)
+        bgEl.style.left = '0px';
+        bgEl.style.width = W + 'px';
       }
     } catch (eBg) { /* the column just keeps its own backgrounds */ }
   };  GF.watchView = function (dash) {
@@ -562,12 +562,13 @@
   // Wheel scrolling in Cohtml was inverted and tiny (bug report, 2026-10-03). The direction convention of its wheel
   // events is not known for sure, so it is LEARNED: the first notch is left to the native handler, the way the view
   // actually moved is measured, and from then on the view is scrolled the OPPOSITE way by a normal step.
-  GF.installWheel = function (dash) {
+  // `inner` = a secondary scroller (settings panel body, ...): it shares the direction already learned on the page (or learns it itself)
+  GF.installWheel = function (dash, inner) {
     if (dash.__gfWheel) { return; }
     dash.__gfWheel = true;
     var learned = null, measuring = false, STEP = 110, lastTs = 0, nudged = 0;
-    GF.wheelInfo = { learned: null, events: 0 };
-    try {
+    if (inner && GF.wheelInfo) { learned = GF.wheelInfo.learned || null; } else { GF.wheelInfo = { learned: null, events: 0 }; }
+    if (!learned) try {
       var saved = window.__scStore && window.__scStore.getItem('sc_wheel_dir');
       if (saved === '1' || saved === '-1') { learned = parseInt(saved, 10); GF.wheelInfo.learned = learned; GF.wheelInfo.restored = true; }
     } catch (e0) { /* storage may be unavailable */ }
@@ -585,6 +586,7 @@
       if (!dy) { dy = -(e.wheelDelta || 0); }
       if (!dy) { return; }
       GF.wheelInfo.events++;
+      if (learned === null && GF.wheelInfo.learned) { learned = GF.wheelInfo.learned; }   // learned meanwhile on another scroller
       if (learned === null) {
         // The engine's own wheel handling is inverted and tiny, but which way it goes cannot be known up front: it is
         // MEASURED once - one notch is left to the engine and the way the view moved is read back. At the top / bottom
@@ -1043,7 +1045,7 @@
     '.theme-gf-only{display:block}',
     // solid column: only the area around the blocks (outside the page column) stays transparent over the hangar
     'header,nav,main{background-color:var(--bg)}',
-    '#gf-colbg{position:fixed;top:0px;height:100vh;background-color:var(--bg)}',
+    '#gf-colbg{position:fixed;top:0px;left:0px;width:100%;height:100vh;background-color:var(--bg)}',
     'main{padding-bottom:48px}',
     // client flags are 26x16 (the CDN's dark 131x31 stripes were sampled into a 40x20 box before)
     '.nation-flag{width:32px;height:20px}',

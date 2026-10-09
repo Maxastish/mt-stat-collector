@@ -24,6 +24,7 @@ _modal_state = [False]   # the page has a modal (gear editor / dialog) open: Esc
 _space_bound = False
 _in_lobby = True
 _dash_url = None   # loopback address of the report folder, handed to the page as model.dashUrl
+_window = None      # the full-screen wulf Window that holds the view in "window" layer mode
 _dash_acc = None   # text dbid of the logged-in account, handed to the page as model.dashAcc (-> window.__SC_ACC)
 
 try:
@@ -256,6 +257,10 @@ def _open_now():
                       "(res_map registration may still be pending a restart)", MOD_KEY)
             _notify(u"панель ещё не готова - возможно, требуется перезапуск игры", good=False)
             return
+        if _layer_mode() == "window" and _open_window(layout_id):
+            _is_open = True
+            logs.note("gameface_widget: opened as a full-screen window (layoutID={0})", layout_id)
+            return
         from gui.shared import events, g_eventBus
         from gui.shared.event_bus import EVENT_BUS_SCOPE
         from gui.Scaleform.framework import ScopeTemplates
@@ -271,15 +276,86 @@ def _open_now():
         _notify(u"не удалось открыть панель, смотри python.log", good=False)
 
 
+def _layer_marker():
+    import os
+    from statcollector import paths
+    return os.path.join(paths.config_dir(), "layer_window.pending")
+
+
+def _layer_off_file():
+    import os
+    from statcollector import paths
+    return os.path.join(paths.config_dir(), "layer_window.off")
+
+
+def _layer_mode():
+    """"window" (full-screen window over the lobby header) or "subview" (the old top sub view). A start in "window" mode
+    that never reached "loaded" leaves the marker file behind: the next open falls back to "subview" for good (delete
+    mods/configs/statcollector/layer_window.off to try again)."""
+    import os
+    mode = str(config.get("ingame_dashboard_layer", "window") or "window").lower()
+    if mode != "window":
+        return "subview"
+    try:
+        if os.path.isfile(_layer_off_file()):
+            return "subview"
+        if os.path.isfile(_layer_marker()):
+            logs.warn("gameface_widget: the last full-screen window start never finished loading - back to the sub view "
+                      "(delete {0} to try the window again)", _layer_off_file())
+            with open(_layer_off_file(), "wb") as fh:
+                fh.write(b"1")
+            os.remove(_layer_marker())
+            return "subview"
+    except Exception:
+        logs.exception("gameface_widget: layer marker check failed")
+        return "subview"
+    return "window"
+
+
+def _open_window(layout_id):
+    """The dashboard view inside a full-screen wulf window (covers the lobby header / footer). True when the window was
+    created; False -> the caller opens the sub view as before."""
+    global _window
+    try:
+        from frameworks.wulf import WindowFlags, WindowLayer
+        from gui.impl.pub.lobby_window import LobbyWindow
+        with open(_layer_marker(), "wb") as fh:
+            fh.write(b"1")
+        view = StatCollectorView(layout_id, flags=ViewFlags.VIEW)
+        win = LobbyWindow(wndFlags=WindowFlags.WINDOW | WindowFlags.WINDOW_FULLSCREEN, content=view,
+                          layer=WindowLayer.FULLSCREEN_WINDOW)
+        _window = win
+        win.load()
+        return True
+    except Exception:
+        logs.exception("gameface_widget: full-screen window failed, using the sub view")
+        _window = None
+        _clear_layer_marker()
+        return False
+
+
+def _clear_layer_marker():
+    import os
+    try:
+        if os.path.isfile(_layer_marker()):
+            os.remove(_layer_marker())
+    except Exception:
+        pass
+
+
 def close_widget():
-    global _is_open
+    global _is_open, _window
     if not _is_open:
         return
     try:
-        layout_id = _accessor() if _accessor is not None else None
-        if layout_id is not None and layout_id >= 0:
-            from gui.shared import events, g_eventBus
-            g_eventBus.handleEvent(events.DestroyGuiImplViewEvent(layout_id))
+        if _window is not None:
+            win, _window = _window, None
+            win.destroy()
+        else:
+            layout_id = _accessor() if _accessor is not None else None
+            if layout_id is not None and layout_id >= 0:
+                from gui.shared import events, g_eventBus
+                g_eventBus.handleEvent(events.DestroyGuiImplViewEvent(layout_id))
     except Exception:
         logs.exception("gameface_widget: close_widget failed")
     finally:
@@ -287,8 +363,9 @@ def close_widget():
 
 
 def _on_view_finalized():
-    global _is_open
+    global _is_open, _window
     _is_open = False
+    _window = None
 
 
 def _notify(text, good=True):
@@ -468,8 +545,8 @@ if _FRAMEWORK_AVAILABLE:
 
     class StatCollectorView(ViewImpl):
 
-        def __init__(self, layoutID):
-            settings = ViewSettings(layoutID, flags=ViewFlags.LOBBY_TOP_SUB_VIEW,
+        def __init__(self, layoutID, flags=None):
+            settings = ViewSettings(layoutID, flags=flags if flags is not None else ViewFlags.LOBBY_TOP_SUB_VIEW,
                                      model=StatCollectorViewModel())
             super(StatCollectorView, self).__init__(settings)
 
@@ -512,6 +589,12 @@ if _FRAMEWORK_AVAILABLE:
                 pass
             super(StatCollectorView, self)._finalize()
             _on_view_finalized()
+
+        def _onLoaded(self, *args, **kwargs):
+            parent = getattr(super(StatCollectorView, self), "_onLoaded", None)
+            if parent is not None:
+                parent(*args, **kwargs)
+            _clear_layer_marker()      # the full-screen window start finished: no fallback needed next time
 
         def _onLoading(self, *args, **kwargs):
             super(StatCollectorView, self)._onLoading(*args, **kwargs)

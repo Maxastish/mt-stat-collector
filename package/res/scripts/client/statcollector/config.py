@@ -91,6 +91,10 @@ DEFAULTS = {
     # full path to msedge.exe / chrome.exe if neither is found automatically
     "ingame_dashboard_browser": "",
     "gameface_widget_hotkey": "KEY_F10",
+    # "window": the Gameface dashboard is a full-screen WINDOW (WindowLayer.FULLSCREEN_WINDOW, the way the client's own full-screen
+    # event pages are opened) and covers the lobby header / footer; "subview": the old top sub view (the header and the side
+    # panels are drawn OVER it). A "window" start that did not finish loading (marker file) switches itself back to "subview".
+    "ingame_dashboard_layer": "window",
 }
 
 _cfg = dict(DEFAULTS)

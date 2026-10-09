@@ -188,10 +188,13 @@ def candidates(kind, rest, table=None):
         return ["gui/maps/icons/filters/nations/%s.png" % nation, "gui/maps/icons/nations/%s_131x31.png" % nation]
     if kind == "class":
         return ["gui/maps/icons/vehicleTypes/24x24/%s.png" % stem, "gui/maps/icons/filters/tanks/%s.png" % stem]
+    # "<n>_<name>_nom" are the scenario-mode variants of ordinary maps: their own art is a grey "Template" placeholder
+    # (user, 2026-10-09: Западный вал / Одер), so the ordinary map's art comes first
+    stems = [stem[:-4], stem] if stem.endswith("_nom") and len(stem) > 4 else [stem]
     if kind == "map":
-        return ["gui/maps/icons/map/%s.png" % stem, "gui/maps/icons/map/small/%s.png" % stem]
+        return ["gui/maps/icons/map/%s.png" % st for st in stems] + ["gui/maps/icons/map/small/%s.png" % st for st in stems]
     if kind == "loading":
-        return ["gui/maps/icons/map/battleLoading/%s.png" % stem]
+        return ["gui/maps/icons/map/battleLoading/%s.png" % st for st in stems]
     if kind == "marks":
         return ["gui/maps/icons/marksOnGun/180x180/%s.png" % stem, "gui/maps/icons/marksOnGun/95x85/%s.png" % stem]
     return []
@@ -206,7 +209,8 @@ def read_icon(kind, rest, cache_root, dirs=None):
     cands = candidates(kind, rest)
     if not cands:
         return None
-    cache = os.path.join(cache_root, kind, *rest.split("/"))
+    # "_nom" art used to be cached as the grey placeholder (before the base-map art came first): a new cache folder for those
+    cache = os.path.join(cache_root, kind + "2" if "_nom" in rest else kind, *rest.split("/"))
     try:
         if os.path.isfile(cache) and os.path.getsize(cache) > 0:
             with open(cache, "rb") as fh:
