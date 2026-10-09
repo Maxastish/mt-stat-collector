@@ -1040,7 +1040,9 @@
     '.gf-td{display:flex;flex-direction:row;flex-wrap:wrap;align-items:center;flex:1 1 0;min-width:0;overflow:hidden}',
     '.gf-th{font-weight:600}',
     '.gf-flow{display:flex;flex-direction:row;flex-wrap:wrap;align-items:center}',
-    '.gf-br{display:block;flex:0 0 100%;width:100%;height:0}',
+    // flex-basis 100% is a percentage of the PARENT'S HEIGHT when the parent lays its children out in a column (every plain block here): a <br>
+    // in the replay panel became a 1098 px gap (live check 2026-10-09). width:100% alone already forces the wrap in a row-wrap parent.
+    '.gf-br{display:block;flex:0 0 auto;width:100%;height:0}',
     // aspect-ratio is unknown to Cohtml: square map tiles / calendar cells get fixed heights
     // the theme's full-screen background layer was never laid out (inset shorthand) so its gradients were never
     // painted; with the inset fix it would be: untested on a full-screen layer, the view has its own background
