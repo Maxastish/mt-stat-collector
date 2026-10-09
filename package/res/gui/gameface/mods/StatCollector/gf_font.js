@@ -58,6 +58,12 @@
       flog('switched off: the previous attempt did not finish loading the font');
       return true;
     }
+    if (GF.fontSym && GF.fontSym.blocked) {
+      // live check 2026-10-09: "[Gameface] Unable to load font http://127.0.0.1:.../font/symbols.ttf with given stream reader!" -
+      // Cohtml cannot load a web font over http here, so a stored "on" is ignored (nothing is requested at all)
+      S.on = false; S.phase = 'off'; S.why = 'blocked: the game engine does not load fonts over http';
+      return true;
+    }
     S.on = sget(KEY_ON) === '1';
     S.phase = S.on ? 'wait' : 'off';
     return true;
@@ -191,6 +197,7 @@
   }
 
   GF.fontSym = {
+    blocked: true,      // no web font in this engine (see decide()); the tests lift it to exercise the state machine
     KEY_ON: KEY_ON, KEY_PENDING: KEY_PENDING, KEY_TRIP: KEY_TRIP, FAMILY: FAMILY, FILE: FILE, COVERED: COVERED,
     fontCss: fontCss, fontApplied: fontApplied, fallbackWorks: fallbackWorks, has: isCovered,
     // used by gf_compat.js: markup keeps the covered characters in a span that uses the font; plain text keeps them only if the fallback works
@@ -199,12 +206,13 @@
     keepText: function (c) { return S.ready && S.stackOk && isCovered(c); },
     info: function () {
       decide();
-      return { on: S.on, phase: S.phase, ready: S.ready, stackOk: S.stackOk, tripped: S.tripped, why: S.why, widths: S.probe ? S.probe.w : null };
+      return { on: S.on, phase: S.phase, ready: S.ready, stackOk: S.stackOk, tripped: S.tripped, why: S.why, blocked: !!GF.fontSym.blocked, widths: S.probe ? S.probe.w : null };
     },
     // the panel's switch. on -> arms right away (the marker protects exactly like at start); off -> stored, the page returns to the
     // stand-ins after F10 is reopened (reload:true when the font is in use now)
     set: function (on) {
       if (!store()) { return { ok: false, reload: false }; }
+      if (GF.fontSym.blocked) { return { ok: false, reload: false, blocked: true }; }
       decide();
       sset(KEY_ON, on ? '1' : '0');
       if (on) {

@@ -1176,6 +1176,8 @@ check('maps css: dot ring is a border (box-shadow is dropped), tooltip is a body
 // state machine (default off, marker, verification, fallbacks, self-switch-off), NOT that the Cohtml engine can load a font.
 {
   const FS = GF.fontSym, S = FS._state;
+  check('font: blocked by default in the game (no web fonts over http in Cohtml): a stored "on" is ignored, set() refuses', FS.blocked === true);
+  FS.blocked = false;      // the rest of this block exercises the state machine itself
   const base = path.join(root, 'package/res/gui/gameface/mods/StatCollector');
   const fontSrc = fs.readFileSync(path.join(base, 'gf_font.js'), 'utf-8');
   const ttf = fs.readFileSync(path.join(root, 'package/res/statcollector_data/symbols.ttf'));

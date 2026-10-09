@@ -91,10 +91,12 @@ DEFAULTS = {
     # full path to msedge.exe / chrome.exe if neither is found automatically
     "ingame_dashboard_browser": "",
     "gameface_widget_hotkey": "KEY_F10",
+    # (renamed from ingame_dashboard_layer, whose "window" default got pinned into users' config.json; 2 crashes with the same callstack hash
+    # in window mode on 2026-10-09 -> back to "subview" by default, "window" only on purpose)
     # "window": the Gameface dashboard is a full-screen WINDOW (WindowLayer.FULLSCREEN_WINDOW, the way the client's own full-screen
     # event pages are opened) and covers the lobby header / footer; "subview": the old top sub view (the header and the side
     # panels are drawn OVER it). A "window" start that did not finish loading (marker file) switches itself back to "subview".
-    "ingame_dashboard_layer": "window",
+    "gameface_layer": "subview",
 }
 
 _cfg = dict(DEFAULTS)

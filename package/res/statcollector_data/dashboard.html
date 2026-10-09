@@ -1956,6 +1956,7 @@ function fontSecHtml(){
   if(!window.GF)return '<div class="set-note">В браузере символы рисует сам браузер, отдельный шрифт нужен только в игре.</div>';
   if(!G)return '<div class="set-note">Шрифт для символов не загружен (файл gf_font.js отсутствует).</div>';
   var inf=G.info(),on=!!inf.on,h='<div class="set-row">';
+  if(inf.blocked)return '<div class="set-note">Недоступно: движок игры не умеет загружать шрифты по сетевому адресу (проверено в игре 2026-10-09: «Unable to load font ... with given stream reader»). Символы остаются маленькими картинками. Возможно, получится через файл внутри мода, это отдельный опыт.</div>';
   h+='<button type="button" class="chip'+(on?'':' on')+'" data-fontsym="0">выкл.</button>';
   h+='<button type="button" class="chip'+(on?' on':'')+'" data-fontsym="1">вкл.</button></div>';
   var t;

@@ -293,7 +293,7 @@ def _layer_mode():
     that never reached "loaded" leaves the marker file behind: the next open falls back to "subview" for good (delete
     mods/configs/statcollector/layer_window.off to try again)."""
     import os
-    mode = str(config.get("ingame_dashboard_layer", "window") or "window").lower()
+    mode = str(config.get("gameface_layer", "subview") or "subview").lower()
     if mode != "window":
         return "subview"
     try:
