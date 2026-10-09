@@ -819,9 +819,9 @@ check('maps css: dot ring is a border (box-shadow is dropped), tooltip is a body
     GF.remSheet('.a{width:20px}\n.b,.c{height:3px;border-left-width:1px}') === '.a{width:20rem}\n.b,.c{height:3rem;border-left-width:1px}');
   check('remMarkup: style attributes (both quotes) and the width / height of <svg>',
     GF.remMarkup('<div style="margin-top:6px;gap:8px">x</div><i style=\'width:10px\'></i>') === '<div style="margin-top:6rem;gap:8rem">x</div><i style=\'width:10rem\'></i>' &&
-    GF.remMarkup('<svg viewBox="0 0 10 10" width="14" height="12"><path d="M1 1"/></svg>') === '<svg viewBox="0 0 10 10" width="14" height="12" style="width:14rem;height:12rem;"><path d="M1 1"/></svg>' &&
-    GF.remMarkup('<svg width="8" height="5" style="color:red"></svg>').indexOf('style="width:8rem;height:5rem;color:red"') > 0 &&
-    GF.remMarkup('<svg viewBox="0 0 5 5" style="width:100%;height:140px;background:var(--p)"></svg>') === '<svg viewBox="0 0 5 5" style="width:100%;height:140rem;background:var(--p)"></svg>' &&
+    GF.remMarkup('<svg viewBox="0 0 10 10" width="14" height="12"><path d="M1 1"/></svg>') === '<svg viewBox="0 0 10 10" width="14" height="12" data-gw="14" data-gh="12" style="width:14px;height:12px;"><path d="M1 1"/></svg>' &&
+    GF.remMarkup('<svg width="8" height="5" style="color:red"></svg>').indexOf('style="width:8px;height:5px;color:red"') > 0 &&
+    GF.remMarkup('<svg viewBox="0 0 5 5" style="width:100%;height:140px;background:var(--p)"></svg>') === '<svg viewBox="0 0 5 5" data-gh="140" style="width:100%;height:140px;background:var(--p)"></svg>' &&
     GF.remMarkup('plain text 12px') === 'plain text 12px', GF.remMarkup('<svg width="8" height="5" style="color:red"></svg>'));
   // GF.css / GF.html in rem mode
   GF.remMode = true; GF.k = 1;
@@ -833,11 +833,11 @@ check('maps css: dot ring is a border (box-shadow is dropped), tooltip is a body
     if (/[\d.]+px/.test(v) && !(/^border(-(top|right|bottom|left))?-width$/.test(p) && /^\s*1px\s*$/.test(v)) && !/(^|[\s(,:])0px/.test(v)) leftPx.push(p + ':' + v);
   }));
   check('rem mode: no design px is left in the stylesheet (only 1px hairline borders and zeros)', leftPx.length === 0, leftPx.slice(0, 4).join(' | '));
-  check('rem mode: the stylesheet keeps its structure (same rule count, no empty rule, grids registered)', !/\{\s*\}/.test(cssRem) && cssRem.split('}').length === css.split('}').length && !!GF.grids.kpis,
+  check('rem mode: the stylesheet keeps its structure (same rule count, no empty rule, grids registered)', !/\{\s*\}/.test(cssRem) && cssRem.split('}').length + (GF.svgRulesCss.match(/}/g) || []).length === css.split('}').length && GF.svgRulesCss.length > 0 && !!GF.grids.kpis,
     [cssRem.split('}').length, css.split('}').length].join(' '));
   check('rem mode: tile / cell heights and the scrollbar strip are rem', /\.mt-img\{height:\d+rem\}/.test(cssRem) && /\.cal-cell\{height:\d+rem\}/.test(cssRem) && /\.gf-vtrack\{[^}]*width:18rem/.test(cssRem));
   check('rem mode: GF.html converts inline styles, the symbol svgs and GF.u gives rem',
-    GF.html('<div style="margin-top:6px">a</div>').indexOf('margin-top:6rem') > 0 && /class="gf-sym" width="8" height="6" viewBox="0 0 8 6" style="width:8rem;height:6rem;"/.test(GF.html('<b>▼</b>')) && GF.u(13) === '13rem');
+    GF.html('<div style="margin-top:6px">a</div>').indexOf('margin-top:6rem') > 0 && /class="gf-sym" width="8" height="6" viewBox="0 0 8 6" data-gw="8" data-gh="6" style="width:8px;height:6px;"/.test(GF.html('<b>▼</b>')) && GF.u(13) === '13rem');
   GF.remMode = false;
   check('plain mode: GF.html / GF.css / GF.u are unchanged (px)', GF.html('<div style="margin-top:6px">a</div>').indexOf('margin-top:6px') > 0 && GF.u(13) === '13px' && GF.css(styles.join('\n')) === css);
   // GF.scale.init / apply / set against a mocked viewEnv + store

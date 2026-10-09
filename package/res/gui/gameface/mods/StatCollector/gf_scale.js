@@ -84,26 +84,100 @@
   };
   // a whole flat stylesheet (GF.css output: no nested at-rules)
   GF.remSheet = function (css) {
-    return String(css).replace(/([^{}]*)\{([^{}]*)\}/g, function (all, sel, body) { return sel + '{' + GF.remDecls(body) + '}'; });
+    return String(css).replace(/([^{}]*)\{([^{}]*)\}/g, function (all, sel, body) {
+      if (svgOnlySel(sel)) { svgRuleAdd(sel, body); return ''; }       // Cohtml: "Rem units are not supported in SVGs"
+      return sel + '{' + GF.remDecls(body) + '}';
+    });
   };
+  // ---- <svg> must be sized in real px (the engine logs "Rem units are not supported in SVGs" and then does not draw
+  // the element at all: "SVG root node missing LayoutNode, won't draw"). Rules whose every selector ends in `svg` and the
+  // width / height / style of <svg> tags are converted to design px x k and re-done when k moves (svgRefresh).
+  var SVG_RULES = [];
+  function pxK(n) { return (Math.round(n * (GF.k > 0 ? GF.k : 1) * 100) / 100) + 'px'; }
+  function pxScale(val) {
+    return String(val).replace(/(^|[\s(,:\/])(-?\d*\.?\d+)px(?![\w-])/g, function (all, pre, num) {
+      var n = parseFloat(num);
+      return n === 0 ? all : pre + pxK(n);
+    });
+  }
+  function svgOnlySel(sel) {
+    var parts = String(sel).split(','), i, t;
+    for (i = 0; i < parts.length; i++) {
+      t = parts[i].trim();
+      if (!/(^|[\s>+~])svg$/.test(t)) { return false; }
+    }
+    return t !== undefined && t !== '';
+  }
+  function svgRuleAdd(sel, body) {
+    var i;
+    sel = sel.trim(); body = String(body);
+    for (i = 0; i < SVG_RULES.length; i++) { if (SVG_RULES[i].sel === sel && SVG_RULES[i].body === body) { return; } }
+    SVG_RULES.push({ sel: sel, body: body });
+    svgRulesFlush();
+  }
+  function svgRulesFlush() {
+    var el = null, txt = '', i, d, out, j, c;
+    for (i = 0; i < SVG_RULES.length; i++) {
+      d = SVG_RULES[i].body.split(';'); out = [];
+      for (j = 0; j < d.length; j++) {
+        c = d[j].indexOf(':');
+        if (c < 0) { continue; }
+        out.push(d[j].slice(0, c + 1) + pxScale(d[j].slice(c + 1)));
+      }
+      txt += SVG_RULES[i].sel + '{' + out.join(';') + '}\n';
+    }
+    GF.svgRulesCss = txt;
+    try {
+      el = document.getElementById('gf-svg-rules');
+      if (!el) { el = document.createElement('style'); el.id = 'gf-svg-rules'; (document.head || document.documentElement).appendChild(el); }
+      el.textContent = txt;
+    } catch (e) { /* no document (tests) */ }
+  }
+  // after k moved: every <svg> that carries its design size gets the new real size
+  function svgRefresh() {
+    svgRulesFlush();
+    var list, i, el, w, h;
+    try { list = document.querySelectorAll('svg[data-gw],svg[data-gh]'); } catch (e) { return; }
+    for (i = 0; i < list.length; i++) {
+      el = list[i]; w = el.getAttribute('data-gw'); h = el.getAttribute('data-gh');
+      if (w) { el.style.width = pxK(parseFloat(w)); }
+      if (h) { el.style.height = pxK(parseFloat(h)); }
+    }
+  }
+  GF.svgRefresh = svgRefresh;
   // markup: style="" / style='' values and the width / height of <svg> (user units = px)
   GF.remMarkup = function (html) {
     if (typeof html !== 'string' || html.indexOf('<') < 0) { return html; }
+    var held = [];
+    // <svg ...> tags are sized in real px (see above): park them while the generic style="" pass runs
+    html = html.replace(/<svg\b[^>]*>/gi, function (tag) { held.push(svgTagPx(tag)); return '\u0001SVG' + (held.length - 1) + '\u0001'; });
     html = html.replace(/(\sstyle\s*=\s*)(?:"([^"]*)"|'([^']*)')/g, function (all, head, dq, sq) {
       if (dq !== undefined) { return head + '"' + GF.remDecls(dq) + '"'; }
       return head + "'" + GF.remDecls(sq) + "'";
     });
-    return html.replace(/<svg\b([^>]*)>/gi, function (all, a) {
-      var w = /\swidth\s*=\s*"(\d*\.?\d+)"/.exec(a), h = /\sheight\s*=\s*"(\d*\.?\d+)"/.exec(a), st;
-      if (!w && !h) { return all; }
-      st = (w ? 'width:' + w[1] + 'rem;' : '') + (h ? 'height:' + h[1] + 'rem;' : '');
-      if (/\sstyle\s*=/.test(a)) {
-        if (/\sstyle\s*=\s*["'][^"']*\b(width|height)\s*:/.test(a)) { return all; }   // the markup sized it itself
-        return '<svg' + a.replace(/(\sstyle\s*=\s*["'])/, '$1' + st) + '>';
-      }
-      return '<svg' + a + ' style="' + st + '">';
-    });
+    return html.replace(/\u0001SVG(\d+)\u0001/g, function (all, n) { return held[+n]; });
   };
+  // one <svg ...> start tag: width / height attributes and the style="" px values become real px (design x k); the design
+  // width / height stay in data-gw / data-gh so svgRefresh can follow a live scale change
+  function svgTagPx(tag) {
+    var a = tag.replace(/^<svg\b/i, '').replace(/>$/, ''), w = null, h = null, st = '', m;
+    m = /\swidth\s*=\s*"(\d*\.?\d+)"/.exec(a); if (m) { w = m[1]; }
+    m = /\sheight\s*=\s*"(\d*\.?\d+)"/.exec(a); if (m) { h = m[1]; }
+    var sm = /\sstyle\s*=\s*(?:"([^"]*)"|'([^']*)')/.exec(a), sv = sm ? (sm[1] !== undefined ? sm[1] : sm[2]) : '';
+    var sw = /(^|;)\s*width\s*:\s*(\d*\.?\d+)px\s*(;|$)/.exec(sv), sh = /(^|;)\s*height\s*:\s*(\d*\.?\d+)px\s*(;|$)/.exec(sv);
+    if (sw) { w = sw[2]; }
+    if (sh) { h = sh[2]; }
+    if (!w && !h && !sv) { return tag; }
+    var ownW = /(^|;)\s*width\s*:/.test(sv), ownH = /(^|;)\s*height\s*:/.test(sv);
+    if (ownW && !sw) { w = null; }       // width:100% and the like: nothing to follow
+    if (ownH && !sh) { h = null; }
+    if (sm) { a = a.replace(sm[0], ''); }
+    sv = pxScale(sv);
+    if (w && !ownW) { st += 'width:' + pxK(parseFloat(w)) + ';'; }
+    if (h && !ownH) { st += 'height:' + pxK(parseFloat(h)) + ';'; }
+    st += sv.replace(/;?\s*$/, '');
+    return '<svg' + a + (w ? ' data-gw="' + w + '"' : '') + (h ? ' data-gh="' + h + '"' : '') + (st ? ' style="' + st + '"' : '') + '>';
+  }
 
   // ------------------------------------------------------------------ the live scale
   function viewObj() { try { return (typeof viewEnv !== 'undefined') ? viewEnv : null; } catch (e) { return null; } }
@@ -126,6 +200,7 @@
   var S = GF.scale = { setting: 'auto', k: 1, on: false, listeners: [], inited: false, sw: 0, sh: 0 };
   GF.k = 1;
   GF.remMode = false;
+  S.listeners.push(function () { svgRefresh(); });
 
   function rootFont(k) {
     try { document.documentElement.style.fontSize = k + 'px'; } catch (e) { /* no root */ }

@@ -509,6 +509,20 @@
       el.style.marginRight = '0px';
       if (cw) { el.style.width = cw + 'px'; }
     });
+    // the solid column behind the page, full view height: a short tab (or the strips above / below the page) must not show the
+    // hangar through the column (user, 2026-10-09: hangar visible above and below the dashboard)
+    try {
+      var bgEl = document.getElementById('gf-colbg');
+      if (!bgEl && dash.parentNode) {
+        bgEl = document.createElement('div');
+        bgEl.id = 'gf-colbg';
+        dash.parentNode.insertBefore(bgEl, dash);
+      }
+      if (bgEl) {
+        bgEl.style.left = m + 'px';
+        bgEl.style.width = (cw || (W > 1320 ? 1320 : W)) + 'px';
+      }
+    } catch (eBg) { /* the column just keeps its own backgrounds */ }
   };  GF.watchView = function (dash) {
     if (GF.viewWatched) { return; }
     GF.viewWatched = true;
@@ -558,6 +572,7 @@
       if (saved === '1' || saved === '-1') { learned = parseInt(saved, 10); GF.wheelInfo.learned = learned; GF.wheelInfo.restored = true; }
     } catch (e0) { /* storage may be unavailable */ }
     function sgn(x) { return x > 0 ? 1 : x < 0 ? -1 : 0; }
+    function wlog(m) { try { if (window.__SC_LOG) { window.__SC_LOG(m); } } catch (eL) { /* diagnostics only */ } }
     function scrollBy(dy) {
       var max = Math.max(0, dash.scrollHeight - dash.offsetHeight);
       dash.scrollTop = Math.max(0, Math.min(max, dash.scrollTop + learned * sgn(dy) * Math.round(STEP * (GF.remMode ? (GF.k || 1) : 1))));
@@ -581,18 +596,28 @@
         var max0 = Math.max(0, dash.scrollHeight - dash.offsetHeight);
         var base = dash.scrollTop;
         if (max0 > 80 && (base < 40 || base > max0 - 40)) { base = base < 40 ? 40 : max0 - 40; dash.scrollTop = base; }
-        var top0 = dash.scrollTop, s = sgn(dy), busy0 = GF.scrollBusy || 0;
-        setTimeout(function () {
-          measuring = false;
-          if ((GF.scrollBusy || 0) !== busy0) { return; }
+        var top0 = dash.scrollTop, s = sgn(dy), busy0 = GF.scrollBusy || 0, t0 = Date.now(), tries = 0;
+        // The engine scrolls with a short animation (python.log: "Finished animation is now removed" after every notch), so
+        // the single look after 90 ms of the first version often saw no movement yet and the direction was never learned
+        // (the page then kept the engine's slow, inverted wheel): poll for up to ~0.8 s.
+        (function poll() {
+          tries++;
+          if ((GF.scrollBusy || 0) !== busy0) { measuring = false; return; }
           var d = dash.scrollTop - top0;
           if (d !== 0) {
+            measuring = false;
             learned = -(sgn(d) * s);
-            GF.wheelInfo.learned = learned; GF.wheelInfo.nativeDelta = d; GF.wheelInfo.dy = dy;
+            GF.wheelInfo.learned = learned; GF.wheelInfo.nativeDelta = d; GF.wheelInfo.dy = dy; GF.wheelInfo.after = Date.now() - t0;
             try { if (window.__scStore) { window.__scStore.setItem('sc_wheel_dir', String(learned)); } } catch (e1) { /* ignore */ }
+            wlog('wheel: learned dir=' + learned + ' (notch dy=' + dy + ', engine moved ' + d + ' px after ' + (Date.now() - t0) + ' ms)');
             scrollBy(dy);   // this very notch
+            return;
           }
-        }, 90);
+          if (Date.now() - t0 < 800) { setTimeout(poll, 30); return; }
+          measuring = false;
+          GF.wheelInfo.misses = (GF.wheelInfo.misses || 0) + 1;
+          if (GF.wheelInfo.misses <= 3) { wlog('wheel: the engine did not move the view after a notch (dy=' + dy + ', ' + tries + ' looks, top=' + top0 + ', max=' + max0 + ')'); }
+        })();
         return;
       }
       if (e.preventDefault) { e.preventDefault(); }
@@ -1018,6 +1043,8 @@
     '.theme-gf-only{display:block}',
     // solid column: only the area around the blocks (outside the page column) stays transparent over the hangar
     'header,nav,main{background-color:var(--bg)}',
+    '#gf-colbg{position:fixed;top:0px;height:100vh;background-color:var(--bg)}',
+    'main{padding-bottom:48px}',
     // client flags are 26x16 (the CDN's dark 131x31 stripes were sampled into a 40x20 box before)
     '.nation-flag{width:32px;height:20px}',
     '.chip{display:block}',

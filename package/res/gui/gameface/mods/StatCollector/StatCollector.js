@@ -24,6 +24,8 @@
     } catch (e) { /* logging must never break the loader */ }
   }
 
+  window.__SC_LOG = L;     // for the gf layer (wheel diagnostics, ...)
+
   function el(id) { return document.getElementById(id); }
 
   function bootMsg(text) {
@@ -122,14 +124,29 @@
     for (k in initial) { if (Object.prototype.hasOwnProperty.call(initial, k)) { data[k] = String(initial[k]); } }
     function refreshKeys() { keys = []; var q; for (q in data) { if (Object.prototype.hasOwnProperty.call(data, q)) { keys.push(q); } } }
     refreshKeys();
+    var logged = 0;
     function push(key, value) {
       var payload = JSON.stringify({ k: key, v: value });
-      xhrPost(base + 'kv', payload, function () {}, function (why) {
+      var t0 = Date.now(), settled = false, timer = null;
+      function viaGet(why) {
         // small values still go through GET
         if (String(key).length + String(value === null ? '' : value).length < 3000) {
           xhr(base + 'kvset?k=' + encodeURIComponent(key) + (value === null ? '&d=1' : '&v=' + encodeURIComponent(value)),
-            function () {}, function () {});
+            function () { if (logged < 6) { logged++; L('prefs: ' + key + ' saved through GET kvset (' + why + ')'); } },
+            function (w2) { if (logged < 6) { logged++; L('prefs: ' + key + ' NOT saved: ' + why + ' / ' + w2); } });
         }
+      }
+      // a POST that neither answers nor fails would silently lose the setting (no ui_prefs.json ever appeared in a real
+      // session): after 2.5 s the value is sent again through GET
+      timer = setTimeout(function () { if (!settled) { settled = true; viaGet('POST gave no answer in 2.5 s'); } }, 2500);
+      xhrPost(base + 'kv', payload, function () {
+        if (settled) { return; }
+        settled = true; clearTimeout(timer);
+        if (logged < 6) { logged++; L('prefs: ' + key + ' saved (POST kv, ' + (Date.now() - t0) + ' ms)'); }
+      }, function (why) {
+        if (settled) { return; }
+        settled = true; clearTimeout(timer);
+        viaGet(why);
         if (!failedOnce) { failedOnce = true; L('prefs: POST kv failed (' + why + '), using GET kvset for small values'); }
       });
     }
@@ -207,17 +224,22 @@
         var p = document.createElement('div');
         p.style.cssText = 'position:fixed;left:0px;top:0px;width:100rem;height:1px;visibility:hidden';
         document.body.appendChild(p);
-        var w = p.offsetWidth || 0, want = 100 * GF.k;
-        if (p.parentNode) { p.parentNode.removeChild(p); }
-        L('scale probe #' + n + ': 100rem = ' + w + ' px, expected ' + want + ' (k=' + GF.k + ')');
-        if (!w && n < 3) { remProbe(dash, n + 1); return; }
-        if (w && Math.abs(w - want) > want * 0.08) {
-          GF.scale.set('off');
-          var b = document.createElement('div');
-          b.style.cssText = 'position:fixed;left:0px;top:0px;width:100%;padding:10px;background-color:#8a2a1a;color:#ffffff;font-size:16px;z-index:200000';
-          b.textContent = 'Масштаб страницы не поддерживается этой версией движка: при следующем открытии (F10) страница откроется как раньше.';
-          document.body.appendChild(b);
-        }
+        // the engine lays a new box out a couple of frames late: reading offsetWidth right away gave 0 in the game
+        setTimeout(function () {
+          try {
+            var w = p.offsetWidth || 0, want = 100 * GF.k;
+            if (p.parentNode) { p.parentNode.removeChild(p); }
+            L('scale probe #' + n + ': 100rem = ' + w + ' px, expected ' + want + ' (k=' + GF.k + ')');
+            if (!w && n < 3) { remProbe(dash, n + 1); return; }
+            if (w && Math.abs(w - want) > want * 0.08) {
+              GF.scale.set('off');
+              var b = document.createElement('div');
+              b.style.cssText = 'position:fixed;left:0px;top:0px;width:100%;padding:10px;background-color:#8a2a1a;color:#ffffff;font-size:16px;z-index:200000';
+              b.textContent = 'Масштаб страницы не поддерживается этой версией движка: при следующем открытии (F10) страница откроется как раньше.';
+              document.body.appendChild(b);
+            }
+          } catch (eQ) { L('scale probe failed: ' + eQ); }
+        }, 400);
       } catch (eP) { L('scale probe failed: ' + eP); }
     }, n === 0 ? 700 : 1200);
   }

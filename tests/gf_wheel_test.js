@@ -53,6 +53,17 @@ function fakeDash(top, engineSign) {
     const up = d.fire(-100);
     check(name + ': "up" goes the other way', up < 0 || t1 <= 0, up);
   }
+  // the engine scrolls with an ANIMATION: the view moves only ~300 ms after the notch (real game: "Finished animation is now
+  // removed" in python.log). The first version looked once after 90 ms and never learned the direction.
+  { const d = fakeDash(1000, -1); delete global.__scStore; GF.installWheel(d);
+    const ev = { deltaY: 100, preventDefault() { this.defaultPrevented = true; } };
+    d.addEventListener = d.addEventListener;
+    d.fire = d.fire;
+    // fire the page listener, then let the "engine" move the view late
+    const before = d.scrollTop; d.fire(100); d.scrollTop = before;        // undo the immediate engine move of fakeDash
+    setTimeout(() => { d.scrollTop = before - 3; }, 300);
+    await sleep(520);
+    check('a late (animated) engine move is still measured and learned', GF.wheelInfo.learned === 1, JSON.stringify(GF.wheelInfo)); }
   // a measurement disturbed by another scroller is thrown away
   { const d = fakeDash(500, -1); GF.installWheel(d); d.fire(100); GF.scrollBusy = (GF.scrollBusy || 0) + 1; await sleep(140);
     check('a disturbed measurement is not learned', GF.wheelInfo.learned === null, JSON.stringify(GF.wheelInfo)); }

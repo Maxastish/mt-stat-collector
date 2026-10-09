@@ -81,9 +81,9 @@
      (top bar) and the chat bar are drawn over this view, so keep clear of them */
   position: fixed;
   left: 0;
-  top: 5vh;
+  top: 0;
   width: 100vw;
-  height: 88vh;
+  height: 100vh;
   overflow: auto;
   /* transparent: only the free space around the page column shows the hangar (the column itself is solid,
      see header/nav/main in gf_compat.js) */
