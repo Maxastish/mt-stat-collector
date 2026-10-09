@@ -29,7 +29,7 @@
     { id: 'vars',  risk: 'tested',   name: 'Цвета, режим и шрифт' },
     { id: 'bg',    risk: 'tested',   name: 'Фон: цвет и линейный градиент' },
     { id: 'bgx',   risk: 'untested', name: 'Фон: радиальные градиенты (Аврора, Закат)' },
-    { id: 'shape', risk: 'untested', name: 'Скругление углов' },
+    { id: 'shape', risk: 'untested', name: 'Скругление углов (уже роняло клиент, по умолчанию выключено)' },
     { id: 'frame', risk: 'untested', name: 'Рамки, уголки, цвет рамок' },
     { id: 'glow',  risk: 'untested', name: 'Тени и свечение' }
   ];
@@ -183,7 +183,10 @@
     S.inited = true;
     try { S.store = window.__scStore || null; } catch (e) { S.store = null; }
     S.master = kvGet(K_MASTER) === 'off' ? 'off' : 'on';
-    S.off = GF.themeParseOff(kvGet(K_OFF));
+    // "shape" (border-radius on the real cards / chips / inputs) killed the client at its first live try (2026-10-09, right after the
+    // radial background step had passed): off until the user switches it on in the panel
+    var rawOff = kvGet(K_OFF);
+    S.off = (rawOff === null || rawOff === undefined) ? { shape: true } : GF.themeParseOff(rawOff);
     S.note = kvGet(K_NOTE) || '';
     var pend = kvGet(K_PEND);
     if (pend) {

@@ -1039,7 +1039,7 @@ check('maps css: dot ring is a border (box-shadow is dropped), tooltip is a body
     let store, logs, dash, els, head, appended, hasCard, throwOnStyle, ruler;
     function fresh(initial, o) {
       o = o || {};
-      q = []; store = Object.assign({}, initial || {}); logs = []; els = {}; appended = []; hasCard = o.card !== false; throwOnStyle = false;
+      q = []; store = Object.assign(o.plain ? {} : { sc_theme_steps_off: '' }, initial || {}); logs = []; els = {}; appended = []; hasCard = o.card !== false; throwOnStyle = false;
       global.__scStore = { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: k => { delete store[k]; } };
       global.model = { log: m => logs.push(m.msg) };
       dash = { style: { backgroundImage: '', backgroundColor: '' } }; els['sc-dash'] = dash;
@@ -1137,6 +1137,8 @@ check('maps css: dot ring is a border (box-shadow is dropped), tooltip is a body
     check('theme crash recovery: the quarantined step is not applied again, the rest is', !els['gf-theme-shape'] && els['gf-theme-frame'] && els['gf-theme-glow']);
     T.setStep('shape', true);
     check('theme crash recovery: switching the step on again clears the note', T.info().note === '' && !('sc_theme_steps_off' in store));
+    T = fresh({}, { plain: true }); T.info();
+    check('theme steps: with nothing saved the rounded-corners step (it killed the client live) is OFF, the others are on', T.stepOn('shape') === false && T.stepOn('frame') && T.stepOn('glow') && T.stepOn('bgx'));
     T = fresh({ sc_theme_pending: 'vars@1' }); check('theme crash recovery: a crash during "vars" quarantines the colours', T.effective(NEON, D).accent === D.accent && T.info().off.vars === true);
     T = fresh({ sc_theme_pending: 'weird@1' }); check('theme crash recovery: an unknown marker switches the whole theme off', T.info().master === 'off' && store.sc_theme_game === 'off');
 
