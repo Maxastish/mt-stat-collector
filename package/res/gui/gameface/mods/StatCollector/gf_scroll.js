@@ -321,7 +321,7 @@
     css: [
       // the strip covers the native bar: position / size follow #sc-dash (same top / height as .sc-dash), colours are set by
       // the script from the theme variables; z-index below the close button (.sc-x, 99999)
-      '.gf-vtrack{display:none;position:fixed;right:0;top:0vh;width:18px;height:100vh;z-index:99998;cursor:pointer;background-color:#111111}',
+      '.gf-vtrack{display:none;position:fixed;right:0;top:5vh;width:18px;height:91vh;z-index:99998;cursor:pointer;background-color:#111111}',
       '.gf-vthumb{position:absolute;right:3px;top:0;width:12px;height:40px;background-color:#6b6b6b}',
       '.gf-hbar{display:none;position:absolute;left:4px;bottom:3px;width:100px;height:5px;z-index:3;cursor:pointer;background-color:#333333}',
       '.gf-hthumb{position:absolute;left:0;top:0;width:40px;height:5px;background-color:#6b6b6b}'
