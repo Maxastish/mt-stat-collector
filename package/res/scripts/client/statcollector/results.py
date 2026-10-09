@@ -32,15 +32,21 @@ _BONUS_TYPE_RU = {
     # one name in the byType/heat-map breakdowns - not observed yet.
     43: u"Натиск",
     50: u"Полигон",  # ctf gameplay on ordinary maps (Himmelsdorf/Lakeville) - confirmed in game (2026-09)
-    21: u"Наступление (клан)",  # confirmed in game (2026-09); real data had 5 battles
+    21: u"Наступление",  # confirmed in game (2026-09); real data had 5 battles; "(клан)" dropped on request (2026-10-09)
                                  # falling back to the raw "Бой #21" label
-    52: u"Ваффентрагер. Резонанс",  # confirmed in game (2026-09); a special/event
+    52: u"Ваффентрагер",  # confirmed in game (2026-09); shortened from "Ваффентрагер. Резонанс" on request (2026-10-09); a special/event
                                      # queue - real data had 52 battles falling
                                      # back to the raw "Бой #52" label
     53: u"Алаид Б",  # confirmed in game (2026-09); real data had 1 battle falling
                       # back to the raw "Бой #53" label
     29: u"Стальной охотник",  # confirmed in game (2026-10-09): "Бой #29" in the real data
     100: u"Сценарии",         # confirmed in game (2026-10-09): "Бой #100" in the real data
+}
+
+# Labels written by earlier versions -> the current ones (storage.relabel_types applies this to the saved index entries)
+_LABEL_RENAMES = {
+    u"Ваффентрагер. Резонанс": u"Ваффентрагер",
+    u"Наступление (клан)": u"Наступление",
 }
 
 # Correction for the route/heat-map coordinate stream: world Z runs opposite

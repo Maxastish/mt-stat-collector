@@ -1040,10 +1040,12 @@ def main():
     # bonusType 21/52 showed up in real data (2026-09, 5 and 52 battles
     # respectively) falling back to the raw "Бой #21"/"Бой #52" labels -
     # confirmed in game real names.
-    check("results: bonusType 21 mapped to Наступление (клан)",
-          results_mod._BONUS_TYPE_RU.get(21) == u"Наступление (клан)")
-    check("results: bonusType 52 mapped to Ваффентрагер. Резонанс",
-          results_mod._BONUS_TYPE_RU.get(52) == u"Ваффентрагер. Резонанс")
+    check("results: bonusType 21 mapped to Наступление (no '(клан)')",
+          results_mod._BONUS_TYPE_RU.get(21) == u"Наступление")
+    check("results: bonusType 52 mapped to Ваффентрагер (shortened)",
+          results_mod._BONUS_TYPE_RU.get(52) == u"Ваффентрагер")
+    check("results: bonusType 29 / 100 mapped to Стальной охотник / Сценарии",
+          results_mod._BONUS_TYPE_RU.get(29) == u"Стальной охотник" and results_mod._BONUS_TYPE_RU.get(100) == u"Сценарии")
     check("results: bonusType 53 mapped to Алаид Б",
           results_mod._BONUS_TYPE_RU.get(53) == u"Алаид Б")
 
@@ -1549,6 +1551,20 @@ def main():
     check("pts: backfill leaves the other battles' entries as they were",
           all("pts" not in e for i_, e in idx_after.items() if i_ not in ("9990001", "9990002")))
     check("pts: a second backfill has nothing to do", storage.backfill_points() == 0)
+    # relabel_types: the raw "Бой #N" label and the labels of earlier versions get the current name, nothing else changes
+    e_raw = storage._index_entry(copy.deepcopy(rec), "x/r1"); e_raw["id"] = "9990011"; e_raw["battleType"] = u"Бой #100"
+    e_old1 = storage._index_entry(copy.deepcopy(rec), "x/r2"); e_old1["id"] = "9990012"; e_old1["battleType"] = u"Ваффентрагер. Резонанс"
+    e_old2 = storage._index_entry(copy.deepcopy(rec), "x/r3"); e_old2["id"] = "9990013"; e_old2["battleType"] = u"Наступление (клан)"
+    e_unk = storage._index_entry(copy.deepcopy(rec), "x/r4"); e_unk["id"] = "9990014"; e_unk["battleType"] = u"Бой #77777"
+    storage._write_json(storage.paths.index_file(), storage.read_index() + [e_raw, e_old1, e_old2, e_unk])
+    n_rel = storage.relabel_types()
+    bt_after = dict((str(e["id"]), e.get("battleType")) for e in storage.read_index())
+    check("storage: relabel_types renames the raw and the old labels, leaves an unknown raw one and the others alone",
+          n_rel == 3 and bt_after["9990011"] == u"Сценарии" and bt_after["9990012"] == u"Ваффентрагер"
+          and bt_after["9990013"] == u"Наступление" and bt_after["9990014"] == u"Бой #77777"
+          and bt_after[str(rec["id"])] == rec.get("battleType"), (n_rel, bt_after))
+    check("storage: a second relabel_types has nothing to do", storage.relabel_types() == 0)
+    storage._write_json(storage.paths.index_file(), [e for e in storage.read_index() if str(e["id"]) not in ("9990011", "9990012", "9990013", "9990014")])
     rows = dict((str(e["id"]), e) for e in _rx._make_plan()["index"])
     check("pts: report rows keep pts / rating only where there are points",
           rows["9990001"].get("pts") == -26 and rows["9990001"].get("rating") == 2225
