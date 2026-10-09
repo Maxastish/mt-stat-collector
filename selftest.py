@@ -2647,6 +2647,9 @@ def main():
         check("ui_prefs: GET kvset (fallback) stores a small value",
               urlopen(base + "/kvset?k=sc_x&v=%D0%B0%D0%B1", timeout=5).getcode() == 200
               and json.loads(ui_prefs.dump()).get("sc_x") == u"аб")
+        check("ui_prefs: GET kvset with vh= (hex of the UTF-8 bytes, ASCII-only URL) stores a Cyrillic value",
+              urlopen(base + "/kvset?k=sc_hx&vh=" + u"Ваффентрагер ✓".encode("utf-8").hex() if hasattr(bytes, "hex") else base + "/kvset?k=sc_hx&vh=" + u"Ваффентрагер ✓".encode("utf-8").encode("hex"), timeout=5).getcode() == 200
+              and json.loads(urlopen(base + "/kv", timeout=5).read().decode("utf-8")).get("sc_hx") == u"Ваффентрагер ✓")
         check("ui_prefs: delete via kvset d=1", urlopen(base + "/kvset?k=sc_x&d=1", timeout=5).getcode() == 200
               and "sc_x" not in json.loads(ui_prefs.dump()))
         check("ui_prefs: a bad key / a non-text value is refused",

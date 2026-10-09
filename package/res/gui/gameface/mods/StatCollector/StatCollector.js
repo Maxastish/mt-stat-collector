@@ -70,8 +70,16 @@
   }
 
   // ---- download ----
+  // A URL with a non-ASCII character or a percent-encoded byte >= 0x80 ("%D0...") kills the game client (native abort of the engine's
+  // resource loader, found 2026-10-09): such a request is never made.
+  function badUrl(u) {
+    var i, t = String(u);
+    for (i = 0; i < t.length; i++) { if (t.charCodeAt(i) > 127) { return true; } }
+    return /%[89a-fA-F][0-9a-fA-F]/.test(t);
+  }
   function xhr(url, ok, fail) {
     var x;
+    if (badUrl(url)) { L('REFUSED a request with a non-ASCII URL: ' + String(url).slice(0, 80)); fail('non-ascii url refused'); return; }
     try {
       x = new XMLHttpRequest();
       x.open('GET', url, true);
@@ -128,10 +136,18 @@
     // Cohtml's XMLHttpRequest turns POST into a plain GET (live check 2026-10-09: the answer to a POST kv was the GET dump, status
     // 200, nothing stored): a POST "succeeds" and the value is lost. So a setting is sent as GET kvset (the answer text is "ok"
     // when it was stored); only a value too long for a URL still tries POST, and that is logged.
+    // THE CRASH OF 2026-10-09 (found by live bisect: 8 hash-identical native aborts): a request URL with a percent-encoded non-ASCII
+    // character (encodeURIComponent of Cyrillic, "%D0%92...") kills the client - the engine's own resource loader aborts. ASCII URLs of
+    // any length are fine. So a value goes out as the HEX of its UTF-8 bytes (ASCII only): kvset?k=<key>&vh=<hex>.
+    function hexOf(s) {
+      var u = unescape(encodeURIComponent(String(s))), o = '', i, h;
+      for (i = 0; i < u.length; i++) { h = u.charCodeAt(i).toString(16); o += (h.length < 2 ? '0' : '') + h; }
+      return o;
+    }
     function push(key, value) {
-      var enc = value === null ? '' : encodeURIComponent(value), t0 = Date.now();
+      var enc = value === null ? '' : hexOf(value), t0 = Date.now();
       if (String(key).length + enc.length < 20000) {
-        xhr(base + 'kvset?k=' + encodeURIComponent(key) + (value === null ? '&d=1' : '&v=' + enc),
+        xhr(base + 'kvset?k=' + encodeURIComponent(key) + (value === null ? '&d=1' : '&vh=' + enc),
           function (text) {
             if (logged < 6) { logged++; L('prefs: ' + key + (String(text).indexOf('ok') === 0 ? ' saved' : ' NOT saved (' + String(text).slice(0, 40) + ')') + ' (GET kvset, ' + (Date.now() - t0) + ' ms)'); }
           },

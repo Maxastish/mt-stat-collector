@@ -318,7 +318,14 @@ class _Handler(BaseHTTPRequestHandler):
                         a, b = part.split("=", 1)
                         args[unquote(a)] = unquote(b)
                 try:
-                    val = None if args.get("d") == "1" else args.get("v", "")
+                    if args.get("d") == "1":
+                        val = None
+                    elif "vh" in args:
+                        # the page sends the HEX of the UTF-8 bytes: a percent-encoded non-ASCII URL kills the game client
+                        import binascii
+                        val = binascii.unhexlify(str(args["vh"])).decode("utf-8")
+                    else:
+                        val = args.get("v", "")
                     if val is not None and not isinstance(val, type(u"")):
                         val = val.decode("utf-8")
                 except Exception:
