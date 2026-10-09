@@ -51,8 +51,25 @@ jobs:
       - name: Run selftest under Python 2.7
         run: docker run --rm -v "$PWD":"$PWD" -w "$PWD" python:2.7-slim python selftest.py
 
+  js-tests:
+    # the in-game page layer (gf_*.js / dashboard.html) has its own node tests - they used to run only on the developer's machine
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Run the node tests
+        run: |
+          for t in tests/*_test.js; do
+            echo "== $t"
+            node "$t" || exit 1
+          done
+
   build-mtmod:
-    needs: [selftest, python27-compat]
+    needs: [selftest, python27-compat, js-tests]
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4

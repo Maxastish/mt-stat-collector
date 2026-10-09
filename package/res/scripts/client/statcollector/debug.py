@@ -43,7 +43,7 @@ def _safe(obj, depth=0):
         out = {}
         for k, v in obj.items():
             try:
-                key = k if isinstance(k, (str, bytes)) else repr(k)
+                key = k if isinstance(k, (str, bytes, type(u""))) else repr(k)   # py2: unicode keys used to come out as "u'name'"
                 if isinstance(key, bytes):
                     key = key.decode("utf-8", "replace")
             except Exception:

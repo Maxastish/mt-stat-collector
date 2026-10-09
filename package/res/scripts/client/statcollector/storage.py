@@ -375,7 +375,7 @@ def relabel_types():
         for e in fresh:
             new = change.get(str(e.get("id")))
             old = e.get("battleType")
-            if new and old != new and (str(old or u"").startswith(pref) or old in results._LABEL_RENAMES):
+            if new and old != new and ((isinstance(old, type(u"")) and old.startswith(pref)) or old in results._LABEL_RENAMES):
                 e["battleType"] = new
                 n += 1
         if n and _write_json(paths.index_file(), fresh):
