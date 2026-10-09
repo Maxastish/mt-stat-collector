@@ -533,6 +533,10 @@
         bgEl.style.width = W + 'px';
       }
     } catch (eBg) { /* the column just keeps its own backgrounds */ }
+    try {          // the bottom bar of the selection sits under the page column
+      var sbEl = document.getElementById('sel-bar');
+      if (sbEl) { sbEl.style.left = m + 'px'; sbEl.style.right = 'auto'; sbEl.style.width = (cw || (W > 1320 ? 1320 : W)) + 'px'; }
+    } catch (eSb) { /* the bar stays full width */ }
   };  GF.watchView = function (dash) {
     if (GF.viewWatched) { return; }
     GF.viewWatched = true;
@@ -576,7 +580,8 @@
   GF.installWheel = function (dash, inner) {
     if (dash.__gfWheel) { return; }
     dash.__gfWheel = true;
-    var learned = null, measuring = false, STEP = 110, lastTs = 0, nudged = 0;
+    var learned = null, measuring = false, STEP = 64, lastTs = 0, nudged = 0;    // 64 px per notch (was 110: "too sharp and strong")
+    var anim = { target: null, timer: null };
     if (inner && GF.wheelInfo) { learned = GF.wheelInfo.learned || null; } else { GF.wheelInfo = { learned: null, events: 0 }; }
     if (!learned) try {
       var saved = window.__scStore && window.__scStore.getItem('sc_wheel_dir');
@@ -584,10 +589,25 @@
     } catch (e0) { /* storage may be unavailable */ }
     function sgn(x) { return x > 0 ? 1 : x < 0 ? -1 : 0; }
     function wlog(m) { try { if (window.__SC_LOG) { window.__SC_LOG(m); } } catch (eL) { /* diagnostics only */ } }
+    // a notch sets a TARGET and the view eases towards it (about 0.2 s): notches add up, nothing jumps
+    function animTick() {
+      var cur = dash.scrollTop, diff = anim.target - cur;
+      if (anim.target === null || Math.abs(diff) < 1) {
+        if (anim.target !== null) { dash.scrollTop = anim.target; }
+        if (anim.timer) { clearInterval(anim.timer); }
+        anim.timer = null; anim.target = null; return;
+      }
+      var mv = diff * 0.22;
+      if (Math.abs(mv) < 1) { mv = diff > 0 ? 1 : -1; }
+      dash.scrollTop = cur + mv;
+    }
     function scrollBy(dy) {
       var max = Math.max(0, dash.scrollHeight - dash.offsetHeight);
-      dash.scrollTop = Math.max(0, Math.min(max, dash.scrollTop + learned * sgn(dy) * Math.round(STEP * (GF.remMode ? (GF.k || 1) : 1))));
+      var base = anim.target !== null ? anim.target : dash.scrollTop;
+      anim.target = Math.max(0, Math.min(max, base + learned * sgn(dy) * Math.round(STEP * (GF.remMode ? (GF.k || 1) : 1))));
+      if (!anim.timer) { anim.timer = setInterval(animTick, 16); }
     }
+    dash.__gfWheelBy = function (dy) { if (learned) { scrollBy(dy); return true; } return false; };
     function onWheel(e) {
       var now = Date.now();
       if (now - lastTs < 4) { return; }    // 'wheel' and 'mousewheel' for the same notch
@@ -1050,14 +1070,21 @@
     '.mt-img{height:96px}',
     // Cohtml leaves <button> / <input> as display:inline (padding and height are then ignored)
     // no themes in the game (design decision): the gear, the drawer and the placeholder donation links (empty boxes: emoji) are hidden
-    '#theme-gear,.theme-drawer,.theme-backdrop,.donate-links{display:none}',
+    '.theme-drawer,.theme-backdrop,.donate-links{display:none}',
+    // position:fixed here is laid out against a box as tall as #sc-dash that starts at the top of the view: -5vh puts the bar's bottom edge
+    // exactly on the bottom edge of the page area (measured live, 2026-10-09)
+    '#sel-bar{bottom:-5vh;background-color:rgba(12,14,24,0.92)}',
+    // a wrapped flex row stretches EVERY item to the height of the whole container in this engine (the type chips were 64 px, 30 normal)
+    '.chiprow{align-items:flex-start}',
+    '#theme-gear{color:#d8dce6}',
     // C1: the drawer's controls live in the settings panel ("Оформление"); web-only ones (colour wheel, file upload, blur / brightness
     // sliders: filters crashed the client) stay hidden, game-only ones (hue / saturation bars, accent presets) show
     '.theme-web-only,.chip.theme-web-only,.btn.theme-web-only{display:none}',
     '.theme-gf-only{display:block}',
     // solid column: only the area around the blocks (outside the page column) stays transparent over the hangar
     'header,nav,main{background-color:var(--bg)}',
-    '#gf-colbg{position:fixed;top:0px;left:0px;width:100%;height:100vh;background-color:var(--bg)}',
+    '#gf-colbg{position:fixed;top:0px;left:0px;width:100%;height:100vh;background-color:var(--bg);background-size:cover;background-position:center}',
+    '#sc-dash.gf-themed header,#sc-dash.gf-themed nav,#sc-dash.gf-themed main{background-color:rgba(0,0,0,0)}',
     'main{padding-bottom:48px}',
     // client flags are 26x16 (the CDN's dark 131x31 stripes were sampled into a 40x20 box before)
     '.nation-flag{width:32px;height:20px}',

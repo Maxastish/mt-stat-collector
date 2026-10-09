@@ -74,6 +74,18 @@
   header{padding:14px 20px;border-bottom:1px solid var(--line);display:flex;gap:16px;align-items:baseline;flex-wrap:wrap}
   header .title{font-family:var(--font-head);font-size:18px;font-weight:700;text-transform:uppercase;letter-spacing:.04em}
   header .meta{color:var(--muted);font-size:12px;font-family:var(--font-head)}
+  /* the right group of the top bar: sync button, account switcher, support logos, the ONE settings gear (margin:auto is not
+     understood by the game's engine, so the group simply takes the free width and pushes its content to the right) */
+  header{align-items:center}
+  header .hdr-right{flex:1 1 auto;display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end}
+  header .hdr-right>*{margin-left:10px}
+  /* the bottom bar: what the current filters select (count + top 3 tanks); the page keeps room for it below the content */
+  #sel-bar{display:none;position:fixed;left:0;right:0;bottom:0;z-index:50;padding:8px 20px;font-size:13px;
+    background-color:var(--bg);border-top:1px solid var(--line);color:var(--fg)}
+  #sel-bar .sb-in{max-width:1320px;margin:0 auto}
+  #sel-bar b{font-weight:600}
+  #sel-bar .sb-sep{color:var(--muted);margin:0 8px}
+  main{padding-bottom:52px}
   /* account switcher: chips (2+ accounts) or just the name (one) - flex divs and buttons, margins instead of gap */
   .acc-switch{display:flex;flex-wrap:wrap;align-items:center}
   .acc-switch .acc-label{color:var(--muted);font-size:12px;font-family:var(--font-head);margin-right:8px}
@@ -708,12 +720,14 @@
 <header>
   <span class="title">Stat Collector</span>
   <span class="meta" id="meta"></span>
-  <button type="button" class="btn ghost" id="sync-btn" style="display:none;margin-right:10px" onclick="syncReport()">Обновить данные</button>
-  <button type="button" class="btn ghost" id="settings-btn" style="margin-right:10px" onclick="scSettingsOpen()">Настройки</button>
-  <div class="acc-switch" id="acc-switch"></div>
-  <div class="donate-links soc-mono" id="donate-links"></div>
-  <button type="button" class="gear-btn" id="theme-gear" title="Оформление">⚙</button>
+  <div class="hdr-right">
+    <button type="button" class="btn ghost" id="sync-btn" style="display:none" onclick="syncReport()">Обновить данные</button>
+    <div class="acc-switch" id="acc-switch"></div>
+    <div class="donate-links soc-mono" id="donate-links"></div>
+    <button type="button" class="gear-btn" id="theme-gear" title="Настройки и оформление">⚙</button>
+  </div>
 </header>
+<div id="sel-bar"></div>
 <nav id="nav">
   <button data-tab="battles" class="active">Бои</button>
   <button data-tab="summary">Сводка</button>
@@ -802,13 +816,17 @@
       <button type="button" class="btn ghost theme-upload-btn theme-web-only" id="theme-bg-upload">Своё изображение…</button>
       <button type="button" class="btn ghost theme-upload-btn theme-web-only" id="theme-bg-clear-custom" style="display:none">Убрать своё изображение</button>
       <div class="theme-range-row theme-web-only">
-        <label><span>Размытие</span><span id="theme-blur-val">0px</span></label>
-        <input type="range" id="theme-blur" min="0" max="20" step="1" value="0">
+        <label><span>Размытие фона</span><span id="theme-blur-val">0%</span></label>
+        <input type="range" id="theme-blur" min="0" max="100" step="5" value="0">
       </div>
       <div class="theme-range-row theme-web-only">
         <label><span>Яркость</span><span id="theme-brightness-val">100%</span></label>
         <input type="range" id="theme-brightness" min="40" max="160" step="5" value="100">
       </div>
+    </div>
+    <div class="theme-section theme-web-only">
+      <span class="theme-section-label">Кнопки поддержки</span>
+      <div class="theme-mode-row" id="theme-logo-ctl"></div>
     </div>
     <div class="theme-section">
       <span class="theme-section-label">Фильтры</span>
@@ -1088,9 +1106,10 @@ function bindLazyRetry(root,fn){
 // (localStorage) - this is a static, offline HTML file with no server to
 // save preferences to.
 var THEME_KEY = "statcollector_theme_v1";
+// The default look is the chosen one (2026-10-09): dark, system font, neon cards, aurora background, no blur, brightness 95 %.
 var THEME_DEFAULTS = {
-  mode: "dark", accent: "#8b8eac", font: "system", style: "square",
-  bg: "default", bgCustom: null, bgBlur: 0, bgBrightness: 100
+  mode: "dark", accent: "#40a5af", font: "system", style: "neon",
+  bg: "aurora", bgCustom: null, bgBlur: 0, bgBrightness: 95
 };
 var THEME = loadTheme();
 
@@ -1243,7 +1262,10 @@ function applyTheme(){
     } else {
       bgLayer.style.backgroundImage = BG_GRADIENTS[T.bg];
     }
-    bgLayer.style.filter = "blur("+(T.bgBlur||0)+"px) brightness("+((T.bgBrightness||100)/100)+")";
+    var blurPx = Math.round((T.bgBlur||0) * 0.3 * 10) / 10;          // the setting is 0..100 %, 100 % = 30 px of Gaussian blur
+    var ext = blurPx > 0 ? Math.ceil(blurPx * 3) : 0;                  // the layer is larger than the screen by this much on every side
+    bgLayer.style.top = bgLayer.style.left = bgLayer.style.right = bgLayer.style.bottom = (-ext) + "px";
+    bgLayer.style.filter = (blurPx > 0 ? "blur("+blurPx+"px) " : "") + "brightness("+((T.bgBrightness||100)/100)+")";
   }
   if(GT)GT.commit(T, THEME_DEFAULTS, {a:T.accent, b:rgbToHex(b2.r,b2.g,b2.b)});
   syncThemeUI();
@@ -1271,7 +1293,7 @@ function syncThemeUI(){
   if(clearBtn)clearBtn.style.display = (THEME.bg==="custom"&&THEME.bgCustom) ? "" : "none";
 
   var blurEl=document.getElementById("theme-blur"), blurVal=document.getElementById("theme-blur-val");
-  if(blurEl){blurEl.value=THEME.bgBlur||0; if(blurVal)blurVal.textContent=(THEME.bgBlur||0)+"px";}
+  if(blurEl){blurEl.value=THEME.bgBlur||0; if(blurVal)blurVal.textContent=(THEME.bgBlur||0)+"%";}
   var brEl=document.getElementById("theme-brightness"), brVal=document.getElementById("theme-brightness-val");
   if(brEl){brEl.value=THEME.bgBrightness||100; if(brVal)brVal.textContent=(THEME.bgBrightness||100)+"%";}
 
@@ -1420,7 +1442,7 @@ function logoStyleBind(){
 // header: the five logos; the style control sits next to them until the settings panel exists (window.SC_SETTINGS_PANEL)
 function socialLinksRender(){
   var box=document.getElementById("donate-links");
-  if(box)box.innerHTML=socialLinksHtml()+(window.SC_SETTINGS_PANEL?"":'<span class="soc-ctl">'+logoStyleControlHtml()+'</span>');
+  if(box)box.innerHTML=socialLinksHtml();
   logoStyleBind();
   logoStyleApply();
 }
@@ -1431,7 +1453,13 @@ function bindThemeDrawer(){
       backdrop=document.getElementById("theme-backdrop"), closeBtn=document.getElementById("theme-close");
   function openDrawer(){drawer.classList.add("on"); backdrop.classList.add("on"); syncThemeUI();}
   function closeDrawer(){drawer.classList.remove("on"); backdrop.classList.remove("on");}
-  if(gear)gear.onclick=openDrawer;
+  // browser: the gear opens the appearance drawer (with the support-button look); in the game it opens the settings panel
+  // (scale, themes, font ...) and carries a drawn gear (a text glyph would be an empty box there)
+  if(gear){
+    if(window.GF){gear.onclick=function(){scSettingsOpen();}; try{gear.innerHTML=CC_SVG_GEAR.replace('width="14" height="14"','width="22" height="22"');}catch(eG){}}
+    else gear.onclick=openDrawer;
+  }
+  var lc=document.getElementById("theme-logo-ctl"); if(lc&&!window.GF){lc.innerHTML=logoStyleControlHtml(); logoStyleApply();}
   if(closeBtn)closeBtn.onclick=closeDrawer;
   if(backdrop)backdrop.onclick=closeDrawer;
 
@@ -1483,7 +1511,7 @@ function bindThemeDrawer(){
   };
 
   var blurEl=document.getElementById("theme-blur");
-  if(blurEl)blurEl.oninput=function(){THEME.bgBlur=+this.value; document.getElementById("theme-blur-val").textContent=this.value+"px"; saveTheme(); applyTheme();};
+  if(blurEl)blurEl.oninput=function(){THEME.bgBlur=+this.value; document.getElementById("theme-blur-val").textContent=this.value+"%"; saveTheme(); applyTheme();};
   var brEl=document.getElementById("theme-brightness");
   if(brEl)brEl.oninput=function(){THEME.bgBrightness=+this.value; document.getElementById("theme-brightness-val").textContent=this.value+"%"; saveTheme(); applyTheme();};
 
@@ -4169,6 +4197,7 @@ function render(){
   else if(TAB==="summary")renderSummary(m);
   else if(TAB==="maps")renderMaps(m);
   else renderPlayers(m);
+  if(TAB!=="battles")selBarSync();
 }
 
 /* ---------- миникарта / хитмапы ---------- */
@@ -4865,6 +4894,28 @@ function battlesShownSlice(list){
   }
   return BATTLES_LIMIT?list.slice(0,BATTLES_LIMIT):list;
 }
+// the bottom bar: what the filters select - the count, the share of wins and the three most played tanks of the selection
+function selBarSync(list){
+  var el=document.getElementById("sel-bar"); if(!el)return;
+  if(TAB!=="battles"&&TAB!=="maps"){el.style.display="none";return;}
+  list=list||battlesFilteredSorted();
+  var n=list.length,wins=0,by={},i,b,k;
+  for(i=0;i<n;i++){
+    b=list[i]; if(b.result==="win")wins++;
+    k=b.tankName||b.tank||"?";
+    var o=by[k]||(by[k]={n:0,w:0,name:k}); o.n++; if(b.result==="win")o.w++;
+  }
+  var top=Object.keys(by).map(function(x){return by[x];}).sort(function(a,b2){return b2.n-a.n||b2.w-a.w;}).slice(0,3);
+  var h='<div class="sb-in">В выборке: <b>'+n+'</b> '+ruBattlesWord(n);
+  if(n)h+='<span class="sb-sep">·</span>побед <b>'+Math.round(wins*100/n)+'%</b>';
+  if(top.length){
+    h+='<span class="sb-sep">·</span>Топ-3 танка: '+top.map(function(t){
+      return '<b>'+esc(t.name)+'</b> '+t.n+' '+ruBattlesWord(t.n)+' ('+Math.round(t.w*100/t.n)+'%)';
+    }).join('<span class="sb-sep">·</span>');
+  }
+  el.innerHTML=h+'</div>';
+  el.style.display="block";
+}
 function renderBattles(root){
   var list=battlesFilteredSorted();
   var shown=battlesShownSlice(list);
@@ -4881,6 +4932,7 @@ function renderBattles(root){
     bindBattlesList(shown);
   }
   document.getElementById("f-count").textContent="В выборке: "+list.length+" из "+IDX.length;
+  selBarSync(list);
 }
 // "показывать N" bar + the (initially empty) table card - used verbatim by
 // the Бои and Карты tabs; bindBattlesList() fills the table in afterwards.

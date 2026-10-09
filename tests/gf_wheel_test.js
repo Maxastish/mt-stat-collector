@@ -40,17 +40,19 @@ function fakeDash(top, engineSign) {
     delete global.__scStore;
     GF.installWheel(d);
     d.fire(top === 2200 ? -100 : 100);        // first notch: learning (the engine moves it, or nothing at an edge)
-    await sleep(140);
+    await sleep(900);                          // learned + the first eased step finished
     const want = engineSign === -1 ? 1 : -1;   // learned = the direction that undoes the engine
     check(name + ': direction learned', GF.wheelInfo.learned === want, JSON.stringify(GF.wheelInfo));
     const t1 = d.scrollTop;
     await sleep(10);
-    const moved = d.fire(100);                 // later notches are ours: a full step, in the learned direction
+    d.fire(100); await sleep(800);             // later notches are ours: one eased step (64 px), in the learned direction
+    const moved = d.scrollTop - t1;
     check(name + ': a later "down" notch moves the view AGAINST the engine by a full step (or to the edge)',
-      (moved === 0 ? (t1 <= 0 && want < 0) || (t1 >= 2200 && want > 0) : Math.sign(moved) === want && (Math.abs(moved) === 110 || t1 + moved <= 0 || t1 + moved >= 2200)), moved);
+      (moved === 0 ? (t1 <= 0 && want < 0) || (t1 >= 2200 && want > 0) : Math.sign(moved) === want && (Math.abs(moved) === 64 || t1 + moved <= 0 || t1 + moved >= 2200)), moved);
     if (engineSign === -1) { check(name + ': and it goes DOWN (scrollTop grows)', moved > 0 || t1 >= 2200, moved); }
-    await sleep(10);
-    const up = d.fire(-100);
+    const t2 = d.scrollTop;
+    d.fire(-100); await sleep(800);
+    const up = d.scrollTop - t2;
     check(name + ': "up" goes the other way', up < 0 || t1 <= 0, up);
   }
   // the engine scrolls with an ANIMATION: the view moves only ~300 ms after the notch (real game: "Finished animation is now
@@ -69,8 +71,12 @@ function fakeDash(top, engineSign) {
     check('a disturbed measurement is not learned', GF.wheelInfo.learned === null, JSON.stringify(GF.wheelInfo)); }
   // the learned direction is restored from the store
   { global.__scStore = { getItem: k => k === 'sc_wheel_dir' ? '1' : null, setItem() {} };
-    const d = fakeDash(500, -1); GF.installWheel(d); await sleep(10); const m = d.fire(100);
-    check('a stored direction is used from the first notch', GF.wheelInfo.learned === 1 && m === 110, m); }
+    const d = fakeDash(500, -1); GF.installWheel(d); await sleep(10); d.fire(100); await sleep(800); const m = d.scrollTop - 500;
+    check('a stored direction is used from the first notch (one eased 64 px step)', GF.wheelInfo.learned === 1 && m === 64, m);
+    // three notches in a row add up (the target accumulates), and the view eases: not there at once, there after the animation
+    const d3 = fakeDash(500, -1); GF.installWheel(d3); await sleep(10); d3.fire(100); await sleep(6); d3.fire(100); await sleep(6); d3.fire(100);
+    const early = d3.scrollTop - 500; await sleep(900);
+    check('notches add up and the move is animated (not instant, 3 x 64 px at the end)', early < 192 && d3.scrollTop - 500 === 192, [early, d3.scrollTop - 500]); }
   if (fails.length) { console.log('FAIL\n  ' + fails.join('\n  ')); process.exit(1); }
   console.log('OK gf_wheel: direction learned at both edges and in the middle, restored from the store');
 })();

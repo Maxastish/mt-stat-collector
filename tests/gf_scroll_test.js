@@ -106,7 +106,7 @@ byId['sc-boot'].style.display = 'none'; tick();
 check('boot screen gone -> shown', vt.style.display === 'block');
 // wheel over the strip: uses the direction learned by installWheel
 GF.wheelInfo = { learned: 1 }; dash.scrollTop = 0; fire(vt, 'wheel', { deltaY: 100 });
-check('wheel over the strip scrolls like the page does', dash.scrollTop === 110, dash.scrollTop);
+check('wheel over the strip scrolls like the page does (64 px per notch)', dash.scrollTop === 64, dash.scrollTop);
 
 // ---- horizontal
 function card(ow, sw, noScrollLeft) {

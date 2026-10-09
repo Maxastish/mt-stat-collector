@@ -29,7 +29,7 @@
     { id: 'vars',  risk: 'tested',   name: 'Цвета, режим и шрифт' },
     { id: 'bg',    risk: 'tested',   name: 'Фон: цвет и линейный градиент' },
     { id: 'bgx',   risk: 'untested', name: 'Фон: радиальные градиенты (Аврора, Закат)' },
-    { id: 'shape', risk: 'untested', name: 'Скругление углов (уже роняло клиент, по умолчанию выключено)' },
+    { id: 'shape', risk: 'untested', name: 'Скругление углов' },
     { id: 'frame', risk: 'untested', name: 'Рамки, уголки, цвет рамок' },
     { id: 'glow',  risk: 'untested', name: 'Тени и свечение' }
   ];
@@ -185,10 +185,10 @@
     S.inited = true;
     try { S.store = window.__scStore || null; } catch (e) { S.store = null; }
     S.master = kvGet(K_MASTER) === 'off' ? 'off' : 'on';
-    // "shape" (border-radius on the real cards / chips / inputs) killed the client at its first live try (2026-10-09, right after the
-    // radial background step had passed): off until the user switches it on in the panel
+    // (the "shape" step - border-radius - was off by default for a day after a crash that turned out to be the non-ASCII URL of a store
+    // write, not the radius; all steps are on again, the crash marker still guards each of them)
     var rawOff = kvGet(K_OFF);
-    S.off = (rawOff === null || rawOff === undefined) ? { shape: true } : GF.themeParseOff(rawOff);
+    S.off = (rawOff === null || rawOff === undefined) ? {} : GF.themeParseOff(rawOff);
     S.note = kvGet(K_NOTE) || '';
     if (/^Рамки, скругления и тени/.test(S.note)) { S.note = ''; kvDel(K_NOTE); }     // the deferral note is only true for the session that wrote it
     // v0.3.105 changed HOW shape / frame are applied (only at start, gf_look.js's border-image left out): a quarantine (or a crash
@@ -236,11 +236,17 @@
     var tv = GF.themeVars || {}, v = mode === 'light' && tv.light ? tv.light[name] : undefined;
     return v !== undefined ? v : (tv.dark ? tv.dark[name] : undefined);
   }
+  // The theme background is painted on the full-view backdrop #gf-colbg (gf_compat.js; #sc-dash when there is none) and the page column
+  // turns transparent over it (class gf-themed on #sc-dash), like the site: the aurora shows through the translucent cards.
   function paint(plan) {
-    var d = el('sc-dash');
+    var d = el('gf-colbg') || el('sc-dash');
     if (!d) { return; }
     d.style.backgroundImage = (plan.kind === 'linear' || plan.kind === 'complex') ? plan.css : '';
     d.style.backgroundColor = plan.kind === 'solid' ? plan.color : '';
+    try {
+      var dash = el('sc-dash');
+      if (dash && dash.classList) { if (plan.kind === 'hangar') { dash.classList.remove('gf-themed'); } else { dash.classList.add('gf-themed'); } }
+    } catch (eC) { /* cosmetic */ }
   }
   function resetCardBg() {
     var rs = document.documentElement.style, mode = S.cur && S.cur.T && S.cur.T.mode === 'light' ? 'light' : 'dark', v = varOf('--card-bg', mode);

@@ -163,8 +163,9 @@
       var info = GF.wheelInfo;
       if (!dy || !info || !info.learned) { return; }
       if (e.preventDefault) { e.preventDefault(); }
+      if (dash.__gfWheelBy && dash.__gfWheelBy(dy)) { updateV(); return; }     // the same eased step as the page itself
       var max = Math.max(0, dash.scrollHeight - dash.offsetHeight);
-      dash.scrollTop = Math.max(0, Math.min(max, dash.scrollTop + info.learned * sgn(dy) * 110));
+      dash.scrollTop = Math.max(0, Math.min(max, dash.scrollTop + info.learned * sgn(dy) * 64));
       updateV();
     }
     vtrack.addEventListener('wheel', onWheel, false);

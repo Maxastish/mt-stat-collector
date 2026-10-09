@@ -45,7 +45,7 @@ rules.forEach(r => {
 check('no var() inside shorthands, no border-color shorthand', shorthandVar.length === 0, shorthandVar.slice(0, 3).join(' | '));
 check('light/dark variable sets collected (applied inline, data-theme selectors are not re-resolved)', Object.keys(GF.themeVars.light).length > 5 && GF.themeVars.light['--bg'] && GF.themeVars.dark['--bg'] && GF.themeVars.light['--bg'] !== GF.themeVars.dark['--bg'], JSON.stringify(Object.keys(GF.themeVars.light)));
 check('no data-theme selector left in the css', css.indexOf('data-theme') < 0);
-check('theme controls and donation links hidden in the game build', /#theme-gear,\.theme-drawer,\.theme-backdrop,\.donate-links\{display:none\}/.test(css));
+check('theme controls and donation links hidden in the game build', /\.theme-drawer,\.theme-backdrop,\.donate-links\{display:none\}/.test(css) && !/#theme-gear[^{]*\{display:none\}/.test(css));
 check('grid containers registered', ['kpis', 'grid2', 'grid3', 'medals', 'chipgrid'].every(k => GF.grids[k]), Object.keys(GF.grids).join());
 check('tile / cell heights replace aspect-ratio', /\.mt-img\{height:\d+px\}/.test(css) && /\.cal-cell\{height:\d+px\}/.test(css));
 
@@ -872,7 +872,7 @@ check('maps css: dot ring is a border (box-shadow is dropped), tooltip is a body
   const dashSrc = scripts.join('\n');
   check('settings panel: registry, modal tell, Escape, window.SC_SETTINGS_PANEL, the scale section, the header button',
     /window\.SC_SETTINGS_PANEL=true/.test(dashSrc) && /function scSettingsRegister\(sec\)/.test(dashSrc) && /function scSettingsOpen\(\)/.test(dashSrc) &&
-    /scModal\(true\);\s*document\.body\.appendChild\(back\)/.test(dashSrc) && /scSettingsRegister\(\{id:"scale"/.test(dashSrc) && /id="settings-btn"[^>]*onclick="scSettingsOpen\(\)"/.test(html));
+    /scModal\(true\);\s*document\.body\.appendChild\(back\)/.test(dashSrc) && /scSettingsRegister\(\{id:"scale"/.test(dashSrc) && /window\.GF\)\{gear\.onclick=function\(\)\{scSettingsOpen\(\);\}/.test(dashSrc) && !/id="settings-btn"/.test(html) && /id="theme-gear"/.test(html));
   check('dashboard: placement helpers work in design px (SK / PX / CT) and script cssText with px goes through CT',
     /function SK\(\)/.test(dashSrc) && /function PX\(n\)/.test(dashSrc) && /function CT\(css\)/.test(dashSrc) && /d\.box\.style\.width=PX\(W\)/.test(dashSrc) &&
     !/style\.cssText="[^"]*"\+size\+"px/.test(dashSrc));
@@ -956,8 +956,8 @@ check('maps css: dot ring is a border (box-shadow is dropped), tooltip is a body
   store.sc_logo_style = 'bw'; S.logoStyleApply();
   check('social: logoStyleApply() on load restores the saved look', box.className === 'donate-links soc-bw' && btns[0]._cl.has('on'));
   S.socialLinksRender();
-  check('social: without window.SC_SETTINGS_PANEL the control is rendered next to the logos',
-    (box.innerHTML.match(/data-logo-style=/g) || []).length === 3 && (box.innerHTML.match(/<a /g) || []).length === 5);
+  check('social: the header holds the five logos only (the three-look control lives in the browser drawer / the game panel)',
+    (box.innerHTML.match(/data-logo-style=/g) || []).length === 0 && (box.innerHTML.match(/<a /g) || []).length === 5);
   sandbox.window.SC_SETTINGS_PANEL = {}; S.socialLinksRender();
   check('social: with the settings panel present the header holds the logos only', (box.innerHTML.match(/data-logo-style=/g) || []).length === 0 && (box.innerHTML.match(/<a /g) || []).length === 5);
   const hdr = html.slice(html.indexOf('<header>'), html.indexOf('</header>'));
@@ -1158,7 +1158,7 @@ check('maps css: dot ring is a border (box-shadow is dropped), tooltip is a body
     T = fresh({ sc_theme_steps_off: 'glow', sc_theme_pending: 'glow@1' }, { plain: true }); const il2 = T.info();
     check('theme migration: a glow crash marker is NOT lifted (still quarantines glow)', il2.off.glow === true);
     T = fresh({}, { plain: true }); T.info();
-    check('theme steps: with nothing saved the rounded-corners step (it killed the client live) is OFF, the others are on', T.stepOn('shape') === false && T.stepOn('frame') && T.stepOn('glow') && T.stepOn('bgx'));
+    check('theme steps: with nothing saved every step is on (the radius crash was the non-ASCII store URL)', T.stepOn('shape') && T.stepOn('frame') && T.stepOn('glow') && T.stepOn('bgx'));
     T = fresh({ sc_theme_pending: 'vars@1' }); check('theme crash recovery: a crash during "vars" quarantines the colours', T.effective(NEON, D).accent === D.accent && T.info().off.vars === true);
     T = fresh({ sc_theme_pending: 'weird@1' }); check('theme crash recovery: an unknown marker switches the whole theme off', T.info().master === 'off' && store.sc_theme_game === 'off');
 
@@ -1186,7 +1186,7 @@ check('maps css: dot ring is a border (box-shadow is dropped), tooltip is a body
   check('theme page: the controls that need filters / a file dialog / the conic wheel are web-only, the hue / saturation bars and presets game-only',
     /class="wheel-wrap theme-web-only"/.test(html) && /id="theme-bg-upload"/.test(html) && /theme-web-only" id="theme-bg-upload"/.test(html) && /theme-range-row theme-web-only/.test(html) && /class="theme-gf-only"/.test(html) &&
     /\.theme-gf-only\{display:none\}/.test(styles.join('\n')) && css.indexOf('.theme-gf-only{display:none}') < css.indexOf('.theme-gf-only{display:block}') && css.indexOf('.theme-web-only{display:none}') > 0);
-  check('theme page: the drawer itself stays hidden in the game (its sections are moved out of it)', /#theme-gear,\.theme-drawer,\.theme-backdrop,\.donate-links\{display:none\}/.test(css));
+  check('theme page: the drawer itself stays hidden in the game (its sections are moved out of it)', /\.theme-drawer,\.theme-backdrop,\.donate-links\{display:none\}/.test(css) && !/#theme-gear[^{]*\{display:none\}/.test(css));
   const gs = dashJs.slice(dashJs.indexOf('function themeGfSync(){'), dashJs.indexOf('function setAccentFromHsv')).replace(/\/\/[^\n]*/g, '');
   check('theme page: the in-game accent bars are linear-gradients only (no conic / radial / filter / shadow) and use the same HSV functions', /linear-gradient\(90deg,/.test(gs) && !/radial|conic|filter|shadow/.test(gs) && /hsvToRgb/.test(gs) && /setAccentFromHsv/.test(dashJs.slice(dashJs.indexOf('var hbar='), dashJs.indexOf('var vbar='))));
   check('theme page: template previews and background swatches show the safe look of radial backgrounds in the game', /GF\.theme\.previewBg\(bgCss\)/.test(dashJs) && /GF\.theme\.previewBg\(BG_GRADIENTS\[id\]\)/.test(dashJs));
