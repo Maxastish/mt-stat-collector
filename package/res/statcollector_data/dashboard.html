@@ -2547,6 +2547,9 @@ function pct(n){return n==null||isNaN(n)?"—":Number(n).toFixed(1)+"%";}
 function fmtDate(ts){if(!ts)return "—";var d=new Date(ts*1000);return d.toLocaleString("ru-RU",{day:"2-digit",month:"2-digit",year:"2-digit",hour:"2-digit",minute:"2-digit"});}
 function fmtDur(s){if(!s)return "—";var m=Math.floor(s/60),ss=s%60;return m+":"+(ss<10?"0":"")+ss;}
 function classRu(c){return {lightTank:"ЛТ",mediumTank:"СТ",heavyTank:"ТТ","AT-SPG":"ПТ",SPG:"САУ"}[c]||c||"?";}
+// one order of the vehicle classes everywhere (2026-10-09): ТТ, СТ, ЛТ (right after СТ), ПТ, САУ; unknown ones go last
+var CLASS_ORDER=["heavyTank","mediumTank","lightTank","AT-SPG","SPG"];
+function classSorted(list){var r=function(c){var i=CLASS_ORDER.indexOf(c);return i<0?99:i;};return list.slice().sort(function(a,b){return r(a)-r(b);});}
 // the in-game class colours (sampled by the user, 2026-10-02): ТТ/СТ/ЛТ grey,
 // ПТ blue, САУ brown. Dark fills, not text colours (always with normal text),
 // with the same faint vertical gradient the game uses: a bit darker at the
@@ -3480,7 +3483,7 @@ function filtersBar(){
   });
   var tiers=uniq(IDX.map(function(e){return e.tier;})).sort(function(a,b){return a-b;});
   var types=uniq(IDX.map(combinedType));
-  var classes=uniq(IDX.map(function(e){return e["class"];}));
+  var classes=classSorted(uniq(IDX.map(function(e){return e["class"];})));
   var nations=uniq(IDX.map(function(e){return e.nation;}));
   // tank candidates respect every *other* already-applied filter (same
   // "skip this one dimension" trick mapCounts() uses for maps), so the
@@ -6640,7 +6643,7 @@ function renderSummary(root){
     },
     byMap:function(){return bucketTable("По картам",byMap);},
     byTier:function(){return bucketTable("По уровням",byTier);},
-    byClass:function(){return bucketTable("По типам техники",byClass);},
+    byClass:function(){return bucketTable("По типам техники",byClass,CLASS_ORDER.map(classRu).filter(function(k){return byClass[k];}).concat(Object.keys(byClass).filter(function(k){return CLASS_ORDER.map(classRu).indexOf(k)<0;})));},
     byMode:function(){return bucketTable("По режимам",byMode);},
     byTank:function(){return bucketTable("По танкам",byTank);},
     byServer:function(){return bucketTable("По серверам",byServer);},
@@ -7155,7 +7158,7 @@ function renderPlayers(root){
   if(plKey!==PL_KEY){PL_KEY=plKey;PL_SHOWN=0;}   // a new search / filter / sort starts at the first chunk again
   plSortRows();
 
-  var nationsList=Object.keys(allNations), classesList=Object.keys(allClasses), typesList=Object.keys(allTypes);
+  var nationsList=Object.keys(allNations), classesList=classSorted(Object.keys(allClasses)), typesList=Object.keys(allTypes);
   // the shell (search, chips, number inputs, buttons, gear, the popup) stays while the lists of chips are the same; the
   // counters and the table are the parts
   var countHtml='Всего игроков встречено: '+Object.keys(seen).length+' · в выборке: '+rows.length+'<span id="pl-top-n">'+plTopCount()+'</span>';
