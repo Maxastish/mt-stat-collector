@@ -1015,7 +1015,7 @@ check('maps css: dot ring is a border (box-shadow is dropped), tooltip is a body
   check('theme sheets: an unknown style is the square one', JSON.stringify(GF.themeSheets('nonsense', Object.assign({}, ACC, { accentDefault: true }))) === JSON.stringify(GF.themeSheets('square', Object.assign({}, ACC, { accentDefault: true }))));
   check('theme sheets: rounded = radius 8 + no gradient frame + no brackets; glass 14; neon 10 + glow', (() => {
     const r = GF.themeSheets('rounded', Object.assign({}, ACC, { accentDefault: true })), g = GF.themeSheets('glass', ACC), n = GF.themeSheets('neon', ACC);
-    return /border-top-left-radius:8px/.test(r.shape) && /border-image:none/.test(r.frame) && /\.gf-cb\{display:none\}/.test(r.frame) && !r.glow &&
+    return /border-top-left-radius:8px/.test(r.shape) && !/border-image/.test(r.frame) && /\.gf-cb\{display:none\}/.test(r.frame) && !r.glow &&
       /border-top-left-radius:14px/.test(g.shape) && /box-shadow:inset 0 1px 0 rgba\(255,255,255,0.06\),0 8px 18px rgba\(0,0,0,0.22\)/.test(g.glow) &&
       /border-top-left-radius:10px/.test(n.shape) && /box-shadow:0 0 14px 0 rgba\(124,140,255,0.16\)/.test(n.glow) && /nav button\.active/.test(n.glow); })());
   check('theme sheets: a custom accent recolours the square frame (two-tone from accent-a / accent-b) and the corner brackets, with the tested border-image form', (() => {
@@ -1039,7 +1039,7 @@ check('maps css: dot ring is a border (box-shadow is dropped), tooltip is a body
     let store, logs, dash, els, head, appended, hasCard, throwOnStyle, ruler;
     function fresh(initial, o) {
       o = o || {};
-      q = []; store = Object.assign(o.plain ? {} : { sc_theme_steps_off: '' }, initial || {}); logs = []; els = {}; appended = []; hasCard = o.card !== false; throwOnStyle = false;
+      q = []; store = Object.assign(o.plain ? {} : { sc_theme_steps_off: '', sc_theme_logic: '2' }, initial || {}); logs = []; els = {}; appended = []; hasCard = o.card !== false; throwOnStyle = false;
       global.__scStore = { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: k => { delete store[k]; } };
       global.model = { log: m => logs.push(m.msg) };
       dash = { style: { backgroundImage: '', backgroundColor: '' } }; els['sc-dash'] = dash;
@@ -1087,8 +1087,11 @@ check('maps css: dot ring is a border (box-shadow is dropped), tooltip is a body
     // 3. a change of the style swaps only the sheets that differ
     const ROUND = Object.assign({}, NEON, { style: 'rounded', accent: '#8b8eac', font: 'system', bg: 'default' });
     T.noteBg(BGG.default.dark); eff = T.effective(ROUND, D); T.commit(eff, D, { a: '#8b8eac', b: '#8bac8e' }); tick(10000);
-    check('theme runtime: neon -> rounded drops the glow sheet and the background, keeps shape / frame (replaced)',
-      !els['gf-theme-glow'] && els['gf-theme-shape'] && /8px/.test(els['gf-theme-shape'].textContent) && dash.style.backgroundImage === '' && head.children.every(c => c.id !== 'gf-theme-glow'));
+    // shape / frame / glow are never changed at run time (they killed the client over live border-image decorations): the background
+    // (paint) follows at once, the decor sheets stay as they were and a note says they come with the next F10
+    check('theme runtime: neon -> rounded at run time: the background changes at once, the decor sheets (shape / frame / glow) are DEFERRED to the next start with a note',
+      els['gf-theme-glow'] && els['gf-theme-shape'] && /10px/.test(els['gf-theme-shape'].textContent) && !/8px/.test(els['gf-theme-shape'].textContent) &&
+      dash.style.backgroundImage === '' && /F10/.test(T.info().note) && logs.some(l => /decor steps deferred/.test(l)));
     check('theme runtime: the glass / neon card fill is taken back when the style no longer wants it', document.documentElement.style._p['--card-bg'] !== 'rgba(25,230,193,0.05)');
 
     // 4. the kill switch
@@ -1137,6 +1140,23 @@ check('maps css: dot ring is a border (box-shadow is dropped), tooltip is a body
     check('theme crash recovery: the quarantined step is not applied again, the rest is', !els['gf-theme-shape'] && els['gf-theme-frame'] && els['gf-theme-glow']);
     T.setStep('shape', true);
     check('theme crash recovery: switching the step on again clears the note', T.info().note === '' && !('sc_theme_steps_off' in store));
+    {
+      let sup = 0; const keep = GF.look;
+      GF.look = { suppress() { sup++; return true; }, lateAdded: () => false };
+      T = fresh({ sc_theme_steps_off: '' }); T.noteBg(BGG.midnight); T.commit(T.effective(NEON, D), D, X); tick(10000);
+      check('theme startup: a theme with frame / corners / shadows asks gf_look to leave its late style out BEFORE anything is applied', sup >= 1 && !!els['gf-theme-frame'], sup);
+      sup = 0; T = fresh({ sc_theme_steps_off: '' }); T.noteBg(BGG.default.dark); T.commit(T.effective(D, D), D, { a: '#8b8eac', b: '#8bac8e' }); tick(10000);
+      check('theme startup: the default look never touches gf_look', sup === 0);
+      GF.look = { suppress() { return false; }, lateAdded: () => true };
+      T = fresh({ sc_theme_steps_off: '' }); T.noteBg(BGG.midnight); T.commit(T.effective(NEON, D), D, X); tick(10000);
+      check('theme startup: if the late style is already on the page, the decor sheets are not applied at all (next F10)', !els['gf-theme-frame'] && !els['gf-theme-shape'] && /F10/.test(T.info().note));
+      if (keep === undefined) { delete GF.look; } else { GF.look = keep; }
+    }
+    T = fresh({ sc_theme_steps_off: 'shape', sc_theme_pending: 'frame@1' }, { plain: true }); const il = T.info();
+    check('theme migration: the quarantine / crash marker of the older logic (shape, frame) is lifted ONCE, then the new way is protected as before',
+      il.off.shape !== true && il.off.frame !== true && !('sc_theme_pending' in store) && store.sc_theme_logic === '2' && il.note === '');
+    T = fresh({ sc_theme_steps_off: 'glow', sc_theme_pending: 'glow@1' }, { plain: true }); const il2 = T.info();
+    check('theme migration: a glow crash marker is NOT lifted (still quarantines glow)', il2.off.glow === true);
     T = fresh({}, { plain: true }); T.info();
     check('theme steps: with nothing saved the rounded-corners step (it killed the client live) is OFF, the others are on', T.stepOn('shape') === false && T.stepOn('frame') && T.stepOn('glow') && T.stepOn('bgx'));
     T = fresh({ sc_theme_pending: 'vars@1' }); check('theme crash recovery: a crash during "vars" quarantines the colours', T.effective(NEON, D).accent === D.accent && T.info().off.vars === true);
@@ -1323,6 +1343,29 @@ check('maps css: dot ring is a border (box-shadow is dropped), tooltip is a body
   global.document = saved.doc; global.__scStore = saved.st; global.__SC_BASE = saved.base; global.setTimeout = saved.to; global.__scLog = saved.log; global.scSettingsRefresh = saved.ref;
   if (saved.doc === undefined) delete global.document; if (saved.st === undefined) delete global.__scStore; if (saved.base === undefined) delete global.__SC_BASE; if (saved.ref === undefined) delete global.scSettingsRefresh; if (saved.log === undefined) delete global.__scLog;
   Object.assign(S, blank);
+}
+// ---- gf_look.js: the late style can be left out by a theme (GF.look.suppress), never after it exists ----
+{
+  const lookSrc = fs.readFileSync(path.join(root, 'package/res/gui/gameface/mods/StatCollector/gf_look.js'), 'utf-8');
+  function runLook(suppressFirst) {
+    const timers = [], added = [];
+    const mkEl = () => ({ style: {}, appendChild() {}, querySelector: () => null, getAttribute: () => '', setAttribute() {}, className: '' });
+    const sb = { GF: {}, window: null, setTimeout: (fn) => { timers.push(fn); return timers.length; }, clearTimeout() {},
+      document: { createElement: mkEl, head: { appendChild: (e) => added.push(e) } } };
+    sb.window = sb; vm.createContext(sb);
+    vm.runInContext(lookSrc, sb);
+    const root = Object.assign(mkEl(), { nodeType: 1, querySelectorAll: () => [], querySelector: (q) => (q === '.card' ? {} : null) });
+    let sup1 = null;
+    if (suppressFirst) { sup1 = sb.GF.look.suppress(); }
+    sb.GF.areas.look.post(root);
+    timers.forEach(fn => fn());
+    return { added, look: sb.GF.look, sup1, sb };
+  }
+  const a = runLook(false);
+  check('gf_look: without a theme the late style is added (box-shadow + border-image) and reported as added', a.added.length === 1 && a.added[0].id === 'gf-look-late' && a.look.lateAdded() === true);
+  check('gf_look: once the late style exists, suppress() says no (a theme may not change decorations over it)', a.look.suppress() === false);
+  const b = runLook(true);
+  check('gf_look: suppress() before the late style leaves it out entirely (nothing appended, not reported as added)', b.sup1 === true && b.added.length === 0 && b.look.lateAdded() === false && b.look.isSuppressed() === true);
 }
 if (fails.length) { console.log('FAIL\n  ' + fails.join('\n  ')); process.exit(1); }
 console.log('OK ' + rules.length + ' css rules, ' + Object.keys(GF.grids).length + ' grids');

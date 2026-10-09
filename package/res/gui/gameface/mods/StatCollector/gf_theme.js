@@ -133,7 +133,9 @@
       }
       if (style !== 'square') {
         // the rounded styles have no gradient frame / corner brackets (border-image ignores the radius)
-        f += pre(['.card', '.kpi']) + '{border-image:none}\n' + pre(['.gf-cb']) + '{display:none}\n';
+        // (no border-image:none here: gf_look.js leaves its gradient border-image out when a theme with a frame is active -
+        // overriding an applied border-image killed the live client, 2026-10-09)
+        f += pre(['.gf-cb']) + '{display:none}\n';
       } else if (!o.accentDefault) {
         f += pre(['.gf-cb-tl']) + '{border-top-color:' + rgba(A, 1) + ';border-left-color:' + rgba(A, 1) + '}\n' +
           pre(['.gf-cb-br']) + '{border-bottom-color:' + rgba(B, 1) + ';border-right-color:' + rgba(B, 1) + '}\n' +
@@ -156,7 +158,7 @@
   // ------------------------------------------------------------------ runtime
   var S = {
     inited: false, store: null, mem: {}, master: 'on', off: {}, note: '',
-    gen: 0, applied: {}, timer: null, clearTimer: null, started: false, cur: null, bgCss: '', varsMarked: false,
+    gen: 0, applied: {}, timer: null, clearTimer: null, started: false, cur: null, bgCss: '', varsMarked: false, chains: 0, deferredDecor: false,
     lastError: '', refreshTimer: null, cardBgSet: false
   };
   function kvGet(k) {
@@ -188,6 +190,19 @@
     var rawOff = kvGet(K_OFF);
     S.off = (rawOff === null || rawOff === undefined) ? { shape: true } : GF.themeParseOff(rawOff);
     S.note = kvGet(K_NOTE) || '';
+    if (/^Рамки, скругления и тени/.test(S.note)) { S.note = ''; kvDel(K_NOTE); }     // the deferral note is only true for the session that wrote it
+    // v0.3.105 changed HOW shape / frame are applied (only at start, gf_look.js's border-image left out): a quarantine (or a crash
+    // marker) written by the earlier logic - the two live crashes of 2026-10-09 - is lifted once; the marker protects the new way
+    // exactly as before. A fresh install keeps "shape" off by default (see above).
+    if (kvGet('sc_theme_logic') !== '2') {
+      kvSet('sc_theme_logic', '2');
+      var p0 = kvGet(K_PEND);
+      if (p0 && /^(shape|frame)@/.test(String(p0))) { clearPending(); log('startup: the crash marker of the older logic (' + p0 + ') dropped once'); }
+      if (rawOff !== null && rawOff !== undefined && (S.off.shape || S.off.frame)) {
+        delete S.off.shape; delete S.off.frame; saveOff();
+        log('startup: shape / frame quarantine of the older logic lifted once');
+      }
+    }
     var pend = kvGet(K_PEND);
     if (pend) {
       var step = String(pend).split('@')[0], si = stepInfo(step);
@@ -304,13 +319,29 @@
     }
     next();
   }
+  // shape / frame / glow are changed only while the page starts (before gf_look.js's late style exists, which it then leaves out);
+  // at run time they wait for the next F10 - changing them over live decorations killed the client (see GF.look)
+  function decorLocked() {
+    try { return S.chains > 0 || !!(GF.look && GF.look.lateAdded && GF.look.lateAdded()); } catch (e) { return true; }
+  }
+  function isDecor(a) { return a.action === 'shape' || a.action === 'frame' || a.action === 'glow'; }
   function schedule(delay) {
     if (S.timer) { clearTimeout(S.timer); }
     S.timer = setTimeout(function () {
       S.timer = null;
       try {
         var w = wanted(), list = changedActs(w);
+        if (decorLocked()) {
+          var kept = list.filter(function (a) { return !isDecor(a); });
+          if (kept.length !== list.length) {
+            S.deferredDecor = true;
+            setNote('Рамки, скругления и тени выбранного стиля применятся после повторного открытия окна (F10): менять их на лету клиент игры не выдерживает.');
+            log('decor steps deferred to the next start');
+          }
+          list = kept;
+        }
         if (!list.length) { return; }
+        S.chains++;
         var gen = ++S.gen;
         log('plan: ' + list.map(function (a) { return a.action + '[' + riskOf(a.step) + ']'; }).join(' '));
         runChain(w, list, gen);
@@ -377,6 +408,7 @@
         if (cb) { rs.setProperty('--card-bg', cb); S.cardBgSet = true; } else if (S.cardBgSet) { resetCardBg(); }
         if (!S.started) {
           var w = wanted();
+          if (w.sheets.shape || w.sheets.frame || w.sheets.glow) { if (GF.look && GF.look.suppress) { GF.look.suppress(); } }
           if (!changedActs(w).length) { S.started = true; return; }     // nothing chosen: not a single DOM change, the current look stays
           scheduleStartup();
         } else {

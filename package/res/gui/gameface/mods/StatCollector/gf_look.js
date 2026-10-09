@@ -19,10 +19,20 @@
     '.card{box-shadow:inset 0 1px 0 rgba(255,255,255,0.06),0 8px 18px rgba(0,0,0,0.35)}',
     '.card,.kpi{border-image:linear-gradient(135deg,rgba(113,116,152,0.35),rgba(113,152,127,0.35)) 1}'
   ].join('\n');
-  var lateTimer = null, lateDone = false;
+  var lateTimer = null, lateDone = false, lateAdded = false, suppressed = false;
+  // A theme that changes the frame / corners / shadows (gf_theme.js) asks, BEFORE this late style exists, to leave it out: the live
+  // client died twice when a style sheet changed an element that already had the gradient border-image of this late style
+  // (border-radius over it, then `border-image:none` over it; 2026-10-09). The theme then adds its own, fresh rules instead.
+  GF.look = {
+    lateAdded: function () { return lateAdded; },
+    suppress: function () { if (lateAdded) { return false; } suppressed = true; return true; },
+    isSuppressed: function () { return suppressed; }
+  };
   function addLate() {
     if (lateDone) { return; }
     lateDone = true;
+    if (suppressed) { return; }
+    lateAdded = true;
     try {
       var st = document.createElement('style');
       st.id = 'gf-look-late';
