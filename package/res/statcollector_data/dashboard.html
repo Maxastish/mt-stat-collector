@@ -613,19 +613,24 @@
   .session-empty{font-size:12px;color:var(--muted);padding:8px 4px;text-align:center}
   .cal-dot{position:absolute;bottom:2px;width:3px;height:3px;background:var(--accent-b);border-radius:50%}
   .cal-cell.cal-sel .cal-dot{background:var(--accent-ink)}
-  /* by hours of the day: two columns (00-11 / 12-23), every hour = a label + three rectangles (damage, WN8, win rate) coloured and filled with the value */
-  .hour-grid{display:flex;flex-wrap:wrap;align-items:flex-start}
-  .hour-col{flex:1 1 300px;min-width:260px;margin-right:14px;margin-bottom:6px}
-  .hour-col:last-child{margin-right:0}
-  .hour-colh{font-size:12px;color:var(--fg);font-family:var(--font-head);white-space:nowrap}
-  .hour-row{display:flex;margin-bottom:2px}
-  .hour-lab{flex:0 0 58px;height:30px;font-size:12px;font-family:var(--font-head);color:var(--fg);display:flex;flex-direction:column;justify-content:center}
-  .hour-lab i{font-style:normal;font-size:10px;color:var(--muted)}
-  .hour-r{flex:1;height:30px;margin-left:2px;display:flex;align-items:center;justify-content:center;font-size:12px;font-family:var(--font-head);
-    color:#fff;text-shadow:0 0 3px #000,0 0 3px #000;border:1px solid var(--line);cursor:default}
-  .hour-r.e{background:var(--panel2);color:var(--muted);text-shadow:none}
-  .hour-r.best{box-shadow:inset 0 0 0 2px var(--win)}
-  .hour-r.worst{box-shadow:inset 0 0 0 2px var(--lose)}
+  /* by hours of the day: a bar chart, the hours of the day (00-23) on the time axis below, the chosen metric as the height of the bars */
+  .hour-chart{display:flex}
+  .hour-y{flex:0 0 46px;position:relative;height:170px;font-size:10px;color:var(--muted);font-family:var(--font-head)}
+  .hour-y span{position:absolute;right:6px;line-height:12px}
+  .hour-main{flex:1}
+  .hour-plot{position:relative;height:170px;border-bottom:1px solid var(--line);border-left:1px solid var(--line)}
+  .hour-grid-l{position:absolute;left:0;right:0;border-top:1px dashed var(--line)}
+  .hour-bars{position:absolute;left:0;right:0;top:0;bottom:0;display:flex;align-items:flex-end}
+  .hour-bc{flex:1;height:170px;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;cursor:default}
+  .hour-b{width:70%;max-width:34px;border:1px solid var(--line);border-bottom:none}
+  .hour-b.best{box-shadow:0 0 0 2px var(--win)}
+  .hour-b.worst{box-shadow:0 0 0 2px var(--lose)}
+  .hour-v{display:none;font-size:10px;font-family:var(--font-head);color:var(--fg);margin-bottom:2px;white-space:nowrap}
+  .hour-ax{display:flex}
+  .hour-ax span{flex:1;text-align:center;font-size:10px;font-family:var(--font-head);color:var(--fg);padding-top:3px}
+  .hour-ax.n span{font-size:9px;color:var(--muted);padding-top:0}
+  .hour-axl{flex:0 0 46px;font-size:9px;color:var(--muted);text-align:right;padding-right:6px}
+  @media(min-width:1100px){.hour-v{display:block}}
   .rep-btns{display:inline-flex;gap:3px;white-space:nowrap}
   .rep-btn{padding:2px 6px;font-size:11px;line-height:1.4;text-transform:none;letter-spacing:0;font-family:"Segoe UI",Roboto,system-ui,sans-serif}
   .rep-btn.rep-active{border-color:var(--accent);color:var(--fg)}
@@ -6794,37 +6799,35 @@ function hourStripHtml(list){
     if(bestH==null||v>hourMetricValue(byHour[bestH],HOUR_METRIC))bestH=h;
     if(worstH==null||v<hourMetricValue(byHour[worstH],HOUR_METRIC))worstH=h;
   }
-  // every metric has its own colours: damage by its range in the selection, WN8 and win rate by the same fixed scales as the tables
-  var rng={};
-  ["dmg","wn8","win"].forEach(function(m){var vs=[];for(var k=0;k<24;k++){var x=hourMetricValue(byHour[k],m);if(x!=null)vs.push(x);}
-    rng[m]=vs.length?[Math.min.apply(null,vs),Math.max.apply(null,vs)]:[null,null];});
-  function rect(m,h,b){
-    var v=hourMetricValue(b,m);
-    if(v==null)return '<div class="hour-r e">—</div>';
-    var col=m==="dmg"?scaleColor(v,rng.dmg[0],rng.dmg[1]):m==="wn8"?wn8Color(v):wrColor(v);
-    var txt=m==="win"?Math.round(v)+"%":num(v);
-    var cls="hour-r"+(m===HOUR_METRIC&&h===bestH?" best":m===HOUR_METRIC&&h===worstH?" worst":"");
-    var hh=(h<10?"0":"")+h;
-    return '<div class="'+cls+'" style="background:'+col+'" title="'+hh+':00 - '+num(b.n)+' боёв, '+num(b.w)+' побед, '+HOUR_METRICS_RU[m]+': '+num(v,1)+'">'+txt+'</div>';
-  }
-  function col(from,title){
-    var rows="";
-    for(var k=from;k<from+12;k++){
-      var b=byHour[k],hh=(k<10?"0":"")+k;
-      rows+='<div class="hour-row"><div class="hour-lab">'+hh+':00<i>'+(b.n?num(b.n)+" б.":"нет боёв")+'</i></div>'+rect("dmg",k,b)+rect("wn8",k,b)+rect("win",k,b)+'</div>';
+  // the bars: the chosen metric, coloured by the same scale as the tables (damage: by its own range in the selection)
+  var tmax=0;for(h=0;h<24;h++){var tv=hourMetricValue(byHour[h],HOUR_METRIC);if(tv!=null&&tv>tmax)tmax=tv;}
+  if(HOUR_METRIC==="win")tmax=100;
+  var PH=170,bars="",ax="",cnt="";
+  function fmt(v){return HOUR_METRIC==="win"?Math.round(v)+"%":num(v);}
+  for(h=0;h<24;h++){
+    var b=byHour[h],v=hourMetricValue(b,HOUR_METRIC),hh=(h<10?"0":"")+h;
+    var tip=hh+':00 - '+(b.n?num(b.n)+' боёв, '+num(b.w)+' побед, '+HOUR_METRICS_RU[HOUR_METRIC]+': '+(v==null?'—':num(v,1)):'нет боёв');
+    var inner="";
+    if(v!=null){
+      var col=HOUR_METRIC==="dmg"?scaleColor(v,min,max):HOUR_METRIC==="wn8"?wn8Color(v):wrColor(v);
+      var hgt=Math.max(3,Math.round(PH*(tmax?v/tmax:0)));
+      inner='<div class="hour-v">'+fmt(v)+'</div><div class="hour-b'+(h===bestH?" best":h===worstH?" worst":"")+'" style="height:'+hgt+'px;background:'+col+'"></div>';
     }
-    return '<div class="hour-col"><div class="hour-row"><div class="hour-lab" style="height:auto"><span class="hour-colh">'+title+'</span></div>'+
-      '<div class="hour-r e" style="height:auto;background:none;border:none;box-shadow:none">Урон</div><div class="hour-r e" style="height:auto;background:none;border:none;box-shadow:none">WN8</div>'+
-      '<div class="hour-r e" style="height:auto;background:none;border:none;box-shadow:none">% побед</div></div>'+rows+'</div>';
+    bars+='<div class="hour-bc" title="'+tip+'">'+inner+'</div>';
+    ax+='<span>'+hh+'</span>';
+    cnt+='<span>'+(b.n?num(b.n):"·")+'</span>';
   }
-  var cells=col(0,"00-11")+col(12,"12-23");
+  var cells='<div class="hour-chart"><div class="hour-y"><span style="top:-6px">'+fmt(tmax)+'</span><span style="top:'+(PH/2-6)+'px">'+fmt(tmax/2)+'</span><span style="top:'+(PH-6)+'px">0</span></div>'+
+    '<div class="hour-main"><div class="hour-plot"><div class="hour-grid-l" style="top:0"></div><div class="hour-grid-l" style="top:'+(PH/2)+'px"></div><div class="hour-bars">'+bars+'</div></div>'+
+    '<div class="hour-ax">'+ax+'</div></div></div>'+
+    '<div class="hour-chart"><div class="hour-axl">боёв</div><div class="hour-main"><div class="hour-ax n">'+cnt+'</div></div></div>';
   var bestLabel=bestH!=null?"Лучший час: "+((bestH<10?"0":"")+bestH)+":00 ("+num(hourMetricValue(byHour[bestH],HOUR_METRIC),1)+")":"—";
   var worstLabel=worstH!=null?"Худший час: "+((worstH<10?"0":"")+worstH)+":00 ("+num(hourMetricValue(byHour[worstH],HOUR_METRIC),1)+")":"—";
   return '<div class="card"><h3>По часам суток</h3>'+
-    '<div class="chiprow" style="margin-bottom:10px"><span class="muted" style="margin-right:6px">Лучший и худший час по:</span>'+
+    '<div class="chiprow" style="margin-bottom:10px"><span class="muted" style="margin-right:6px">Показатель:</span>'+
       HOUR_METRICS.map(function(m){return '<button type="button" class="chip'+(m[0]===HOUR_METRIC?" on":"")+'" data-hour-metric="'+m[0]+'">'+m[1]+'</button>';}).join("")+
     '</div>'+
-    '<div class="hour-grid">'+cells+'</div>'+
+    cells+
     '<div class="muted" style="margin-top:8px;display:flex;gap:16px;flex-wrap:wrap">'+
       '<span style="color:var(--win)">'+esc(bestLabel)+'</span><span style="color:var(--lose)">'+esc(worstLabel)+'</span>'+
     '</div></div>';
