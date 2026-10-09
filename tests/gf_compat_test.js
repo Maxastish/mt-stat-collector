@@ -1359,6 +1359,9 @@ check('maps css: dot ring is a border (box-shadow is dropped), tooltip is a body
   o2 = GF.html(mix);
   check('diag nosvgx: only the symbol stand-ins stay, every other svg is dropped', /gf-sym/.test(o2) && (o2.match(/<svg/gi) || []).length === 1, o2);
   global.__SC_DIAG = {};
+  const stat = '<span class="icon gicon"><img src="x/game_icons/frags.png" alt=""><span class="gicon-fb" style="display:none"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="4.5" fill="none"/><g><line x1="8" y1="0.5" x2="8" y2="2.7"/></g></svg></span></span>7';
+  const so = GF.html(stat);
+  check('stat icon: the hidden hand-drawn svg fallback (gicon-fb) is dropped in the game, the PNG stays', !/gicon-fb/.test(so) && !/<svg/i.test(so) && /<img/i.test(so) && /7$/.test(so), so);
   check('diag: without the switch the svg stays', /<svg/i.test(GF.html('<i><svg width="8" height="8"></svg></i>')));
   if (had === undefined) { delete global.__SC_DIAG; } else { global.__SC_DIAG = had; }
 }

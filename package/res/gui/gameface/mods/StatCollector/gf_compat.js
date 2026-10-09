@@ -272,6 +272,11 @@
   GF.html = function (html) {
     if (typeof html !== 'string' || html.indexOf('<') < 0) { return html; }
     html = GF.glyphs(GF.sanitize(html));
+    // The hidden hand-drawn fallback of a stat icon (<span class="gicon-fb" style="display:none"><svg viewBox...>, shown only if the
+    // game's own PNG fails to load): an <svg> without width / height inside a display:none box is an element the engine has no
+    // LayoutNode for ("SVG root node missing LayoutNode, won't draw!" logged dozens of times per render). Suspected of the native
+    // aborts of 2026-10-09 (hash 53b44b78...: abort right after a re-render): the PNGs always exist in the game, so it is dropped here.
+    if (html.indexOf('gicon-fb') >= 0) { html = html.replace(/<span class="gicon-fb"[^>]*>[\s\S]*?<\/svg><\/span>/gi, ''); }
     if (window.__SC_DIAG) {      // diagnostic switches (StatCollector.js): nosvg = all, nosym = only the symbol stand-ins, nosvgx = all the others
       if (window.__SC_DIAG.nosvg) { html = html.replace(/<svg\b[\s\S]*?<\/svg>/gi, ''); }
       if (window.__SC_DIAG.nosym) { html = html.replace(/<svg\b[^>]*\bgf-sym\b[^>]*>[\s\S]*?<\/svg>/gi, ''); }
