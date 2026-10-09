@@ -108,7 +108,8 @@
     var parts = String(sel).split(','), i, t;
     for (i = 0; i < parts.length; i++) {
       t = parts[i].trim();
-      if (!/(^|[\s>+~])svg$/.test(t)) { return false; }
+      // an <svg> element is also reached by its class: .gf-sym (the symbol stand-ins) and .dd-caret (dropdown arrow) are svgs
+      if (!/(^|[\s>+~])(svg|\.gf-sym|\.dd-caret)$/.test(t)) { return false; }
     }
     return t !== undefined && t !== '';
   }
