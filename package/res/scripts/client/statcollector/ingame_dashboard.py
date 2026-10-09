@@ -168,7 +168,7 @@ def reveal_replay(arena_id):
 # browser. A loopback request must never be able to start anything else: only https URLs of these sites (the host
 # itself or a subdomain of it) are accepted - exactly the sites the dashboard links to. No port, no user info, no
 # other scheme, printable ASCII only (everything else must be percent-encoded), a hard length cap.
-_OPEN_HOSTS = ("kttc.ru", "tanki.su")
+_OPEN_HOSTS = ("kttc.ru", "tanki.su", "github.com", "boosty.to", "patreon.com", "t.me", "vk.com")
 _OPEN_MAX_LEN = 600
 _OPEN_BAD_CHARS = set(' "<>\\^`{}|')
 
@@ -227,6 +227,130 @@ def _launch_url(url):
     except Exception:
         logs.exception("ingame_dashboard: could not start the browser")
         return False
+
+
+# ---- the user's own background pictures (the game has no file picker) -------------------------------------------------
+# Files dropped into <config>/backgrounds/ are listed by GET /bglist and served by GET /bg/<hex of the UTF-8 file name>.jpg?b=<blur %>.
+# The game's page engine must never get a 12 MB photo: the first request makes a JPEG of at most 2560 px (and, for a blur setting, a
+# much smaller one - the page stretches it over the screen, which is a blur without any filter) with System.Drawing through a hidden
+# PowerShell, cached under <data>/cache/bg/. Non-ASCII file names travel hex-encoded (a non-ASCII URL kills the game client).
+_BG_EXT = (".jpg", ".jpeg", ".png", ".bmp", ".gif", ".webp")
+_BG_MAX_W = 2560
+_BG_PS = u"""param([string]$In,[string]$Out,[int]$W)
+Add-Type -AssemblyName System.Drawing
+$img = [System.Drawing.Image]::FromFile($In)
+try {
+  if ($img.PropertyIdList -contains 274) {
+    $o = $img.GetPropertyItem(274).Value[0]
+    if ($o -eq 3) { $img.RotateFlip('Rotate180FlipNone') } elseif ($o -eq 6) { $img.RotateFlip('Rotate90FlipNone') } elseif ($o -eq 8) { $img.RotateFlip('Rotate270FlipNone') }
+  }
+  $w = [Math]::Min($W, $img.Width); $h = [int]($img.Height * $w / $img.Width); if ($h -lt 1) { $h = 1 }
+  $bmp = New-Object System.Drawing.Bitmap($w, $h)
+  $g = [System.Drawing.Graphics]::FromImage($bmp)
+  $g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+  $g.DrawImage($img, 0, 0, $w, $h)
+  $enc = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object { $_.MimeType -eq 'image/jpeg' }
+  $p = New-Object System.Drawing.Imaging.EncoderParameters(1)
+  $p.Param[0] = New-Object System.Drawing.Imaging.EncoderParameter([System.Drawing.Imaging.Encoder]::Quality, [long]85)
+  $bmp.Save($Out, $enc, $p)
+} finally { $img.Dispose() }
+"""
+
+
+def bg_dir():
+    d = os.path.join(paths.config_dir(), "backgrounds")
+    try:
+        if not os.path.isdir(d):
+            os.makedirs(d)
+    except Exception:
+        logs.exception("ingame_dashboard: could not create {0}", d)
+    return d
+
+
+def bg_list():
+    """[{"name": text, "size": bytes}] of the usable picture files in the backgrounds folder."""
+    out = []
+    try:
+        d = bg_dir()
+        for n in sorted(os.listdir(d)):
+            if n.lower().endswith(_BG_EXT) and os.path.isfile(os.path.join(d, n)):
+                if not isinstance(n, type(u"")):
+                    try:
+                        n = n.decode("utf-8")
+                    except Exception:
+                        try:
+                            n = n.decode("mbcs")
+                        except Exception:
+                            continue
+                out.append({"name": n, "size": os.path.getsize(os.path.join(d, n))})
+    except Exception:
+        logs.exception("ingame_dashboard: bg_list failed")
+    return out
+
+
+def bg_find(hex_name):
+    """Full path of the picture whose UTF-8 name is the hex string (a base name inside the folder only), or None."""
+    try:
+        import binascii
+        name = binascii.unhexlify(str(hex_name)).decode("utf-8")
+        if not name or name != os.path.basename(name) or not name.lower().endswith(_BG_EXT):
+            return None
+        full = os.path.join(bg_dir(), name)
+        return full if os.path.isfile(full) else None
+    except Exception:
+        return None
+
+
+def bg_image_bytes(full, blur_pct):
+    """JPEG bytes for the game: <= 2560 px wide, smaller for a blur setting (0..100 %), cached. None when it cannot be made."""
+    try:
+        import hashlib
+        import subprocess
+        blur = max(0, min(100, int(blur_pct)))
+        w = _BG_MAX_W if blur <= 0 else max(48, int(_BG_MAX_W * (1.0 - 0.94 * blur / 100.0)))
+        st = os.stat(full)
+        key = hashlib.md5((full + "|%d|%d|%d" % (st.st_size, int(st.st_mtime), w)).encode("utf-8")).hexdigest()
+        cdir = os.path.join(paths.sub("cache"), "bg")
+        if not os.path.isdir(cdir):
+            os.makedirs(cdir)
+        out = os.path.join(cdir, key + ".jpg")
+        if not (os.path.isfile(out) and os.path.getsize(out) > 0):
+            script = os.path.join(cdir, "resize.ps1")
+            with open(script, "wb") as fh:
+                fh.write(u"\ufeff".encode("utf-8") + _BG_PS.encode("utf-8"))
+            # PowerShell gets ASCII-only paths (a Cyrillic file name does not survive the command line): the picture is copied
+            # to a plain-named temporary file first
+            import shutil
+            src = os.path.join(cdir, key + ".src" + os.path.splitext(full)[1].lower())
+            shutil.copyfile(full, src)
+            cmd = ["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script,
+                   "-In", src, "-Out", out, "-W", str(w)]
+            flags = 0x08000000 if os.name == "nt" else 0   # CREATE_NO_WINDOW
+            p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, creationflags=flags)
+            t0 = time.time()
+            while p.poll() is None and time.time() - t0 < 60:
+                time.sleep(0.1)
+            if p.poll() is None:
+                p.kill()
+                logs.warn("ingame_dashboard: the picture resize of {0} timed out", os.path.basename(full))
+                try:
+                    os.remove(src)
+                except Exception:
+                    pass
+                return None
+            try:
+                os.remove(src)
+            except Exception:
+                pass
+            if p.returncode != 0 or not os.path.isfile(out):
+                logs.warn("ingame_dashboard: the picture resize failed ({0}): {1}", p.returncode,
+                          repr((p.stderr.read() or b"")[:200]))
+        if os.path.isfile(out):
+            with open(out, "rb") as fh:
+                return fh.read()
+    except Exception:
+        logs.exception("ingame_dashboard: bg_image_bytes failed")
+    return None
 
 
 def open_external(url):
@@ -308,6 +432,28 @@ class _Handler(BaseHTTPRequestHandler):
             if rel == "kv":
                 from statcollector import ui_prefs
                 return self._send(200, ui_prefs.dump().encode("utf-8"), "application/json")
+            if rel == "bglist":
+                return self._send(200, json.dumps(bg_list(), ensure_ascii=False).encode("utf-8"), "application/json")
+            if rel == "bgopen":
+                try:
+                    os.startfile(bg_dir())
+                    return self._send(200, b"ok")
+                except Exception:
+                    return self._send(500, b"error")
+            if rel.startswith("bg/"):
+                q = self.path.split("?", 1)[1] if "?" in self.path else ""
+                blur = 0
+                for part in q.split("&"):
+                    if part.startswith("b="):
+                        try:
+                            blur = int(part[2:])
+                        except ValueError:
+                            blur = 0
+                full = bg_find(rel[3:].split(".")[0])
+                data = bg_image_bytes(full, blur) if full else None
+                if not data:
+                    return self._send(404, b"not found")
+                return self._send(200, data, "image/jpeg")
             if rel == "kvset":
                 # GET fallback of POST /kv for small values: kvset?k=<key>&v=<text>&d=1 (d=1 deletes)
                 from statcollector import ui_prefs

@@ -533,10 +533,7 @@
         bgEl.style.width = W + 'px';
       }
     } catch (eBg) { /* the column just keeps its own backgrounds */ }
-    try {          // the bottom bar of the selection sits under the page column
-      var sbEl = document.getElementById('sel-bar');
-      if (sbEl) { sbEl.style.left = m + 'px'; sbEl.style.right = 'auto'; sbEl.style.width = (cw || (W > 1320 ? 1320 : W)) + 'px'; }
-    } catch (eSb) { /* the bar stays full width */ }
+
   };  GF.watchView = function (dash) {
     if (GF.viewWatched) { return; }
     GF.viewWatched = true;
@@ -1070,10 +1067,8 @@
     '.mt-img{height:96px}',
     // Cohtml leaves <button> / <input> as display:inline (padding and height are then ignored)
     // no themes in the game (design decision): the gear, the drawer and the placeholder donation links (empty boxes: emoji) are hidden
-    '.theme-drawer,.theme-backdrop,.donate-links{display:none}',
-    // position:fixed here is laid out against a box as tall as #sc-dash that starts at the top of the view: -5vh puts the bar's bottom edge
-    // exactly on the bottom edge of the page area (measured live, 2026-10-09)
-    '#sel-bar{bottom:-5vh;background-color:rgba(12,14,24,0.92)}',
+    '.theme-drawer,.theme-backdrop{display:none}',
+    '#gf-dim{position:fixed;top:0px;left:0px;width:100%;height:100vh}',
     // a wrapped flex row stretches EVERY item to the height of the whole container in this engine (the type chips were 64 px, 30 normal)
     '.chiprow{align-items:flex-start}',
     '#theme-gear{color:#d8dce6}',

@@ -45,7 +45,7 @@ rules.forEach(r => {
 check('no var() inside shorthands, no border-color shorthand', shorthandVar.length === 0, shorthandVar.slice(0, 3).join(' | '));
 check('light/dark variable sets collected (applied inline, data-theme selectors are not re-resolved)', Object.keys(GF.themeVars.light).length > 5 && GF.themeVars.light['--bg'] && GF.themeVars.dark['--bg'] && GF.themeVars.light['--bg'] !== GF.themeVars.dark['--bg'], JSON.stringify(Object.keys(GF.themeVars.light)));
 check('no data-theme selector left in the css', css.indexOf('data-theme') < 0);
-check('theme controls and donation links hidden in the game build', /\.theme-drawer,\.theme-backdrop,\.donate-links\{display:none\}/.test(css) && !/#theme-gear[^{]*\{display:none\}/.test(css));
+check('theme controls and donation links hidden in the game build', /\.theme-drawer,\.theme-backdrop\{display:none\}/.test(css) && !/#theme-gear[^{]*\{display:none\}/.test(css) && !/\.donate-links\{display:none\}/.test(css));
 check('grid containers registered', ['kpis', 'grid2', 'grid3', 'medals', 'chipgrid'].every(k => GF.grids[k]), Object.keys(GF.grids).join());
 check('tile / cell heights replace aspect-ratio', /\.mt-img\{height:\d+px\}/.test(css) && /\.cal-cell\{height:\d+px\}/.test(css));
 
@@ -896,14 +896,14 @@ check('maps css: dot ring is a border (box-shadow is dropped), tooltip is a body
   const hc = C.chipClass('class', 'heavyTank', 'ТТ', true);
   const st = (/style="([^"]*)"/.exec(hc) || [])[1] || '';
   check('class chip: the fill is explicit inline LONGHANDS with literal values (background-color + gradient background-image), no var()',
-    /(^|;)background-color:#524638(;|$)/.test(st) && /(^|;)background-image:linear-gradient\(to top,#[0-9a-f]{6},#[0-9a-f]{6}\)/.test(st) &&
+    /(^|;)background-color:#4a4f58(;|$)/.test(st) && /(^|;)background-image:linear-gradient\(to top,#[0-9a-f]{6},#[0-9a-f]{6}\)/.test(st) &&
     !/(^|;)background:/.test(st) && !/background-(color|image):[^;]*var\(/.test(st), st);
   check('class chip: no custom property / var() in the style attribute (one more thing the engine may choke on), class icon from the class route, selected state kept',
     !/--cc|var\(/.test(st) && hc.indexOf('class="chip chip-class on"') > 0 && hc.indexOf('src="' + GCLS + 'heavyTank.png"') > 0);
   check('class chip css: the stylesheet no longer feeds a gradient through var() into background-color',
     !/\.chip-class[^{]*\{[^}]*var\(--cc/.test(css) && !/var\(--cc/.test(styles.join('\n')));
   check('class chip: every class has its own fill (AT-SPG is the blue one), an unknown class gets the plain colour and no gradient',
-    /background-color:#40404a/.test(C.chipClass('class', 'AT-SPG', 'ПТ', false)) && C.classFillStyle('zzz') === 'background-color:#5a6472' &&
+    /background-color:#35507c/.test(C.chipClass('class', 'AT-SPG', 'ПТ', false)) && C.classFillStyle('zzz') === 'background-color:#5a6472' &&
     C.classFillStyle('SPG').indexOf('background-image:linear-gradient(to top,') > 0);
   const hn = C.chipNation('nation', 'ussr', 'СССР', false);
   check('nation chip: a real <img class="chip-flag"> with the flag route (the _131x31 name is mapped to the bright client flag by the server) + the browser background variable',
@@ -988,7 +988,9 @@ check('maps css: dot ring is a border (box-shadow is dropped), tooltip is a body
     GF.THEME_STEPS.filter(s => s.risk === 'tested').map(s => s.id).join() === 'vars,bg' && GF.THEME_STEPS.length === 6);
   const D = { mode: 'dark', accent: '#8b8eac', font: 'system', style: 'square', bg: 'default', bgCustom: null, bgBlur: 0, bgBrightness: 100 };
   const P = (id, o) => GF.themeBgPlan(id, BGG[id] && BGG[id].dark ? BGG[id].dark : BGG[id], o);
-  check('theme bg: "default" paints nothing (the hangar stays visible = the current look), custom images are not supported', P('default').kind === 'hangar' && GF.themeBgPlan('custom', 'url(x)').kind === 'hangar' && GF.themeBgPlan('', '').kind === 'hangar');
+  check('theme bg: "default" paints the same dark gradient as the site (tested step bg), without a gradient string nothing; a custom picture is a plain image, without one nothing',
+    P('default').kind === 'linear' && P('default').step === 'bg' && GF.themeBgPlan('default', '').kind === 'hangar' &&
+    GF.themeBgPlan('custom', 'url("x")').kind === 'image' && GF.themeBgPlan('custom', 'url("x")').css === 'url("x")' && GF.themeBgPlan('custom', '').kind === 'hangar' && GF.themeBgPlan('', '').kind === 'hangar');
   check('theme bg: plain gradients are the tested step "bg", a flat colour too', P('midnight').kind === 'linear' && P('midnight').step === 'bg' && P('charcoal').css === BGG.charcoal &&
     P('none', { solid: '#111111' }).kind === 'solid' && P('none', { solid: '#111111' }).color === '#111111');
   check('theme bg: radial / multi-layer ones (aurora, sunset) are the UNTESTED step "bgx"', P('aurora').kind === 'complex' && P('aurora').step === 'bgx' && P('sunset').step === 'bgx' && P('aurora').css === BGG.aurora);
@@ -1063,14 +1065,14 @@ check('maps css: dot ring is a border (box-shadow is dropped), tooltip is a body
     let eff = T.effective(D, D);
     check('theme runtime: the defaults pass through effective() untouched and "system" does not exist in the game', JSON.stringify(eff) === JSON.stringify(D) && T.effective(Object.assign({}, D, { mode: 'system' }), D).mode === 'dark');
     T.noteBg(BGG.default.dark); T.commit(eff, D, X); tick(10000);
-    check('theme runtime: default theme -> no style element, no background, no marker, nothing in the store (the current look)',
-      sheetsNow().length === 0 && dash.style.backgroundImage === '' && dash.style.backgroundColor === '' && !('sc_theme_pending' in store) && !('sc_theme_game' in store) && Object.keys(T.info().applied).length === 0);
+    check('theme runtime: the default look -> only the tested dark gradient is painted, no style element, no marker, nothing in the store',
+      sheetsNow().length === 0 && dash.style.backgroundImage === BGG.default.dark && dash.style.backgroundColor === '' && !('sc_theme_pending' in store) && !('sc_theme_game' in store));
 
     // 2. the user picks a neon theme: tested bg first (no marker), then ONE untested step at a time, each with the marker written before
     T.noteBg(BGG.midnight); eff = T.effective(NEON, D); T.commit(eff, D, X);
     check('theme runtime: the vars step is the page\'s own (effective keeps accent / font / mode), the glass / neon card fill is written inline', eff.accent === '#19e6c1' && eff.font === 'mono' && document.documentElement.style._p['--card-bg'] === 'rgba(25,230,193,0.05)');
     tick(100);
-    check('theme runtime: changes are debounced (a drag of the accent bar does not rebuild the sheets per mouse move)', sheetsNow().length === 0 && dash.style.backgroundImage === '');
+    check('theme runtime: changes are debounced (a drag of the accent bar does not rebuild the sheets per mouse move)', sheetsNow().length === 0 && dash.style.backgroundImage === BGG.default.dark);
     tick(300);
     check('theme runtime: the plain gradient (tested) is painted first, with no marker of its own; no untested sheet is there yet, the first one waits for its marker pause',
       dash.style.backgroundImage === BGG.midnight && sheetsNow().length === 0 && /^shape@/.test(store.sc_theme_pending || '') && !logs.some(l => /^theme: paint .*untested/.test(l)));
@@ -1089,9 +1091,8 @@ check('maps css: dot ring is a border (box-shadow is dropped), tooltip is a body
     T.noteBg(BGG.default.dark); eff = T.effective(ROUND, D); T.commit(eff, D, { a: '#8b8eac', b: '#8bac8e' }); tick(10000);
     // shape / frame / glow are never changed at run time (they killed the client over live border-image decorations): the background
     // (paint) follows at once, the decor sheets stay as they were and a note says they come with the next F10
-    check('theme runtime: neon -> rounded at run time: the background changes at once, the decor sheets (shape / frame / glow) are DEFERRED to the next start with a note',
-      els['gf-theme-glow'] && els['gf-theme-shape'] && /10px/.test(els['gf-theme-shape'].textContent) && !/8px/.test(els['gf-theme-shape'].textContent) &&
-      dash.style.backgroundImage === '' && /F10/.test(T.info().note) && logs.some(l => /decor steps deferred/.test(l)));
+    check('theme runtime: neon -> rounded drops the glow sheet, keeps shape / frame (replaced) and paints the default gradient',
+      !els['gf-theme-glow'] && els['gf-theme-shape'] && /8px/.test(els['gf-theme-shape'].textContent) && dash.style.backgroundImage === BGG.default.dark && head.children.every(c => c.id !== 'gf-theme-glow'));
     check('theme runtime: the glass / neon card fill is taken back when the style no longer wants it', document.documentElement.style._p['--card-bg'] !== 'rgba(25,230,193,0.05)');
 
     // 4. the kill switch
@@ -1149,7 +1150,7 @@ check('maps css: dot ring is a border (box-shadow is dropped), tooltip is a body
       check('theme startup: the default look never touches gf_look', sup === 0);
       GF.look = { suppress() { return false; }, lateAdded: () => true };
       T = fresh({ sc_theme_steps_off: '' }); T.noteBg(BGG.midnight); T.commit(T.effective(NEON, D), D, X); tick(10000);
-      check('theme startup: if the late style is already on the page, the decor sheets are not applied at all (next F10)', !els['gf-theme-frame'] && !els['gf-theme-shape'] && /F10/.test(T.info().note));
+      check('theme startup: decorations are applied also when the late style is on the page (live changes are fine)', !!els['gf-theme-frame']);
       if (keep === undefined) { delete GF.look; } else { GF.look = keep; }
     }
     T = fresh({ sc_theme_steps_off: 'shape', sc_theme_pending: 'frame@1' }, { plain: true }); const il = T.info();
@@ -1184,12 +1185,12 @@ check('maps css: dot ring is a border (box-shadow is dropped), tooltip is a body
   check('theme page: the settings sections "Оформление" / "Таблицы и фильтры" exist only in the game and use the drawer\'s own nodes',
     /if\(window\.GF&&GF\.theme\)\{\s*scSettingsRegister\(\{id:"theme"/.test(dashJs) && /scSettingsRegister\(\{id:"page"/.test(dashJs) && /function themeParts\(\)/.test(dashJs) && /host\.appendChild\(p\[i\]\)/.test(dashJs));
   check('theme page: the controls that need filters / a file dialog / the conic wheel are web-only, the hue / saturation bars and presets game-only',
-    /class="wheel-wrap theme-web-only"/.test(html) && /id="theme-bg-upload"/.test(html) && /theme-web-only" id="theme-bg-upload"/.test(html) && /theme-range-row theme-web-only/.test(html) && /class="theme-gf-only"/.test(html) &&
+    /class="wheel-wrap theme-web-only"/.test(html) && /id="theme-bg-upload"/.test(html) && /theme-web-only" id="theme-bg-upload"/.test(html) && !/theme-range-row theme-web-only/.test(html) && /id="theme-bg-files"/.test(html) && /class="theme-gf-only"/.test(html) &&
     /\.theme-gf-only\{display:none\}/.test(styles.join('\n')) && css.indexOf('.theme-gf-only{display:none}') < css.indexOf('.theme-gf-only{display:block}') && css.indexOf('.theme-web-only{display:none}') > 0);
-  check('theme page: the drawer itself stays hidden in the game (its sections are moved out of it)', /\.theme-drawer,\.theme-backdrop,\.donate-links\{display:none\}/.test(css) && !/#theme-gear[^{]*\{display:none\}/.test(css));
+  check('theme page: the drawer itself stays hidden in the game (its sections are moved out of it)', /\.theme-drawer,\.theme-backdrop\{display:none\}/.test(css) && !/#theme-gear[^{]*\{display:none\}/.test(css) && !/\.donate-links\{display:none\}/.test(css));
   const gs = dashJs.slice(dashJs.indexOf('function themeGfSync(){'), dashJs.indexOf('function setAccentFromHsv')).replace(/\/\/[^\n]*/g, '');
   check('theme page: the in-game accent bars are linear-gradients only (no conic / radial / filter / shadow) and use the same HSV functions', /linear-gradient\(90deg,/.test(gs) && !/radial|conic|filter|shadow/.test(gs) && /hsvToRgb/.test(gs) && /setAccentFromHsv/.test(dashJs.slice(dashJs.indexOf('var hbar='), dashJs.indexOf('var vbar='))));
-  check('theme page: template previews and background swatches show the safe look of radial backgrounds in the game', /GF\.theme\.previewBg\(bgCss\)/.test(dashJs) && /GF\.theme\.previewBg\(BG_GRADIENTS\[id\]\)/.test(dashJs));
+  check('theme page: template previews and background swatches show the safe look of radial backgrounds in the game', /GF\.theme\.previewBg\(bgCss\)/.test(dashJs) && !/GF\.theme\.previewBg\(BG_GRADIENTS\[id\]\)/.test(dashJs));
 }
 
 // ---- gf_font.js (Wave 9 C2): the opt-in symbol font. Everything below runs against a FAKE document / store / timers - it proves the
@@ -1321,24 +1322,7 @@ check('maps css: dot ring is a border (box-shadow is dropped), tooltip is a body
   reset(); global.__scStore = undefined;
   check('font: without a store set() refuses and info() does not throw', FS.set(true).ok === false && FS.info().phase === 'off');
 
-  // 7. the dashboard's settings section
-  const ds = scripts.join('\n'), fa = ds.indexOf('function fontSecHtml'), fb = ds.indexOf('scSettingsRegister({id:"font"');
-  check('settings panel: section "font" is registered next to scale / logos', fa > 0 && fb > fa);
-  const fsb = { window: {}, esc: s => String(s), scSettingsRefresh() {}, document: {} };
-  vm.createContext(fsb);
-  vm.runInContext(ds.slice(fa, fb) + '\nthis.__f={fontSecHtml,fontSecBind};', fsb);
-  const secH = () => fsb.__f.fontSecHtml();
-  check('panel: plain browser -> a note, no switch', /только в игре/.test(secH()) && secH().indexOf('data-fontsym') < 0);
-  fsb.window.GF = { fontSym: { info: () => ({ on: false, phase: 'off' }), set() {} } };
-  fsb.GF = fsb.window.GF;
-  const ph = secH();
-  check('panel: off -> two chips (выкл. is the lit one), default text says nothing is loaded', /class="chip on" data-fontsym="0"/.test(ph) && /class="chip" data-fontsym="1"/.test(ph) && /не загружается/.test(ph), ph);
-  fsb.window.GF.fontSym.info = () => ({ on: false, phase: 'tripped', tripped: true });
-  check('panel: the tripped state explains the self-switch-off', /Выключен автоматически/.test(secH()));
-  fsb.window.GF.fontSym.info = () => ({ on: true, phase: 'ready', ready: true, stackOk: true });
-  check('panel: ready -> вкл. lit, "работает"', /class="chip on" data-fontsym="1"/.test(secH()) && /Шрифт работает/.test(secH()));
-  fsb.window.GF.fontSym.info = () => ({ on: true, phase: 'noeffect' });
-  check('panel: noeffect -> says the engine ignored the font', /не применил/.test(secH()));
+  // 7. (the dashboard's "font" settings section was removed with v0.3.115: the engine cannot load a web font, nothing to offer)
 
   global.document = saved.doc; global.__scStore = saved.st; global.__SC_BASE = saved.base; global.setTimeout = saved.to; global.__scLog = saved.log; global.scSettingsRefresh = saved.ref;
   if (saved.doc === undefined) delete global.document; if (saved.st === undefined) delete global.__scStore; if (saved.base === undefined) delete global.__SC_BASE; if (saved.ref === undefined) delete global.scSettingsRefresh; if (saved.log === undefined) delete global.__scLog;

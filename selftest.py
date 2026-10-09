@@ -2594,6 +2594,26 @@ def main():
                 (["https://kttc.ru/"], "a list"), (b"https://kttc.ru/x\x00", "NUL"))
         for u_, why in _bad:
             check("ingame_dashboard: open refuses " + why, _ok(u_) is None, repr(u_)[:60])
+        check("ingame_dashboard: the support sites (github / boosty / patreon / telegram / vk) are on the open allowlist",
+              all(_ok(x) for x in ("https://github.com/Maxastish/wot-stat-collector", "https://boosty.to/x", "https://www.patreon.com/x",
+                                    "https://t.me/x", "https://vk.com/x")))
+        # the user's background pictures: listing, hex names (a non-ASCII URL kills the game client), no path tricks
+        import binascii as _bx
+        _bgd = ingame_dashboard.bg_dir()
+        _nm = u"\u0422\u0435\u0441\u0442 \u0444\u043e\u043d.jpg"
+        with open(os.path.join(_bgd, _nm), "wb") as _fh:
+            _fh.write(b"\xff\xd8\xff\xd9")
+        with open(os.path.join(_bgd, "notes.txt"), "wb") as _fh:
+            _fh.write(b"x")
+        _lst = ingame_dashboard.bg_list()
+        check("ingame_dashboard: the backgrounds folder lists only picture files, names as text", [e["name"] for e in _lst] == [_nm], _lst)
+        _hx = _bx.hexlify(_nm.encode("utf-8")).decode("ascii")
+        check("ingame_dashboard: a picture is found by the hex of its UTF-8 name", ingame_dashboard.bg_find(_hx) == os.path.join(_bgd, _nm))
+        check("ingame_dashboard: bg_find refuses a path, another extension and a missing file",
+              ingame_dashboard.bg_find(_bx.hexlify(b"../x.jpg").decode("ascii")) is None
+              and ingame_dashboard.bg_find(_bx.hexlify(b"notes.txt").decode("ascii")) is None
+              and ingame_dashboard.bg_find(_bx.hexlify(b"missing.jpg").decode("ascii")) is None and ingame_dashboard.bg_find("zz") is None)
+        os.remove(os.path.join(_bgd, _nm)); os.remove(os.path.join(_bgd, "notes.txt"))
         _started = []
         _orig_launch = ingame_dashboard._launch_url
         ingame_dashboard._launch_url = lambda u_: _started.append(u_) or True

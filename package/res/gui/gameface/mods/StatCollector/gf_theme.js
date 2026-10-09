@@ -84,7 +84,9 @@
   GF.themeBgPlan = function (id, css, o) {
     o = o || {};
     var off = o.off || {}, hangar = { kind: 'hangar' };
-    if (!id || id === 'default' || id === 'custom') { return hangar; }
+    if (!id) { return hangar; }
+    // a picture of the user's own (the dashboard hands over url("...") of the mod's /bg route): a plain background-image
+    if (id === 'custom') { return (/^url\(/.test(String(css || '')) && !off.bg) ? { kind: 'image', css: String(css), step: 'bg' } : hangar; }
     if (id === 'none') { return off.bg ? hangar : { kind: 'solid', color: o.solid || '#111111', step: 'bg' }; }
     css = String(css || '');
     if (!/gradient\(/.test(css)) { return hangar; }
@@ -241,12 +243,27 @@
   function paint(plan) {
     var d = el('gf-colbg') || el('sc-dash');
     if (!d) { return; }
-    d.style.backgroundImage = (plan.kind === 'linear' || plan.kind === 'complex') ? plan.css : '';
+    d.style.backgroundImage = (plan.kind === 'linear' || plan.kind === 'complex' || plan.kind === 'image') ? plan.css : '';
     d.style.backgroundColor = plan.kind === 'solid' ? plan.color : '';
     try {
       var dash = el('sc-dash');
       if (dash && dash.classList) { if (plan.kind === 'hangar') { dash.classList.remove('gf-themed'); } else { dash.classList.add('gf-themed'); } }
     } catch (eC) { /* cosmetic */ }
+  }
+  // brightness of the background without a filter: a translucent black (or white) layer between the backdrop and the page
+  function setDim(b) {
+    try {
+      var e = el('gf-dim'), dash = el('sc-dash');
+      b = (b > 0 ? b : 100) / 100;
+      if (b > 0.995 && b < 1.005) { if (e) { e.style.backgroundColor = 'rgba(0,0,0,0)'; } return; }
+      if (!e) {
+        if (!dash || !dash.parentNode) { return; }
+        e = document.createElement('div'); e.id = 'gf-dim';
+        dash.parentNode.insertBefore(e, dash);
+      }
+      e.style.backgroundColor = b < 1 ? 'rgba(0,0,0,' + (Math.round((1 - b) * 100) / 100) + ')'
+        : 'rgba(255,255,255,' + (Math.round(Math.min(0.3, (b - 1) * 0.5) * 100) / 100) + ')';
+    } catch (eD) { /* cosmetic */ }
   }
   function resetCardBg() {
     var rs = document.documentElement.style, mode = S.cur && S.cur.T && S.cur.T.mode === 'light' ? 'light' : 'dark', v = varOf('--card-bg', mode);
@@ -328,7 +345,7 @@
   // shape / frame / glow are changed only while the page starts (before gf_look.js's late style exists, which it then leaves out);
   // at run time they wait for the next F10 - changing them over live decorations killed the client (see GF.look)
   function decorLocked() {
-    try { return S.chains > 0 || !!(GF.look && GF.look.lateAdded && GF.look.lateAdded()); } catch (e) { return true; }
+    return false;      // the radius / frame / shadow crash of 2026-10-09 was the non-ASCII store URL: live changes are fine
   }
   function isDecor(a) { return a.action === 'shape' || a.action === 'frame' || a.action === 'glow'; }
   function schedule(delay) {
@@ -390,8 +407,9 @@
       for (k in THEME) { if (Object.prototype.hasOwnProperty.call(THEME, k)) { r[k] = THEME[k]; } }
       if (S.off.vars) { r.mode = D.mode; r.accent = D.accent; r.font = D.font; }
       if (r.mode !== 'light') { r.mode = 'dark'; }    // no "system" in the game: matchMedia does not exist
-      if (r.bg === 'custom') { r.bg = 'default'; }
-      r.bgCustom = null; r.bgBlur = 0; r.bgBrightness = 100;
+      // the user's picture lives in the mod's backgrounds folder ("gf:<file name>"); an uploaded data URL cannot exist in the game
+      if (r.bg === 'custom' && !(typeof r.bgCustom === 'string' && r.bgCustom.indexOf('gf:') === 0)) { r.bg = 'default'; r.bgCustom = null; }
+      if (r.bg !== 'custom') { r.bgCustom = null; }
       if (!S.varsMarked) {
         S.varsMarked = true;
         if (!S.off.vars && (r.mode !== D.mode || r.accent !== D.accent || r.font !== D.font)) {
@@ -408,7 +426,8 @@
       try {
         ensure();
         S.cur = { T: T, D: D, X: X };
-        if (S.master === 'off') { restoreAll(); return; }
+        if (S.master === 'off') { restoreAll(); setDim(100); return; }
+        setDim(T.bgBrightness);
         var rs = document.documentElement.style, mode = T.mode === 'light' ? 'light' : 'dark';
         var cb = S.off.vars ? null : GF.themeCardBg(T.style, mode, hexRgb(T.accent));
         if (cb) { rs.setProperty('--card-bg', cb); S.cardBgSet = true; } else if (S.cardBgSet) { resetCardBg(); }

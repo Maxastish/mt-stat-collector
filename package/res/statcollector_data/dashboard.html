@@ -79,13 +79,11 @@
   header{align-items:center}
   header .hdr-right{flex:1 1 auto;display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end}
   header .hdr-right>*{margin-left:10px}
-  /* the bottom bar: what the current filters select (count + top 3 tanks); the page keeps room for it below the content */
-  #sel-bar{display:none;position:fixed;left:0;right:0;bottom:0;z-index:50;padding:8px 20px;font-size:13px;
-    background-color:var(--bg);border-top:1px solid var(--line);color:var(--fg)}
-  #sel-bar .sb-in{max-width:1320px;margin:0 auto}
-  #sel-bar b{font-weight:600}
-  #sel-bar .sb-sep{color:var(--muted);margin:0 8px}
-  main{padding-bottom:52px}
+  /* the selection strip: what the current filters select (count, wins, top 3 tanks) - an ordinary block of the Бои page, under the
+     filters; it scrolls with the page */
+  .sel-bar{padding:9px 14px;margin-top:12px;font-size:13px;background-color:var(--card-bg);border:1px solid var(--line);color:var(--fg)}
+  .sel-bar b{font-weight:600}
+  .sel-bar .sb-sep{color:var(--muted);margin:0 8px}
   /* account switcher: chips (2+ accounts) or just the name (one) - flex divs and buttons, margins instead of gap */
   .acc-switch{display:flex;flex-wrap:wrap;align-items:center}
   .acc-switch .acc-label{color:var(--muted);font-size:12px;font-family:var(--font-head);margin-right:8px}
@@ -727,7 +725,6 @@
     <button type="button" class="gear-btn" id="theme-gear" title="Настройки и оформление">⚙</button>
   </div>
 </header>
-<div id="sel-bar"></div>
 <nav id="nav">
   <button data-tab="battles" class="active">Бои</button>
   <button data-tab="summary">Сводка</button>
@@ -811,15 +808,22 @@
           style="background:radial-gradient(circle at 80% 0%,rgba(226,166,79,.5),transparent 60%),linear-gradient(160deg,#241218,#14100f)" title="Закат"></button>
         <button type="button" class="theme-swatch theme-swatch-none" data-bg="none" title="Без градиента">—</button>
       </div>
-      <div class="theme-gf-only theme-bar-label" id="theme-bg-note"></div>
+      <div class="theme-gf-only" id="theme-bg-files-wrap">
+        <span class="theme-bar-label">Свои изображения: файлы из папки backgrounds</span>
+        <div class="theme-mode-row" id="theme-bg-files"></div>
+        <div class="theme-mode-row">
+          <button type="button" class="chip" id="theme-bg-folder">Открыть папку</button>
+          <button type="button" class="chip" id="theme-bg-refresh">Обновить список</button>
+        </div>
+      </div>
       <input type="file" id="theme-bg-file" accept="image/*" style="display:none">
       <button type="button" class="btn ghost theme-upload-btn theme-web-only" id="theme-bg-upload">Своё изображение…</button>
-      <button type="button" class="btn ghost theme-upload-btn theme-web-only" id="theme-bg-clear-custom" style="display:none">Убрать своё изображение</button>
-      <div class="theme-range-row theme-web-only">
+      <button type="button" class="btn ghost theme-upload-btn" id="theme-bg-clear-custom" style="display:none">Убрать своё изображение</button>
+      <div class="theme-range-row">
         <label><span>Размытие фона</span><span id="theme-blur-val">0%</span></label>
         <input type="range" id="theme-blur" min="0" max="100" step="5" value="0">
       </div>
-      <div class="theme-range-row theme-web-only">
+      <div class="theme-range-row">
         <label><span>Яркость</span><span id="theme-brightness-val">100%</span></label>
         <input type="range" id="theme-brightness" min="40" max="160" step="5" value="100">
       </div>
@@ -1223,6 +1227,14 @@ function renderTemplateGrid(){
   }).join("");
 }
 
+// the game: a picture of the user's backgrounds folder is requested from the mod as /bg/<hex of the UTF-8 file name>.jpg?b=<blur %>
+// (the mod makes a screen-sized JPEG of it; a non-ASCII URL would kill the game client, hence the hex)
+function utf8Hex(s){
+  var u=unescape(encodeURIComponent(String(s))),o="",i,h;
+  for(i=0;i<u.length;i++){h=u.charCodeAt(i).toString(16);o+=(h.length<2?"0":"")+h;}
+  return o;
+}
+function gfBgUrl(name,blur){return (window.__SC_BASE||"")+"bg/"+utf8Hex(name)+".jpg?b="+(Math.round(+blur||0));}
 function applyTheme(){
   // In the game (gf_theme.js) GF.theme.effective() returns what may be applied of the saved THEME: the defaults
   // while the theme is switched off or nothing was chosen, steps that are switched off fall back to their defaults. In a browser T is THEME.
@@ -1256,7 +1268,8 @@ function applyTheme(){
   var bgLayer = document.getElementById("bg-layer");
   if(bgLayer){
     if(T.bg === "custom" && T.bgCustom){
-      bgLayer.style.backgroundImage = 'url("'+T.bgCustom+'")';
+      if(String(T.bgCustom).indexOf("gf:")===0)bgLayer.style.backgroundImage = window.GF ? 'url("'+gfBgUrl(String(T.bgCustom).slice(3),T.bgBlur)+'")' : "";
+      else bgLayer.style.backgroundImage = 'url("'+T.bgCustom+'")';
     } else if(T.bg === "default" || !BG_GRADIENTS[T.bg]){
       bgLayer.style.backgroundImage = BG_GRADIENTS.default[mode] || BG_GRADIENTS.default.dark;
     } else {
@@ -1353,17 +1366,9 @@ function themeGfSync(){
     for(i=0;i<sw.length;i++)sw[i].classList.toggle("sel",sw[i].getAttribute("data-accent")===String(THEME.accent).toLowerCase());
   }
   if(!THEME_SW_FIXED){
-    // the background swatches of the page carry radial gradients (inline): the visible panel shows the safe look of those
     THEME_SW_FIXED=true;
-    var bgs=document.querySelectorAll("#theme-bg-row .theme-swatch"),k,id,css;
-    for(k=0;k<bgs.length;k++){
-      id=bgs[k].getAttribute("data-bg");
-      if(id==="none")continue;
-      css=id==="default"?"linear-gradient(135deg,#3a4656,#1c232c)":GF.theme.previewBg(BG_GRADIENTS[id]);
-      bgs[k].setAttribute("style","background-image:"+css+";");
-    }
-    var note=document.getElementById("theme-bg-note");
-    if(note)note.textContent="Первый образец - ангар: страница остаётся такой, как раньше, вокруг неё виден ангар. «Аврора» и «Закат» - радиальные градиенты, в игре они ещё не проверялись (шаг «Фон: радиальные градиенты» можно отключить в этом же окне ниже).";
+    var note=null;
+    if(false)note.textContent="Первый образец - ангар: страница остаётся такой, как раньше, вокруг неё виден ангар. «Аврора» и «Закат» - радиальные градиенты, в игре они ещё не проверялись (шаг «Фон: радиальные градиенты» можно отключить в этом же окне ниже).";
   }
 }
 
@@ -1448,6 +1453,47 @@ function socialLinksRender(){
 }
 // ---- end social logos ----
 
+function bgDownscale(file,cb){
+  var url=null,img=new Image();
+  try{url=URL.createObjectURL(file);}catch(e){cb(null);return;}
+  img.onload=function(){
+    try{
+      var w=img.naturalWidth,h=img.naturalHeight,k=Math.min(1,2560/w);
+      var c=document.createElement("canvas");c.width=Math.max(1,Math.round(w*k));c.height=Math.max(1,Math.round(h*k));
+      c.getContext("2d").drawImage(img,0,0,c.width,c.height);
+      var q=0.86,d=c.toDataURL("image/jpeg",q);
+      while(d.length>3.2*1024*1024&&q>0.4){q-=0.1;d=c.toDataURL("image/jpeg",q);}
+      URL.revokeObjectURL(url);cb(d);
+    }catch(e2){cb(null);}
+  };
+  img.onerror=function(){try{URL.revokeObjectURL(url);}catch(e3){}cb(null);};
+  img.src=url;
+}
+// the game: the picture files of the backgrounds folder as buttons (a click makes one the background)
+var BGF_AT=0;
+function bgFilesLoad(force){
+  var box=document.getElementById("theme-bg-files");
+  if(!box||!window.GF)return;
+  if(!force&&Date.now()-BGF_AT<4000)return;
+  BGF_AT=Date.now();
+  var x=new XMLHttpRequest();
+  x.open("GET",(window.__SC_BASE||"")+"bglist",true);
+  x.onreadystatechange=function(){
+    if(x.readyState!==4)return;
+    var list=[];try{list=JSON.parse(x.responseText||"[]");}catch(e){list=[];}
+    if(!list.length){box.innerHTML='<span class="muted">В папке пока нет изображений (jpg, png, webp, bmp, gif).</span>';return;}
+    box.innerHTML=list.map(function(f,i){
+      var on=THEME.bg==="custom"&&THEME.bgCustom==="gf:"+f.name;
+      return '<button type="button" class="chip'+(on?" on":"")+'" data-bgf="'+i+'">'+esc(f.name)+'</button>';
+    }).join("");
+    var bs=box.querySelectorAll("[data-bgf]"),i;
+    for(i=0;i<bs.length;i++)bs[i].onclick=function(){
+      var f=list[+this.getAttribute("data-bgf")];if(!f)return;
+      THEME.bg="custom";THEME.bgCustom="gf:"+f.name;saveTheme();applyTheme();bgFilesLoad(true);
+    };
+  };
+  x.send();
+}
 function bindThemeDrawer(){
   var gear=document.getElementById("theme-gear"), drawer=document.getElementById("theme-drawer"),
       backdrop=document.getElementById("theme-backdrop"), closeBtn=document.getElementById("theme-close");
@@ -1520,14 +1566,19 @@ function bindThemeDrawer(){
     upload.onclick=function(){fileInput.click();};
     fileInput.onchange=function(){
       var f=this.files&&this.files[0]; if(!f)return;
-      // kept local (localStorage) only, never sent anywhere - a big image
-      // can blow the ~5-10MB localStorage quota, so keep a soft cap.
-      if(f.size>4*1024*1024){alert("Файл слишком большой (максимум ~4МБ)"); return;}
-      var reader=new FileReader();
-      reader.onload=function(){THEME.bgCustom=reader.result; THEME.bg="custom"; saveTheme(); applyTheme();};
-      reader.readAsDataURL(f);
+      // kept local (localStorage) only, never sent anywhere. A photo of 9-15 MB would blow the ~5 MB localStorage quota, so it is
+      // scaled down here (at most 2560 px wide, JPEG) - the background never needs more, and any file size is accepted
+      var inp=this;
+      bgDownscale(f,function(url){
+        inp.value="";
+        if(!url){alert("Не удалось прочитать это изображение");return;}
+        THEME.bgCustom=url; THEME.bg="custom"; saveTheme(); applyTheme();
+      });
     };
   }
+  var bgFolder=document.getElementById("theme-bg-folder"),bgRefresh=document.getElementById("theme-bg-refresh");
+  if(bgFolder)bgFolder.onclick=function(){var x=new XMLHttpRequest();x.open("GET",(window.__SC_BASE||"")+"bgopen",true);x.send();};
+  if(bgRefresh)bgRefresh.onclick=function(){bgFilesLoad(true);};
   var clearCustom=document.getElementById("theme-bg-clear-custom");
   if(clearCustom)clearCustom.onclick=function(){THEME.bgCustom=null; THEME.bg="default"; saveTheme(); applyTheme();};
 
@@ -1864,14 +1915,7 @@ function scaleSecHtml(){
   if(!G)return '<div class="set-note">В браузере размер страницы меняется масштабом самого браузера (Ctrl и колесо мыши, Ctrl +, Ctrl −).</div>';
   var inf=G.info(),h='<div class="set-row">',i,ch=GF.SCALE_CHOICES;
   for(i=0;i<ch.length;i++)h+='<button type="button" class="chip'+(inf.setting===ch[i].id?' on':'')+'" data-scale="'+ch[i].id+'">'+ch[i].label+'</button>';
-  h+='<button type="button" class="chip'+(inf.setting==="off"?' on':'')+'" data-scale="off">выкл.</button></div>';
-  var f=Math.round(inf.k*100)/100;
-  h+='<div class="set-note">'+(inf.on?'Сейчас: масштаб ×'+f+' (экран '+inf.w+'×'+inf.h+', колонка страницы '+inf.col.colW+' px'
-      +(inf.gameScale?', масштаб интерфейса игры ×'+(Math.round(inf.gameScale*100)/100):'')+').':
-      'Сейчас: масштабирование выключено, страница в фиксированных пикселях (экран '+inf.w+'×'+inf.h+').')+'</div>';
-  h+='<div class="set-note">авто и 100 % = высота экрана / 1080 (экран 1920×1080 даёт ×1, 2560×1440 даёт ×1,33, 3840×2160 даёт ×2); 125 % и 150 % '
-    +'крупнее этого. Колонка страницы не шире 1320 условных пикселей и не шире 92 % экрана. «выкл.» - как раньше, вступает в силу '
-    +'после повторного открытия (F10).</div>';
+  h+='</div>';
   return h;
 }
 function scaleSecBind(root){
@@ -1890,11 +1934,8 @@ function scaleSecBind(root){
 scSettingsRegister({id:"scale",title:"Масштаб",html:scaleSecHtml,bind:scaleSecBind});
 // section "Логотипы" (B2): look of the five social buttons in the page header; the click handling is the delegated listener
 // logoStyleBind, so only the markup is needed here. The in-game page hides the header buttons (the mod opens only kttc.ru / tanki.su).
-scSettingsRegister({id:"logos",title:"Логотипы соцсетей",
-  html:function(){
-    if(window.GF)return '<div class="set-note">В игре кнопки соцсетей скрыты (мод открывает во внешнем браузере только kttc.ru и tanki.su). Вид логотипов (Ч/Б, моно, цвета) настраивается на странице статистики в браузере.</div>';
-    return logoStyleControlHtml()+'<div class="set-note">Ч/Б - белые, моно - в цвет кнопок, цвета - оригинальные цвета сервисов.</div>';
-  },
+scSettingsRegister({id:"logos",title:"Кнопки поддержки",
+  html:function(){return logoStyleControlHtml();},
   bind:function(){logoStyleBind();}});
 // sections "Оформление" and "Таблицы и фильтры" (C1, the game only): the controls are the theme drawer's own (templates, mode, accent,
 // font, card style, background; the two switches of the drawer's bottom) - the drawer is hidden in the game, so its sections are MOVED
@@ -1916,7 +1957,7 @@ function themeParts(){
   return THEME_PARTS;
 }
 var THEME_TAB="tpl";
-var THEME_TABS=[["tpl","Шаблоны"],["color","Цвет и шрифт"],["style","Стиль карточек"],["bg","Фон"],["steps","Что применяется"]];
+var THEME_TABS=[["tpl","Шаблоны"],["color","Цвет и шрифт"],["style","Стиль карточек"],["bg","Фон"]];
 function themeHostFill(root,key){
   var host=root.querySelector("[data-theme-host]"),p=themeParts()[key],i,g;
   if(!host)return;
@@ -1926,30 +1967,16 @@ function themeHostFill(root,key){
     p[i].style.display=(!g||g===THEME_TAB)?"":"none";      // the section is a row of tabs: one group of controls at a time keeps the panel short
   }
   syncThemeUI();
+  if(THEME_TAB==="bg")bgFilesLoad(true);
   setTimeout(syncThemeUI,80);          // the game lays out a couple of frames late: the bars' widths
   setTimeout(syncThemeUI,300);
 }
 function themeSecHtml(){
-  var G=GF.theme,inf=G.info(),on=inf.master==="on",h='<div class="set-row">'+
-    '<button type="button" class="chip'+(on?' on':'')+'" data-tmaster="on">Включено</button>'+
-    '<button type="button" class="chip'+(on?'':' on')+'" data-tmaster="off">Выключено (как раньше)</button></div>';
-  if(inf.note)h+='<div class="set-note" style="color:var(--lose)">'+esc(inf.note)+'</div>';
-  if(!on){
-    return h+'<div class="set-note">Оформление выключено: страница выглядит как в прежних версиях. Это же можно сделать вручную: в файле настроек мода '+
-      'ключ sc_theme_game = "off".</div>';
-  }
-  h+='<div class="set-note">Пока вы ничего не выбрали, страница выглядит как раньше. Выбранное применяется по одному пункту с паузами; если клиент '+
-    'закроется во время применения, при следующем запуске этот пункт будет отключён автоматически.</div>';
-  h+='<div class="set-row" style="margin-top:8px">'+THEME_TABS.map(function(t){
+  var G=GF.theme,inf=G.info(),on=inf.master==="on",h='';
+  if(!on)return '<div class="set-row"><button type="button" class="chip" data-tmaster="on">Включить оформление</button></div>';
+  h+='<div class="set-row">'+THEME_TABS.map(function(t){
     return '<button type="button" class="chip'+(THEME_TAB===t[0]?' on':'')+'" data-ttab="'+t[0]+'">'+esc(t[1])+'</button>';
   }).join("")+'</div>';
-  if(THEME_TAB==="steps"){
-    inf.steps.forEach(function(s){
-      h+='<div class="set-row"><button type="button" class="chip'+(s.on?' on':'')+'" data-tstep="'+s.id+'">'+(s.on?'вкл.':'выкл.')+'</button>'+
-        '<div class="set-note" style="margin-top:0">'+esc(s.name)+' - '+(s.risk==="tested"?'проверено в игре':'экспериментально, в игре ещё не проверялось')+'</div></div>';
-    });
-    h+='<div class="set-note">Каждый пункт можно выключить отдельно: он тогда не применяется, остальное работает.</div>';
-  }
   return h+'<div data-theme-host="1"></div>';
 }
 function themeSecBind(root){
@@ -2014,7 +2041,7 @@ function fontSecBind(root){
     };
   }
 }
-scSettingsRegister({id:"font",title:"Шрифт для символов",html:fontSecHtml,bind:fontSecBind});
+// (no "font" section: the game engine cannot load a web font, so there is nothing to offer - gf_font.js stays blocked)
 // ---- end settings panel ----
 // ---- configurable columns (in-place editor) -----------------------------------------------------------------
 // ONE shared "show / hide + reorder" machinery for every place that lists fields (a table's columns, a block row's
@@ -2524,14 +2551,15 @@ function classRu(c){return {lightTank:"ЛТ",mediumTank:"СТ",heavyTank:"ТТ",
 // ПТ blue, САУ brown. Dark fills, not text colours (always with normal text),
 // with the same faint vertical gradient the game uses: a bit darker at the
 // bottom, a bit lighter at the top - see classFill().
-var CLASS_COLOR={lightTank:"#524638",mediumTank:"#524638",heavyTank:"#524638","AT-SPG":"#40404a",SPG:"#524638"};
+// class chip colours (2026-10-09): LT / MT / HT neutral grey, AT bluer, SPG keeps the brown; each fill has a weak gradient, lighter on top (classFill)
+var CLASS_COLOR={lightTank:"#4a4f58",mediumTank:"#4a4f58",heavyTank:"#4a4f58","AT-SPG":"#35507c",SPG:"#524638"};
 function shadeHex(hex,f){
   var c=hexToRgb(hex);if(!c)return hex;
   return rgbToHex(c.r*f,c.g*f,c.b*f);
 }
 function classFill(cls){
   var col=CLASS_COLOR[cls];if(!col)return "";
-  return "linear-gradient(to top,"+shadeHex(col,0.86)+","+shadeHex(col,1.14)+")";
+  return "linear-gradient(to top,"+shadeHex(col,0.88)+","+shadeHex(col,1.12)+")";
 }
 // real in-game class icons (same shapes as the minimap markers), same CDN
 // already used for map thumbnails - confirmed these paths exist and match
@@ -4012,11 +4040,13 @@ var BATTLES_LIMIT_KEY="statcollector_battles_limit_v1";
 function loadBattlesLimit(){
   try{
     var v=localStorage.getItem(BATTLES_LIMIT_KEY);
-    if(v===null)return 50;
+    // 25 rows in the game (a long list made scrolling there heavy), 50 in a browser
+    var dflt=window.GF?25:50;
+    if(v===null)return dflt;
     if(v==="all")return null;
     var n=parseInt(v,10);
-    return (n>0)?n:50;
-  }catch(e){return 50;}
+    return (n>0)?n:dflt;
+  }catch(e){return window.GF?25:50;}
 }
 function saveBattlesLimit(v){
   try{localStorage.setItem(BATTLES_LIMIT_KEY, v==null?"all":String(v));}catch(e){}
@@ -4197,7 +4227,6 @@ function render(){
   else if(TAB==="summary")renderSummary(m);
   else if(TAB==="maps")renderMaps(m);
   else renderPlayers(m);
-  if(TAB!=="battles")selBarSync();
 }
 
 /* ---------- миникарта / хитмапы ---------- */
@@ -4894,11 +4923,8 @@ function battlesShownSlice(list){
   }
   return BATTLES_LIMIT?list.slice(0,BATTLES_LIMIT):list;
 }
-// the bottom bar: what the filters select - the count, the share of wins and the three most played tanks of the selection
-function selBarSync(list){
-  var el=document.getElementById("sel-bar"); if(!el)return;
-  if(TAB!=="battles"&&TAB!=="maps"){el.style.display="none";return;}
-  list=list||battlesFilteredSorted();
+// the selection strip: what the filters select - the count, the share of wins and the three most played tanks of the selection
+function selBarHtml(list){
   var n=list.length,wins=0,by={},i,b,k;
   for(i=0;i<n;i++){
     b=list[i]; if(b.result==="win")wins++;
@@ -4906,15 +4932,14 @@ function selBarSync(list){
     var o=by[k]||(by[k]={n:0,w:0,name:k}); o.n++; if(b.result==="win")o.w++;
   }
   var top=Object.keys(by).map(function(x){return by[x];}).sort(function(a,b2){return b2.n-a.n||b2.w-a.w;}).slice(0,3);
-  var h='<div class="sb-in">В выборке: <b>'+n+'</b> '+ruBattlesWord(n);
+  var h='<div class="sel-bar">В выборке: <b>'+n+'</b> '+ruBattlesWord(n);
   if(n)h+='<span class="sb-sep">·</span>побед <b>'+Math.round(wins*100/n)+'%</b>';
   if(top.length){
     h+='<span class="sb-sep">·</span>Топ-3 танка: '+top.map(function(t){
       return '<b>'+esc(t.name)+'</b> '+t.n+' '+ruBattlesWord(t.n)+' ('+Math.round(t.w*100/t.n)+'%)';
     }).join('<span class="sb-sep">·</span>');
   }
-  el.innerHTML=h+'</div>';
-  el.style.display="block";
+  return h+'</div>';
 }
 function renderBattles(root){
   var list=battlesFilteredSorted();
@@ -4923,16 +4948,15 @@ function renderBattles(root){
     // the shell (filter bar, "показывать N" bar) stays; the KPI tiles and the table are the parts
     filtersBarSync();
     battlesLimitSync(list.length,shown.length);
-    viewPart("bt-kpis",battlesSummaryKpis(list));
+    viewPart("bt-kpis",selBarHtml(list)+battlesSummaryKpis(list));
     renderBattlesTable(shown);
   }else{
-    root.innerHTML=filtersBar()+'<div id="bt-kpis">'+battlesSummaryKpis(list)+'</div>'+battlesListHtml(list,shown);
+    root.innerHTML=filtersBar()+'<div id="bt-kpis">'+selBarHtml(list)+battlesSummaryKpis(list)+'</div>'+battlesListHtml(list,shown);
     viewMark("battles");
     bindFilters(render);
     bindBattlesList(shown);
   }
   document.getElementById("f-count").textContent="В выборке: "+list.length+" из "+IDX.length;
-  selBarSync(list);
 }
 // "показывать N" bar + the (initially empty) table card - used verbatim by
 // the Бои and Карты tabs; bindBattlesList() fills the table in afterwards.
