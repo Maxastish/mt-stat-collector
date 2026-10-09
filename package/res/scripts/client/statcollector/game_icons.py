@@ -31,6 +31,8 @@ ICONS = {
     # Lesta's internal name for bonds ("Боны") is "crystal"
     "bonds": "gui/maps/icons/library/crystal_80x80.png",
     "gold": "gui/maps/icons/library/gold_icon_80x80.png",
+    # the battle-type icon of Натиск (Comp7): the tile of its rating points
+    "comp7": "gui/maps/icons/battleTypes/64x64/comp7.png",
 }
 
 _PACKAGES = ("gui-part1.pkg", "gui-part2.pkg")

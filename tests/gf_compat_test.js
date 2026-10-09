@@ -469,45 +469,45 @@ check('class icon size is ONE variable used in longhands', /\.cls-icon\{[^}]*wid
   const store = (() => { const m = {}; return { m, getItem: k => (k in m ? m[k] : null), setItem: (k, v) => { m[k] = String(v); }, removeItem: k => { delete m[k]; } }; })();
   const sb = { esc: s => String(s), localStorage: store, TAB: 'summary', OPEN_BATTLE_ID: null, OPEN_PLAYER_ID: null, rendered: 0, render() { sb.rendered++; } };
   vm.createContext(sb);
-  const lists = ['SUM_BLOCKS', 'SUM_ACCT_TILES', 'SUM_SEL_TILES', 'SUM_MARK_TILES', 'SUM_BUCKET_COLS'];
+  const lists = ['SUM_BLOCKS', 'SUM_ACCT_TILES', 'SUM_BUCKET_COLS'];
   const src = big.slice(ca, cb) + lists.map(grabVar).join('') + grabFn('sumDefs') + grabFn('sumChanged') + grabFn('sumRows') + grabFn('sumHead') +
-    lists.map((l, i) => 'ccRegister(' + JSON.stringify(['sum_blocks', 'sum_acct', 'sum_sel', 'sum_marks', 'sum_bucket'][i]) + ',sumDefs(' + l + '),sumChanged);').join('') +
-    '\nthis.__s={SUM_BLOCKS,SUM_ACCT_TILES,SUM_SEL_TILES,SUM_MARK_TILES,SUM_BUCKET_COLS,sumRows,sumHead,ccVisible,ccSetShown,ccMove,ccReset,ccIsDefault,ccGearHtml};';
+    lists.map((l, i) => 'ccRegister(' + JSON.stringify(['sum_blocks', 'sum_acct', 'sum_bucket'][i]) + ',sumDefs(' + l + '),sumChanged);').join('') +
+    '\nthis.__s={SUM_BLOCKS,SUM_ACCT_TILES,SUM_BUCKET_COLS,sumRows,sumHead,ccVisible,ccSetShown,ccMove,ccReset,ccIsDefault,ccGearHtml};';
   let Z = null; try { vm.runInContext(src, sb); Z = sb.__s; } catch (e) { check('summary gear source loads', false, String(e)); }
   if (Z) {
     const J = x => JSON.stringify(x);
     const half = {}; Z.SUM_BLOCKS.forEach(b => { if (b.half) half[b.id] = true; });
     const ids = a => a.map(d => d.id);
     check('summary gear: every list has unique ids', lists.every(l => { const a = ids(Z[l]); return new Set(a).size === a.length && a.length > 0; }));
-    check('summary gear: default order = the old page (account, filters, selection, marks, tables, hours, awards)',
-      J(Z.ccVisible('sum_blocks')) === J(ids(Z.SUM_BLOCKS)) && ids(Z.SUM_BLOCKS).join() === 'account,filters,selection,marks,byMap,byTier,byClass,byMode,byTank,byServer,byWeekday,hours,iKilled,killedMe,awards');
-    check('summary gear: default rows reproduce the old grids (pairs map+tier, class+mode, server+weekday, killed+killedMe)',
-      J(Z.sumRows(Z.ccVisible('sum_blocks'), half)) === '[["account"],["filters"],["selection"],["marks"],["byMap","byTier"],["byClass","byMode"],["byTank"],["byServer","byWeekday"],["hours"],["iKilled","killedMe"],["awards"]]',
+    check('summary gear: default order = the chart on top, then account, filters, tables, server / weekday, killed, awards (no selection / marks / by-map blocks)',
+      J(Z.ccVisible('sum_blocks')) === J(ids(Z.SUM_BLOCKS)) && ids(Z.SUM_BLOCKS).join() === 'hours,account,filters,byTier,byClass,byServer,byWeekday,byMode,byTank,iKilled,killedMe,awards');
+    check('summary gear: default rows (pairs tier+class, server+weekday, the full-width mode and tank tables, killed+killedMe)',
+      J(Z.sumRows(Z.ccVisible('sum_blocks'), half)) === '[["hours"],["account"],["filters"],["byTier","byClass"],["byServer","byWeekday"],["byMode"],["byTank"],["iKilled","killedMe"],["awards"]]',
       J(Z.sumRows(Z.ccVisible('sum_blocks'), half)));
     check('summary gear: a half block without a half neighbour gets a full-width row (no empty half)',
-      J(Z.sumRows(['byMap', 'byTank', 'byServer'], half)) === '[["byMap"],["byTank"],["byServer"]]' && J(Z.sumRows(['byMap', 'byTier', 'byClass'], half)) === '[["byMap","byTier"],["byClass"]]' && J(Z.sumRows([], half)) === '[]');
+      J(Z.sumRows(['byTier', 'byTank', 'byServer'], half)) === '[["byTier"],["byTank"],["byServer"]]' && J(Z.sumRows(['byTier', 'byClass', 'byServer'], half)) === '[["byTier","byClass"],["byServer"]]' && J(Z.sumRows([], half)) === '[]');
     Z.ccSetShown('sum_blocks', 'byTier', false); Z.ccSetShown('sum_blocks', 'filters', false); Z.ccMove('sum_blocks', 'filters', 1); Z.ccMove('sum_blocks', 'awards', -1);
     const v = Z.ccVisible('sum_blocks');
     check('summary gear: hide / move whole blocks; the filter bar cannot be hidden but can move', !v.includes('byTier') && v.includes('filters') && v.indexOf('filters') === 2 && v.indexOf('awards') === v.length - 2, v.join());
-    check('summary gear: after hiding a table the rest re-pairs without a hole', J(Z.sumRows(v, half)).indexOf('["byMap"],["byClass","byMode"]') > 0 || J(Z.sumRows(v, half)).indexOf('["byMap","byClass"]') > 0, J(Z.sumRows(v, half)));
-    Z.ccSetShown('sum_sel', 'n', false); Z.ccMove('sum_sel', 'wn8', -1); Z.ccMove('sum_sel', 'wn8', -1); Z.ccMove('sum_sel', 'wn8', -1); Z.ccSetShown('sum_bucket', 'wn8', false); Z.ccSetShown('sum_bucket', 'name', false);
+    check('summary gear: after hiding a table the rest re-pairs without a hole', J(Z.sumRows(v, half)).indexOf('["byClass","byServer"]') > 0, J(Z.sumRows(v, half)));
+    Z.ccSetShown('sum_acct', 'wrAll', false); Z.ccSetShown('sum_acct', 'wrAll', true); Z.ccMove('sum_acct', 'wn8All', -1); Z.ccSetShown('sum_bucket', 'wn8', false); Z.ccSetShown('sum_bucket', 'name', false);
     check('summary gear: tiles / columns follow their own lists; the first column of the tables cannot be hidden',
-      Z.ccVisible('sum_sel').length === Z.SUM_SEL_TILES.length - 1 && !Z.ccVisible('sum_sel').includes('n') && Z.ccVisible('sum_sel').indexOf('wn8') === 5 &&
-      J(Z.ccVisible('sum_bucket')) === '["name","n","wr","dmg","best"]', J(Z.ccVisible('sum_sel')) + ' ' + J(Z.ccVisible('sum_bucket')));
+      Z.ccVisible('sum_acct').indexOf('wn8All') === 2 &&
+      J(Z.ccVisible('sum_bucket')) === '["name","n","wr","dmg","best"]', J(Z.ccVisible('sum_acct')) + ' ' + J(Z.ccVisible('sum_bucket')));
     check('summary gear: a change redraws the tab (the callback calls render())', sb.rendered > 0);
     sb.TAB = 'battles'; const r0 = sb.rendered; Z.ccSetShown('sum_acct', 'wrAll', false);
     check('summary gear: no redraw while another tab / a battle page is on screen', sb.rendered === r0);
-    ['sum_blocks', 'sum_acct', 'sum_sel', 'sum_marks', 'sum_bucket'].forEach(p => Z.ccReset(p));
-    check('summary gear: reset restores every list and removes the saved keys', ['sum_blocks', 'sum_acct', 'sum_sel', 'sum_marks', 'sum_bucket'].every(p => Z.ccIsDefault(p)) && Object.keys(store.m).length === 0, J(Object.keys(store.m)));
+    ['sum_blocks', 'sum_acct', 'sum_bucket'].forEach(p => Z.ccReset(p));
+    check('summary gear: reset restores every list and removes the saved keys', ['sum_blocks', 'sum_acct', 'sum_bucket'].every(p => Z.ccIsDefault(p)) && Object.keys(store.m).length === 0, J(Object.keys(store.m)));
     check('summary gear: header line = the old <h3> + a gear, popover title is the gear label',
-      /<h3>По картам<\/h3>/.test(Z.sumHead('По картам', Z.ccGearHtml('sum_bucket', 'Колонки'))) && /cc-gear/.test(Z.sumHead('x', Z.ccGearHtml('sum_bucket'))));
+      /<h3>По уровням<\/h3>/.test(Z.sumHead('По уровням', Z.ccGearHtml('sum_bucket', 'Колонки'))) && /cc-gear/.test(Z.sumHead('x', Z.ccGearHtml('sum_bucket'))));
     // renderSummary builds only what the config lists: every block id has its builder and every tile id its closure
     const rs = grabFn('renderSummary');
     check('summary gear: renderSummary has a builder for every block id and tile id',
       rs.length > 0 && Z.SUM_BLOCKS.every(b => new RegExp('\\n    ' + b.id + ':function').test(rs)) &&
-      Z.SUM_SEL_TILES.concat(Z.SUM_ACCT_TILES, Z.SUM_MARK_TILES).every(t => new RegExp('\\n    ' + t.id + ':function').test(rs)));
+      Z.SUM_ACCT_TILES.every(t => new RegExp('\\n    ' + t.id + ':function').test(rs)));
     check('summary gear: renderSummary asks ccView for the blocks and builds per-group buckets only for shown ones',
-      /ccView\("sum_blocks"\)/.test(rs) && /if\(want\.byMap\)bucket\(byMap/.test(rs) && /if\(want\.byWeekday\)bucket\(byWeekday/.test(rs));
+      /ccView\("sum_blocks"\)/.test(rs) && /if\(want\.byTier\)bucket\(byTier/.test(rs) && /if\(want\.byWeekday\)bucket\(byWeekday/.test(rs) && !/byMap/.test(rs));
   }
 }
 // battle page: platoon grouping (task 14) is a pure function of the record - run the dashboard's own source
@@ -569,9 +569,8 @@ check('class icon size is ONE variable used in longhands', /\.cls-icon\{[^}]*wid
       T.tankValColor(2000) === T.wn8Color(2000) && T.tankAvgColor(4000, 2) === T.wn8Color(2000) && T.tankAvgColor(0, 0) === null && T.tankValColor(null) === null &&
       T.tankAvgCell('1500', 4000, 2) === '<span style="color:' + T.wn8Color(2000) + '">1500</span>' && T.tankAvgCell('1500', 0, 0) === '1500');
     const bt = grab('bucketTable') + grab('bucket');
-    check('colour by tank: the "По ..." tables colour Ср. урон / Лучший бой, the Сводка tiles Ср. урон / Ср. опыт, the roster the own damage',
-      /tankAvgCell\(num\(b\.dn/.test(bt) && /bestWn8/.test(big) && /Ср\. урон",dmgn\?num\(dmg\/dmgn\):"—",null,tankAvgColor/.test(big) &&
-      /Ср\. опыт",n\?num\(xp\/n\):"—",n\?"чистый "\+num\(xpc\/n\):null,tankAvgColor/.test(big) && /ROSTER_ME_WN8/.test(big) && /rerenderView\(\);\s*\};/.test(big));
+    check('colour by tank: the "По ..." tables colour Ср. урон / Лучший бой, the roster the own damage',
+      /tankAvgCell\(num\(b\.dn/.test(bt) && /bestWn8/.test(big) && /ROSTER_ME_WN8/.test(big) && /rerenderView\(\);\s*\};/.test(big));
   }
   // 6: the mark tile text
   {
