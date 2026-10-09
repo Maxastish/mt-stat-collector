@@ -168,7 +168,7 @@ def reveal_replay(arena_id):
 # browser. A loopback request must never be able to start anything else: only https URLs of these sites (the host
 # itself or a subdomain of it) are accepted - exactly the sites the dashboard links to. No port, no user info, no
 # other scheme, printable ASCII only (everything else must be percent-encoded), a hard length cap.
-_OPEN_HOSTS = ("kttc.ru", "tanki.su", "github.com", "boosty.to", "patreon.com", "t.me", "vk.com")
+_OPEN_HOSTS = ("kttc.ru", "tanki.su", "github.com", "boosty.to", "patreon.com", "t.me", "vk.com", "vk.ru")
 _OPEN_MAX_LEN = 600
 _OPEN_BAD_CHARS = set(' "<>\\^`{}|')
 

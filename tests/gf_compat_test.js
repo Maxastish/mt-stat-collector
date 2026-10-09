@@ -933,14 +933,14 @@ check('maps css: dot ring is a border (box-shadow is dropped), tooltip is a body
   const S = sandbox.__s;
   check('social: exactly Boosty, Patreon, Telegram, VK, GitHub, in this order', S.SOCIAL_LINKS.map(l => l.id).join() === 'boosty,patreon,telegram,vk,github' &&
     S.SOCIAL_LINKS.map(l => l.name).join() === 'Boosty,Patreon,Telegram,VK,GitHub');
-  check('social: ONE config object; GitHub has its URL, the others have none (nothing invented)',
-    S.SOCIAL_LINKS.filter(l => l.url).map(l => l.id + '=' + l.url).join() === 'github=https://github.com/Maxastish/wot-stat-collector');
+  check('social: ONE config object; every logo has its real page (the public releases repo for GitHub)',
+    S.SOCIAL_LINKS.map(l => l.id + '=' + l.url).join() === 'boosty=https://boosty.to/statcollector,patreon=https://www.patreon.com/c/StatCollector,telegram=https://t.me/StatCollector,vk=https://vk.ru/wotstatcollector,github=https://github.com/Maxastish/StatCollector');
   check('social: every logo is a plain 24x24 path (simple-icons), no filter / shadow / gradient / emoji / external file',
     S.SOCIAL_LINKS.every(l => /^[Mm][-\d.\sA-Za-z,]+$/.test(l.path) && l.path.length > 200) && !/filter|shadow|gradient|<image|href="http[^"]*svg|[\u{1F300}-\u{1FAFF}☀-➿]/u.test(S.socialLinksHtml().replace(/<a [^>]*>/g, '')));
   const hs = S.socialLinksHtml();
-  check('social: five anchors; only GitHub has an href (new tab, noopener); the rest are dimmed anchors without href',
-    (hs.match(/<a /g) || []).length === 5 && (hs.match(/ href="/g) || []).length === 1 && /<a class="soc soc-github" href="https:\/\/github\.com\/Maxastish\/wot-stat-collector" target="_blank" rel="noopener"/.test(hs) &&
-    (hs.match(/soc-off/g) || []).length === 4 && !/<a class="soc soc-boosty soc-off" href/.test(hs), hs.slice(0, 160));
+  check('social: five anchors with an href each (new tab, noopener), none dimmed',
+    (hs.match(/<a /g) || []).length === 5 && (hs.match(/ href="/g) || []).length === 5 && /<a class="soc soc-github" href="https:\/\/github\.com\/Maxastish\/StatCollector" target="_blank" rel="noopener"/.test(hs) &&
+    (hs.match(/soc-off/g) || []).length === 0, hs.slice(0, 160));
   check('social: a url that is not http(s) is ignored (no javascript: links)', S.socialLinkHtml({ id: 'x', name: 'X', url: 'javascript:alert(1)', path: 'M0 0' }).indexOf('href') < 0);
   check('social: unknown / missing saved value = "mono"; the three values are accepted',
     S.logoStyleGet() === 'mono' && S.logoStyleNorm('x') === 'mono' && S.logoStyleNorm('bw') === 'bw' && S.logoStyleNorm('color') === 'color' && S.LOGO_STYLES.join() === 'bw,mono,color');

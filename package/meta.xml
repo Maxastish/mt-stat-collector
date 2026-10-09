@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <root>
     <id>com.maxdem.statcollector</id>
-    <version>0.3.117</version>
+    <version>0.3.118</version>
     <name>Stat Collector</name>
     <description>Per-battle statistics collector with an external HTML dashboard (hotkey F9).</description>
 </root>

@@ -2595,8 +2595,8 @@ def main():
         for u_, why in _bad:
             check("ingame_dashboard: open refuses " + why, _ok(u_) is None, repr(u_)[:60])
         check("ingame_dashboard: the support sites (github / boosty / patreon / telegram / vk) are on the open allowlist",
-              all(_ok(x) for x in ("https://github.com/Maxastish/wot-stat-collector", "https://boosty.to/x", "https://www.patreon.com/x",
-                                    "https://t.me/x", "https://vk.com/x")))
+              all(_ok(x) for x in ("https://github.com/Maxastish/StatCollector", "https://boosty.to/statcollector", "https://www.patreon.com/c/StatCollector",
+                                    "https://t.me/StatCollector", "https://vk.com/x", "https://vk.ru/wotstatcollector")))
         # the user's background pictures: listing, hex names (a non-ASCII URL kills the game client), no path tricks
         import binascii as _bx
         _bgd = ingame_dashboard.bg_dir()
