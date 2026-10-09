@@ -272,7 +272,11 @@
   GF.html = function (html) {
     if (typeof html !== 'string' || html.indexOf('<') < 0) { return html; }
     html = GF.glyphs(GF.sanitize(html));
-    if (window.__SC_DIAG && window.__SC_DIAG.nosvg) { html = html.replace(/<svg\b[\s\S]*?<\/svg>/gi, ''); }   // diagnostic switch (StatCollector.js)
+    if (window.__SC_DIAG) {      // diagnostic switches (StatCollector.js): nosvg = all, nosym = only the symbol stand-ins, nosvgx = all the others
+      if (window.__SC_DIAG.nosvg) { html = html.replace(/<svg\b[\s\S]*?<\/svg>/gi, ''); }
+      if (window.__SC_DIAG.nosym) { html = html.replace(/<svg\b[^>]*\bgf-sym\b[^>]*>[\s\S]*?<\/svg>/gi, ''); }
+      if (window.__SC_DIAG.nosvgx) { html = html.replace(/<svg\b(?![^>]*\bgf-sym\b)[^>]*>[\s\S]*?<\/svg>/gi, ''); }
+    }
     // <select> is not a form control here (shows all options as a list, value is undefined): a click-to-cycle button
     html = html.replace(/<select\b([^>]*)>([\s\S]*?)<\/select>/gi, function (all, a, inner) {
       inner = inner.replace(/<option\b([^>]*)>([\s\S]*?)<\/option>/gi, function (m, oa, t) {

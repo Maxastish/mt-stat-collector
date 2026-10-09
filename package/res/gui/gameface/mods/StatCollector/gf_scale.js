@@ -132,6 +132,7 @@
       txt += SVG_RULES[i].sel + '{' + out.join(';') + '}\n';
     }
     GF.svgRulesCss = txt;
+    if (typeof window !== 'undefined' && window.__SC_DIAG && window.__SC_DIAG.nosvgcss) { return; }     // diagnostic switch: no svg px rules at all
     try {
       el = document.getElementById('gf-svg-rules');
       if (!el) { el = document.createElement('style'); el.id = 'gf-svg-rules'; (document.head || document.documentElement).appendChild(el); }

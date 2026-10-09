@@ -1351,6 +1351,14 @@ check('maps css: dot ring is a border (box-shadow is dropped), tooltip is a body
   const out = GF.html('<div class="x">a<svg viewBox="0 0 1 1" width="8" height="8"><path d="M0 0"/></svg>b</div><b>▼</b>');
   check('diag nosvg: every <svg> (also the symbol stand-ins) is removed from GF.html output, the text stays', !/<svg/i.test(out) && /a/.test(out) && /b/.test(out), out);
   global.__SC_DIAG = {};
+  const mix = '<i>x<svg class="gf-sym" width="8" height="6"><path d="M0 0"/></svg><svg viewBox="0 0 1 1" width="16" height="16"><path d="M0 0"/></svg>y</i>';
+  global.__SC_DIAG = { nosym: true };
+  let o2 = GF.html(mix);
+  check('diag nosym: only the symbol stand-ins (class gf-sym) are dropped', !/gf-sym/.test(o2) && /<svg/i.test(o2), o2);
+  global.__SC_DIAG = { nosvgx: true };
+  o2 = GF.html(mix);
+  check('diag nosvgx: only the symbol stand-ins stay, every other svg is dropped', /gf-sym/.test(o2) && (o2.match(/<svg/gi) || []).length === 1, o2);
+  global.__SC_DIAG = {};
   check('diag: without the switch the svg stays', /<svg/i.test(GF.html('<i><svg width="8" height="8"></svg></i>')));
   if (had === undefined) { delete global.__SC_DIAG; } else { global.__SC_DIAG = had; }
 }
