@@ -347,6 +347,7 @@ def close_widget():
     global _is_open, _window
     if not _is_open:
         return
+    _clear_layer_marker()      # a normal close (also within the first seconds) is not a crash
     try:
         if _window is not None:
             win, _window = _window, None
@@ -582,6 +583,7 @@ if _FRAMEWORK_AVAILABLE:
             except Exception:
                 pass
             _modal_state[0] = False
+            _clear_layer_marker()
             try:
                 from gui import InputHandler
                 InputHandler.g_instance.onKeyDown -= self._onEscDown
@@ -594,7 +596,9 @@ if _FRAMEWORK_AVAILABLE:
             parent = getattr(super(StatCollectorView, self), "_onLoaded", None)
             if parent is not None:
                 parent(*args, **kwargs)
-            _clear_layer_marker()      # the full-screen window start finished: no fallback needed next time
+            # the marker is NOT cleared here: real crash 2026-10-09 13:52 hit ~90 ms after the page was mounted, long after
+            # _onLoaded. It is cleared when the page has run for 3.5 s (the "view probe +3500ms" line, see _onLog) or the
+            # view is closed / destroyed normally.
 
         def _onLoading(self, *args, **kwargs):
             super(StatCollectorView, self)._onLoading(*args, **kwargs)
@@ -618,6 +622,8 @@ if _FRAMEWORK_AVAILABLE:
                     if msg:
                         break
                 logs.note("gameface_page: {0}", msg)
+                if msg and str(msg).startswith("view probe +3500ms"):
+                    _clear_layer_marker()      # the page has run for 3.5 s: this start is good
             except Exception:
                 logs.exception("gameface_widget: _onLog")
 
