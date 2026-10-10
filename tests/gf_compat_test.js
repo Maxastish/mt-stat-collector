@@ -135,7 +135,7 @@ check('class icon size is ONE variable used in longhands', /\.cls-icon\{[^}]*wid
   // the gear: hide two columns + move one -> the header / cells / weights follow the visible list; the date column stays; reset restores
   T.ccSetShown('battles', 'spawn', false); T.ccSetShown('battles', 'blocked', false); T.ccSetShown('battles', 'date', false); T.ccMove('battles', 'tank', -1);
   const vis = T.btVisibleCols();
-  check('gear: battle list hides / reorders columns, the date column cannot be hidden', vis.length === T.BT_COLS.length - 2 && vis.some(c => c.id === 'date') && !vis.some(c => c.id === 'spawn' || c.id === 'blocked') && vis.map(c => c.id).indexOf('tank') < vis.map(c => c.id).indexOf('class'), vis.map(c => c.id).join());
+  check('gear: battle list hides / reorders columns, the date column can be hidden too', vis.length === T.BT_COLS.length - 3 && !vis.some(c => c.id === 'date') && !vis.some(c => c.id === 'spawn' || c.id === 'blocked') && vis.map(c => c.id).indexOf('tank') < vis.map(c => c.id).indexOf('class'), vis.map(c => c.id).join());
   const f2 = { children: mk(vis.length) }, s2 = { children: [{ style: {}, getAttribute: k => k === 'colspan' ? String(vis.length) : null }] };
   GF.areas.battles.post({ querySelectorAll: () => [{ querySelectorAll: () => [f2, s2] }], classList: { contains: () => false } });
   check('game build: flex weights follow the visible / reordered columns', f2.children.every((c, i) => c.style.flex === vis[i].w + ' 1 0') && s2.children[0].style.flex === vis.reduce((x, c) => x + c.w, 0) + ' 1 0', f2.children.map(c => c.style.flex).join());
@@ -144,7 +144,8 @@ check('class icon size is ONE variable used in longhands', /\.cls-icon\{[^}]*wid
   // Натиск points (comp7): the column, the formatting and the sums
   const ptsCol = T.BT_COLS.find(c => c.id === 'pts');
   check('pts: the column exists, sorts by e.pts, shown by default when the data has points', !!ptsCol && ptsCol.k === 'pts' && T.btVisibleCols().some(c => c.id === 'pts'));
-  check('pts: cell is green for +, red for -, empty without points', /#4caf7d[^>]*>\+41</.test(ptsCol.cell({ pts: 41 })) && /#e2604f[^>]*>-26</.test(ptsCol.cell({ pts: -26 })) && ptsCol.cell({}) === '' && ptsCol.cell({ pts: null }) === '', ptsCol.cell({ pts: -26 }));
+  check('pts: cell is green for +, red for -, empty without points', /#4caf7d[^>]*>\+41</.test(ptsCol.cell({ battleType: 'Натиск', pts: 41 })) && /#e2604f[^>]*>-26</.test(ptsCol.cell({ battleType: 'Натиск', pts: -26 })) && ptsCol.cell({}) === '' && ptsCol.cell({ pts: null }) === '', ptsCol.cell({ battleType: 'Натиск', pts: -26 }));
+  check('pts: shown only for Натиск battles; the mark of mastery / mark on the gun only for random battles', ptsCol.cell({ battleType: 'Случайный бой', pts: 41 }) === '' && T.BT_COLS.find(c => c.id === 'mastery').cell({ battleType: 'Натиск', mastery: 4 }) === '' && T.BT_COLS.find(c => c.id === 'moe').cell({ battleType: 'Натиск' }) === '');
   check('pts: format +N / -N / 0', T.ptsFmt(41) === '+41' && T.ptsFmt(-26) === '-26' && T.ptsFmt(0) === '0' && T.ptsFmt(null) === '—');
   const L = [{ pts: 41, rating: 2200, ts: 10 }, { pts: -26, rating: 2174, ts: 20 }, { ts: 30 }, { pts: 10, rating: 2184, ts: 25 }];
   const ps = T.ptsStats(L);
@@ -154,8 +155,10 @@ check('class icon size is ONE variable used in longhands', /\.cls-icon\{[^}]*wid
   // the Сводка window tile (snapshot.py: S.session / S.month carry pts / ptsBattles only when there are points)
   {
     const sb2 = Object.assign({}, { kpi: sb.kpi, ruBattlesWord: sb.ruBattlesWord, num: sb.num, ptsFmt: T.ptsFmt, btDeltaColor: T.btDeltaColor }); vm.createContext(sb2);
-    vm.runInContext(big.slice(big.indexOf('function sumPtsTile'), big.indexOf('function renderSummary')) + ';\nthis.f=sumPtsTile;', sb2);
+    vm.runInContext(big.slice(big.indexOf('// the rating after the newest'), big.indexOf('function renderSummary')) + ';\nthis.f=sumPtsTile;', sb2);
     check('pts: window tile shows the sum, none without points', /\|-30\|2 b\|#e2604f\]/.test(sb2.f('Натиск: очки - сессия', { battles: 5, pts: -30, ptsBattles: 2 })) && sb2.f('x', { battles: 5 }) === '' && sb2.f('x', undefined) === '');
+    sb2.IDX = [{ ts: 5, rating: 2500 }, { ts: 9, rating: 2537 }, { ts: 7, rating: null }];
+    check('pts: with a known rating the window tile is "current (delta)"', /2537 \(\+270\)/.test(sb2.f('Натиск: очки - 30 дней', { battles: 9, pts: 270, ptsBattles: 4 })), sb2.f('Натиск: очки - 30 дней', { battles: 9, pts: 270, ptsBattles: 4 }));
   }
   // no Натиск points in the data: the column is OFF by default (and can be switched on)
   {
@@ -479,10 +482,10 @@ check('class icon size is ONE variable used in longhands', /\.cls-icon\{[^}]*wid
     const half = {}; Z.SUM_BLOCKS.forEach(b => { if (b.half) half[b.id] = true; });
     const ids = a => a.map(d => d.id);
     check('summary gear: every list has unique ids', lists.every(l => { const a = ids(Z[l]); return new Set(a).size === a.length && a.length > 0; }));
-    check('summary gear: default order = the chart on top, then account, filters, tables, server / weekday, killed, awards (no selection / marks / by-map blocks)',
-      J(Z.ccVisible('sum_blocks')) === J(ids(Z.SUM_BLOCKS)) && ids(Z.SUM_BLOCKS).join() === 'hours,account,filters,byTier,byClass,byServer,byWeekday,byMode,byTank,iKilled,killedMe,awards');
+    check('summary gear: default order = account, filters, the chart, tables, server / weekday, killed, awards (no selection / marks / by-map blocks)',
+      J(Z.ccVisible('sum_blocks')) === J(ids(Z.SUM_BLOCKS)) && ids(Z.SUM_BLOCKS).join() === 'account,filters,hours,byTier,byClass,byServer,byWeekday,byMode,byTank,iKilled,killedMe,awards');
     check('summary gear: default rows (pairs tier+class, server+weekday, the full-width mode and tank tables, killed+killedMe)',
-      J(Z.sumRows(Z.ccVisible('sum_blocks'), half)) === '[["hours"],["account"],["filters"],["byTier","byClass"],["byServer","byWeekday"],["byMode"],["byTank"],["iKilled","killedMe"],["awards"]]',
+      J(Z.sumRows(Z.ccVisible('sum_blocks'), half)) === '[["account"],["filters"],["hours"],["byTier","byClass"],["byServer","byWeekday"],["byMode"],["byTank"],["iKilled","killedMe"],["awards"]]',
       J(Z.sumRows(Z.ccVisible('sum_blocks'), half)));
     check('summary gear: a half block without a half neighbour gets a full-width row (no empty half)',
       J(Z.sumRows(['byTier', 'byTank', 'byServer'], half)) === '[["byTier"],["byTank"],["byServer"]]' && J(Z.sumRows(['byTier', 'byClass', 'byServer'], half)) === '[["byTier","byClass"],["byServer"]]' && J(Z.sumRows([], half)) === '[]');
@@ -651,8 +654,8 @@ check('class icon size is ONE variable used in longhands', /\.cls-icon\{[^}]*wid
     lz.PLAYERS && lz.PLAYERS.seen[1] && lz.HEAT_BY_ACC.A['01_karelia'].battles === 3 && lz.HEAT_BY_ACC.B['01_karelia'].battles === 1);
   check('lazy: playersInfo reads the per-account manifest, an account without a file has none', lz.__t.playersInfo('A').f === 'players-A.js' && lz.__t.playersInfo('B') === null && lz.__t.playersInfo('X') === null);
   // the switcher: plain flex divs + buttons, no <select>; own css survives the game's css filter
-  const hdr = /<header>[\s\S]*?<\/header>/.exec(html)[0];
-  check('switcher: container in the header, built without <select>', hdr.indexOf('id="acc-switch"') > 0 && !/<select\b/i.test(g('renderAccSwitch')));
+  const hdr = /<nav id="nav">[\s\S]*?<\/nav>/.exec(html)[0];
+  check('switcher: container on the tabs line, built without <select>', hdr.indexOf('id="acc-switch"') > 0 && !/<select\b/i.test(g('renderAccSwitch')));
   check('switcher: chip styles reach the game css (flex, margins, longhands only)', /\.acc-chip\{[^}]*margin-right:6px/.test(css) && /\.acc-chip\.on\{/.test(css) && /\.acc-switch\{display:flex/.test(css));
   check('switcher: chip text is flat (no nested spans) and the account choice goes through the mod-backed store',
     /acc-chip[^;]*\+esc\(a\.name\)\+" · "\+n\+/.test(big) && GF.js('localStorage.getItem("sc_account")').indexOf('__scStore') === 0);

@@ -533,7 +533,99 @@
         bgEl.style.width = W + 'px';
       }
     } catch (eBg) { /* the column just keeps its own backgrounds */ }
-
+    GF.barsSync(dash, m, cw, W);
+  };
+  // the top bar (title + tabs + accounts) and the selection bar at the bottom: `position:sticky` is not supported, so the top bar is
+  // fixed over the page (a spacer of its height keeps the flow), the bottom bar sits under the column (left / width of the column)
+  // `position:fixed` inside the scrolling #sc-dash moves WITH the content in this engine (measured live 2026-10-10: the rect of a fixed bar
+  // shifts by -scrollTop), so the bars are put back by the scroll offset: top / bottom = base + scrollTop
+  GF.barsPin = function (dash) {
+    try {
+      var d = (dash && dash.nodeType === 1 && dash.id === 'sc-dash') ? dash : document.getElementById('sc-dash');
+      if (!d) { return; }
+      var st = d.scrollTop || 0, vh5 = Math.round((window.innerHeight || 0) * 0.05);
+      if (st === GF.pinSt && vh5 === GF.pinVh) { return; }
+      GF.pinSt = st; GF.pinVh = vh5;
+      var tb = document.getElementById('topbar'), sb = document.getElementById('sel-bar');
+      if (tb) { tb.style.top = (vh5 + st) + 'px'; }
+      if (sb) { sb.style.bottom = (-vh5 - st) + 'px'; }
+    } catch (ePin) { /* the bars just scroll with the page */ }
+  };
+  // the support logos are plain paths with fill:currentColor in the page's css; the engine paints them black: the real colour of the
+  // link goes into the fill attribute of every path (the look setting: black-white / one colour / brand colours changes `color`)
+  // the engine does not repaint a path whose fill was set before its first paint: a moment later the colour is nudged by one step
+  // (the same value would be ignored), which makes it draw
+  GF.nudgeFills = function (list) {
+    if (!list || !list.length) { return; }
+    setTimeout(function () {
+      try {
+        list.forEach(function (it) {
+          var h = it.hex, n = parseInt(h.slice(5, 7), 16);
+          var h2 = h.slice(0, 5) + (((n & 1) ? n - 1 : n + 1) < 16 ? '0' : '') + ((n & 1) ? n - 1 : n + 1).toString(16);
+          it.el.setAttribute(it.attr, h2);
+        });
+      } catch (eN) { /* nothing */ }
+    }, 350);
+  };
+  GF.colourSocial = function () {
+    try {
+      var as = document.querySelectorAll('#donate-links a'), i, j, c, m, hex, ps, nud = [];
+      for (i = 0; i < as.length; i++) {
+        c = (getComputedStyle(as[i]).color) || '';
+        m = /rgba?\(\s*(\d+)[,\s]+(\d+)[,\s]+(\d+)/.exec(c);
+        if (!m) { continue; }
+        hex = '#' + [m[1], m[2], m[3]].map(function (v) { v = Math.max(0, Math.min(255, parseInt(v, 10) || 0)); return (v < 16 ? '0' : '') + v.toString(16); }).join('');
+        ps = as[i].querySelectorAll('path');
+        for (j = 0; j < ps.length; j++) {
+          if (ps[j].getAttribute('fill') !== hex && !ps[j].__gfNudged) { ps[j].setAttribute('fill', hex); ps[j].__gfNudged = true; nud.push({ el: ps[j], attr: 'fill', hex: hex }); }
+        }
+      }
+      GF.nudgeFills(nud);
+    } catch (eSoc) { /* the logos stay as the engine paints them */ }
+  };
+  // any inline svg that draws with `currentColor` (the gear of "Править вид", the eyes of the edit mode, the hand-drawn stat glyphs):
+  // the engine paints it black, so the colour the element really has goes into the attribute (once per shape)
+  GF.colourCurrent = function (root) {
+    try {
+      var svgs = (root && root.querySelectorAll) ? root.querySelectorAll('svg') : [], i, j, c, m, hex, sh, k, v, nud = [];
+      for (i = 0; i < svgs.length; i++) {
+        if (svgs[i].__gfCur) { continue; }
+        sh = svgs[i].querySelectorAll('path,circle,polygon,line,rect,polyline,ellipse');
+        var need = false;
+        for (j = 0; j < sh.length && !need; j++) { need = sh[j].getAttribute('fill') === 'currentColor' || sh[j].getAttribute('stroke') === 'currentColor'; }
+        svgs[i].__gfCur = true;
+        if (!need) { continue; }
+        c = (getComputedStyle(svgs[i].parentNode || svgs[i]).color) || '';     // the engine does not inherit `color` into an <svg> itself
+        m = /rgba?\(\s*(\d+)[,\s]+(\d+)[,\s]+(\d+)/.exec(c);
+        if (!m) { svgs[i].__gfCur = false; continue; }
+        hex = '#' + [m[1], m[2], m[3]].map(function (x) { x = Math.max(0, Math.min(255, parseInt(x, 10) || 0)); return (x < 16 ? '0' : '') + x.toString(16); }).join('');
+        for (j = 0; j < sh.length; j++) {
+          for (k = 0; k < 2; k++) {
+            v = k ? 'stroke' : 'fill';
+            if (sh[j].getAttribute(v) === 'currentColor') { sh[j].setAttribute(v, hex); nud.push({ el: sh[j], attr: v, hex: hex }); }
+          }
+        }
+      }
+      GF.nudgeFills(nud);
+    } catch (eCur) { /* the glyphs stay as the engine paints them */ }
+  };
+  GF.barsSync = function (dash, m, cw, W) {
+    GF.colourSocial();
+    try {
+      var tb = document.getElementById('topbar'), sp = document.getElementById('gf-topsp');
+      if (tb && tb.parentNode) {
+        if (!sp) { sp = document.createElement('div'); sp.id = 'gf-topsp'; tb.parentNode.insertBefore(sp, tb); }
+        var hh = tb.offsetHeight || 0;
+        if (hh && sp.__gfH !== hh) { sp.__gfH = hh; sp.style.height = hh + 'px'; }
+      }
+      var sb = document.getElementById('sel-bar');
+      if (sb) {
+        if (m === undefined) { return; }
+        sb.style.left = m + 'px'; sb.style.right = 'auto'; sb.style.width = (cw || (W > 1320 ? 1320 : W)) + 'px';
+      }
+      GF.pinSt = -1;
+      GF.barsPin(document.getElementById('sc-dash'));
+    } catch (eBars) { /* the bars stay where the stylesheet puts them */ }
   };  GF.watchView = function (dash) {
     if (GF.viewWatched) { return; }
     GF.viewWatched = true;
@@ -552,6 +644,7 @@
       });
     }
     setInterval(tick, 250);
+    setInterval(function () { GF.barsPin(dash); }, 33);       // the bars follow the scroll offset (the native scroll bar / keys too)
     try { engine.on('clientResized', tick); engine.on('self.onScaleUpdated', tick); } catch (e) { /* not an engine view */ }
     tick();
   };
@@ -597,6 +690,7 @@
       var mv = diff * 0.22;
       if (Math.abs(mv) < 1) { mv = diff > 0 ? 1 : -1; }
       dash.scrollTop = cur + mv;
+      GF.barsPin(dash);
     }
     function scrollBy(dy) {
       var max = Math.max(0, dash.scrollHeight - dash.offsetHeight);
@@ -753,6 +847,8 @@
     Object.keys(GF.areas || {}).forEach(function (k) {
       try { if (GF.areas[k].post) { GF.areas[k].post(root); } } catch (e) { /* an area hook must never break the page */ }
     });
+    GF.barsSync(root);
+    GF.colourCurrent(root);
     var rs = root.querySelectorAll('[data-gf-range]');
     for (i = 0; i < rs.length; i++) { initRange(rs[i]); }
     var ss = root.querySelectorAll('[data-gf-select]');
@@ -1081,6 +1177,10 @@
     '#gf-colbg{position:fixed;top:0px;left:0px;width:100%;height:100vh;background-color:var(--bg);background-size:cover;background-position:center}',
     '#sc-dash.gf-themed header,#sc-dash.gf-themed nav,#sc-dash.gf-themed main{background-color:rgba(0,0,0,0)}',
     'main{padding-bottom:48px}',
+    // position:fixed here is laid out against a box as tall as #sc-dash that starts at the top of the view: the page area begins 5vh
+    // below the view top and ends 5vh above its bottom (measured live, 2026-10-09)
+    '#topbar{position:fixed;top:5vh;left:0px;width:100%;z-index:30}',
+    '#sel-bar{bottom:-5vh;background-color:rgba(12,14,24,0.94)}',
     // client flags are 26x16 (the CDN's dark 131x31 stripes were sampled into a 40x20 box before)
     '.nation-flag{width:32px;height:20px}',
     '.chip{display:block}',

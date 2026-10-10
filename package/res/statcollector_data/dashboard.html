@@ -76,14 +76,23 @@
   header .meta{color:var(--muted);font-size:12px;font-family:var(--font-head)}
   /* the right group of the top bar: sync button, account switcher, support logos, the ONE settings gear (margin:auto is not
      understood by the game's engine, so the group simply takes the free width and pushes its content to the right) */
-  header{align-items:center}
-  header .hdr-right{flex:1 1 auto;display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end}
+  header{align-items:center;flex-wrap:nowrap}
+  header .title{flex:0 0 auto;white-space:nowrap}
+  header .meta{flex:0 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  header .hdr-right{flex:1 0 auto;display:flex;flex-wrap:nowrap;align-items:center;justify-content:flex-end}
   header .hdr-right>*{margin-left:10px}
-  /* the selection strip: what the current filters select (count, wins, top 3 tanks) - an ordinary block of the Бои page, under the
-     filters; it scrolls with the page */
-  .sel-bar{padding:9px 14px;margin-top:12px;font-size:13px;background-color:var(--card-bg);border:1px solid var(--line);color:var(--fg)}
-  .sel-bar b{font-weight:600}
-  .sel-bar .sb-sep{color:var(--muted);margin:0 8px}
+  /* the top bar (title line + tabs line) stays on top while the page scrolls; the account chips live on the tabs line */
+  #topbar{position:sticky;top:0;z-index:30;background-color:var(--bg)}
+  .nav-sp{flex:1 1 auto}
+  nav .acc-switch{margin-bottom:0}
+  @media(max-width:900px){header{flex-wrap:wrap}header .meta{white-space:normal}}
+  /* the bar at the bottom: what the filters select (count, wins, top 3 tanks); the page keeps room for it */
+  #sel-bar{display:none;position:fixed;left:0;right:0;bottom:0;z-index:50;padding:8px 20px;font-size:13px;
+    background-color:var(--bg);border-top:1px solid var(--line);color:var(--fg)}
+  #sel-bar .sb-in{max-width:1320px;margin:0 auto}
+  #sel-bar b{font-weight:600}
+  #sel-bar .sb-sep{color:var(--muted);margin:0 8px}
+  main{padding-bottom:56px}
   /* account switcher: chips (2+ accounts) or just the name (one) - flex divs and buttons, margins instead of gap */
   .acc-switch{display:flex;flex-wrap:wrap;align-items:center}
   .acc-switch .acc-label{color:var(--muted);font-size:12px;font-family:var(--font-head);margin-right:8px}
@@ -613,13 +622,24 @@
   .session-empty{font-size:12px;color:var(--muted);padding:8px 4px;text-align:center}
   .cal-dot{position:absolute;bottom:2px;width:3px;height:3px;background:var(--accent-b);border-radius:50%}
   .cal-cell.cal-sel .cal-dot{background:var(--accent-ink)}
+  /* a block can be folded into a strip (like the strips of the edit mode): the button in its corner / a click on the strip */
+  .coll-host{position:relative}
+  .coll-btn{position:absolute;top:6px;right:6px;z-index:5;width:24px;height:24px;padding:0;line-height:20px;text-align:center;
+    background:transparent;border:1px solid var(--line);color:var(--muted);cursor:pointer;font-size:12px}
+  .coll-btn:hover{color:var(--fg);border-color:var(--accent)}
+  .coll-bar{display:none;cursor:pointer;align-items:center;padding:9px 14px;border:1px dashed var(--line);color:var(--fg)}
+  .coll-bar .coll-t{font-family:var(--font-head);font-size:13px;text-transform:uppercase;letter-spacing:.03em;margin-right:14px}
+  .coll-bar .coll-h{color:var(--muted);font-size:12px}
+  .coll-host.coll>*{display:none!important}
+  .coll-host.coll>.coll-bar{display:flex!important}
+  .coll-host.coll{padding:0;min-height:0}
   /* by hours of the day: a line chart (hours on the axis below, three series + the battles in grey), by weekday: a donut, by server: bars */
   .hc-legend{display:flex;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-bottom:6px}
   .hc-legend span{margin-right:16px;white-space:nowrap}
   .hc-legend i{display:inline-block;width:18px;height:3px;margin-right:6px;vertical-align:middle}
   .hc-legend i.bar{height:10px;width:10px;opacity:.55}
   .wk-wrap{display:flex;flex-wrap:wrap;align-items:flex-start}
-  .wk-wrap svg{flex:0 0 auto;margin-right:18px}
+  .wk-svg{flex:0 0 auto;margin-right:18px;width:200px}
   .wk-tbl{flex:1 1 260px;min-width:240px}
   .wk-dot{display:inline-block;width:10px;height:10px;margin-right:8px;vertical-align:middle}
   .sv-row{display:flex;align-items:center;margin-bottom:6px}
@@ -726,14 +746,14 @@
 </head>
 <body>
 <div id="bg-layer"></div>
+<div id="topbar">
 <header>
   <span class="title">Stat Collector</span>
   <span class="meta" id="meta"></span>
   <div class="hdr-right">
     <button type="button" class="btn ghost" id="sync-btn" style="display:none" onclick="syncReport()">Обновить данные</button>
-    <div class="acc-switch" id="acc-switch"></div>
     <div class="donate-links soc-mono" id="donate-links"></div>
-    <button type="button" class="gear-btn" id="theme-gear" title="Настройки и оформление">⚙</button>
+    <button type="button" class="gear-btn" id="theme-gear" title="Настройки и оформление"><svg viewBox="0 0 16 16" width="18" height="18"><circle cx="8" cy="8" r="3.2" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="8" cy="8" r="5.6" fill="none" stroke="currentColor" stroke-width="1.5"/><g stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M8 0.8V2.4M8 13.6V15.2M0.8 8H2.4M13.6 8H15.2"/></g></svg></button>
   </div>
 </header>
 <nav id="nav">
@@ -741,7 +761,11 @@
   <button data-tab="summary">Сводка</button>
   <button data-tab="maps">Карты</button>
   <button data-tab="players">Игроки</button>
+  <div class="nav-sp"></div>
+  <div class="acc-switch" id="acc-switch"></div>
 </nav>
+</div>
+<div id="sel-bar"></div>
 <main id="main"></main>
 
 <div class="theme-backdrop" id="theme-backdrop"></div>
@@ -4231,6 +4255,95 @@ function syncReport(){
   }
 })();
 
+// ---- foldable blocks: every card (and the KPI row of the Бои tab) gets a fold button; the folded state is kept by title
+var COLL=null;
+function collState(){
+  if(COLL)return COLL;
+  COLL={};
+  try{var r=localStorage.getItem("sc_collapsed");if(r)COLL=JSON.parse(r)||{};}catch(e){COLL={};}
+  return COLL;
+}
+function collSave(){try{localStorage.setItem("sc_collapsed",JSON.stringify(COLL||{}));}catch(e){}}
+function collTitleOf(el){
+  var t=el.getAttribute&&el.getAttribute("data-coll-title");
+  if(t)return t;
+  var h=el.querySelector&&el.querySelector("h3");
+  if(h)return String(h.textContent||"").replace(/\s+/g," ").replace(/^\s+|\s+$/g,"");
+  if(el.querySelector&&el.querySelector("#f-count"))return "Фильтры";
+  return "";
+}
+function collInside(el,cls){
+  var p=el.parentNode;
+  while(p&&p!==document){if(p.className&&typeof p.className==="string"&&(" "+p.className+" ").indexOf(" "+cls+" ")>=0)return true;p=p.parentNode;}
+  return false;
+}
+function collApply(el,key){
+  var on=!!collState()[key];
+  var cls=" "+el.className+" ";
+  var has=cls.indexOf(" coll ")>=0;
+  if(on&&!has)el.className=el.className+" coll";
+  else if(!on&&has)el.className=el.className.replace(/(^|\s)coll(?=\s|$)/g,"").replace(/^\s+|\s+$/g,"");
+}
+function collEnhance(){
+  var main=document.getElementById("main");
+  if(!main||!main.querySelectorAll)return;
+  var hosts=[],i,all=main.querySelectorAll(".card");
+  for(i=0;i<all.length;i++)hosts.push(all[i]);
+  var kp=document.getElementById("bt-kpis");
+  if(kp){kp.setAttribute("data-coll-title","Показатели выборки");hosts.push(kp);}
+  for(i=0;i<hosts.length;i++){
+    var el=hosts[i];
+    if(collInside(el,"coll-host")||collInside(el,"cc-blk")||collInside(el,"theme-drawer"))continue;
+    var title=collTitleOf(el);
+    if(!title)continue;
+    var key=TAB+":"+title;
+    if((" "+el.className+" ").indexOf(" coll-host ")<0)el.className=el.className+" coll-host";
+    el.setAttribute("data-coll",key);
+    var first=el.firstChild;
+    if(!first||!first.className||String(first.className).indexOf("coll-btn")<0){
+      var btn=document.createElement("button");
+      btn.type="button";btn.className="coll-btn";btn.title="Свернуть / развернуть";btn.setAttribute("data-coll-btn","1");
+      btn.innerHTML='<svg viewBox="0 0 10 10" width="10" height="10"><path d="M1.5 6.5L5 3L8.5 6.5" fill="none" stroke="'+C_MUTED+'" stroke-width="1.6"/></svg>';
+      var bar=document.createElement("div");
+      bar.className="coll-bar";bar.setAttribute("data-coll-bar","1");
+      bar.innerHTML='<span class="coll-t"></span><span class="coll-h">свёрнуто · нажмите, чтобы развернуть</span>';
+      bar.firstChild.textContent=title;
+      el.insertBefore(bar,el.firstChild);
+      el.insertBefore(btn,el.firstChild);
+    }
+    collApply(el,key);
+  }
+}
+function collToggle(el){
+  var key=el.getAttribute("data-coll");if(!key)return;
+  var st=collState();
+  if(st[key])delete st[key];else st[key]=1;
+  collSave();
+  collApply(el,key);
+}
+(function(){
+  var pending=0;
+  function later(){if(pending)return;pending=setTimeout(function(){pending=0;try{collEnhance();}catch(e){}},40);}
+  try{
+    document.addEventListener("click",function(ev){
+      var t=ev.target,el=null;
+      while(t&&t!==document){
+        if(t.getAttribute&&(t.getAttribute("data-coll-btn")||t.getAttribute("data-coll-bar"))){
+          el=t.parentNode;break;
+        }
+        t=t.parentNode;
+      }
+      if(el&&el.getAttribute&&el.getAttribute("data-coll")){collToggle(el);}
+    },false);
+  }catch(e){}
+  try{
+    if(typeof MutationObserver!=="undefined"){
+      var main=document.getElementById("main");
+      if(main)new MutationObserver(later).observe(main,{childList:true,subtree:true});
+    }
+  }catch(e){}
+  window.__scCollLater=later;
+})();
 function render(){
   NAV_EPOCH++;
   document.getElementById("meta").textContent =
@@ -4241,6 +4354,8 @@ function render(){
   else if(TAB==="summary")renderSummary(m);
   else if(TAB==="maps")renderMaps(m);
   else renderPlayers(m);
+  if(TAB!=="battles")selBarSync();
+  try{collEnhance();}catch(e){}
 }
 
 /* ---------- миникарта / хитмапы ---------- */
@@ -4938,7 +5053,7 @@ function battlesShownSlice(list){
   return BATTLES_LIMIT?list.slice(0,BATTLES_LIMIT):list;
 }
 // the selection strip: what the filters select - the count, the share of wins and the three most played tanks of the selection
-function selBarHtml(list){
+function selBarInner(list){
   var n=list.length,wins=0,by={},i,b,k;
   for(i=0;i<n;i++){
     b=list[i]; if(b.result==="win")wins++;
@@ -4946,14 +5061,22 @@ function selBarHtml(list){
     var o=by[k]||(by[k]={n:0,w:0,name:k}); o.n++; if(b.result==="win")o.w++;
   }
   var top=Object.keys(by).map(function(x){return by[x];}).sort(function(a,b2){return b2.n-a.n||b2.w-a.w;}).slice(0,3);
-  var h='<div class="sel-bar">В выборке: <b>'+n+'</b> '+ruBattlesWord(n);
+  var h='В выборке: <b>'+n+'</b> '+ruBattlesWord(n);
   if(n)h+='<span class="sb-sep">·</span>побед <b>'+Math.round(wins*100/n)+'%</b>';
   if(top.length){
     h+='<span class="sb-sep">·</span>Топ-3 танка: '+top.map(function(t){
       return '<b>'+esc(t.name)+'</b> '+t.n+' '+ruBattlesWord(t.n)+' ('+Math.round(t.w*100/t.n)+'%)';
     }).join('<span class="sb-sep">·</span>');
   }
-  return h+'</div>';
+  return h;
+}
+// the bottom bar ("нижняя шапка"): shown on the Бои tab only, under the page column
+function selBarSync(list){
+  var el=document.getElementById("sel-bar");if(!el)return;
+  if(TAB!=="battles"){el.style.display="none";return;}
+  list=list||battlesFilteredSorted();
+  el.innerHTML='<div class="sb-in">'+selBarInner(list)+'</div>';
+  el.style.display="block";
 }
 function renderBattles(root){
   var list=battlesFilteredSorted();
@@ -4962,15 +5085,16 @@ function renderBattles(root){
     // the shell (filter bar, "показывать N" bar) stays; the KPI tiles and the table are the parts
     filtersBarSync();
     battlesLimitSync(list.length,shown.length);
-    viewPart("bt-kpis",selBarHtml(list)+battlesSummaryKpis(list));
+    viewPart("bt-kpis",battlesSummaryKpis(list));
     renderBattlesTable(shown);
   }else{
-    root.innerHTML=filtersBar()+'<div id="bt-kpis">'+selBarHtml(list)+battlesSummaryKpis(list)+'</div>'+battlesListHtml(list,shown);
+    root.innerHTML=filtersBar()+'<div id="bt-kpis">'+battlesSummaryKpis(list)+'</div>'+battlesListHtml(list,shown);
     viewMark("battles");
     bindFilters(render);
     bindBattlesList(shown);
   }
   document.getElementById("f-count").textContent="В выборке: "+list.length+" из "+IDX.length;
+  selBarSync(list);
 }
 // "показывать N" bar + the (initially empty) table card - used verbatim by
 // the Бои and Карты tabs; bindBattlesList() fills the table in afterwards.
@@ -5107,6 +5231,10 @@ function btSortVal(e,k){return k==="moe"?btMarkInfo(e).sortV:e[k];}
 //         cells flex weights proportional to w (a Cohtml table is a row of flex cells)
 //   left  left-aligned text column (the rest are right-aligned)        cell   (index entry) -> html
 //   style optional (index entry) -> inline css of the cell                name   optional long name in the gear popover
+// the mark of mastery and the mark on the gun exist only in random battles (and their variants: encounter, assault),
+// the Натиск points only in Натиск: other battles show nothing there, and a column nobody on the screen can use is not drawn
+function isRandomBattle(e){return !!e&&e.battleType==="Случайный бой";}
+function isComp7Battle(e){return !!e&&e.battleType==="Натиск";}
 var BT_COLS=[
   {id:"seq",k:"seq",title:"№",name:"Номер боя",w:34,left:true,cell:function(e){return '<span class="muted">'+num(e.seq)+'</span>';}},
   {id:"date",k:"ts",title:"Дата",name:"Дата и время",w:84,left:true,cell:function(e){return btDate(e.ts);}},
@@ -5126,19 +5254,29 @@ var BT_COLS=[
   {id:"blocked",k:"blocked",title:"Заблок.",name:"Заблокировано",icon:"blocked",w:56,cell:function(e){return num(e.blocked);}},
   {id:"xp",k:"xp",title:"Опыт",icon:"xp",w:50,cell:function(e){return tankValCell(e.xp,e.wn8);}},
   {id:"wn8",k:"wn8",title:"WN8",w:46,cell:function(e){return wn8Cell(e.wn8);}},
-  {id:"pts",k:"pts",title:"Очки Н.",name:"Натиск: очки за бой",w:54,cell:function(e){return ptsCell(e.pts);}},
+  {id:"pts",k:"pts",title:"Очки Н.",name:"Натиск: очки за бой",w:54,cell:function(e){return isComp7Battle(e)?ptsCell(e.pts):'';}},
   {id:"credits",k:"credits",title:"Серебро",icon:"credits",w:70,cell:function(e){return num(e.credits);}},
-  {id:"mastery",k:"mastery",title:"Знак",name:"Знак мастерства",w:40,cell:function(e){return masteryBadge(e.mastery,true);}},
-  {id:"moe",k:"moe",title:"Отметка",name:"Отметка на орудии",w:120,cell:btMarkCell}
+  {id:"mastery",k:"mastery",title:"Знак",name:"Знак мастерства",w:40,cell:function(e){return isRandomBattle(e)?masteryBadge(e.mastery,true):'';}},
+  {id:"moe",k:"moe",title:"Отметка",name:"Отметка на орудии",w:120,cell:function(e){return isRandomBattle(e)?btMarkCell(e):'';}}
 ];
-// the gear (shared helper above): every column is configurable, the date column (the row's identity) cannot be hidden
-ccRegister("battles",BT_COLS.map(function(c){return {id:c.id,title:c.title,name:c.name,def:c.id!=="pts"||BT_HAS_PTS,fixed:c.id==="date"};}),btColsChanged);
+// the gear (shared helper above): every column is configurable (the date too)
+ccRegister("battles",BT_COLS.map(function(c){return {id:c.id,title:c.title,name:c.name,def:c.id!=="pts"||BT_HAS_PTS};}),btColsChanged);
 // the columns the table draws NOW, in the user's order (saved order / hidden state on top of the BT_COLS defaults); while the
 // table is edited that is EVERY column (gf_battles.js reads this list for the cell weights of what is on screen)
-function btVisibleCols(){
+function btVisibleCols(rows){
   var by={};
   BT_COLS.forEach(function(c){by[c.id]=c;});
-  return ccView("battles").ids.map(function(id){return by[id];});
+  var v=ccView("battles"),ids=v.ids;
+  rows=rows||(typeof BT_SHOWN!=="undefined"?BT_SHOWN:null);
+  if(!v.edit&&rows){
+    var hasR=rows.some(isRandomBattle),hasC=rows.some(isComp7Battle);
+    ids=ids.filter(function(id){
+      if((id==="mastery"||id==="moe")&&!hasR)return false;
+      if(id==="pts"&&!hasC)return false;
+      return true;
+    });
+  }
+  return ids.map(function(id){return by[id];});
 }
 // the columns that are SHOWN (outside the edit mode the same list): the sort looks at these
 function btShownCols(){
@@ -6480,9 +6618,9 @@ function teamTable(title,team,meId,killedIds,killerId,pinfo,tk){
 // Every id is stable (never reuse a retired one); a block added later shows up at its default place. Hidden blocks are not
 // rendered outside the edit mode (renderSummary() builds what ccView() lists; the edit mode lists all, a hidden block as its strip). half:true = a block that sits two to a row.
 var SUM_BLOCKS=[
-  {id:"hours",title:"По часам суток"},
   {id:"account",title:"Аккаунт целиком"},
   {id:"filters",title:"Фильтры выборки",fixed:true},
+  {id:"hours",title:"По часам суток"},
   {id:"byTier",title:"По уровням",half:true},
   {id:"byClass",title:"По типам техники",half:true},
   {id:"byServer",title:"По серверам",half:true},
@@ -6531,10 +6669,17 @@ function sumRows(order,half){
 function sumHead(titleHtml,gearHtml){
   return '<div class="sum-hd"><h3>'+titleHtml+'</h3>'+(gearHtml||"")+'</div>';
 }
+// the rating after the newest Натиск battle of the account (null when no battle carries it)
+function comp7Rating(){
+  var r=null,last=-1;
+  (typeof IDX!=="undefined"?IDX:[]).forEach(function(e){if(e.rating!=null&&!isNaN(e.rating)&&(e.ts||0)>=last){last=e.ts||0;r=e.rating;}});
+  return r;
+}
+// "2 537 (+270)": the current points, the change of the window in brackets
 function sumPtsTile(label,w){
   if(!w||w.pts==null)return "";
-  var n=w.ptsBattles||0;
-  return kpi(label,ptsFmt(w.pts),n?n+" "+ruBattlesWord(n):null,btDeltaColor(w.pts),"comp7");
+  var n=w.ptsBattles||0,rt=comp7Rating();
+  return kpi(label,(rt!=null?num(rt)+" ("+ptsFmt(w.pts)+")":ptsFmt(w.pts)),n?n+" "+ruBattlesWord(n):null,btDeltaColor(w.pts),"comp7");
 }
 function renderSummary(root){
   var list=applyFilters(IDX.slice());
@@ -6720,6 +6865,15 @@ function hourMetricValue(b,metric){
   if(metric==="wn8")return b.wn8n?b.wn8s/b.wn8n:null;
   return null;
 }
+// the real colours of the page for svg attributes (the game's engine does not resolve var() there)
+var C_FG="#e6e8ee",C_MUTED="#9aa0ab",C_LINE="#2a2e38";
+function svgColours(){
+  try{
+    var cs=getComputedStyle(document.documentElement);
+    function g(n,d){var v=String(cs.getPropertyValue(n)||"").replace(/^\s+|\s+$/g,"");return v||d;}
+    C_FG=g("--fg",C_FG);C_MUTED=g("--muted",C_MUTED);C_LINE=g("--line",C_LINE);
+  }catch(e){}
+}
 // how the number of battles is drawn on the hours chart: "line" (grey line) or "bars" (grey columns) - two looks to compare
 var HOUR_BATTLES="line";
 function niceStep(v){
@@ -6730,6 +6884,7 @@ function niceStep(v){
 // by hours of the day: one line chart for all three metrics (average damage and WN8 on the left scale, win rate on the right
 // scale 0-100 %) + the battles in grey; the time axis below (a mark every 3 hours, the 3-hour stretches alternate in shade)
 function hourStripHtml(list,W){
+  svgColours();
   var byHour={};
   for(var h=0;h<24;h++)byHour[h]={n:0,w:0,dmg:0,dn:0,wn8s:0,wn8n:0,best:null,bestId:null};
   list.forEach(function(e){if(!e.ts)return;bucket(byHour,new Date(e.ts*1000).getHours(),e);});
@@ -6751,20 +6906,20 @@ function hourStripHtml(list,W){
   var lane=0.4;                                   // the battles live in the lower 40 % of the plot
   function yN(n){return padT+ph-(maxN?n/maxN:0)*ph*lane;}
   var svg='<svg viewBox="0 0 '+W+' '+H+'" style="width:100%;height:'+H+'px">',g,k;
-  for(g=0;g<8;g+=2)svg+='<rect x="'+(padL+g*3*slot).toFixed(1)+'" y="'+padT+'" width="'+(3*slot).toFixed(1)+'" height="'+ph+'" fill="var(--fg)" opacity="0.06"/>';
+  for(g=0;g<8;g+=2)svg+='<rect x="'+(padL+g*3*slot).toFixed(1)+'" y="'+padT+'" width="'+(3*slot).toFixed(1)+'" height="'+ph+'" fill="'+C_FG+'" opacity="0.06"/>';
   for(k=0;k<=4;k++){
     var yy=(padT+ph-ph*k/4).toFixed(1);
-    svg+='<line x1="'+padL+'" y1="'+yy+'" x2="'+(W-padR)+'" y2="'+yy+'" stroke="var(--line)" stroke-width="1"/>';
-    svg+='<text x="'+(padL-6)+'" y="'+(parseFloat(yy)+4)+'" font-size="11" fill="var(--muted)" text-anchor="end">'+num(stepL*k)+'</text>';
+    svg+='<line x1="'+padL+'" y1="'+yy+'" x2="'+(W-padR)+'" y2="'+yy+'" stroke="'+C_LINE+'" stroke-width="1"/>';
+    svg+='<text x="'+(padL-6)+'" y="'+(parseFloat(yy)+4)+'" font-size="11" fill="'+C_MUTED+'" text-anchor="end">'+num(stepL*k)+'</text>';
     svg+='<text x="'+(W-padR+6)+'" y="'+(parseFloat(yy)+4)+'" font-size="11" fill="#a97eb3" text-anchor="start">'+(25*k)+'%</text>';
   }
   var tl=["00:00","3:00","6:00","9:00","12:00","15:00","18:00","21:00"];
   for(g=0;g<8;g++){
     var tx=(padL+g*3*slot).toFixed(1);
-    svg+='<line x1="'+tx+'" y1="'+(padT+ph)+'" x2="'+tx+'" y2="'+(padT+ph+4)+'" stroke="var(--muted)" stroke-width="1"/>';
-    svg+='<text x="'+tx+'" y="'+(H-8)+'" font-size="12" fill="var(--fg)" text-anchor="'+(g?"middle":"start")+'">'+tl[g]+'</text>';
+    svg+='<line x1="'+tx+'" y1="'+(padT+ph)+'" x2="'+tx+'" y2="'+(padT+ph+4)+'" stroke="'+C_MUTED+'" stroke-width="1"/>';
+    svg+='<text x="'+tx+'" y="'+(H-8)+'" font-size="12" fill="'+C_FG+'" text-anchor="'+(g?"middle":"start")+'">'+tl[g]+'</text>';
   }
-  svg+='<line x1="'+padL+'" y1="'+(padT+ph)+'" x2="'+(W-padR)+'" y2="'+(padT+ph)+'" stroke="var(--muted)" stroke-width="1"/>';
+  svg+='<line x1="'+padL+'" y1="'+(padT+ph)+'" x2="'+(W-padR)+'" y2="'+(padT+ph)+'" stroke="'+C_MUTED+'" stroke-width="1"/>';
   // the battles (grey): a line through all 24 hours, or columns; the numbers stay at the points
   if(HOUR_BATTLES==="bars"){
     for(h=0;h<24;h++){
@@ -6817,13 +6972,14 @@ function hourStripHtml(list,W){
 // by weekday: a donut - the size of a slice = the battles of that day, the colour = the win rate (the same scale as the tables)
 var WEEKDAYS=["Пн","Вт","Ср","Чт","Пт","Сб","Вс"];
 function weekdayDonutHtml(o){
+  svgColours();
   var tot=0,i;
   WEEKDAYS.forEach(function(d){tot+=(o[d]&&o[d].n)||0;});
   if(!tot)return '<div class="card"><h3>По дням недели</h3><div class="muted">нет данных</div></div>';
   var C=100,R=94,r=58,a=-Math.PI/2,paths="",labels="";
   WEEKDAYS.forEach(function(d){
     var b=o[d];if(!b||!b.n)return;
-    var frac=b.n/tot,a1=a+frac*2*Math.PI,wr=100*b.w/b.n,col=wrColor(wr);
+    var frac=b.n/tot,a1=a+frac*2*Math.PI,wr=100*b.w/b.n,col=b.wn8n?wn8Color(b.wn8s/b.wn8n):"#4a4f58";
     var tip=d+": "+b.n+" "+ruBattlesWord(b.n)+", "+Math.round(wr*10)/10+"% побед"+(b.wn8n?", WN8 "+num(b.wn8s/b.wn8n):"");
     if(frac>0.9995){
       paths+='<circle cx="'+C+'" cy="'+C+'" r="'+((R+r)/2)+'" fill="none" stroke="'+col+'" stroke-width="'+(R-r)+'"><title>'+esc(tip)+'</title></circle>';
@@ -6839,17 +6995,17 @@ function weekdayDonutHtml(o){
     a=a1;
   });
   var svg='<svg viewBox="0 0 200 200" style="width:200px;height:200px">'+paths+labels+
-    '<text x="'+C+'" y="'+(C+2)+'" font-size="26" fill="var(--fg)" text-anchor="middle">'+num(tot)+'</text>'+
-    '<text x="'+C+'" y="'+(C+20)+'" font-size="12" fill="var(--muted)" text-anchor="middle">'+ruBattlesWord(tot)+'</text></svg>';
+    '<text x="'+C+'" y="'+(C+2)+'" font-size="26" fill="'+C_FG+'" text-anchor="middle">'+num(tot)+'</text>'+
+    '<text x="'+C+'" y="'+(C+20)+'" font-size="12" fill="'+C_MUTED+'" text-anchor="middle">'+ruBattlesWord(tot)+'</text></svg>';
   var rows=WEEKDAYS.map(function(d){
     var b=o[d]||{n:0,w:0,dmg:0,dn:0,wn8s:0,wn8n:0};
     var wr=b.n?100*b.w/b.n:null;
-    return '<tr><td><span class="wk-dot" style="background:'+(b.n?wrColor(wr):"var(--panel2)")+'"></span>'+d+'</td><td>'+(b.n||"—")+'</td><td>'+(b.n?wrCell(wr):"—")+
+    return '<tr><td><span class="wk-dot" style="background:'+(b.wn8n?wn8Color(b.wn8s/b.wn8n):"var(--panel2)")+'"></span>'+d+'</td><td>'+(b.n||"—")+'</td><td>'+(b.n?wrCell(wr):"—")+
       '</td><td>'+(b.wn8n?wn8Cell(b.wn8s/b.wn8n):"—")+'</td><td>'+(b.dn?num(b.dmg/b.dn):"—")+'</td></tr>';
   }).join("");
-  return '<div class="card"><h3>По дням недели</h3><div class="wk-wrap">'+svg+
+  return '<div class="card"><h3>По дням недели</h3><div class="wk-wrap"><div class="wk-svg">'+svg+'</div>'+
     '<div class="wk-tbl"><table><thead><tr><th>День</th><th>Боёв</th><th>% побед</th><th>Ср. WN8</th><th>Ср. урон</th></tr></thead><tbody>'+rows+'</tbody></table></div></div>'+
-    '<div class="muted" style="margin-top:6px">размер доли - число боёв, цвет - % побед</div></div>';
+    '<div class="muted" style="margin-top:6px">размер доли - число боёв, цвет - WN8</div></div>';
 }
 // by server: a bar per server - the length = the battles, the colour = the win rate; a bucket "?" = battles recorded before the server was captured
 function serverBarsHtml(o){
@@ -6862,13 +7018,13 @@ function serverBarsHtml(o){
   var rows=keys.map(function(k){
     var b=o[k],wr=b.n?100*b.w/b.n:null,unk=(k==="?");
     var w=Math.max(1,Math.round(70*b.n/max));
-    var col=unk?"var(--panel2)":wrColor(wr);
+    var col=unk?"var(--panel2)":(b.wn8n?wn8Color(b.wn8s/b.wn8n):"#4a4f58");
     var lab=unk?"Не записан":k;
     var tip=unk?"Бои, сыгранные до того, как мод начал записывать сервер (до 22 сентября): сервер по ним восстановить нельзя":"";
     return '<div class="sv-row"'+(tip?' title="'+esc(tip)+'"':'')+'><div class="sv-lab"'+(unk?' style="color:var(--muted)"':'')+'>'+esc(lab)+'</div><div class="sv-bw"><div class="sv-bar" style="width:'+w+'%;background:'+col+'"></div><span class="sv-t">'+
-      b.n+' · '+Math.round(wr*10)/10+'%</span></div><div class="sv-val">'+(b.wn8n?'WN8 '+num(b.wn8s/b.wn8n):'')+'</div></div>';
+      b.n+' · <span style="color:'+wrColor(wr)+'">'+Math.round(wr*10)/10+'%</span></span></div><div class="sv-val">'+(b.wn8n?'WN8 '+num(b.wn8s/b.wn8n):'')+'</div></div>';
   }).join("");
-  return '<div class="card"><h3>По серверам</h3>'+rows+'<div class="muted" style="margin-top:4px">длина - число боёв, цвет - % побед</div></div>';
+  return '<div class="card"><h3>По серверам</h3>'+rows+'<div class="muted" style="margin-top:4px">длина - число боёв, цвет - WN8</div></div>';
 }
 function topTable(title,o){
   var keys=Object.keys(o).sort(function(a,b){return o[b]-o[a];}).slice(0,15);
