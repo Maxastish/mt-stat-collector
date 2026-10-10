@@ -483,9 +483,9 @@ check('class icon size is ONE variable used in longhands', /\.cls-icon\{[^}]*wid
     const ids = a => a.map(d => d.id);
     check('summary gear: every list has unique ids', lists.every(l => { const a = ids(Z[l]); return new Set(a).size === a.length && a.length > 0; }));
     check('summary gear: default order = account, filters, the chart, tables, server / weekday, killed, awards (no selection / marks / by-map blocks)',
-      J(Z.ccVisible('sum_blocks')) === J(ids(Z.SUM_BLOCKS)) && ids(Z.SUM_BLOCKS).join() === 'account,filters,hours,sessions,byTier,byClass,byServer,byWeekday,byMode,byTank,iKilled,killedMe,awards');
+      J(Z.ccVisible('sum_blocks')) === J(ids(Z.SUM_BLOCKS)) && ids(Z.SUM_BLOCKS).join() === 'account,filters,hours,sessions,groups,byTier,byClass,byServer,byWeekday,byMode,byTank,iKilled,killedMe,awards');
     check('summary gear: default rows (pairs tier+class, server+weekday, the full-width mode and tank tables, killed+killedMe)',
-      J(Z.sumRows(Z.ccVisible('sum_blocks'), half)) === '[["account"],["filters"],["hours"],["sessions"],["byTier","byClass"],["byServer","byWeekday"],["byMode"],["byTank"],["iKilled","killedMe"],["awards"]]',
+      J(Z.sumRows(Z.ccVisible('sum_blocks'), half)) === '[["account"],["filters"],["hours"],["sessions"],["groups"],["byTier","byClass"],["byServer","byWeekday"],["byMode"],["byTank"],["iKilled","killedMe"],["awards"]]',
       J(Z.sumRows(Z.ccVisible('sum_blocks'), half)));
     check('summary gear: a half block without a half neighbour gets a full-width row (no empty half)',
       J(Z.sumRows(['byTier', 'byTank', 'byServer'], half)) === '[["byTier"],["byTank"],["byServer"]]' && J(Z.sumRows(['byTier', 'byClass', 'byServer'], half)) === '[["byTier","byClass"],["byServer"]]' && J(Z.sumRows([], half)) === '[]');

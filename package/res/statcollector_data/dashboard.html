@@ -6643,6 +6643,7 @@ var SUM_BLOCKS=[
   {id:"filters",title:"Фильтры выборки",fixed:true},
   {id:"hours",title:"По часам суток"},
   {id:"sessions",title:"По сессиям"},
+  {id:"groups",title:"Победы и поражения"},
   {id:"byTier",title:"По уровням",half:true},
   {id:"byClass",title:"По типам техники",half:true},
   {id:"byServer",title:"По серверам",half:true},
@@ -6775,6 +6776,7 @@ function renderSummary(root){
     byServer:function(){return serverBarsHtml(byServer);},
     byWeekday:function(){return weekdayDonutHtml(byWeekday);},
     hours:function(){return hourStripHtml(list,Math.max(320,Math.round((root.clientWidth||1100)/SK())-64));},
+    groups:function(){return groupButterflyHtml(list,Math.max(320,Math.round((root.clientWidth||1100)/SK())-64));},
     sessions:function(){return sessionsButterflyHtml(list,Math.max(320,Math.round((root.clientWidth||1100)/SK())-64));},
     iKilled:function(){return topTable("Кого я убивал чаще всего",TAGG.iKilled||{});},
     killedMe:function(){return topTable("Кто меня убивал чаще всего",TAGG.killedMeBy||{});},
@@ -6806,6 +6808,9 @@ function renderSummary(root){
   function bindRow(el){
     el.querySelectorAll("[data-open-battle]").forEach(function(b){
       b.onclick=function(){openBattle(this.dataset.openBattle);};
+    });
+    el.querySelectorAll("[data-bf-group]").forEach(function(btn){
+      btn.onclick=function(){BF_GROUP=btn.dataset.bfGroup;try{localStorage.setItem("sc_bf_group",BF_GROUP);}catch(e){}render();};
     });
     el.querySelectorAll("[data-hour-view]").forEach(function(btn){
       btn.onclick=function(){HOUR_VIEW=btn.dataset.hourView;try{localStorage.setItem("sc_hour_view",HOUR_VIEW);}catch(e){}render();};
@@ -8062,6 +8067,64 @@ function sessionsButterflyHtml(list,W){
   var legend='<div class="hc-legend"><span><i style="background:#8fac66"></i>победы - вверх</span><span><i style="background:#8fac66;opacity:.55"></i>поражения - вниз</span>'+
     '<span>высота = боёв в сессии · цвет = ср. WN8 · снизу: дата, % побед, боёв</span></div>';
   return '<div class="card"><h3>По сессиям'+(total>MAXS?' (последние '+MAXS+' из '+total+')':'')+'</h3>'+legend+svg+'</div>';
+}
+// wins / losses by a group: a horizontal butterfly - losses grow left, wins right from one centre line (the length = the battles),
+// the colour = the average WN8 of the group; the win rate is coloured text at the right. Groups: weekday, tank, map, tier.
+var BF_GROUP="weekday";
+try{var bfSaved=localStorage.getItem("sc_bf_group");if(bfSaved)BF_GROUP=bfSaved;}catch(e){}
+var BF_GROUPS=[["weekday","Дни недели"],["tank","Танки"],["map","Карты"],["tier","Уровни"]];
+function bfGroupRows(list,group){
+  var o={},order=[],i,e,k;
+  for(i=0;i<list.length;i++){
+    e=list[i];
+    k=group==="weekday"?weekdayRu(e.ts):group==="tank"?(e.tankName||e.tank):group==="map"?(e.mapName||e.map):(e.tier!=null?roman(e.tier):null);
+    if(!k)continue;
+    var g=o[k]||(o[k]={name:k,n:0,w:0,l:0,d:0,wn8s:0,wn8n:0,tier:e.tier||0});
+    g.n++;
+    if(e.result==="win")g.w++;else if(e.result==="draw")g.d++;else g.l++;
+    if(e.wn8!=null){g.wn8s+=e.wn8;g.wn8n++;}
+  }
+  var rows=Object.keys(o).map(function(x){return o[x];});
+  if(group==="weekday"){
+    var W7=["Пн","Вт","Ср","Чт","Пт","Сб","Вс"];
+    rows.sort(function(a,b){return W7.indexOf(a.name)-W7.indexOf(b.name);});
+  }else if(group==="tier"){
+    rows.sort(function(a,b){return b.tier-a.tier;});
+  }else{
+    rows.sort(function(a,b){return b.n-a.n;});
+    rows=rows.slice(0,12);
+  }
+  return rows;
+}
+function groupButterflyHtml(list,W){
+  svgColours();
+  var rows=bfGroupRows(list,BF_GROUP);
+  var chips='<div class="chiprow" style="margin-bottom:8px">'+BF_GROUPS.map(function(m){
+    return '<button type="button" class="chip'+(m[0]===BF_GROUP?" on":"")+'" data-bf-group="'+m[0]+'">'+m[1]+'</button>';}).join("")+'</div>';
+  if(!rows.length)return '<div class="card"><h3>Победы и поражения</h3>'+chips+'<div class="muted">нет данных</div></div>';
+  var RH=26,padT=6,labW=BF_GROUP==="tank"||BF_GROUP==="map"?150:60,rightW=130,cw=W-labW-rightW;
+  var half=cw/2,cx=labW+half,H=rows.length*RH+padT*2+22;
+  var mx=0,i,r;
+  rows.forEach(function(g){if(g.w>mx)mx=g.w;if(g.l+g.d>mx)mx=g.l+g.d;});
+  var unit=(half-6)/(mx||1);
+  var svg='<svg viewBox="0 0 '+W+' '+H+'" style="width:100%;height:'+H+'px">';
+  svg+='<line x1="'+cx+'" y1="'+padT+'" x2="'+cx+'" y2="'+(H-22)+'" stroke="'+C_MUTED+'" stroke-width="1"/>';
+  svg+='<text x="'+(cx-6)+'" y="'+(H-6)+'" font-size="11" fill="'+C_MUTED+'" text-anchor="end">← поражения</text>';
+  svg+='<text x="'+(cx+6)+'" y="'+(H-6)+'" font-size="11" fill="'+C_MUTED+'">победы →</text>';
+  for(i=0;i<rows.length;i++){
+    r=rows[i];
+    var y=padT+i*RH,col=r.wn8n?wn8Color(r.wn8s/r.wn8n):"#5b6170",wr=100*r.w/r.n;
+    var tip=r.name+" · "+r.n+" "+ruBattlesWord(r.n)+" · побед "+r.w+" ("+Math.round(wr)+"%), поражений "+r.l+(r.d?", ничьих "+r.d:"")+(r.wn8n?" · WN8 "+num(Math.round(r.wn8s/r.wn8n)):"");
+    svg+='<text x="'+(labW-8)+'" y="'+(y+RH/2+4)+'" font-size="12" fill="'+C_FG+'" text-anchor="end">'+esc(String(r.name).length>20?String(r.name).slice(0,19)+"…":r.name)+'</text>';
+    if(r.w)svg+='<rect x="'+cx+'" y="'+(y+3)+'" width="'+(r.w*unit).toFixed(1)+'" height="'+(RH-6)+'" fill="'+col+'"><title>'+esc(tip)+'</title></rect>';
+    var lw=(r.l+r.d)*unit;
+    if(lw>0)svg+='<rect x="'+(cx-lw).toFixed(1)+'" y="'+(y+3)+'" width="'+lw.toFixed(1)+'" height="'+(RH-6)+'" fill="'+col+'" fill-opacity="0.5"><title>'+esc(tip)+'</title></rect>';
+    svg+='<text x="'+(W-rightW+10)+'" y="'+(y+RH/2+4)+'" font-size="12" fill="'+C_FG+'">'+r.n+'</text>';
+    svg+='<text x="'+(W-rightW+52)+'" y="'+(y+RH/2+4)+'" font-size="12" fill="'+wrColor(wr)+'">'+Math.round(wr)+'%</text>';
+  }
+  svg+='</svg>';
+  var legend='<div class="hc-legend"><span>длина = боёв · цвет = ср. WN8 · справа боёв и % побед'+(BF_GROUP==="tank"||BF_GROUP==="map"?" · 12 самых частых":"")+'</span></div>';
+  return '<div class="card"><h3>Победы и поражения</h3>'+chips+legend+svg+'</div>';
 }
 function topTable(title,o){
   var keys=Object.keys(o).sort(function(a,b){return o[b]-o[a];}).slice(0,15);
