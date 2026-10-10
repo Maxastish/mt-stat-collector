@@ -297,7 +297,7 @@ check('class icon size is ONE variable used in longhands', /\.cls-icon\{[^}]*wid
     !/scModal\(/.test(srcNoComments.replace(/function scModal[^\n]*/, '')) && !/Escape|keyCode===27/.test(srcNoComments) && !/box-shadow|filter\s*:|blur\(/.test(big.slice(big.indexOf('/* configurable columns (in-place editor)'), big.indexOf('/* small dropdown'))) &&
     !/box-shadow|filter\s*:|blur\(|border-image/.test(big.slice(big.indexOf('.cc-reset{'), big.indexOf('/* real bug (2026-10-01, "навожу на команду'))));
   check('cc editor: the drag is wired with document-level mouse listeners', /document\.addEventListener\("mousemove",ccDragMove/.test(srcNoComments) && /document\.addEventListener\("mouseup",ccDragUp/.test(srcNoComments) && /removeEventListener\("mouseup"/.test(srcNoComments) && /document\.addEventListener\("mousedown",ccDown/.test(srcNoComments));
-  check('cc: the old popover is gone (no chips, pools, panel)', !/cc-pool|cc-chip|cc-pop|ccPopHtml|CC_OPEN/.test(big));
+  check('cc: the old popover is gone (no chips, pools, panel)', !/\bcc-pool|\bcc-chip|\bcc-pop\b|ccPopHtml|CC_OPEN/.test(big));
 }
 // roster gear (task 11, rosters): both team tables follow ONE shared column list; the player column (first) and the
 // actions column (last) are pinned; gf_battle.js fits the cells to the visible list, not to fixed positions

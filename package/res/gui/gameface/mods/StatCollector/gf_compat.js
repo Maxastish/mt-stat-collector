@@ -553,64 +553,67 @@
   };
   // the support logos are plain paths with fill:currentColor in the page's css; the engine paints them black: the real colour of the
   // link goes into the fill attribute of every path (the look setting: black-white / one colour / brand colours changes `color`)
-  // the engine does not repaint a path whose fill was set before its first paint: a moment later the colour is nudged by one step
-  // (the same value would be ignored), which makes it draw
-  GF.nudgeFills = function (list) {
-    if (!list || !list.length) { return; }
-    setTimeout(function () {
-      try {
-        list.forEach(function (it) {
-          var h = it.hex, n = parseInt(h.slice(5, 7), 16);
-          var h2 = h.slice(0, 5) + (((n & 1) ? n - 1 : n + 1) < 16 ? '0' : '') + ((n & 1) ? n - 1 : n + 1).toString(16);
-          it.el.setAttribute(it.attr, h2);
-        });
-      } catch (eN) { /* nothing */ }
-    }, 350);
+  // Inline svg shapes that draw with `currentColor` (the support logos, the gear, the eyes of the edit mode, the stat glyphs) are painted
+  // BLACK by the engine, and a path whose fill was set before its first paint is not redrawn. So every such shape is registered once and
+  // its colour is kept in step with the colour of the element it should follow (a moment later, again after the page's own styles
+  // arrived; a changed value - one step off at first - makes the engine draw it).
+  GF.colTargets = [];
+  GF.hexOf = function (el) {
+    var c = '', m;
+    try { c = getComputedStyle(el).color || ''; } catch (e) { return null; }
+    m = /rgba?\(\s*(\d+)[,\s]+(\d+)[,\s]+(\d+)/.exec(c);
+    if (!m) { return null; }
+    return '#' + [m[1], m[2], m[3]].map(function (x) { x = Math.max(0, Math.min(255, parseInt(x, 10) || 0)); return (x < 16 ? '0' : '') + x.toString(16); }).join('');
   };
-  GF.colourSocial = function () {
+  GF.colourScan = function (root) {
     try {
-      var as = document.querySelectorAll('#donate-links a'), i, j, c, m, hex, ps, nud = [];
+      var scope = (root && root.querySelectorAll) ? root : document, i, j, k, svgs, sh, a, p;
+      var as = document.querySelectorAll('#donate-links a');
       for (i = 0; i < as.length; i++) {
-        c = (getComputedStyle(as[i]).color) || '';
-        m = /rgba?\(\s*(\d+)[,\s]+(\d+)[,\s]+(\d+)/.exec(c);
-        if (!m) { continue; }
-        hex = '#' + [m[1], m[2], m[3]].map(function (v) { v = Math.max(0, Math.min(255, parseInt(v, 10) || 0)); return (v < 16 ? '0' : '') + v.toString(16); }).join('');
-        ps = as[i].querySelectorAll('path');
-        for (j = 0; j < ps.length; j++) {
-          if (ps[j].getAttribute('fill') !== hex && !ps[j].__gfNudged) { ps[j].setAttribute('fill', hex); ps[j].__gfNudged = true; nud.push({ el: ps[j], attr: 'fill', hex: hex }); }
+        p = as[i].querySelectorAll('path');
+        for (j = 0; j < p.length; j++) {
+          if (!p[j].__gfT) { p[j].__gfT = true; GF.colTargets.push({ el: p[j], attr: 'fill', src: as[i], hex: null }); }
         }
       }
-      GF.nudgeFills(nud);
-    } catch (eSoc) { /* the logos stay as the engine paints them */ }
-  };
-  // any inline svg that draws with `currentColor` (the gear of "Править вид", the eyes of the edit mode, the hand-drawn stat glyphs):
-  // the engine paints it black, so the colour the element really has goes into the attribute (once per shape)
-  GF.colourCurrent = function (root) {
-    try {
-      var svgs = (root && root.querySelectorAll) ? root.querySelectorAll('svg') : [], i, j, c, m, hex, sh, k, v, nud = [];
+      svgs = scope.querySelectorAll('svg');
       for (i = 0; i < svgs.length; i++) {
-        if (svgs[i].__gfCur) { continue; }
         sh = svgs[i].querySelectorAll('path,circle,polygon,line,rect,polyline,ellipse');
-        var need = false;
-        for (j = 0; j < sh.length && !need; j++) { need = sh[j].getAttribute('fill') === 'currentColor' || sh[j].getAttribute('stroke') === 'currentColor'; }
-        svgs[i].__gfCur = true;
-        if (!need) { continue; }
-        c = (getComputedStyle(svgs[i].parentNode || svgs[i]).color) || '';     // the engine does not inherit `color` into an <svg> itself
-        m = /rgba?\(\s*(\d+)[,\s]+(\d+)[,\s]+(\d+)/.exec(c);
-        if (!m) { svgs[i].__gfCur = false; continue; }
-        hex = '#' + [m[1], m[2], m[3]].map(function (x) { x = Math.max(0, Math.min(255, parseInt(x, 10) || 0)); return (x < 16 ? '0' : '') + x.toString(16); }).join('');
         for (j = 0; j < sh.length; j++) {
           for (k = 0; k < 2; k++) {
-            v = k ? 'stroke' : 'fill';
-            if (sh[j].getAttribute(v) === 'currentColor') { sh[j].setAttribute(v, hex); nud.push({ el: sh[j], attr: v, hex: hex }); }
+            a = k ? 'stroke' : 'fill';
+            if (sh[j].getAttribute(a) === 'currentColor') {
+              sh[j].setAttribute(a, '#9aa0ab');
+              GF.colTargets.push({ el: sh[j], attr: a, src: svgs[i].parentNode || svgs[i], hex: null });
+            }
           }
         }
       }
-      GF.nudgeFills(nud);
-    } catch (eCur) { /* the glyphs stay as the engine paints them */ }
+    } catch (eScan) { /* the glyphs stay as the engine paints them */ }
+  };
+  GF.colourTick = function () {
+    try {
+      var list = GF.colTargets, keep = [], i, t, h, h2, n;
+      for (i = 0; i < list.length; i++) {
+        t = list[i];
+        if (!t.el.parentNode) { continue; }
+        keep.push(t);
+        h = GF.hexOf(t.src);
+        if (!h || h === '#000000') { continue; }
+        n = parseInt(h.slice(5, 7), 16);
+        h2 = h.slice(0, 5) + (((n & 1) ? n - 1 : n + 1) < 16 ? '0' : '') + ((n & 1) ? n - 1 : n + 1).toString(16);
+        if (h !== t.hex) { t.hex = h; t.cnt = 0; t.el.setAttribute(t.attr, h); continue; }
+        // the first paint of an svg can come late (the view opens later, the layout runs behind): for a few ticks the value
+        // alternates between two neighbouring colours, which makes the engine draw the shape
+        // (the view may be opened long after the page was built: afterwards the same step every ~1 s keeps it drawn)
+        t.cnt = (t.cnt || 0) + 1;
+        if (t.cnt < 10 || t.cnt % 2 === 0) { t.el.setAttribute(t.attr, (t.cnt % 2) ? h2 : h); }
+      }
+      GF.colTargets = keep;
+    } catch (eTick) { /* nothing */ }
   };
   GF.barsSync = function (dash, m, cw, W) {
-    GF.colourSocial();
+    GF.colourScan(document);
+    GF.colourTick();
     try {
       var tb = document.getElementById('topbar'), sp = document.getElementById('gf-topsp');
       if (tb && tb.parentNode) {
@@ -644,7 +647,8 @@
       });
     }
     setInterval(tick, 250);
-    setInterval(function () { GF.barsPin(dash); }, 33);       // the bars follow the scroll offset (the native scroll bar / keys too)
+    setInterval(function () { GF.barsPin(dash); }, 33);
+    setInterval(function () { GF.colourScan(document); GF.colourTick(); }, 600);       // the bars follow the scroll offset (the native scroll bar / keys too)
     try { engine.on('clientResized', tick); engine.on('self.onScaleUpdated', tick); } catch (e) { /* not an engine view */ }
     tick();
   };
@@ -848,7 +852,6 @@
       try { if (GF.areas[k].post) { GF.areas[k].post(root); } } catch (e) { /* an area hook must never break the page */ }
     });
     GF.barsSync(root);
-    GF.colourCurrent(root);
     var rs = root.querySelectorAll('[data-gf-range]');
     for (i = 0; i < rs.length; i++) { initRange(rs[i]); }
     var ss = root.querySelectorAll('[data-gf-select]');

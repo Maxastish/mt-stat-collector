@@ -1435,8 +1435,23 @@ var LOGO_STYLES=["bw","mono","color"];
 var LOGO_STYLE_NAMES={bw:"Ч/Б",mono:"Моно",color:"Цвета"};
 function logoStyleNorm(v){return LOGO_STYLES.indexOf(v)>=0?v:"mono";}
 function logoStyleGet(){try{return logoStyleNorm(localStorage.getItem("sc_logo_style"));}catch(e){return "mono";}}
+// the game's engine paints `currentColor` black and does not repaint a path whose colour is changed afterwards: there the logo
+// is written with its real colour from the start (the look chosen in the settings: black-white / one colour / brand colours)
+var LOGO_BRAND={boosty:"#f15f2c",patreon:"#ff424d",telegram:"#26a5e4",vk:"#0077ff"};
+function logoFill(id){
+  if(!window.GF)return "currentColor";
+  var st=logoStyleGet(),fg="#e6e8ee",mu="#9e9e9e";
+  try{
+    var cs=getComputedStyle(document.documentElement);
+    fg=String(cs.getPropertyValue("--fg")||"").trim()||fg;
+    mu=String(cs.getPropertyValue("--muted")||"").trim()||mu;
+  }catch(e){}
+  if(st==="bw")return fg;
+  if(st==="color")return LOGO_BRAND[id]||fg;
+  return mu;
+}
 function logoSvg(l){
-  return '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="'+l.path+'"/></svg>';
+  return '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="'+logoFill(l.id)+'" d="'+l.path+'"/></svg>';
 }
 // one link: an <a href> with a URL (new tab), a dimmed <a> without href when the URL is not known yet
 function socialLinkHtml(l){
@@ -1464,6 +1479,7 @@ function logoStyleApply(){
 function logoStyleSet(v){
   try{localStorage.setItem("sc_logo_style",logoStyleNorm(v));}catch(e){}
   logoStyleApply();
+  if(window.GF){var bx=document.getElementById("donate-links");if(bx)bx.innerHTML=socialLinksHtml();}
 }
 var LOGO_BOUND=false;
 function logoStyleBind(){
@@ -1537,7 +1553,7 @@ function bindThemeDrawer(){
   // browser: the gear opens the appearance drawer (with the support-button look); in the game it opens the settings panel
   // (scale, themes, font ...) and carries a drawn gear (a text glyph would be an empty box there)
   if(gear){
-    if(window.GF){gear.onclick=function(){scSettingsOpen();}; try{gear.innerHTML=CC_SVG_GEAR.replace('width="14" height="14"','width="22" height="22"');}catch(eG){}}
+    if(window.GF){gear.onclick=function(){scSettingsOpen();}; try{gear.innerHTML=CC_SVG_GEAR.replace('width="14" height="14"','width="22" height="22"').split("currentColor").join("#d8dce6");}catch(eG){}}
     else gear.onclick=openDrawer;
   }
   var lc=document.getElementById("theme-logo-ctl"); if(lc&&!window.GF){lc.innerHTML=logoStyleControlHtml(); logoStyleApply();}
@@ -2304,9 +2320,7 @@ function ccInject(html,cls,attrs,inner){
 // "eye" glyph: the same eye the KPI grid draws for «Засвет»; crossed out = hidden
 var CC_SVG_EYE='<svg viewBox="0 0 16 16" width="16" height="16"><path d="M1 8c2.5-4 5-6 7-6s4.5 2 7 6c-2.5 4-5 6-7 6s-4.5-2-7-6z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><circle cx="8" cy="8" r="2" fill="currentColor"/></svg>';
 var CC_SVG_EYE_OFF='<svg viewBox="0 0 16 16" width="16" height="16"><path d="M1 8c2.5-4 5-6 7-6s4.5 2 7 6c-2.5 4-5 6-7 6s-4.5-2-7-6z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><circle cx="8" cy="8" r="2" fill="currentColor"/><path d="M2.5 14L13.5 2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
-var CC_SVG_GEAR='<svg viewBox="0 0 16 16" width="14" height="14"><circle cx="8" cy="8" r="3.2" fill="none" stroke="currentColor" stroke-width="1.5"/>'+
-  '<circle cx="8" cy="8" r="5.6" fill="none" stroke="currentColor" stroke-width="1.5"/>'+
-  '<g stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M8 0.8V2.4M8 13.6V15.2M0.8 8H2.4M13.6 8H15.2"/></g></svg>';
+var CC_SVG_GEAR='<svg viewBox="0 0 24 24" width="14" height="14"><path fill="currentColor" fill-rule="evenodd" d="M19.26 9.77 L22.41 10.60 L22.41 13.40 L19.26 14.23 L18.72 15.56 L20.35 18.37 L18.37 20.35 L15.56 18.72 L14.23 19.26 L13.40 22.41 L10.60 22.41 L9.77 19.26 L8.44 18.72 L5.63 20.35 L3.65 18.37 L5.28 15.56 L4.74 14.23 L1.59 13.40 L1.59 10.60 L4.74 9.77 L5.28 8.44 L3.65 5.63 L5.63 3.65 L8.44 5.28 L9.77 4.74 L10.60 1.59 L13.40 1.59 L14.23 4.74 L15.56 5.28 L18.37 3.65 L20.35 5.63 L18.72 8.44 Z M8.80 12.00 a3.20 3.20 0 1 0 6.40 0 a3.20 3.20 0 1 0 -6.40 0 Z"/></svg>';
 function ccEyeHtml(v,id){
   var off=!!v.off[id],dis=!!v.noHide[id]&&!off,q=esc(v.place),qi=esc(id);
   return '<button type="button" class="cc-eye'+(off?' cc-eye-off':'')+(dis?' cc-eye-dis':'')+'" data-cc-eye="1" '+
@@ -7805,6 +7819,18 @@ function hourViewHtml(list,byHour,W){
     html=hoursVariantB(mx,W);
   }
   html=hvFix(html);
+  // the engine draws an <svg> with `height:auto` or a percent width at height 0: explicit px from the viewBox
+  html=html.replace(/<svg\b[^>]*>/g,function(tag){
+    var vb=/viewBox="0 0 ([0-9.]+) ([0-9.]+)"/.exec(tag);
+    if(!vb)return tag;
+    tag=tag.replace(/height:\s*auto;?/g,"");
+    if(/width="100%"/.test(tag))tag=tag.replace('width="100%"','width="'+vb[1]+'" height="'+vb[2]+'"');
+    else if(!/\sheight="/.test(tag))tag=tag.replace("<svg",'<svg height="'+vb[2]+'"');
+    // the height also goes into the style: the game's layer turns the width into a style and leaves `height:auto` there
+    if(/style="/.test(tag))tag=tag.replace('style="','style="height:'+vb[2]+'px;');
+    else tag=tag.replace(/>$/,' style="height:'+vb[2]+'px">');
+    return tag;
+  });
   return html.replace("</h3>","</h3>"+hourViewChips());
 }
 // how the number of battles is drawn on the hours chart: "line" (grey line) or "bars" (grey columns) - two looks to compare
