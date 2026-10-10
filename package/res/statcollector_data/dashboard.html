@@ -753,7 +753,7 @@
   <div class="hdr-right">
     <button type="button" class="btn ghost" id="sync-btn" style="display:none" onclick="syncReport()">Обновить данные</button>
     <div class="donate-links soc-mono" id="donate-links"></div>
-    <button type="button" class="gear-btn" id="theme-gear" title="Настройки и оформление"><svg viewBox="0 0 16 16" width="18" height="18"><circle cx="8" cy="8" r="3.2" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="8" cy="8" r="5.6" fill="none" stroke="currentColor" stroke-width="1.5"/><g stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M8 0.8V2.4M8 13.6V15.2M0.8 8H2.4M13.6 8H15.2"/></g></svg></button>
+    <button type="button" class="gear-btn" id="theme-gear" title="Настройки и оформление"><svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" fill-rule="evenodd" d="M19.26 9.77 L22.41 10.60 L22.41 13.40 L19.26 14.23 L18.72 15.56 L20.35 18.37 L18.37 20.35 L15.56 18.72 L14.23 19.26 L13.40 22.41 L10.60 22.41 L9.77 19.26 L8.44 18.72 L5.63 20.35 L3.65 18.37 L5.28 15.56 L4.74 14.23 L1.59 13.40 L1.59 10.60 L4.74 9.77 L5.28 8.44 L3.65 5.63 L5.63 3.65 L8.44 5.28 L9.77 4.74 L10.60 1.59 L13.40 1.59 L14.23 4.74 L15.56 5.28 L18.37 3.65 L20.35 5.63 L18.72 8.44 Z M8.80 12.00 a3.20 3.20 0 1 0 6.40 0 a3.20 3.20 0 1 0 -6.40 0 Z"/></svg></button>
   </div>
 </header>
 <nav id="nav">
@@ -6784,6 +6784,9 @@ function renderSummary(root){
     el.querySelectorAll("[data-open-battle]").forEach(function(b){
       b.onclick=function(){openBattle(this.dataset.openBattle);};
     });
+    el.querySelectorAll("[data-hour-view]").forEach(function(btn){
+      btn.onclick=function(){HOUR_VIEW=btn.dataset.hourView;try{localStorage.setItem("sc_hour_view",HOUR_VIEW);}catch(e){}render();};
+    });
     el.querySelectorAll("[data-hour-battles]").forEach(function(btn){
       btn.onclick=function(){HOUR_BATTLES=btn.dataset.hourBattles;render();};
     });
@@ -6874,6 +6877,936 @@ function svgColours(){
     C_FG=g("--fg",C_FG);C_MUTED=g("--muted",C_MUTED);C_LINE=g("--line",C_LINE);
   }catch(e){}
 }
+// ---- hours view A (designed from real data, 2026-10-10) ----
+/* Variant A: radial 24-hour "clock" chart. ES5, inline SVG, no external deps. */
+var hvA_RC = ["#b9584a", "#bd8355", "#c3b56a", "#8fac66", "#5fa89c", "#a97eb3"];
+var hvA_WN = [0, 487, 1008, 1601, 2422, 3285];
+var hvA_WR = [0, 46.36, 49.18, 52.55, 57.82, 63.5];
+var hvA_NODATA = "#5b6170";
+
+function hvAcol(v, th) {
+  var i = 0, k;
+  for (k = 0; k < th.length; k++) { if (v >= th[k]) i = k; }
+  return hvA_RC[i];
+}
+function hvAwn8Color(v) { return hvAcol(v, hvA_WN); }
+function hvAwrColor(v) { return hvAcol(v, hvA_WR); }
+function hvAr(v) { return Math.round(v * 10) / 10; }
+function hvAf1(v) { return (Math.round(v * 10) / 10).toFixed(1); }
+function hvAlab(h) { return h === 0 ? "00:00" : h + ":00"; }
+function hvAhh(h) { return (h < 10 ? "0" + h : "" + h) + ":00"; }
+function hvAthousands(v) {
+  var s = "" + Math.round(v), o = "", i, c = 0;
+  for (i = s.length - 1; i >= 0; i--) {
+    o = s.charAt(i) + o; c++;
+    if (c % 3 === 0 && i > 0) { o = " " + o; }
+  }
+  return o;
+}
+function hvApl(n, a, b, c) {
+  var m = n % 100, k = n % 10;
+  if (m >= 11 && m <= 14) { return c; }
+  if (k === 1) { return a; }
+  if (k >= 2 && k <= 4) { return b; }
+  return c;
+}
+function hvAxy(cx, cy, r, deg) {
+  var a = deg * Math.PI / 180;
+  return hvAr(cx + r * Math.sin(a)) + " " + hvAr(cy - r * Math.cos(a));
+}
+function hvAarc(cx, cy, r0, r1, d0, d1) {
+  return "M" + hvAxy(cx, cy, r0, d0) + "L" + hvAxy(cx, cy, r1, d0) +
+    "A" + r1 + " " + r1 + " 0 0 1 " + hvAxy(cx, cy, r1, d1) +
+    "L" + hvAxy(cx, cy, r0, d1) +
+    "A" + r0 + " " + r0 + " 0 0 0 " + hvAxy(cx, cy, r0, d0) + "Z";
+}
+function hvAtext(x, y, s, size, fill, weight, anchor, extra) {
+  return '<text x="' + hvAr(x) + '" y="' + hvAr(y + size * 0.35) + '" font-size="' + size +
+    '" fill="' + fill + '" text-anchor="' + (anchor || "middle") + '"' +
+    (weight ? ' font-weight="' + weight + '"' : "") + (extra || "") + ">" + s + "</text>";
+}
+function hvAnightColor(h) {
+  /* night -> day ring tone, hour h (local) */
+  if (h >= 22 || h < 5) { return "#232f5c"; }
+  if (h < 8) { return "#3f4a78"; }
+  if (h < 18) { return "#7a8396"; }
+  if (h < 21) { return "#3f4a78"; }
+  return "#232f5c";
+}
+
+function hvAstats(byHour) {
+  var rows = [], i, tot = 0, tw = 0, tws = 0, twn = 0, mx = 0, peak = 0, b;
+  for (i = 0; i < 24; i++) {
+    b = byHour[i] || { n: 0, w: 0, wn8s: 0, wn8n: 0, dmg: 0, dn: 0 };
+    rows.push({
+      h: i, n: b.n, w: b.w,
+      wr: b.n ? 100 * b.w / b.n : null,
+      wn8: b.wn8n ? b.wn8s / b.wn8n : null,
+      wn8n: b.wn8n,
+      dmg: b.dn ? b.dmg / b.dn : null
+    });
+    tot += b.n; tw += b.w; tws += b.wn8s; twn += b.wn8n;
+    if (b.n > mx) { mx = b.n; peak = i; }
+  }
+  return { rows: rows, total: tot, wins: tw, wn8: twn ? tws / twn : null, max: mx, peak: peak };
+}
+
+function hvAchart(st, S) {
+  var c = S / 2, r0 = 82, rMax = 212, rWr = 233, rBand0 = 250, rBand1 = 258, rLab = 280;
+  var steps = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 5000], step = 1, k, i, h, a;
+  for (k = 0; k < steps.length; k++) { step = steps[k]; if (Math.floor(st.max / step) <= 4) { break; } }
+  var scaleMax = Math.max(st.max * 1.05, 1);
+  var o = [];
+  o.push('<svg xmlns="http://www.w3.org/2000/svg" width="100%" viewBox="0 0 ' + S + ' ' + S +
+    '" font-family="system-ui,Segoe UI,Arial,sans-serif" style="display:block">');
+
+  /* concentric guides (battle count) */
+  var rings = [], v;
+  for (v = step; v <= scaleMax - step * 0.25; v += step) { rings.push(v); }
+  for (i = 0; i < rings.length; i++) {
+    var rr = r0 + (rMax - r0) * rings[i] / scaleMax;
+    o.push('<circle cx="' + c + '" cy="' + c + '" r="' + hvAr(rr) + '" fill="none" stroke="#252a36" stroke-width="1"' +
+      ' stroke-dasharray="2 4"' + "/>");
+  }
+  /* spokes every 3 hours */
+  for (h = 0; h < 24; h += 3) {
+    a = h * 15;
+    o.push('<line x1="' + hvAxy(c, c, r0, a).split(" ")[0] + '" y1="' + hvAxy(c, c, r0, a).split(" ")[1] +
+      '" x2="' + hvAxy(c, c, rBand0 - 4, a).split(" ")[0] + '" y2="' + hvAxy(c, c, rBand0 - 4, a).split(" ")[1] +
+      '" stroke="#2a2e38" stroke-width="1"/>');
+  }
+  /* day / night band */
+  for (h = 0; h < 24; h++) {
+    o.push('<path d="' + hvAarc(c, c, rBand0, rBand1, h * 15 - 7.2, h * 15 + 7.2) + '" fill="' + hvAnightColor(h) + '"/>');
+  }
+  /* centre hole */
+  o.push('<circle cx="' + c + '" cy="' + c + '" r="' + (r0 - 5) + '" fill="#0c1018" stroke="#2a2e38" stroke-width="1"/>');
+
+  /* wedges */
+  for (h = 0; h < 24; h++) {
+    var r = st.rows[h], len = r.n ? Math.max(3, (rMax - r0) * r.n / scaleMax) : 0, r1 = r0 + len;
+    var tip = hvAhh(h) + "–" + (h < 10 ? "0" + h : "" + h) + ":59";
+    var tt = tip + "\n" + r.n + " " + hvApl(r.n, "бой", "боя", "боёв") +
+      (r.n ? "\nПобед: " + r.w + " (" + hvAf1(r.wr) + "%)" : "") +
+      "\nWN8: " + (r.wn8 !== null ? Math.round(r.wn8) + " (по " + r.wn8n + " " + hvApl(r.wn8n, "бою", "боям", "боям") + ")" : "нет данных") +
+      (r.dmg !== null ? "\nСр. урон: " + hvAthousands(r.dmg) : "");
+    o.push("<g><title>" + tt.replace(/&/g, "&amp;") + "</title>");
+    /* invisible hit area covering the whole hour slot */
+    o.push('<path d="' + hvAarc(c, c, r0, rBand1, h * 15 - 7.5, h * 15 + 7.5) + '" fill="#000" fill-opacity="0"/>');
+    if (r.n) {
+      var fill = r.wn8 !== null ? hvAwn8Color(r.wn8) : hvA_NODATA;
+      o.push('<path d="' + hvAarc(c, c, r0, r1, h * 15 - 6.2, h * 15 + 6.2) + '" fill="' + fill + '"/>');
+      if (len >= 24) {
+        var p = hvAxy(c, c, r1 - 11, h * 15).split(" ");
+        o.push(hvAtext(+p[0], +p[1], r.n, 10, "#0b0e17", "bold", "middle"));
+      }
+      var q = hvAxy(c, c, rWr, h * 15).split(" ");
+      o.push(hvAtext(+q[0], +q[1], Math.round(r.wr) + "%", 12.5, hvAwrColor(r.wr), "bold", "middle",
+        r.n < 5 ? ' fill-opacity="0.55"' : ""));
+    } else {
+      o.push('<path d="' + hvAarc(c, c, r0, r0 + 2, h * 15 - 6.2, h * 15 + 6.2) + '" fill="#2f3441"/>');
+    }
+    o.push("</g>");
+  }
+
+  /* ring scale labels, placed in the emptiest gap between two hours */
+  var best = 0, bestV = 1e9, m;
+  for (i = 0; i < 24; i++) {
+    m = Math.max(st.rows[i].n, st.rows[(i + 1) % 24].n);
+    if (m < bestV) { bestV = m; best = i; }
+  }
+  var ga = best * 15 + 7.5;
+  for (i = 0; i < rings.length; i++) {
+    var pr = hvAxy(c, c, r0 + (rMax - r0) * rings[i] / scaleMax, ga).split(" ");
+    o.push(hvAtext(+pr[0], +pr[1], rings[i], 10, "#8b92a1", "", "middle"));
+  }
+
+  /* hour labels every 3 hours */
+  for (h = 0; h < 24; h += 3) {
+    var pl = hvAxy(c, c, rLab, h * 15).split(" ");
+    o.push(hvAtext(+pl[0], +pl[1], hvAlab(h), 13, "#c9cdd6", "600", "middle"));
+  }
+
+  /* centre text */
+  o.push(hvAtext(c, c - 34, "всего боёв", 12, "var(--muted)", "", "middle"));
+  o.push(hvAtext(c, c - 6, st.total, 38, "var(--fg)", "bold", "middle"));
+  o.push(hvAtext(c, c + 24, "пик активности", 11, "var(--muted)", "", "middle"));
+  o.push(hvAtext(c, c + 43, hvAlab(st.peak) + " · " + st.max, 15, "var(--fg)", "bold", "middle"));
+  o.push("</svg>");
+  return o.join("");
+}
+
+function hvApanel(st, W) {
+  var rows = st.rows, i, j, o = [];
+  var lbl = 'font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin:0 0 6px;';
+  /* highlights */
+  var bestWr = null, bestWn = null, worstWr = null;
+  for (i = 0; i < 24; i++) {
+    if (rows[i].n >= 10 && (bestWr === null || rows[i].wr > rows[bestWr].wr)) { bestWr = i; }
+    if (rows[i].n >= 10 && (worstWr === null || rows[i].wr < rows[worstWr].wr)) { worstWr = i; }
+    if (rows[i].wn8n >= 5 && (bestWn === null || rows[i].wn8 > rows[bestWn].wn8)) { bestWn = i; }
+  }
+  function chip(title, h, val, col, sub) {
+    return '<div style="flex:1 1 0;min-width:0;margin:0 8px 8px 0;padding:8px 10px;background:var(--panel2);border:1px solid var(--line);border-radius:8px">' +
+      '<div style="font-size:11px;color:var(--muted)">' + title + '</div>' +
+      '<div style="font-size:20px;font-weight:bold;color:' + col + ';line-height:1.25">' + val + '</div>' +
+      '<div style="font-size:11px;color:var(--muted)">' + (h === null ? "" : hvAlab(h) + " · ") + sub + '</div></div>';
+  }
+  o.push('<div style="display:flex;flex-direction:row;margin-bottom:6px">');
+  o.push(chip("лучший WR", bestWr, bestWr === null ? "—" : hvAf1(rows[bestWr].wr) + "%",
+    bestWr === null ? "var(--muted)" : hvAwrColor(rows[bestWr].wr), bestWr === null ? "" : rows[bestWr].n + " " + hvApl(rows[bestWr].n, "бой", "боя", "боёв")));
+  o.push(chip("лучший WN8", bestWn, bestWn === null ? "—" : Math.round(rows[bestWn].wn8),
+    bestWn === null ? "var(--muted)" : hvAwn8Color(rows[bestWn].wn8), bestWn === null ? "" : rows[bestWn].wn8n + " с WN8"));
+  o.push(chip("худший WR", worstWr, worstWr === null ? "—" : hvAf1(rows[worstWr].wr) + "%",
+    worstWr === null ? "var(--muted)" : hvAwrColor(rows[worstWr].wr), worstWr === null ? "" : rows[worstWr].n + " " + hvApl(rows[worstWr].n, "бой", "боя", "боёв")));
+  o.push("</div>");
+
+  /* top hours table */
+  var order = [];
+  for (i = 0; i < 24; i++) { if (rows[i].n) { order.push(i); } }
+  order.sort(function (a, b) { return rows[b].n - rows[a].n || a - b; });
+  order = order.slice(0, 7);
+  o.push('<div style="' + lbl + '">самые активные часы</div>');
+  o.push('<table style="width:100%;border-collapse:collapse;font-size:13px;margin-bottom:10px">');
+  o.push('<tr style="color:var(--muted);font-size:11px;text-align:right">' +
+    '<td style="text-align:left;padding:3px 6px 3px 0">час</td><td style="text-align:left;padding:3px 6px">боёв</td>' +
+    '<td style="padding:3px 6px">побед</td><td style="padding:3px 6px">WR</td><td style="padding:3px 0 3px 6px">WN8</td></tr>');
+  for (j = 0; j < order.length; j++) {
+    var r = rows[order[j]];
+    o.push('<tr style="border-top:1px solid var(--line);text-align:right">' +
+      '<td style="text-align:left;padding:5px 6px 5px 0;color:var(--fg)">' + hvAhh(r.h) + '</td>' +
+      '<td style="text-align:left;padding:5px 6px;width:46%"><div style="display:flex;flex-direction:row;align-items:center">' +
+      '<div style="width:' + hvAr(100 * r.n / st.max * 0.62) + '%;height:8px;background:#7d8aa3;border-radius:2px"></div>' +
+      '<span style="margin-left:6px;color:var(--fg)">' + r.n + '</span></div></td>' +
+      '<td style="padding:5px 6px;color:var(--muted)">' + r.w + '</td>' +
+      '<td style="padding:5px 6px;font-weight:bold;color:' + hvAwrColor(r.wr) + '">' + hvAf1(r.wr) + '%</td>' +
+      '<td style="padding:5px 0 5px 6px;font-weight:bold;color:' + (r.wn8 !== null ? hvAwn8Color(r.wn8) : "var(--muted)") + '">' +
+      (r.wn8 !== null ? Math.round(r.wn8) : "—") + '</td></tr>');
+  }
+  o.push("</table>");
+
+  /* legend */
+  var names = ["≤" + (hvA_WN[1] - 1), hvA_WN[1] + "+", hvA_WN[2] + "+", hvA_WN[3] + "+", hvA_WN[4] + "+", hvA_WN[5] + "+"];
+  o.push('<div style="' + lbl + '">как читать</div>');
+  o.push('<div style="font-size:12px;color:var(--muted);line-height:1.5;margin-bottom:6px">' +
+    'Длина сектора - число боёв (цифра внутри, кольца - шкала). Цвет - средний WN8 за час. ' +
+    'Цифра снаружи - % побед, бледная, если меньше 5 боёв.</div>');
+  o.push('<div style="display:flex;flex-direction:row;margin-bottom:6px">');
+  for (i = 0; i < 6; i++) {
+    o.push('<div style="flex:1 1 0;min-width:0;margin-right:' + (i < 5 ? 3 : 0) + 'px"><div style="height:8px;background:' + hvA_RC[i] +
+      ';border-radius:2px"></div><div style="font-size:10px;color:var(--muted);text-align:center;margin-top:3px">' + names[i] + '</div></div>');
+  }
+  o.push("</div>");
+  o.push('<div style="display:flex;flex-direction:row;font-size:12px;color:var(--muted);align-items:center;flex-wrap:wrap">' +
+    '<span style="display:inline-block;width:10px;height:10px;background:' + hvA_NODATA + ';border-radius:2px;margin-right:5px"></span>нет WN8' +
+    '<span style="margin-left:14px;display:inline-block;width:34px;height:8px;background:#232f5c;border-radius:2px 0 0 2px"></span>' +
+    '<span style="display:inline-block;width:34px;height:8px;background:#7a8396;border-radius:0 2px 2px 0;margin-right:5px"></span>ночь → день</div>');
+  return o.join("");
+}
+
+function hoursVariantA(byHour, W) {
+  var st = hvAstats(byHour);
+  var wide = W >= 900;
+  var cs = wide ? 600 : Math.min(600, W - 48);
+  var html = '<div class="card"><h3>По часам суток</h3>';
+  if (!st.total) {
+    return html + '<div style="color:var(--muted);padding:20px 0">Нет данных</div></div>';
+  }
+  html += '<div style="display:flex;flex-direction:' + (wide ? "row" : "column") + ';align-items:' + (wide ? "center" : "stretch") + '">';
+  html += '<div style="width:' + cs + 'px;max-width:100%;' + (wide ? "flex:0 0 " + cs + "px;margin-right:28px" : "margin:0 auto 12px") + '">' + hvAchart(st, 620) + "</div>";
+  html += '<div style="' + (wide ? "flex:1 1 0;min-width:0" : "width:100%") + '">' + hvApanel(st, W) + "</div>";
+  html += "</div></div>";
+  return html;
+}
+// ---- hours view B (designed from real data, 2026-10-10) ----
+/* Variant B: hour x weekday matrix. ES5, inline SVG, no external deps.
+   matrix = 7 arrays (Mon..Sun) of 24 objects {n, w, wn8s, wn8n}; W = chart width in px. */
+var HVB_RC = ["#b9584a", "#bd8355", "#c3b56a", "#8fac66", "#5fa89c", "#a97eb3"];
+var HVB_WN = [0, 487, 1008, 1601, 2422, 3285];
+var HVB_WR = [0, 46.36, 49.18, 52.55, 57.82, 63.5];
+var HVB_DAYS = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
+var HVB_INK = "#0b0e17";
+
+function hvBpick(v, th) {
+  var k = 0, i;
+  for (i = 0; i < th.length; i++) { if (v >= th[i]) { k = i; } }
+  return HVB_RC[k];
+}
+function hvBwn8(v) { return hvBpick(v, HVB_WN); }
+function hvBwr(v) { return hvBpick(v, HVB_WR); }
+function hvBhour(h) { return h === 0 ? "00:00" : h + ":00"; }
+function hvBr(v) { return Math.round(v * 10) / 10; }
+function hvBtext(x, y, s, size, fill, anchor, bold) {
+  return '<text x="' + hvBr(x) + '" y="' + hvBr(y) + '" font-size="' + size + '" fill="' + fill + '"' +
+    (anchor ? ' text-anchor="' + anchor + '"' : '') + (bold ? ' font-weight="700"' : '') + '>' + s + '</text>';
+}
+function hvBrect(x, y, w, h, rx, fill, extra) {
+  return '<rect x="' + hvBr(x) + '" y="' + hvBr(y) + '" width="' + hvBr(w) + '" height="' + hvBr(h) +
+    '" rx="' + hvBr(rx) + '" fill="' + fill + '"' + (extra || '') + '/>';
+}
+/* tile: filled with the WN8 colour; outlined grey when the battles have no WN8 */
+function hvBtile(x, y, side, wn) {
+  var rx = Math.max(1.5, side * 0.2);
+  if (wn === null) {
+    return '<rect x="' + hvBr(x + 0.6) + '" y="' + hvBr(y + 0.6) + '" width="' + hvBr(side - 1.2) + '" height="' + hvBr(side - 1.2) +
+      '" rx="' + hvBr(rx) + '" fill="#8a91a3" fill-opacity="0.16" stroke="#8a91a3" stroke-width="1.2"/>';
+  }
+  return hvBrect(x, y, side, side, rx, hvBwn8(wn));
+}
+/* wn8 chip: rounded rectangle coloured by WN8 with the number inside */
+function hvBchip(x, cy, w, v, size) {
+  var h = size + 6;
+  if (v === null) { return hvBtext(x + w / 2, cy + size * 0.35, "—", size, "var(--muted)", "middle", false); }
+  return hvBrect(x, cy - h / 2, w, h, 4, hvBwn8(v)) +
+    hvBtext(x + w / 2, cy + size * 0.36, Math.round(v), size, HVB_INK, "middle", true);
+}
+
+function hoursVariantB(matrix, W) {
+  W = Math.round(W || 1000);
+  var wide = W >= 900;
+  var d, h, c, i;
+  var gL = wide ? 40 : 30;
+  var R = wide ? Math.min(210, Math.max(180, Math.round(W * 0.15))) : 102;
+  var cw = (W - gL - R) / 24;
+  var ch = Math.round(Math.max(18, Math.min(cw * 1.02, 46)));
+  var gx = gL, gy = wide ? 26 : 22;
+  var maxSide = Math.min(cw, ch) - 4;
+
+  /* totals */
+  var nmax = 1, dayN = [], dayW = [], daySum = [], dayCnt = [];
+  var hrN = [], hrW = [], hrSum = [], hrCnt = [], tot = 0, totW = 0, totS = 0, totC = 0;
+  for (h = 0; h < 24; h++) { hrN.push(0); hrW.push(0); hrSum.push(0); hrCnt.push(0); }
+  for (d = 0; d < 7; d++) {
+    dayN.push(0); dayW.push(0); daySum.push(0); dayCnt.push(0);
+    for (h = 0; h < 24; h++) {
+      c = matrix[d][h];
+      if (c.n > nmax) { nmax = c.n; }
+      dayN[d] += c.n; dayW[d] += c.w; daySum[d] += c.wn8s; dayCnt[d] += c.wn8n;
+      hrN[h] += c.n; hrW[h] += c.w; hrSum[h] += c.wn8s; hrCnt[h] += c.wn8n;
+    }
+    tot += dayN[d]; totW += dayW[d]; totS += daySum[d]; totC += dayCnt[d];
+  }
+  var dayMax = 1, hrMax = 1;
+  for (d = 0; d < 7; d++) { if (dayN[d] > dayMax) { dayMax = dayN[d]; } }
+  for (h = 0; h < 24; h++) { if (hrN[h] > hrMax) { hrMax = hrN[h]; } }
+
+  /* right column geometry */
+  var rx0 = gx + 24 * cw + 14;
+  var barW = wide ? 56 : 0;
+  var nEnd = rx0 + barW + (wide ? 4 : 0) + (wide ? 26 : 20);
+  var wrEnd = nEnd + (wide ? 40 : 30);
+  var chipW = wide ? 40 : 30;
+  var chipX = wrEnd + (wide ? 8 : 5);
+  var fsR = wide ? 11 : 9;
+  var fsH = wide ? 10 : 9;
+
+  /* bottom geometry */
+  var yB = gy + 7 * ch + 8;
+  var stripH = 7;
+  var barsTop = yB + stripH + 5;
+  var barsH = Math.round(Math.max(18, Math.min(cw * 0.85, 34)));
+  var fsB = wide ? 10 : 8;
+  var yNum = barsTop + barsH + fsB + 3;
+  var yWr = yNum + fsB + 5;
+  var legendTop = (wide ? yWr : yNum) + 12;
+
+  var out = [];
+
+  /* hour labels every 3 h */
+  for (h = 0; h < 24; h += 3) {
+    out.push(hvBtext(gx + h * cw + cw / 2, gy - 9, hvBhour(h), fsH, "var(--muted)", "middle", false));
+  }
+  /* right column header */
+  out.push(hvBtext(nEnd, gy - 9, "боёв", wide ? 9 : 8, "var(--muted)", "end", false));
+  out.push(hvBtext(wrEnd, gy - 9, wide ? "побед" : "поб.", wide ? 9 : 8, "var(--muted)", "end", false));
+  out.push(hvBtext(chipX + chipW / 2, gy - 9, "WN8", wide ? 9 : 8, "var(--muted)", "middle", false));
+
+  /* soft separators between day parts and between Fri / Sat */
+  var sx;
+  for (h = 6; h < 24; h += 6) {
+    sx = gx + h * cw;
+    out.push('<line x1="' + hvBr(sx) + '" y1="' + (gy - 3) + '" x2="' + hvBr(sx) + '" y2="' + (gy + 7 * ch + 1) +
+      '" stroke="var(--line)" stroke-width="1" stroke-dasharray="2 3"/>');
+  }
+
+  /* matrix */
+  var ink, x, y, n, wn, side, tx, ty, fs, label, wrv, tip, plateR = Math.min(5, cw * 0.18);
+  for (d = 0; d < 7; d++) {
+    y = gy + d * ch;
+    out.push(hvBtext(gx - 8, y + ch / 2 + 4, HVB_DAYS[d], wide ? 12 : 10, d >= 5 ? "var(--fg)" : "var(--muted)", "end", false));
+    for (h = 0; h < 24; h++) {
+      c = matrix[d][h];
+      x = gx + h * cw;
+      n = c.n;
+      wn = c.wn8n > 0 ? c.wn8s / c.wn8n : null;
+      tip = HVB_DAYS[d] + ", " + hvBhour(h);
+      if (n === 0) {
+        tip += " - боёв нет";
+      } else {
+        wrv = c.w * 100 / n;
+        tip += " - боёв: " + n + ", побед: " + c.w + " (" + Math.round(wrv) + "%)" +
+          (wn === null ? "" : ", WN8 " + Math.round(wn));
+      }
+      out.push('<g><title>' + tip + '</title>');
+      out.push(hvBrect(x + 1, y + 1, cw - 2, ch - 2, plateR, "#ffffff", ' fill-opacity="0.035"'));
+      if (n === 0) {
+        out.push('<circle cx="' + hvBr(x + cw / 2) + '" cy="' + hvBr(y + ch / 2) + '" r="' + hvBr(Math.max(1.1, cw * 0.04)) +
+          '" fill="var(--muted)" fill-opacity="0.35"/>');
+      } else {
+        side = Math.max(3, Math.round(maxSide * Math.sqrt(n / nmax)));
+        tx = x + (cw - side) / 2;
+        ty = y + (ch - side) / 2;
+        out.push(hvBtile(tx, ty, side, wn));
+        ink = wn === null ? "#d3d7e0" : HVB_INK;
+        label = String(n);
+        fs = Math.min(12, Math.max(7, Math.round(side * 0.4)));
+        if (side >= 26 && cw >= 34) {
+          /* big tile: battles on top, win% as coloured text in a dark pill */
+          out.push(hvBtext(x + cw / 2, ty + side * 0.42, label, 11, ink, "middle", true));
+          out.push(hvBrect(x + cw / 2 - 13, ty + side - 14, 26, 11, 5.5, HVB_INK, ' fill-opacity="0.9"'));
+          out.push(hvBtext(x + cw / 2, ty + side - 5.5, Math.round(c.w * 100 / n) + "%", 9, hvBwr(c.w * 100 / n), "middle", true));
+        } else if (side >= 13 && label.length * fs * 0.6 + 2 <= side) {
+          out.push(hvBtext(x + cw / 2, y + ch / 2 + fs * 0.36, label, fs, ink, "middle", true));
+        }
+      }
+      out.push(hvBrect(x, y, cw, ch, 0, "#000", ' fill-opacity="0"'));
+      out.push('</g>');
+    }
+    /* weekday totals */
+    wn = dayCnt[d] > 0 ? daySum[d] / dayCnt[d] : null;
+    y = gy + d * ch + ch / 2;
+    if (dayN[d] > 0) {
+      if (barW) {
+        out.push(hvBrect(rx0, y - 4, Math.max(2, barW * dayN[d] / dayMax), 8, 3, "#4a5163"));
+      }
+      out.push(hvBtext(nEnd, y + fsR * 0.36, dayN[d], fsR, "var(--fg)", "end", false));
+      wrv = dayW[d] * 100 / dayN[d];
+      out.push(hvBtext(wrEnd, y + fsR * 0.36, Math.round(wrv) + "%", fsR, hvBwr(wrv), "end", true));
+      out.push(hvBchip(chipX, y, chipW, wn, wide ? 10 : 9));
+    } else {
+      out.push(hvBtext(nEnd, y + fsR * 0.36, "0", fsR, "var(--muted)", "end", false));
+    }
+  }
+
+  /* hour totals: wn8 strip, grey bars, numbers, win% */
+  out.push(hvBtext(gx - 8, yB + stripH, "WN8", 8, "var(--muted)", "end", false));
+  out.push('<line x1="' + hvBr(gx) + '" y1="' + hvBr(barsTop) + '" x2="' + hvBr(gx + 24 * cw) + '" y2="' + hvBr(barsTop) +
+    '" stroke="var(--line)" stroke-width="1"/>');
+  out.push(hvBtext(gx - 8, yNum, "боёв", 8, "var(--muted)", "end", false));
+  if (wide) { out.push(hvBtext(gx - 8, yWr, "поб.", 8, "var(--muted)", "end", false)); }
+  var bw = Math.max(3, Math.round(cw * 0.5)), bh, hwn;
+  for (h = 0; h < 24; h++) {
+    x = gx + h * cw;
+    hwn = hrCnt[h] > 0 ? hrSum[h] / hrCnt[h] : null;
+    tip = hvBhour(h) + (hrN[h] === 0 ? " - боёв нет" :
+      " - боёв: " + hrN[h] + ", побед: " + hrW[h] + " (" +
+      Math.round(hrW[h] * 100 / hrN[h]) + "%)" + (hwn === null ? "" : ", WN8 " + Math.round(hwn)));
+    out.push('<g><title>' + tip + '</title>');
+    out.push(hvBrect(x + 1, yB, cw - 2, stripH, 2.5, hwn === null ? "#ffffff" : hvBwn8(hwn), hwn === null ? ' fill-opacity="0.05"' : ''));
+    if (hrN[h] > 0) {
+      bh = Math.max(2, Math.round(barsH * hrN[h] / hrMax));
+      out.push(hvBrect(x + (cw - bw) / 2, barsTop + 1, bw, bh, Math.min(2, bw / 2), "#4a5163"));
+      out.push(hvBtext(x + cw / 2, yNum, hrN[h], fsB, "var(--muted)", "middle", false));
+      if (wide) {
+        wrv = hrW[h] * 100 / hrN[h];
+        out.push(hvBtext(x + cw / 2, yWr, Math.round(wrv) + "%", 9, hvBwr(wrv), "middle", true));
+      }
+    }
+    out.push(hvBrect(x, yB, cw, yWr - yB + 4, 0, "#000", ' fill-opacity="0"'));
+    out.push('</g>');
+  }
+  /* grand total, aligned to the right column */
+  var gt = totC > 0 ? totS / totC : null;
+  out.push('<line x1="' + hvBr(rx0) + '" y1="' + hvBr(yB - 4) + '" x2="' + hvBr(chipX + chipW) + '" y2="' + hvBr(yB - 4) +
+    '" stroke="var(--line)" stroke-width="1"/>');
+  var gy2 = yB + 12;
+  if (wide) { out.push(hvBtext(rx0, gy2 + 4, "всего", 10, "var(--muted)", "start", false)); }
+  out.push(hvBtext(nEnd, gy2 + fsR * 0.36, tot, fsR, "var(--fg)", "end", true));
+  if (tot > 0) {
+    out.push(hvBtext(wrEnd, gy2 + fsR * 0.36, Math.round(totW * 100 / tot) + "%", fsR, hvBwr(totW * 100 / tot), "end", true));
+  }
+  out.push(hvBchip(chipX, gy2, chipW, gt, wide ? 10 : 9));
+
+  /* legend: tile size = battles, tile colour = avg WN8 */
+  var lx = gx, ly = legendTop, samples = [], used = {}, s, v, sd, fl = wide ? 10 : 9;
+  var cand = [1, Math.ceil(nmax / 4), Math.ceil(nmax / 2), nmax];
+  for (i = 0; i < cand.length; i++) { if (!used[cand[i]]) { used[cand[i]] = 1; samples.push(cand[i]); } }
+  var lh = Math.round(maxSide) + 2;
+  var base = ly + lh;
+  out.push(hvBtext(lx, base - 2, "Размер - число боёв", fl, "var(--muted)", "start", false));
+  lx += wide ? 150 : 138;
+  for (i = 0; i < samples.length; i++) {
+    sd = Math.max(3, Math.round(maxSide * Math.sqrt(samples[i] / nmax)));
+    out.push(hvBrect(lx, base - sd, sd, sd, Math.max(1.5, sd * 0.2), "#4a5163"));
+    out.push(hvBtext(lx + sd + 4, base - 2, samples[i], fl, "var(--muted)", "start", false));
+    lx += sd + 8 + String(samples[i]).length * 6 + 10;
+  }
+  var lx2, ly2;
+  if (wide) { lx2 = lx + 26; ly2 = base; }
+  else { lx2 = gx; ly2 = base + 24; }
+  out.push(hvBtext(lx2, ly2 - 2, "Цвет - средний WN8", fl, "var(--muted)", "start", false));
+  lx2 += wide ? 142 : 128;
+  var cwid = wide ? 40 : 38, ctx;
+  for (i = 0; i < 6; i++) {
+    ctx = HVB_WN[i] + (i === 5 ? "+" : "");
+    out.push(hvBrect(lx2, ly2 - 14, cwid, 16, 4, HVB_RC[i]));
+    out.push(hvBtext(lx2 + cwid / 2, ly2 - 2.5, ctx, 9, HVB_INK, "middle", true));
+    lx2 += cwid + 3;
+  }
+  lx2 += 8;
+  out.push('<rect x="' + hvBr(lx2 + 0.6) + '" y="' + hvBr(ly2 - 14 + 0.6) + '" width="' + (wide ? 62.8 : 56.8) + '" height="14.8" rx="4"' +
+    ' fill="#8a91a3" fill-opacity="0.16" stroke="#8a91a3" stroke-width="1.2"/>');
+  out.push(hvBtext(lx2 + (wide ? 32 : 29), ly2 - 2.5, "нет WN8", 9, "#d3d7e0", "middle", true));
+  var H = (wide ? base : base + 24) + 8;
+
+  return '<div class="card"><h3>По часам суток</h3>' +
+    '<svg width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '" font-family="system-ui,Segoe UI,Arial,sans-serif" ' +
+    'style="display:block;max-width:100%">' + out.join('') + '</svg></div>';
+}
+// ---- hours view C (designed from real data, 2026-10-10) ----
+/* Variant C "butterfly": wins grow up from a centre line, losses grow down (draws = thin neutral cap).
+   Column colour = hour's average WN8; WN8 dots on top; win rate as coloured text under the time axis.
+   ES5, inline SVG string. byHour = 24 x {n, w, wn8s, wn8n, dn, dmg}. */
+var hvCRATING = ["#b9584a", "#bd8355", "#c3b56a", "#8fac66", "#5fa89c", "#a97eb3"];
+var hvCWN8T = [0, 487, 1008, 1601, 2422, 3285];
+var hvCWRT = [0, 46.36, 49.18, 52.55, 57.82, 63.5];
+var hvCNEUTRAL = "#5b6272";
+
+function hvCIdx(v, th) {
+  var i = 0, k;
+  for (k = 0; k < th.length; k++) { if (v >= th[k]) { i = k; } }
+  return i;
+}
+function hvCr1(v) { return Math.round(v * 10) / 10; }
+function hvCHH(h) { return (h === 0 ? "00" : String(h)) + ":00"; }
+function hvCP2(h) { return (h < 10 ? "0" : "") + h; }
+
+function hoursVariantC(byHour, W) {
+  W = W || 1000;
+  var pL = W < 800 ? 40 : 46, pR = 12;
+  var pw = W - pL - pR, slot = pw / 24;
+  var fs = slot >= 40 ? 11 : (slot >= 30 ? 10 : (slot >= 22 ? 9 : 8));
+  var fsAx = slot >= 30 ? 11 : 10;
+  var bw = Math.max(8, Math.round(slot * 0.68));
+  var i, h, d, maxW = 0, maxL = 0, total = 0;
+  var L = [];
+  for (h = 0; h < 24; h++) {
+    d = byHour[h] || { n: 0, w: 0, wn8s: 0, wn8n: 0, dn: 0, dmg: 0 };
+    var loss = Math.max(0, d.n - d.w - d.dn);
+    var o = {
+      h: h, n: d.n, w: d.w, dn: d.dn, l: loss,
+      wn8: d.wn8n > 0 ? d.wn8s / d.wn8n : null,
+      wr: d.n > 0 ? d.w * 100 / d.n : null
+    };
+    if (o.w > maxW) { maxW = o.w; }
+    if (o.l + o.dn > maxL) { maxL = o.l + o.dn; }
+    total += d.n;
+    L.push(o);
+  }
+  var side = Math.max(maxW, maxL, 1);
+  var step = side <= 8 ? 2 : (side <= 20 ? 5 : (side <= 45 ? 10 : (side <= 90 ? 20 : 50)));
+  var sideH = Math.round(Math.max(88, Math.min(128, W * 0.105)));
+  var s = sideH / side;
+  var upH = maxW * s + 6, dnH = maxL * s + 6;
+
+  // vertical layout
+  var yDot = 9, yWnTxt = yDot + 4 + fs + 1;               // WN8 row: dot + number below
+  var plotTop = yWnTxt + 10;
+  var cy = plotTop + upH;
+  var plotBot = cy + dnH;
+  var yAxis = plotBot + 6;
+  var yAxLbl = yAxis + 6 + fsAx + 1;
+  var yWr = yAxLbl + fs + 11;                              // win-rate row baseline
+  var yN = yWr + fs + 5;                                   // battles row baseline
+  var H = Math.round(yN + 6);
+  var bandTop = 0, bandBot = H;
+
+  var o2 = [];
+  o2.push('<svg width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H +
+    '" xmlns="http://www.w3.org/2000/svg" style="display:block;max-width:100%;height:auto" font-family="system-ui,Segoe UI,Arial,sans-serif">');
+
+  // faint alternating 3-hour stretches
+  for (i = 0; i < 8; i++) {
+    if (i % 2 === 0) {
+      o2.push('<rect x="' + hvCr1(pL + i * 3 * slot) + '" y="' + bandTop + '" width="' + hvCr1(3 * slot) +
+        '" height="' + (bandBot - bandTop) + '" fill="#ffffff" fill-opacity="0.035"/>');
+    }
+  }
+
+  // grid + scale labels (battles per hour: up = wins, down = losses)
+  var g;
+  for (g = step; g <= maxW; g += step) {
+    var gy = hvCr1(cy - g * s);
+    o2.push('<line x1="' + pL + '" x2="' + (W - pR) + '" y1="' + gy + '" y2="' + gy + '" stroke="var(--line)" stroke-width="1" stroke-dasharray="2 4" stroke-opacity="0.9"/>');
+    o2.push('<text x="' + (pL - 7) + '" y="' + hvCr1(gy + 3) + '" text-anchor="end" font-size="9" fill="var(--muted)" fill-opacity="0.75">' + g + '</text>');
+  }
+  for (g = step; g <= maxL; g += step) {
+    var gy2 = hvCr1(cy + g * s);
+    o2.push('<line x1="' + pL + '" x2="' + (W - pR) + '" y1="' + gy2 + '" y2="' + gy2 + '" stroke="var(--line)" stroke-width="1" stroke-dasharray="2 4" stroke-opacity="0.9"/>');
+    o2.push('<text x="' + (pL - 7) + '" y="' + hvCr1(gy2 + 3) + '" text-anchor="end" font-size="9" fill="var(--muted)" fill-opacity="0.75">' + g + '</text>');
+  }
+
+  // row captions (left margin)
+  o2.push('<text x="' + (pL - 7) + '" y="' + (yDot + 3) + '" text-anchor="end" font-size="9" fill="var(--muted)">WN8</text>');
+  o2.push('<text x="' + (pL - 7) + '" y="' + yWr + '" text-anchor="end" font-size="9" fill="var(--muted)">% поб.</text>');
+  o2.push('<text x="' + (pL - 7) + '" y="' + yN + '" text-anchor="end" font-size="9" fill="var(--muted)" fill-opacity="0.7">боёв</text>');
+
+  // columns
+  for (h = 0; h < 24; h++) {
+    var e = L[h];
+    var cx = pL + (h + 0.5) * slot;
+    var x0 = hvCr1(cx - bw / 2);
+    var col = e.wn8 === null ? hvCNEUTRAL : hvCRATING[hvCIdx(e.wn8, hvCWN8T)];
+    var wrCol = e.wr === null ? "var(--muted)" : hvCRATING[hvCIdx(e.wr, hvCWRT)];
+    var tip = hvCP2(h) + ":00–" + hvCP2(h) + ":59";
+    if (e.n > 0) {
+      tip += " · боёв: " + e.n + " · побед: " + e.w + " · поражений: " + e.l +
+        (e.dn ? " · ничьих: " + e.dn : "") +
+        " · побед: " + Math.round(e.wr) + "%" +
+        " · WN8: " + (e.wn8 === null ? "—" : Math.round(e.wn8));
+    } else {
+      tip += " · боёв нет";
+    }
+    o2.push('<g><title>' + tip + '</title>');
+    // hover target
+    o2.push('<rect x="' + hvCr1(pL + h * slot) + '" y="0" width="' + hvCr1(slot) + '" height="' + H + '" fill="#ffffff" fill-opacity="0"/>');
+
+    if (e.n > 0) {
+      var hw = hvCr1(e.w * s), hl = hvCr1(e.l * s);
+      if (e.w > 0) {
+        o2.push('<rect x="' + x0 + '" y="' + hvCr1(cy - 1 - hw) + '" width="' + bw + '" height="' + Math.max(1.5, hw) + '" rx="2" fill="' + col + '"/>');
+      }
+      if (e.l > 0) {
+        o2.push('<rect x="' + x0 + '" y="' + hvCr1(cy + 1) + '" width="' + bw + '" height="' + Math.max(1.5, hl) + '" rx="2" fill="' + col + '" fill-opacity="0.6"/>');
+      }
+      if (e.dn > 0) {
+        o2.push('<rect x="' + x0 + '" y="' + hvCr1(cy + 1 + hl + 1) + '" width="' + bw + '" height="' + Math.max(2, hvCr1(e.dn * s)) + '" rx="1" fill="#c9ced8"/>');
+      }
+      // WN8 marker
+      if (e.wn8 !== null) {
+        o2.push('<circle cx="' + hvCr1(cx) + '" cy="' + yDot + '" r="4" fill="' + col + '"/>');
+        o2.push('<text x="' + hvCr1(cx) + '" y="' + yWnTxt + '" text-anchor="middle" font-size="' + fs + '" fill="var(--fg)" fill-opacity="0.9">' + (slot < 30 ? (Math.round(e.wn8 / 100) / 10).toFixed(1) + 'k' : Math.round(e.wn8)) + '</text>');
+      } else {
+        o2.push('<circle cx="' + hvCr1(cx) + '" cy="' + yDot + '" r="3" fill="none" stroke="' + hvCNEUTRAL + '" stroke-width="1"/>');
+      }
+      // win rate as coloured text
+      o2.push('<text x="' + hvCr1(cx) + '" y="' + yWr + '" text-anchor="middle" font-size="' + fs + '" font-weight="700" fill="' + wrCol + '"' +
+        (e.n < 5 ? ' fill-opacity="0.6"' : '') + '>' + Math.round(e.wr) + '%</text>');
+      o2.push('<text x="' + hvCr1(cx) + '" y="' + yN + '" text-anchor="middle" font-size="' + (fs > 9 ? fs - 1 : 8) + '" fill="var(--muted)" fill-opacity="0.7">' + e.n + '</text>');
+    } else {
+      o2.push('<line x1="' + hvCr1(cx - 3) + '" x2="' + hvCr1(cx + 3) + '" y1="' + cy + '" y2="' + cy + '" stroke="var(--muted)" stroke-opacity="0.5" stroke-width="1"/>');
+    }
+    o2.push('</g>');
+  }
+
+  // centre line
+  o2.push('<line x1="' + pL + '" x2="' + (W - pR) + '" y1="' + hvCr1(cy) + '" y2="' + hvCr1(cy) + '" stroke="var(--muted)" stroke-opacity="0.45" stroke-width="1"/>');
+
+  // time axis: hour ticks + labels every 3 hours
+  o2.push('<line x1="' + pL + '" x2="' + (W - pR) + '" y1="' + yAxis + '" y2="' + yAxis + '" stroke="var(--line)" stroke-width="1"/>');
+  for (h = 0; h <= 24; h++) {
+    var tx = hvCr1(pL + h * slot);
+    var big = h % 3 === 0;
+    o2.push('<line x1="' + tx + '" x2="' + tx + '" y1="' + yAxis + '" y2="' + (yAxis + (big ? 5 : 3)) + '" stroke="' + (big ? "var(--muted)" : "var(--line)") + '" stroke-width="1"/>');
+  }
+  for (h = 0; h < 24; h += 3) {
+    var lx = pL + h * slot;
+    var anchor = "middle";
+    if (h === 0) { anchor = "start"; lx = pL - 2; }
+    o2.push('<text x="' + hvCr1(lx) + '" y="' + yAxLbl + '" text-anchor="' + anchor + '" font-size="' + fsAx + '" fill="var(--muted)">' + hvCHH(h) + '</text>');
+  }
+
+  o2.push('</svg>');
+
+  // legend (HTML, no grid/gap)
+  var lg = '<div style="margin-top:8px;font-size:11px;line-height:1.7;color:var(--muted)">';
+  lg += '<div><span style="display:inline-block;margin-right:14px">▲ победы · ▼ поражения · высота пары = число боёв</span></div><div>';
+  lg += '<span style="display:inline-block;margin-right:6px">цвет = ср. WN8:</span>';
+  for (i = 0; i < 6; i++) {
+    lg += '<span style="display:inline-block;margin-right:7px"><span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:' + hvCRATING[i] + ';margin-right:3px"></span>' + (i === 0 ? '&lt;' + hvCWN8T[1] : (i === 5 ? hvCWN8T[i] + '+' : hvCWN8T[i])) + '</span>';
+  }
+  lg += '<span style="display:inline-block;margin-left:6px"><span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:' + hvCNEUTRAL + ';margin-right:3px"></span>нет WN8</span>';
+  lg += '</div></div>';
+
+  return '<div class="card" style="width:' + W + 'px;max-width:100%;box-sizing:border-box">' +
+    '<h3>По часам суток</h3>' + o2.join('') + lg + '</div>';
+}
+// ---- hours view D (designed from real data, 2026-10-10) ----
+/* Variant D: "DAY RIBBON" - hours of the day as bubbles on a night->day->night band
+   with a smooth density ridge (battles per hour) rising from the band.
+   ES5, inline SVG string, no external deps.
+   byHour = array of 24 objects {n, w, wn8s, wn8n, dn, dmg}; W = chart width in px. */
+
+var hvD_RATING = ["#b9584a", "#bd8355", "#c3b56a", "#8fac66", "#5fa89c", "#a97eb3"];
+var hvD_WN8_T = [0, 487, 1008, 1601, 2422, 3285];
+var hvD_WR_T = [0, 46.36, 49.18, 52.55, 57.82, 63.5];
+
+function hvDPick(v, th) {
+  var k = 0, i;
+  for (i = 0; i < th.length; i++) { if (v >= th[i]) { k = i; } }
+  return hvD_RATING[k];
+}
+function hvDR(v) { return Math.round(v * 10) / 10; }
+function hvDPad(h) { return (h < 10 ? "0" : "") + h; }
+function hvDEsc(s) {
+  return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+/* monotone cubic path through points [[x,y],...] (no overshoot) -> "C ..." segments after the first M */
+function hvDSmooth(px, py) {
+  var n = px.length, d = [], m = [], k, h, a, b, t, s, out = "";
+  for (k = 0; k < n - 1; k++) { d[k] = (py[k + 1] - py[k]) / (px[k + 1] - px[k]); }
+  m[0] = d[0]; m[n - 1] = d[n - 2];
+  for (k = 1; k < n - 1; k++) { m[k] = (d[k - 1] * d[k] <= 0) ? 0 : (d[k - 1] + d[k]) / 2; }
+  for (k = 0; k < n - 1; k++) {
+    if (d[k] === 0) { m[k] = 0; m[k + 1] = 0; continue; }
+    a = m[k] / d[k]; b = m[k + 1] / d[k]; s = a * a + b * b;
+    if (s > 9) { t = 3 / Math.sqrt(s); m[k] = t * a * d[k]; m[k + 1] = t * b * d[k]; }
+  }
+  for (k = 0; k < n - 1; k++) {
+    h = (px[k + 1] - px[k]) / 3;
+    out += "C" + hvDR(px[k] + h) + "," + hvDR(py[k] + m[k] * h) + " " +
+      hvDR(px[k + 1] - h) + "," + hvDR(py[k + 1] - m[k + 1] * h) + " " +
+      hvDR(px[k + 1]) + "," + hvDR(py[k + 1]);
+  }
+  return out;
+}
+
+function hoursVariantD(byHour, W) {
+  var i, h, b, s = "";
+  W = W || 1240;
+  var fs = W < 760 ? 9 : (W < 1000 ? 10 : 11);
+  var PL = 10, PR = 10;
+  var sw = (W - PL - PR) / 24;
+  var rmax = Math.min(sw / 2 - 1.5, 30);
+  var rmin = Math.max(1.8, rmax * 0.1);
+
+  /* data */
+  var nmax = 0, hasNoWn8 = false, bestI = -1, worstI = -1, avg = [], wr = [], rad = [];
+  for (h = 0; h < 24; h++) {
+    b = byHour[h] || { n: 0, w: 0, wn8s: 0, wn8n: 0 };
+    if (b.n > nmax) { nmax = b.n; }
+    avg[h] = b.wn8n > 0 ? b.wn8s / b.wn8n : null;
+    wr[h] = b.n > 0 ? 100 * b.w / b.n : null;
+    if (b.n > 0 && avg[h] === null) { hasNoWn8 = true; }
+    if (b.n >= 3 && avg[h] !== null) {
+      if (bestI < 0 || avg[h] > avg[bestI]) { bestI = h; }
+      if (worstI < 0 || avg[h] < avg[worstI]) { worstI = h; }
+    }
+  }
+  if (bestI === worstI) { worstI = -1; }
+  if (nmax < 1) { nmax = 1; }
+  for (h = 0; h < 24; h++) {
+    b = byHour[h] || { n: 0 };
+    rad[h] = b.n > 0 ? Math.max(rmin, rmax * Math.sqrt(b.n / nmax)) : 0;
+  }
+  var labelMinR = rmax * 0.27;
+
+  /* vertical layout */
+  var pillH = fs * 2 + 9;
+  var padTop = pillH + 9;
+  var labH = fs + 5;
+  var Hc = Math.max(34, Math.min(90, W * 0.062));
+  var bh = Math.round(2 * rmax + 10);
+  var yRidgeTop = padTop + labH;             /* y of the highest possible ridge point */
+  var yb = yRidgeTop + Hc;                   /* band top = ridge baseline */
+  var yc = yb + bh / 2;                      /* band centre line */
+  var yAxis = yb + bh + fs + 8;              /* axis label baseline */
+  var yLeg = yAxis + 22;
+  var H = Math.round(yLeg + 10);
+  function xc(hh) { return PL + (hh + 0.5) * sw; }
+
+  var uid = "hvD" + Math.round(W);
+  s += '<svg width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '" xmlns="http://www.w3.org/2000/svg" ' +
+       'font-family="system-ui, Segoe UI, Arial, sans-serif" style="display:block">';
+
+  /* defs: band gradient (night -> dawn -> day -> dusk -> night) and ridge fade */
+  var stops = [[0, "#0a0f26"], [3, "#101739"], [5.5, "#27295a"], [7.2, "#6a4a64"], [9.5, "#3f6286"],
+               [12, "#4d80a2"], [14.5, "#3f6286"], [17.5, "#7b5163"], [19.7, "#29295a"], [21.5, "#131a3c"], [24, "#0a0f26"]];
+  s += '<defs><linearGradient id="' + uid + 'b" x1="0" y1="0" x2="1" y2="0">';
+  for (i = 0; i < stops.length; i++) {
+    s += '<stop offset="' + hvDR(stops[i][0] / 24 * 100) + '%" stop-color="' + stops[i][1] + '"/>';
+  }
+  s += '</linearGradient>' +
+       '<linearGradient id="' + uid + 'r" x1="0" y1="1" x2="0" y2="0">' +
+       '<stop offset="0%" stop-color="#9aa0ab" stop-opacity="0.38"/>' +
+       '<stop offset="100%" stop-color="#9aa0ab" stop-opacity="0.04"/></linearGradient></defs>';
+
+  /* ridge (density of battles) */
+  var n0 = (byHour[23] ? byHour[23].n : 0), n1 = (byHour[0] ? byHour[0].n : 0);
+  var edge = (n0 + n1) / 2;
+  var px = [PL], py = [yb - edge / nmax * Hc];
+  for (h = 0; h < 24; h++) {
+    px.push(xc(h));
+    py.push(yb - ((byHour[h] ? byHour[h].n : 0) / nmax) * Hc);
+  }
+  px.push(PL + 24 * sw); py.push(yb - edge / nmax * Hc);
+  var curve = hvDSmooth(px, py);
+  s += '<path d="M' + hvDR(px[0]) + ',' + hvDR(yb + 6) + 'L' + hvDR(px[0]) + ',' + hvDR(py[0]) + curve +
+       'L' + hvDR(px[px.length - 1]) + ',' + hvDR(yb + 6) + 'Z" fill="url(#' + uid + 'r)"/>';
+  s += '<path d="M' + hvDR(px[0]) + ',' + hvDR(py[0]) + curve +
+       '" fill="none" stroke="#aeb4c0" stroke-opacity="0.75" stroke-width="1.5" stroke-linejoin="round"/>';
+
+  /* the day band */
+  s += '<rect x="' + PL + '" y="' + hvDR(yb) + '" width="' + hvDR(24 * sw) + '" height="' + bh +
+       '" rx="7" fill="url(#' + uid + 'b)" stroke="#2a2e38" stroke-width="1"/>';
+  /* faint hour separators + stronger 3h marks */
+  for (h = 1; h < 24; h++) {
+    var xs = PL + h * sw, strong = (h % 3 === 0);
+    s += '<line x1="' + hvDR(xs) + '" y1="' + hvDR(yb + 3) + '" x2="' + hvDR(xs) + '" y2="' + hvDR(yb + bh - 3) +
+         '" stroke="#ffffff" stroke-opacity="' + (strong ? 0.16 : 0.06) + '" stroke-width="1"/>';
+  }
+
+  /* bubbles, labels, tooltips */
+  var labelTop = [];
+  for (h = 0; h < 24; h++) {
+    b = byHour[h] || { n: 0, w: 0, wn8n: 0 };
+    var cx = xc(h), ry = py[h + 1];
+    /* label sits above the ridge under its whole text width: take the highest ridge point nearby */
+    var lh = fs * 1.5 / sw;
+    var yl = py[h] + (py[h + 1] - py[h]) * (1 - lh), yr = py[h + 2] + (py[h + 1] - py[h + 2]) * (1 - lh);
+    ry = Math.min(ry, yl, yr);
+    labelTop[h] = ry - 4;
+    var g = '<g>';
+    var tip = hvDPad(h) + ":00–" + hvDPad(h) + ":59\n";
+    if (b.n > 0) {
+      tip += "Боёв: " + b.n + ", побед: " + b.w + " (" + Math.round(wr[h]) + "%)\n" +
+             "WN8: " + (avg[h] === null ? "нет данных" : Math.round(avg[h]));
+    } else {
+      tip += "боёв нет";
+    }
+    g += '<title>' + hvDEsc(tip) + '</title>';
+    g += '<rect x="' + hvDR(PL + h * sw) + '" y="' + hvDR(yRidgeTop - 2) + '" width="' + hvDR(sw) + '" height="' +
+         hvDR(yAxis - yRidgeTop + 6) + '" fill="#ffffff" fill-opacity="0"/>';
+    if (b.n > 0) {
+      var col = avg[h] === null ? "#5b6170" : hvDPick(avg[h], hvD_WN8_T);
+      var ring = (h === bestI || h === worstI);
+      g += '<circle cx="' + hvDR(cx) + '" cy="' + hvDR(yc) + '" r="' + hvDR(rad[h]) + '" fill="' + col +
+           '" stroke="' + (ring ? '#e6e8ee' : '#0b0e17') + '" stroke-width="' + (ring ? 1.6 : 1.2) + '"' +
+           (avg[h] === null && rad[h] > 4 ? ' stroke-dasharray="3 2" stroke-opacity="0.9"' : '') + '/>';
+      if (rad[h] >= labelMinR) {
+        g += '<text x="' + hvDR(cx) + '" y="' + hvDR(ry - 5) + '" text-anchor="middle" font-size="' + fs +
+             '" font-weight="700" fill="' + hvDPick(wr[h], hvD_WR_T) + '">' + Math.round(wr[h]) + '%</text>';
+        labelTop[h] = ry - 5 - fs - 2;
+      }
+    } else {
+      g += '<circle cx="' + hvDR(cx) + '" cy="' + hvDR(yc) + '" r="1.6" fill="#cfd3dc" fill-opacity="0.28"/>';
+    }
+    g += '</g>';
+    s += g;
+  }
+
+  /* callouts for best / worst hour by WN8 */
+  var pills = [], pi;
+  if (bestI >= 0) { pills.push({ h: bestI, t: "ЛУЧШИЙ · " + hvDPad(bestI) + ":00" }); }
+  if (worstI >= 0) { pills.push({ h: worstI, t: "ХУДШИЙ · " + hvDPad(worstI) + ":00" }); }
+  for (pi = 0; pi < pills.length; pi++) {
+    var p = pills[pi], hh = p.h;
+    var line2 = "WN8 " + Math.round(avg[hh]);
+    var tw = Math.max(p.t.length * (fs - 1) * 0.66, line2.length * fs * 0.64) + 14;
+    p.w = tw;
+    p.x = Math.max(PL, Math.min(W - PR - tw, xc(hh) - tw / 2));
+  }
+  if (pills.length === 2) {
+    var a = pills[0], c = pills[1];
+    if (a.x > c.x) { var tmp = a; a = c; c = tmp; }
+    if (a.x + a.w + 6 > c.x) {
+      var need = a.x + a.w + 6 - c.x;
+      c.x = Math.min(c.x + need, W - PR - c.w);
+      a.x = Math.max(PL, Math.min(a.x, c.x - 6 - a.w));
+    }
+  }
+  for (pi = 0; pi < pills.length; pi++) {
+    var q = pills[pi], qh = q.h;
+    var qc = hvDPick(avg[qh], hvD_WN8_T);
+    var lx = xc(qh);
+    s += '<line x1="' + hvDR(lx) + '" y1="' + hvDR(pillH) + '" x2="' + hvDR(lx) + '" y2="' + hvDR(labelTop[qh]) +
+         '" stroke="' + qc + '" stroke-opacity="0.85" stroke-width="1"/>';
+    s += '<rect x="' + hvDR(q.x) + '" y="0.5" width="' + hvDR(q.w) + '" height="' + hvDR(pillH - 1) +
+         '" rx="5" fill="#151a2a" stroke="' + qc + '" stroke-width="1"/>';
+    s += '<text x="' + hvDR(q.x + q.w / 2) + '" y="' + hvDR(fs + 1) + '" text-anchor="middle" font-size="' + (fs - 1) +
+         '" font-weight="700" fill="var(--muted)" letter-spacing="0.5">' + q.t + '</text>';
+    s += '<text x="' + hvDR(q.x + q.w / 2) + '" y="' + hvDR(fs * 2 + 3) + '" text-anchor="middle" font-size="' + fs +
+         '" font-weight="700" fill="' + qc + '">WN8 ' + Math.round(avg[qh]) + '</text>';
+  }
+
+  /* time axis: every 3 hours, centred under the hour's bubble */
+  for (h = 0; h < 24; h += 3) {
+    s += '<line x1="' + hvDR(xc(h)) + '" y1="' + hvDR(yb + bh + 1) + '" x2="' + hvDR(xc(h)) + '" y2="' + hvDR(yb + bh + 5) +
+         '" stroke="var(--muted)" stroke-width="1"/>';
+    s += '<text x="' + hvDR(xc(h)) + '" y="' + hvDR(yAxis) + '" text-anchor="middle" font-size="' + fs +
+         '" fill="var(--muted)">' + (h === 0 ? "00:00" : h + ":00") + '</text>';
+  }
+
+  /* legend */
+  var lx0 = PL, ly = yLeg, cwid = fs * 0.58, k;
+  var small = fs < 11;
+  var r3 = small ? [2, 3.3, 4.6] : [2.5, 4, 5.5];
+  s += '<text x="' + hvDR(lx0) + '" y="' + hvDR(ly + fs * 0.35) + '" font-size="' + fs + '" fill="var(--muted)">Размер - боёв</text>';
+  lx0 += 14 * cwid * 1.05 + 10;
+  for (k = 0; k < 3; k++) {
+    lx0 += r3[k];
+    s += '<circle cx="' + hvDR(lx0) + '" cy="' + hvDR(ly) + '" r="' + r3[k] + '" fill="none" stroke="var(--muted)" stroke-width="1.2"/>';
+    lx0 += r3[k] + 4;
+  }
+  lx0 += 16;
+  s += '<text x="' + hvDR(lx0) + '" y="' + hvDR(ly + fs * 0.35) + '" font-size="' + fs + '" fill="var(--muted)">Цвет - WN8</text>';
+  lx0 += 11 * cwid * 1.05 + 8;
+  for (k = 0; k < 6; k++) {
+    s += '<circle cx="' + hvDR(lx0 + 4) + '" cy="' + hvDR(ly) + '" r="4" fill="' + hvD_RATING[k] + '"/>';
+    lx0 += 11;
+  }
+  if (hasNoWn8) {
+    lx0 += 6;
+    s += '<circle cx="' + hvDR(lx0 + 4) + '" cy="' + hvDR(ly) + '" r="4" fill="#5b6170" stroke="var(--muted)" stroke-width="1" stroke-dasharray="2 1.5"/>';
+    s += '<text x="' + hvDR(lx0 + 12) + '" y="' + hvDR(ly + fs * 0.35) + '" font-size="' + fs + '" fill="var(--muted)">нет WN8</text>';
+    lx0 += 12 + 7 * cwid * 1.05;
+  }
+  lx0 += 16;
+  s += '<text x="' + hvDR(lx0) + '" y="' + hvDR(ly + fs * 0.35) + '" font-size="' + fs + '" fill="var(--muted)">Цифры - % побед</text>';
+
+  s += '</svg>';
+  return '<div class="card"><h3>По часам суток</h3>' + s + '</div>';
+}
+// the real values of the page's custom properties: the game's engine does not resolve var() inside svg attributes (black text)
+function hvFix(html){
+  var cs=null;
+  try{cs=getComputedStyle(document.documentElement);}catch(e){}
+  var fb={fg:"#e6e8ee",muted:"#9aa0ab",line:"#2a2e38",panel2:"#1b1e27",panel:"#141824",accent:"#40a5af"};
+  return String(html).replace(/var\(--([a-z0-9-]+)\)/g,function(m,n){
+    var v="";
+    try{v=cs?String(cs.getPropertyValue("--"+n)||"").replace(/^\s+|\s+$/g,""):"";}catch(e){}
+    return v||fb[n]||"#9aa0ab";
+  });
+}
+// the five looks of the hours block: the line chart + four variants (chips on top switch them, the choice is kept)
+var HOUR_VIEWS=[["line","Линии"],["radial","Часы"],["matrix","Матрица"],["butterfly","Бабочка"],["ribbon","Лента"]];
+var HOUR_VIEW="line";
+try{var hvSaved=localStorage.getItem("sc_hour_view");if(hvSaved)HOUR_VIEW=hvSaved;}catch(e){}
+function hourViewChips(){
+  return '<div class="chiprow" style="margin-bottom:8px">'+HOUR_VIEWS.map(function(m){
+    return '<button type="button" class="chip'+(m[0]===HOUR_VIEW?" on":"")+'" data-hour-view="'+m[0]+'">'+m[1]+'</button>';}).join("")+'</div>';
+}
+function hourViewHtml(list,byHour,W){
+  var arr=[],h;
+  for(h=0;h<24;h++)arr.push(byHour[h]);
+  var html="";
+  if(HOUR_VIEW==="radial")html=hoursVariantA(arr,W);
+  else if(HOUR_VIEW==="butterfly")html=hoursVariantC(arr,W);
+  else if(HOUR_VIEW==="ribbon")html=hoursVariantD(arr,W);
+  else if(HOUR_VIEW==="matrix"){
+    var mx=[],d;
+    for(d=0;d<7;d++){mx.push([]);for(h=0;h<24;h++)mx[d].push({n:0,w:0,wn8s:0,wn8n:0});}
+    list.forEach(function(e){
+      if(!e.ts)return;
+      var dt=new Date(e.ts*1000),c=mx[(dt.getDay()+6)%7][dt.getHours()];
+      c.n++;if(e.result==="win")c.w++;if(e.wn8!=null){c.wn8s+=e.wn8;c.wn8n++;}
+    });
+    html=hoursVariantB(mx,W);
+  }
+  html=hvFix(html);
+  return html.replace("</h3>","</h3>"+hourViewChips());
+}
 // how the number of battles is drawn on the hours chart: "line" (grey line) or "bars" (grey columns) - two looks to compare
 var HOUR_BATTLES="line";
 function niceStep(v){
@@ -6894,6 +7827,7 @@ function hourStripHtml(list,W){
     var d=hourMetricValue(b,"dmg"),w8=hourMetricValue(b,"wn8");
     if(d!=null&&d>maxL)maxL=d;if(w8!=null&&w8>maxL)maxL=w8;
   }
+  if(any&&HOUR_VIEW!=="line"&&typeof hoursVariantA==="function")return hourViewHtml(list,byHour,W);
   var chips='<div class="chiprow" style="margin-bottom:8px"><span class="muted" style="margin-right:6px">Бои:</span>'+
     [["line","линия"],["bars","столбики"]].map(function(m){return '<button type="button" class="chip'+(m[0]===HOUR_BATTLES?" on":"")+'" data-hour-battles="'+m[0]+'">'+m[1]+'</button>';}).join("")+'</div>';
   if(!any)return '<div class="card"><h3>По часам суток</h3><div class="muted">нет данных</div></div>';
@@ -6967,7 +7901,7 @@ function hourStripHtml(list,W){
   svg+='</svg>';
   var legend='<div class="hc-legend"><span><i style="background:#e0a95f"></i>Ср. урон</span><span><i style="background:#5fa89c"></i>WN8</span>'+
     '<span><i style="background:#a97eb3"></i>% побед (правая шкала)</span><span><i'+(HOUR_BATTLES==="bars"?' class="bar"':'')+' style="background:#8d93a0"></i>Боёв</span></div>';
-  return '<div class="card"><h3>По часам суток</h3>'+chips+legend+svg+'</div>';
+  return '<div class="card"><h3>По часам суток</h3>'+hourViewChips()+chips+legend+svg+'</div>';
 }
 // by weekday: a donut - the size of a slice = the battles of that day, the colour = the win rate (the same scale as the tables)
 var WEEKDAYS=["Пн","Вт","Ср","Чт","Пт","Сб","Вс"];
@@ -7398,10 +8332,10 @@ function renderPlayers(root){
     '</div>'+
     '<div class="chipgrid">'+
       '<div class="chipgroup"><label>Нация</label><div class="chiprow" data-group="pnation">'+
-        nationsList.map(function(n){return chip("pnation",n,nationRu(n),null,PLAYER_FILTERS.nations.indexOf(n)>=0);}).join("")+
+        nationsList.map(function(n){return chipNation("pnation",n,nationRu(n),PLAYER_FILTERS.nations.indexOf(n)>=0);}).join("")+
       '</div></div>'+
       '<div class="chipgroup"><label>Класс техники</label><div class="chiprow" data-group="pclass">'+
-        classesList.map(function(c){return chip("pclass",c,classRu(c),null,PLAYER_FILTERS.classes.indexOf(c)>=0);}).join("")+
+        classesList.map(function(c){return chipClass("pclass",c,classRu(c),PLAYER_FILTERS.classes.indexOf(c)>=0);}).join("")+
       '</div></div>'+
       '<div class="chipgroup"><label>Тип боя</label><div class="chiprow" data-group="ptype">'+
         typesList.map(function(t){return chip("ptype",t,t,null,PLAYER_FILTERS.types.indexOf(t)>=0);}).join("")+
@@ -7600,14 +8534,10 @@ function openPlayer(aid,fromHistory){
     h+='<div class="card"><h3>Заметка</h3>'+
       '<textarea class="notefield" id="player-note" rows="3" placeholder="Личная заметка - пригодится при оценке этого игрока. '+
       'Видна только тебе, хранится в этом браузере.">'+esc(getPlayerNote(aid))+'</textarea></div>';
-    h+='<div class="grid2">'+
-      '<div class="card"><h3>Танки, на которых видели</h3><div class="medals">'+
+    // (the block "Карты, на которых пересекались" was removed on request, 2026-10-10: the filters below already say it)
+    h+='<div class="card"><h3>Танки, на которых видели</h3><div class="medals">'+
         (tanks.length?tanks.map(function(t){return countTile(t[0],t[1]);}).join(""):'<span class="muted">нет данных</span>')+
-      '</div></div>'+
-      '<div class="card"><h3>Карты, на которых пересекались</h3>'+
-        metMapTiles(s.maps||{},sharedMapFilter)+
-      '</div>'+
-    '</div>';
+      '</div></div>';
     if(servers.length){
       h+='<div class="card"><h3>Сервера</h3><div class="muted" style="margin-bottom:8px">'+
         'Список серверов Lesta по числовому id - сопоставления с названиями пока нет.</div><div class="medals">'+

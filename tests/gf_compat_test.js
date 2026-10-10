@@ -509,6 +509,8 @@ check('class icon size is ONE variable used in longhands', /\.cls-icon\{[^}]*wid
     check('summary gear: renderSummary has a builder for every block id and tile id',
       rs.length > 0 && Z.SUM_BLOCKS.every(b => new RegExp('\\n    ' + b.id + ':function').test(rs)) &&
       Z.SUM_ACCT_TILES.every(t => new RegExp('\\n    ' + t.id + ':function').test(rs)));
+    check('hours block: five looks with a switcher (line + four variants), var() of the page resolved before the game sees it, the matrix gets a 7x24 grid',
+      /var HOUR_VIEWS=\[\["line"/.test(big) && ['A', 'B', 'C', 'D'].every(v => big.indexOf('function hoursVariant' + v + '(') > 0) && /function hvFix\(/.test(big) && /data-hour-view/.test(big) && /hoursVariantB\(mx,W\)/.test(big));
     check('summary gear: renderSummary asks ccView for the blocks and builds per-group buckets only for shown ones',
       /ccView\("sum_blocks"\)/.test(rs) && /if\(want\.byTier\)bucket\(byTier/.test(rs) && /if\(want\.byWeekday\)bucket\(byWeekday/.test(rs) && !/byMap/.test(rs));
   }
