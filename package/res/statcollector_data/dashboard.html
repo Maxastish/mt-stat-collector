@@ -70,7 +70,8 @@
      panels re-wrapping) as the browser window is resized - the page always
      reads the same regardless of how wide the window is, only the empty
      margin on either side changes. */
-  header,nav,main{max-width:1320px;margin-left:auto;margin-right:auto}
+  header,nav,main,#upd-bar{max-width:1320px;margin-left:auto;margin-right:auto}
+  #upd-bar{padding:12px 20px 0}
   header{padding:14px 20px;border-bottom:1px solid var(--line);display:flex;gap:16px;align-items:baseline;flex-wrap:wrap}
   header .title{font-family:var(--font-head);font-size:18px;font-weight:700;text-transform:uppercase;letter-spacing:.04em}
   header .meta{color:var(--muted);font-size:12px;font-family:var(--font-head)}
@@ -766,6 +767,7 @@
 </nav>
 </div>
 <div id="sel-bar"></div>
+<div id="upd-bar" style="display:none"></div>
 <main id="main"></main>
 
 <div class="theme-backdrop" id="theme-backdrop"></div>
@@ -5428,6 +5430,43 @@ function scAfterBattleDeleted(id,r){
   TAB=TAB||"battles";
   render();
 }
+// ---- a newer release is out (R4): the plate under the header + the switch in the settings. In-game page only (the mod answers) ----
+var UPD=null;
+function updPlateHtml(u){
+  return '<div class="card" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">'+
+    '<div style="flex:1 1 320px"><b>Вышла новая версия '+esc(u.latest)+'</b><div class="muted">у вас '+esc(u.current)+
+    '. Мод ничего не скачивает сам: страница релиза откроется в браузере.</div></div>'+
+    '<button type="button" class="btn" id="upd-open">Обновить</button>'+
+    '<button type="button" class="btn ghost" id="upd-later">Напомнить позже</button>'+
+    '<button type="button" class="btn ghost" id="upd-skip">Больше не напоминать</button></div>';
+}
+function updRender(){
+  var bar=document.getElementById("upd-bar");
+  if(!bar)return;
+  if(!UPD||!UPD.available){bar.style.display="none";bar.innerHTML="";return;}
+  bar.innerHTML=updPlateHtml(UPD);bar.style.display="";
+  var o=document.getElementById("upd-open");
+  if(o)o.onclick=function(){openLink(UPD.url);};
+  function cmd(a){window.__SC_UPDATE(a,function(r){UPD=r||UPD;updRender();});}
+  var l=document.getElementById("upd-later");if(l)l.onclick=function(){cmd("later");};
+  var s=document.getElementById("upd-skip");if(s)s.onclick=function(){cmd("skip");};
+}
+function updInit(){
+  if(typeof window.__SC_UPDATE!=="function")return;
+  window.__SC_UPDATE("",function(r){UPD=r;updRender();});
+}
+scSettingsRegister({id:"update",title:"Обновления",
+  html:function(){
+    if(typeof window.__SC_UPDATE!=="function")return '<div class="muted">Настройка доступна в окне игры (F10).</div>';
+    var on=!UPD||UPD.enabled!==false;
+    return '<label class="chk"><input type="checkbox" id="upd-on"'+(on?' checked':'')+'> Проверять новые версии мода</label>'+
+      '<div class="muted" style="margin-top:6px">Раз в несколько часов, при входе в игру, мод спрашивает у GitHub, есть ли релиз новее. '+
+      'Это единственный запрос мода «домой»: GitHub видит адрес игрока. Скачивать и запускать мод ничего не будет.</div>';
+  },
+  bind:function(root){
+    var c=root.querySelector("#upd-on");
+    if(c)c.onchange=function(){window.__SC_UPDATE(c.checked?"on":"off",function(r){UPD=r||UPD;updRender();});};
+  }});
 function openBattle(id,fromHistory,highlightAid){
   var root=document.getElementById("main");
   rememberScroll();   // the list we leave (no-op when a battle / player page is what we leave)
@@ -8966,6 +9005,7 @@ bindThemeDrawer();
 try{socialLinksRender();}catch(e){}
 renderAccSwitch();
 render();
+try{updInit();}catch(e){}
 NAV_CUR=navState();
 try{history.replaceState(navState(),"");}catch(e){}
 // once the first screen is up, quietly fetch what the next click most likely

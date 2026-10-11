@@ -349,10 +349,23 @@ def _on_account_show_gui(*args):
         if config.get("snapshot_daily", True) and _my_account_id:
             snapshot.ensure_baseline(_my_account_id)   # per account: one KTTC pull each, ever
         backup.maybe_backup()
+        _check_update_soon()
         _refresh_report_soon(30.0)   # bring the report file up to date after a start (also after a crash)
         _log_browser_whitelist()
     except Exception:
         logs.exception("main: _on_account_show_gui")
+
+
+def _check_update_soon():
+    """R4: one background request per start; the garage message is pushed from the main thread a bit later."""
+    try:
+        from statcollector import update_check
+        update_check.check_async()
+        import BigWorld
+        BigWorld.callback(25.0, update_check.notify_if_needed)
+        BigWorld.callback(90.0, update_check.notify_if_needed)
+    except Exception:
+        logs.exception("main: update check")
 
 
 def _check_abandoned_battle():

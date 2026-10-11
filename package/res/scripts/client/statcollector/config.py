@@ -21,6 +21,8 @@ DEFAULTS = {
     # user's explicit call (2026-10-01), with an eye on what happens if this
     # mod sees wide adoption, not just being polite from a single client.
     "kttc_enabled": True,
+    # ask GitHub once per start for a newer release and tell about it (update_check.py); the only request "home"
+    "update_check": True,
     "kttc_cache_ttl_hours": 6,
     "kttc_min_gap_seconds": 10,
     "expected_values_url": "https://static.modxvm.com/wn8-data-exp/json/wn8exp.json",
@@ -117,6 +119,19 @@ def _write(data):
             fh.write(blob.encode("utf-8"))
     except Exception:
         logs.exception("could not write config file")
+
+
+def set_value(key, value):
+    """Change one known key in memory and in config.json (the settings switches of the dashboard use it)."""
+    if key not in DEFAULTS:
+        return False
+    _cfg[key] = value
+    try:
+        data = dict(_cfg)
+        _write(data)
+        return True
+    except Exception:
+        return False
 
 
 def get(key, default=None):

@@ -508,6 +508,26 @@ class _Handler(BaseHTTPRequestHandler):
                         t.setDaemon(True)
                         t.start()
                 return self._send(200, json.dumps(res).encode("utf-8"), "application/json")
+            if rel == "updateinfo" or rel == "updatecmd":
+                # R4: the state of the new-version check / one command of the plate (later | skip | off | on | check)
+                from statcollector import update_check
+                query = self.path.split("?", 1)[1] if "?" in self.path else ""
+                cmd = ""
+                for part in query.split("&"):
+                    if part.startswith("a="):
+                        cmd = unquote(part[2:])
+                if rel == "updatecmd":
+                    if cmd == "later":
+                        update_check.later()
+                    elif cmd == "skip":
+                        update_check.skip_this_version()
+                    elif cmd == "off":
+                        update_check.set_enabled(False)
+                    elif cmd == "on":
+                        update_check.set_enabled(True)
+                    elif cmd == "check":
+                        update_check.check_now()
+                return self._send(200, json.dumps(update_check.status()).encode("utf-8"), "application/json")
             if rel == "open":
                 query = self.path.split("?", 1)[1] if "?" in self.path else ""
                 target = ""

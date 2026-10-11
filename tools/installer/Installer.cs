@@ -22,10 +22,10 @@ namespace StatCollectorSetup
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             // silent mode (tests, scripts):
-            //   Setup.exe /silent /dir=<game folder> [/mode=both|browser] [/remove] [/backup=<zip>] [/import=<zip>] [/cleardata] [/log=<file>]
+            //   Setup.exe /silent /dir=<game folder> [/mode=both|browser] [/noupdatecheck] [/remove] [/backup=<zip>] [/import=<zip>] [/cleardata] [/log=<file>]
             if (Array.IndexOf(args, "/silent") >= 0)
             {
-                string dir = "", mode = "both", logPath = "", backup = "", import = ""; bool remove = false, clear = false;
+                string dir = "", mode = "both", logPath = "", backup = "", import = ""; bool remove = false, clear = false, noupd = false;
                 foreach (string a in args)
                 {
                     if (a.StartsWith("/dir=")) dir = a.Substring(5).Trim('"');
@@ -33,11 +33,12 @@ namespace StatCollectorSetup
                     else if (a.StartsWith("/log=")) logPath = a.Substring(5).Trim('"');
                     else if (a.StartsWith("/backup=")) backup = a.Substring(8).Trim('"');
                     else if (a.StartsWith("/import=")) import = a.Substring(8).Trim('"');
+                    else if (a == "/noupdatecheck") noupd = true;
                     else if (a == "/remove") remove = true;
                     else if (a == "/cleardata") clear = true;
                 }
                 SetupForm f = new SetupForm();
-                string res = f.RunSilent(dir, mode, remove, clear, backup, import);
+                string res = f.RunSilent(dir, mode, remove, clear, backup, import, noupd);
                 if (logPath.Length > 0) { try { File.WriteAllText(logPath, res); } catch { } }
                 Environment.Exit(res.StartsWith("OK") ? 0 : 1);
                 return;
@@ -66,6 +67,7 @@ namespace StatCollectorSetup
         CheckBox cbBackup, cbImport, cbClear; TextBox tbBackup, tbImport; Button btBackup, btImport;
         ComboBox cbGame; Label lbClient, lbFound;          // page 2: the game folder
         bool ingameOn = true;                              // the dashboard is embedded in the game (page 3 only asks for the keys)
+        CheckBox cbUpdate;                                 // page 3: the new-version check
         string key9 = "KEY_F9", key10 = "KEY_F10";          // page 3: the keys (picked by pressing them)
         Button btKey9, btKey10;
         Button picking = null;                             // the key button that waits for a key press
@@ -240,7 +242,9 @@ namespace StatCollectorSetup
             btKey10 = KeyButton(p, 180, 112, 10);
             Label l2 = new Label(); l2.Text = "В браузере:"; l2.SetBounds(0, 172, 170, 28); l2.TextAlign = ContentAlignment.MiddleLeft; p.Controls.Add(l2);
             btKey9 = KeyButton(p, 180, 168, 9);
-            Label n = new Label(); n.ForeColor = Muted; n.SetBounds(0, 236, 540, 110);
+            cbUpdate = new CheckBox(); cbUpdate.Text = "Сообщать о новых версиях мода (запрос к GitHub раз в несколько часов)"; cbUpdate.Checked = true;
+            cbUpdate.SetBounds(0, 232, 540, 28); cbUpdate.ForeColor = Bone; p.Controls.Add(cbUpdate);
+            Label n = new Label(); n.ForeColor = Muted; n.SetBounds(0, 276, 540, 110);
             n.Text = "Подойдут F1-F12, буквы, цифры, цифровой блок, Insert, Delete, Home, End, PgUp, PgDn, Pause. Esc отменяет выбор.\n\n" +
                 "При первом включении игра может один раз перезапуститься сама: так клиент подключает окно мода. Клавиши можно поменять позже в config.json.";
             p.Controls.Add(n);
@@ -557,6 +561,7 @@ namespace StatCollectorSetup
                 object v;
                 if (c.TryGetValue("hotkey", out v) && v != null && v.ToString().StartsWith("KEY_")) key9 = v.ToString();
                 if (c.TryGetValue("ingame_dashboard_hotkey", out v) && v != null && v.ToString().StartsWith("KEY_")) key10 = v.ToString();
+                if (c.TryGetValue("update_check", out v) && v is bool) cbUpdate.Checked = (bool)v;
                 ShowKeys();
                 bool ingame = true; string mode = "";
                 if (c.TryGetValue("ingame_dashboard", out v) && v is bool) ingame = (bool)v;
@@ -620,6 +625,7 @@ namespace StatCollectorSetup
             cfg["gameface_layer"] = "subview";
             // route and HP of every battle are always recorded
             cfg["enable_battle_tracking"] = true;
+            cfg["update_check"] = cbUpdate.Checked;
             JavaScriptSerializer js = new JavaScriptSerializer();
             File.WriteAllText(cfgPath, js.Serialize(cfg), new System.Text.UTF8Encoding(false));
             Log("Настройки записаны: " + cfgPath);
@@ -838,13 +844,14 @@ namespace StatCollectorSetup
         }
 
         // headless run for tests and scripts; returns "OK ..." or "ERROR ..." plus the log
-        public string RunSilent(string dir, string mode, bool remove, bool clear, string backup, string import)
+        public string RunSilent(string dir, string mode, bool remove, bool clear, string backup, string import, bool noupd)
         {
             try
             {
                 cbGame.Text = dir;
                 if (!CheckGame()) return "ERROR: game not found in " + dir;
                 ingameOn = mode != "browser";
+                if (noupd) cbUpdate.Checked = false;
                 cbBackup.Checked = backup.Length > 0; if (backup.Length > 0) tbBackup.Text = backup;
                 cbImport.Checked = import.Length > 0; if (import.Length > 0) tbImport.Text = import;
                 cbClear.Checked = clear && import.Length == 0;

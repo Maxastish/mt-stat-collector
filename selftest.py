@@ -730,6 +730,58 @@ def main():
           sorted(persisted.keys()))
     check("config: no api_enabled() any more", not hasattr(config, "api_enabled"))
 
+    # ---- the new-version check (task R4): versions by numbers, the state machine of the example, silence without a network ----
+    from statcollector import update_check as uc
+    check("update_check: versions are compared by the numbers (0.3.10 > 0.3.9, v-prefix, equal is not newer)",
+          uc.is_newer("0.3.10", "0.3.9") and not uc.is_newer("0.3.9", "0.3.10") and not uc.is_newer("v0.3.129", "0.3.129")
+          and uc.is_newer("1.0", "0.9.9") and uc.parse_version("v0.3.129") == (0, 3, 129) and uc.parse_version("beta") is None)
+    calls = []
+
+    def _release(tag, **kw):
+        d = {"tag_name": tag, "html_url": "https://github.com/Maxastish/StatCollector/releases/tag/" + tag}
+        d.update(kw)
+        return json.dumps(d).encode("utf-8")
+    real_fetch = uc._fetch
+    try:
+        uc._fetch = lambda: (calls.append(1), _release("v99.0.0"))[1]
+        st = uc.check_now()
+        check("update_check: a newer release is offered with its page", st["available"] and st["latest"] == "99.0.0"
+              and st["url"].endswith("/v99.0.0") and st["enabled"], st)
+        st = uc.later()
+        check("update_check: remind later - silent for the rest of this start", not st["available"] and st["latest"] == "99.0.0", st)
+        uc._snoozed = False    # "the next start"
+        check("update_check: ... and offered again at the next start", uc.status()["available"])
+        st = uc.skip_this_version()
+        check("update_check: don't remind - silent for this version", not st["available"])
+        uc._fetch = lambda: _release("v99.0.1")
+        st = uc.check_now()
+        check("update_check: ... but a newer one is offered again", st["available"] and st["latest"] == "99.0.1", st)
+        uc._fetch = lambda: _release("v99.0.2", draft=True)
+        check("update_check: a draft release is ignored", uc.check_now()["latest"] == "99.0.1")
+        uc._fetch = lambda: None
+        check("update_check: no network - nothing changes, no error", uc.check_now()["latest"] == "99.0.1")
+        uc._fetch = lambda: b"not json"
+        check("update_check: a broken answer is ignored", uc.check_now()["latest"] == "99.0.1")
+        uc._fetch = lambda: _release("v99.0.3", html_url="https://evil.example/x")
+        check("update_check: a foreign page url is replaced by the releases page",
+              uc.check_now()["url"] == uc.RELEASES_PAGE)
+        st = uc.set_enabled(False)
+        n0 = len(calls)
+        uc._started = False
+        check("update_check: switched off - nothing offered and no request is started",
+              not st["available"] and not st["enabled"] and uc.check_async() is False and len(calls) == n0)
+        uc.set_enabled(True)
+        uc._started = False
+        uc._fetch = lambda: (calls.append(1), _release("v99.0.3"))[1]
+        import time as _t
+        st0 = uc._read_state(); st0["lastCheck"] = int(_t.time()); uc._write_state(st0)
+        check("update_check: a fresh answer on disk means no new request at this start", uc.check_async() is False)
+    finally:
+        uc._fetch = real_fetch
+        uc._snoozed = False
+        uc._started = False
+        uc.set_enabled(True)
+
     # ---- WN8 ------------------------------------------------------------
     from statcollector import wn8 as wn8mod
     ev = wn8mod.ExpectedValues.from_bytes(json.dumps({

@@ -336,6 +336,13 @@
         function (text) { var r = null; try { r = JSON.parse(text); } catch (e) { r = null; } if (done) { done(r); } },
         function () { if (done) { done(null); } });
     };
+    // the new-version check (loopback GET /updateinfo, /updatecmd?a=later|skip|off|on|check): answers the status object or null
+    window.__SC_UPDATE = function (cmd, done) {
+      var u = cmd ? base + 'updatecmd?a=' + encodeURIComponent(cmd) : base + 'updateinfo';
+      xhr(u,
+        function (text) { var r = null; try { r = JSON.parse(text); } catch (e) { r = null; } if (done) { done(r); } },
+        function () { if (done) { done(null); } });
+    };
     // "open this link in the PC browser" (the view has no window.open): the mod starts the default browser (loopback
     // GET /open?u=..., https + kttc.ru / tanki.su only, anything else answers 403)
     window.__SC_OPEN = function (url, done) {
