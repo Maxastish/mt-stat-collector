@@ -2,6 +2,7 @@
 // Build: python tools/installer/build_installer.py
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.IO.Compression;
@@ -21,20 +22,22 @@ namespace StatCollectorSetup
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             // silent mode (tests, scripts):
-            //   Setup.exe /silent /dir=<game folder> [/mode=both|game|browser] [/remove] [/cleardata] [/log=<file>]
+            //   Setup.exe /silent /dir=<game folder> [/mode=both|browser] [/remove] [/backup=<zip>] [/import=<zip>] [/cleardata] [/log=<file>]
             if (Array.IndexOf(args, "/silent") >= 0)
             {
-                string dir = "", mode = "both", logPath = ""; bool remove = false, clear = false;
+                string dir = "", mode = "both", logPath = "", backup = "", import = ""; bool remove = false, clear = false;
                 foreach (string a in args)
                 {
                     if (a.StartsWith("/dir=")) dir = a.Substring(5).Trim('"');
                     else if (a.StartsWith("/mode=")) mode = a.Substring(6);
                     else if (a.StartsWith("/log=")) logPath = a.Substring(5).Trim('"');
+                    else if (a.StartsWith("/backup=")) backup = a.Substring(8).Trim('"');
+                    else if (a.StartsWith("/import=")) import = a.Substring(8).Trim('"');
                     else if (a == "/remove") remove = true;
                     else if (a == "/cleardata") clear = true;
                 }
                 SetupForm f = new SetupForm();
-                string res = f.RunSilent(dir, mode, remove, clear);
+                string res = f.RunSilent(dir, mode, remove, clear, backup, import);
                 if (logPath.Length > 0) { try { File.WriteAllText(logPath, res); } catch { } }
                 Environment.Exit(res.StartsWith("OK") ? 0 : 1);
                 return;
@@ -59,9 +62,10 @@ namespace StatCollectorSetup
         Label stepLabel;
 
         CheckBox cbAgree;                                  // page 0: the agreement
-        RadioButton rbInstall, rbRemove; CheckBox cbClear; // page 1: what to do
+        RadioButton rbInstall, rbRemove;                   // page 1: what to do and what to do with the data
+        CheckBox cbBackup, cbImport, cbClear; TextBox tbBackup, tbImport; Button btBackup, btImport;
         ComboBox cbGame; Label lbClient, lbFound;          // page 2: the game folder
-        RadioButton rbBoth, rbGame, rbBrowser;             // page 3: the dashboard
+        CheckBox cbIngame;                                 // page 3: the dashboard
         ComboBox cbKey9, cbKey10;
         TextBox log;                                       // page 4: the work
 
@@ -93,7 +97,7 @@ namespace StatCollectorSetup
             Label v = new Label(); v.Text = "версия " + version; v.ForeColor = Muted; v.SetBounds(0, 194, 230, 24); v.TextAlign = ContentAlignment.MiddleCenter; side.Controls.Add(v);
             Panel bar = new Panel(); bar.SetBounds(75, 226, 80, 4); bar.BackColor = Red; side.Controls.Add(bar);
             stepLabel = new Label(); stepLabel.SetBounds(20, 260, 195, 230); stepLabel.ForeColor = Muted; side.Controls.Add(stepLabel);
-            Label disc = new Label(); disc.Text = "Неофициальный мод.\nС Lesta Games не связан."; disc.ForeColor = Muted; disc.Font = new Font("Segoe UI", 8.5f);
+            Label disc = new Label(); disc.Text = "Любительский мод\nдля «Мира танков»."; disc.ForeColor = Muted; disc.Font = new Font("Segoe UI", 8.5f);
             disc.SetBounds(20, 500, 200, 40); side.Controls.Add(disc);
 
             back = MkButton("< Назад", 450, 510); next = MkButton("Далее >", 580, 510); cancel = MkButton("Отмена", 710, 510);
@@ -155,12 +159,55 @@ namespace StatCollectorSetup
         {
             Panel p = pages[1];
             Head(p, "Что делать?", "Игру на время установки лучше закрыть: тогда файл мода не будет занят.");
-            rbInstall = Radio(p, "Установить или обновить", "Положит мод в папку игры. Старые копии мода будут удалены автоматически, ваши данные и настройки сохранятся.", 120, true);
-            rbRemove = Radio(p, "Удалить мод", "Уберёт файл мода из папки игры. Бои и настройки в mods\\configs\\statcollector останутся.", 200, false);
-            cbClear = new CheckBox(); cbClear.Text = "Очистить данные (все сохранённые бои и статистику)"; cbClear.SetBounds(0, 300, 540, 28); cbClear.ForeColor = Color.FromArgb(226, 96, 79);
-            p.Controls.Add(cbClear);
-            Label l = new Label(); l.Text = "Перед очисткой установщик сохранит копию данных (zip) рядом с папкой данных и ещё раз спросит подтверждение. Настройки не затрагиваются.";
-            l.ForeColor = Muted; l.SetBounds(26, 330, 510, 60); p.Controls.Add(l);
+            rbInstall = Radio(p, "Установить или обновить", "Старые копии мода будут удалены автоматически, настройки сохранятся.", 100, true);
+            rbRemove = Radio(p, "Удалить мод", "Уберёт файл мода из папки игры. Бои и настройки останутся.", 170, false);
+            Label dl = new Label(); dl.Text = "Данные (бои и статистика)"; dl.Font = new Font("Segoe UI Semibold", 10.5f); dl.SetBounds(0, 252, 540, 24); p.Controls.Add(dl);
+            cbBackup = new CheckBox(); cbBackup.Text = "Создать резервную копию данных (zip)"; cbBackup.SetBounds(0, 278, 540, 26); cbBackup.ForeColor = Bone; p.Controls.Add(cbBackup);
+            tbBackup = PathBox(p, 306); btBackup = BrowseButton(p, 306);
+            cbImport = new CheckBox(); cbImport.Text = "Импортировать данные из архива (заменит текущие)"; cbImport.SetBounds(0, 346, 540, 26); cbImport.ForeColor = Bone; p.Controls.Add(cbImport);
+            tbImport = PathBox(p, 374); btImport = BrowseButton(p, 374);
+            cbClear = new CheckBox(); cbClear.Text = "Очистить данные (удалить все сохранённые бои)"; cbClear.SetBounds(0, 414, 540, 26); cbClear.ForeColor = Color.FromArgb(226, 96, 79); p.Controls.Add(cbClear);
+            Label l = new Label(); l.Text = "Очистка и импорт делаются с закрытой игрой. Перед ними лучше создать копию: очищенные данные не вернуть."; l.ForeColor = Muted; l.Font = new Font("Segoe UI", 9f);
+            l.SetBounds(0, 440, 540, 38); p.Controls.Add(l);
+            tbBackup.Enabled = btBackup.Enabled = false; tbImport.Enabled = btImport.Enabled = false;
+            cbBackup.CheckedChanged += delegate
+            {
+                tbBackup.Enabled = btBackup.Enabled = cbBackup.Checked;
+                if (cbBackup.Checked && tbBackup.Text.Length == 0)
+                    tbBackup.Text = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "StatCollector_data_" + DateTime.Now.ToString("yyyyMMdd") + ".zip");
+            };
+            cbImport.CheckedChanged += delegate
+            {
+                tbImport.Enabled = btImport.Enabled = cbImport.Checked;
+                if (cbImport.Checked) cbClear.Checked = false;
+            };
+            cbClear.CheckedChanged += delegate { if (cbClear.Checked) cbImport.Checked = false; };
+            rbRemove.CheckedChanged += delegate
+            {
+                cbImport.Enabled = !rbRemove.Checked;
+                if (rbRemove.Checked) cbImport.Checked = false;
+            };
+            btBackup.Click += delegate
+            {
+                SaveFileDialog d = new SaveFileDialog(); d.Title = "Куда сохранить копию данных"; d.Filter = "Архив zip (*.zip)|*.zip";
+                d.FileName = Path.GetFileName(tbBackup.Text); try { d.InitialDirectory = Path.GetDirectoryName(tbBackup.Text); } catch { }
+                if (d.ShowDialog(this) == DialogResult.OK) tbBackup.Text = d.FileName;
+            };
+            btImport.Click += delegate
+            {
+                OpenFileDialog d = new OpenFileDialog(); d.Title = "Архив с данными для импорта"; d.Filter = "Архив zip (*.zip)|*.zip";
+                if (d.ShowDialog(this) == DialogResult.OK) tbImport.Text = d.FileName;
+            };
+        }
+        TextBox PathBox(Panel p, int y)
+        {
+            TextBox t = new TextBox(); t.SetBounds(26, y, 410, 26); t.BackColor = Panel2; t.ForeColor = Bone; t.BorderStyle = BorderStyle.FixedSingle; p.Controls.Add(t);
+            return t;
+        }
+        Button BrowseButton(Panel p, int y)
+        {
+            Button b = MkButton("Обзор...", 446, y - 2); b.Width = 94; b.Height = 30; p.Controls.Add(b);
+            return b;
         }
 
         void BuildPage2()
@@ -184,16 +231,17 @@ namespace StatCollectorSetup
         void BuildPage3()
         {
             Panel p = pages[3];
-            Head(p, "Как открывать дашборд", "Дашборд - страница со всей статистикой. Внутри игры он встроен прямо в ангар. Это можно поменять позже в config.json.");
-            rbBoth = Radio(p, "Внутри игры и в браузере (рекомендуется)", "Одна клавиша открывает дашборд в ангаре, вторая - в обычном браузере.", 115, true);
-            rbGame = Radio(p, "Только внутри игры", "Дашборд открывается только в ангаре, клавиша браузера отключается.", 190, false);
-            rbBrowser = Radio(p, "Только в браузере", "Дашборд открывается в браузере, встраивание в игру выключено.", 265, false);
-            Label l1 = new Label(); l1.Text = "Клавиша «внутри игры»:"; l1.SetBounds(0, 355, 210, 24); p.Controls.Add(l1);
-            cbKey10 = KeyCombo(215, 351, "KEY_F10"); p.Controls.Add(cbKey10);
-            Label l2 = new Label(); l2.Text = "Клавиша «в браузере»:"; l2.SetBounds(0, 392, 210, 24); p.Controls.Add(l2);
-            cbKey9 = KeyCombo(215, 388, "KEY_F9"); p.Controls.Add(cbKey9);
-            Label n = new Label(); n.ForeColor = Muted; n.SetBounds(0, 425, 540, 50);
-            n.Text = "При первом включении игра может один раз перезапуститься сама: так клиент подключает окно мода."; p.Controls.Add(n);
+            Head(p, "Как открывать дашборд", "Дашборд - страница со всей статистикой. В браузере он открывается всегда; можно встроить его ещё и в игру.");
+            Label l2 = new Label(); l2.Text = "Клавиша «в браузере»:"; l2.SetBounds(0, 125, 210, 24); p.Controls.Add(l2);
+            cbKey9 = KeyCombo(215, 121, "KEY_F9"); p.Controls.Add(cbKey9);
+            cbIngame = new CheckBox(); cbIngame.Text = "Встроить дашборд в игру (рекомендуется)"; cbIngame.Font = new Font("Segoe UI Semibold", 10.5f);
+            cbIngame.SetBounds(0, 190, 540, 28); cbIngame.Checked = true; cbIngame.ForeColor = Bone; p.Controls.Add(cbIngame);
+            Label d = new Label(); d.ForeColor = Muted; d.SetBounds(26, 220, 510, 90);
+            d.Text = "Дашборд откроется прямо в ангаре по своей клавише. Для этого клиент один раз подключает окно мода, поэтому при первом включении игра может перезапуститься сама. Если мешает или вылетает, снимите галочку: в браузере всё останется.";
+            p.Controls.Add(d);
+            Label l1 = new Label(); l1.Text = "Клавиша «внутри игры»:"; l1.SetBounds(26, 330, 190, 24); p.Controls.Add(l1);
+            cbKey10 = KeyCombo(215, 326, "KEY_F10"); p.Controls.Add(cbKey10);
+            cbIngame.CheckedChanged += delegate { cbKey10.Enabled = cbIngame.Checked; };
         }
         ComboBox KeyCombo(int x, int y, string sel)
         {
@@ -240,8 +288,10 @@ namespace StatCollectorSetup
             if (page == 4 && !done)
             {
                 string w = rbRemove.Checked ? "удалить мод из папки игры" : "установить мод; дашборд: " + ModeName();
-                log.Text = "Папка игры: " + gameDir + "\r\nКлиент: " + clientVer + "\r\nДействие: " + w +
-                    (cbClear.Checked ? "\r\nОчистить данные: да (с копией zip)" : "") + "\r\n";
+                log.Text = "Папка игры: " + gameDir + "\r\nКлиент: " + clientVer + "\r\nДействие: " + w + "\r\n";
+                if (cbBackup.Checked) log.AppendText("Резервная копия данных: " + tbBackup.Text.Trim() + "\r\n");
+                if (cbImport.Checked) log.AppendText("Импорт данных из архива: " + tbImport.Text.Trim() + "\r\n");
+                if (cbClear.Checked) log.AppendText("Очистить данные: да\r\n");
             }
         }
         void FillGames()
@@ -262,9 +312,7 @@ namespace StatCollectorSetup
 
         string ModeName()
         {
-            if (rbGame.Checked) return "только внутри игры";
-            if (rbBrowser.Checked) return "только в браузере";
-            return "внутри игры и в браузере";
+            return cbIngame.Checked ? "в браузере и внутри игры" : "только в браузере";
         }
 
         void OnNext(object s, EventArgs e)
@@ -272,11 +320,11 @@ namespace StatCollectorSetup
             if (page == 4)
             {
                 if (done) { Close(); return; }
-                if (cbClear.Checked && !ConfirmClear()) return;
+                if (!ConfirmData()) return;
                 next.Enabled = false; back.Enabled = false; cancel.Enabled = false;
                 try
                 {
-                    if (cbClear.Checked) ClearData();
+                    DoDataSteps();
                     if (rbRemove.Checked) DoRemove(); else DoInstall();
                     done = true;
                 }
@@ -286,6 +334,7 @@ namespace StatCollectorSetup
                 next.Text = done ? "Закрыть" : "Повторить"; back.Enabled = !done;
                 return;
             }
+            if (page == 1 && !ValidateDataPaths()) return;
             if (page == 2 && !CheckGame())
             {
                 MessageBox.Show(this, "Здесь не видно игры: в папке нет version.xml. Выберите папку, где лежит «Мир танков», например " + ExampleFolder + ".", "Stat Collector", MessageBoxButtons.OK, MessageBoxIcon.Warning);
@@ -448,18 +497,13 @@ namespace StatCollectorSetup
                 Dictionary<string, object> c = ReadConfig();
                 if (c.Count == 0) return;
                 object v;
-                string hk = "KEY_F9";
-                if (c.TryGetValue("hotkey", out v) && v != null)
-                {
-                    hk = v.ToString();
-                    if (cbKey9.Items.Contains(hk)) cbKey9.SelectedItem = hk;
-                }
+                if (c.TryGetValue("hotkey", out v) && v != null && cbKey9.Items.Contains(v.ToString())) cbKey9.SelectedItem = v.ToString();
                 if (c.TryGetValue("ingame_dashboard_hotkey", out v) && v != null && cbKey10.Items.Contains(v.ToString())) cbKey10.SelectedItem = v.ToString();
-                bool ingame = true;
+                bool ingame = true; string mode = "";
                 if (c.TryGetValue("ingame_dashboard", out v) && v is bool) ingame = (bool)v;
-                if (!ingame) rbBrowser.Checked = true;
-                else if (hk == "NONE") rbGame.Checked = true;
-                else rbBoth.Checked = true;
+                if (c.TryGetValue("ingame_dashboard_mode", out v) && v != null) mode = v.ToString();
+                // an older installer wrote the window-over-the-game mode: the embedded view is the recommended replacement
+                cbIngame.Checked = ingame;
             }
             catch { }
         }
@@ -509,8 +553,8 @@ namespace StatCollectorSetup
             }
             string k9 = cbKey9.SelectedItem != null ? cbKey9.SelectedItem.ToString() : "KEY_F9";
             string k10 = cbKey10.SelectedItem != null ? cbKey10.SelectedItem.ToString() : "KEY_F10";
-            bool ingame = !rbBrowser.Checked;
-            cfg["hotkey"] = rbGame.Checked ? "NONE" : k9;
+            bool ingame = cbIngame.Checked;
+            cfg["hotkey"] = k9;
             cfg["ingame_dashboard"] = ingame;
             cfg["ingame_dashboard_hotkey"] = k10;
             cfg["gameface_widget_hotkey"] = k10;
@@ -524,9 +568,8 @@ namespace StatCollectorSetup
             Log("Настройки записаны: " + cfgPath);
             Log("");
             Log("Готово. Полностью перезапустите игру и зайдите в ангар.");
-            if (rbGame.Checked) Log("Дашборд: " + k10 + " (внутри игры).");
-            else if (rbBrowser.Checked) Log("Дашборд: " + k9 + " (в браузере).");
-            else Log("Дашборд: " + k10 + " внутри игры, " + k9 + " в браузере.");
+            if (ingame) Log("Дашборд: " + k10 + " внутри игры, " + k9 + " в браузере.");
+            else Log("Дашборд: " + k9 + " (в браузере).");
             if (removed > 0) Log("Удалено старых копий: " + removed);
         }
 
@@ -540,46 +583,216 @@ namespace StatCollectorSetup
             Log(n == 0 ? "Файлов мода не найдено." : "Мод удалён. Ваши данные остались в mods\\configs\\statcollector.");
         }
 
-        // two questions with "No" as the default answer; then a zip copy; then the data folder goes
-        bool ConfirmClear()
+        // ---- data: backup / import / clear ------------------------------------------------------------
+        static bool GameRunning()
+        {
+            try { return Process.GetProcessesByName("Tanki").Length > 0; } catch { return false; }
+        }
+        static bool Inside(string path, string dir)
+        {
+            try
+            {
+                string a = Path.GetFullPath(path), b = Path.GetFullPath(dir).TrimEnd('\\') + "\\";
+                return a.StartsWith(b, StringComparison.OrdinalIgnoreCase);
+            }
+            catch { return false; }
+        }
+        static bool IsBackupPrefix(string name, string prefix)
+        {
+            return name.StartsWith(prefix + "index.json", StringComparison.OrdinalIgnoreCase) || name.StartsWith(prefix + "battles/", StringComparison.OrdinalIgnoreCase);
+        }
+        // "" when the archive keeps the data at its root (the mod's own backups and the ones made here), "data/" when it
+        // keeps them under one folder; null when it is no archive of this mod's data at all
+        static string BackupPrefix(ZipArchive za)
+        {
+            foreach (ZipArchiveEntry e in za.Entries) if (IsBackupPrefix(e.FullName.Replace('\\', '/'), "")) return "";
+            foreach (ZipArchiveEntry e in za.Entries) if (IsBackupPrefix(e.FullName.Replace('\\', '/'), "data/")) return "data/";
+            return null;
+        }
+
+        // the checks that need no game folder: run when "Далее" is pressed on the "what to do" page
+        bool ValidateDataPaths()
+        {
+            if (cbBackup.Checked)
+            {
+                string p = tbBackup.Text.Trim();
+                string dir = null;
+                try { dir = Path.GetDirectoryName(Path.GetFullPath(p)); } catch { }
+                if (p.Length == 0 || dir == null || !p.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) || !Directory.Exists(dir))
+                {
+                    MessageBox.Show(this, "Укажите файл резервной копии: путь к существующей папке и имя с расширением .zip.", "Stat Collector", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return false;
+                }
+            }
+            if (cbImport.Checked)
+            {
+                string p = tbImport.Text.Trim();
+                if (p.Length == 0 || !File.Exists(p))
+                {
+                    MessageBox.Show(this, "Укажите существующий файл архива для импорта.", "Stat Collector", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return false;
+                }
+                try
+                {
+                    using (ZipArchive za = ZipFile.OpenRead(p))
+                        if (BackupPrefix(za) == null)
+                        {
+                            MessageBox.Show(this, "В этом архиве нет данных мода (ожидается index.json или папка battles). Выберите копию, сделанную модом или установщиком.", "Stat Collector", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                            return false;
+                        }
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(this, "Не удалось открыть архив: " + ex.Message, "Stat Collector", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        // the questions before anything is touched ("No" is the default answer of every one of them)
+        bool ConfirmData()
+        {
+            if (!cbClear.Checked && !cbImport.Checked && !cbBackup.Checked) return true;
+            string dp = DataPath();
+            if (cbBackup.Checked && Inside(tbBackup.Text.Trim(), dp))
+            {
+                MessageBox.Show(this, "Копию нельзя класть внутрь папки данных мода: она пропала бы вместе с ними. Выберите другое место.", "Stat Collector", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return false;
+            }
+            if ((cbClear.Checked || cbImport.Checked) && Directory.Exists(dp) && GameRunning())
+            {
+                MessageBox.Show(this, "Игра запущена. Закройте её, чтобы очистить или заменить данные, и нажмите кнопку ещё раз.", "Stat Collector", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return false;
+            }
+            string copy = cbBackup.Checked ? "Копия будет сохранена в:\n" + tbBackup.Text.Trim() : "Копия НЕ создаётся.";
+            if (cbClear.Checked)
+            {
+                if (!Directory.Exists(dp))
+                {
+                    MessageBox.Show(this, "Папка данных не найдена, очищать нечего:\n" + dp, "Stat Collector", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    cbClear.Checked = false;
+                    return true;
+                }
+                DialogResult r1 = MessageBox.Show(this,
+                    "Будут удалены ВСЕ сохранённые бои и накопленная статистика мода:\n" + dp + "\n\n" + copy + "\n\nПродолжить?",
+                    "Очистка данных", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
+                if (r1 != DialogResult.Yes) return false;
+                DialogResult r2 = MessageBox.Show(this,
+                    "Точно очистить данные? Все бои пропадут из дашборда." + (cbBackup.Checked ? "" : " Копии нет, вернуть их будет нельзя."),
+                    "Очистка данных: подтверждение", MessageBoxButtons.YesNo, MessageBoxIcon.Exclamation, MessageBoxDefaultButton.Button2);
+                return r2 == DialogResult.Yes;
+            }
+            if (cbImport.Checked)
+            {
+                DialogResult r = MessageBox.Show(this,
+                    "Данные мода будут заменены данными из архива:\n" + tbImport.Text.Trim() + "\n\nТекущая папка данных не удаляется, а переносится рядом в data_old_<дата>.\n" + copy + "\n\nПродолжить?",
+                    "Импорт данных", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
+                return r == DialogResult.Yes;
+            }
+            return true;
+        }
+
+        // backup first, then clear / replace: a failed copy stops everything before the data is touched
+        void DoDataSteps()
+        {
+            if (cbBackup.Checked) DoBackup(tbBackup.Text.Trim());
+            if (cbClear.Checked) ClearData();
+            if (cbImport.Checked) ImportData(tbImport.Text.Trim());
+        }
+
+        void DoBackup(string zipPath)
         {
             string dp = DataPath();
-            if (!Directory.Exists(dp))
+            if (!Directory.Exists(dp)) { Log("Папка данных не найдена, копировать нечего."); return; }
+            string full = Path.GetFullPath(zipPath);
+            if (Inside(full, dp)) throw new IOException("копию нельзя класть внутрь папки данных");
+            string tmp = full + ".tmp";
+            if (File.Exists(tmp)) File.Delete(tmp);
+            int n = 0;
+            using (ZipArchive za = ZipFile.Open(tmp, ZipArchiveMode.Create))
             {
-                MessageBox.Show(this, "Папка данных не найдена, очищать нечего:\n" + dp, "Stat Collector", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                cbClear.Checked = false;
-                return true;
+                foreach (string f in Directory.GetFiles(dp, "*", SearchOption.AllDirectories))
+                {
+                    string rel = f.Substring(dp.Length).TrimStart('\\').Replace('\\', '/');
+                    string top = rel.Split('/')[0];
+                    if (top == "report" || top == "cache") continue;   // generated again by the mod
+                    za.CreateEntryFromFile(f, rel, CompressionLevel.Optimal);
+                    n++;
+                }
             }
-            DialogResult r1 = MessageBox.Show(this,
-                "Будут удалены ВСЕ сохранённые бои и накопленная статистика мода:\n" + dp + "\n\nПеред этим рядом будет создана копия данных (zip). Продолжить?",
-                "Очистка данных", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
-            if (r1 != DialogResult.Yes) return false;
-            DialogResult r2 = MessageBox.Show(this,
-                "Точно очистить данные? Все бои пропадут из дашборда (вернуть можно только из zip-копии).",
-                "Очистка данных: подтверждение", MessageBoxButtons.YesNo, MessageBoxIcon.Exclamation, MessageBoxDefaultButton.Button2);
-            return r2 == DialogResult.Yes;
+            if (File.Exists(full)) File.Delete(full);
+            File.Move(tmp, full);
+            Log("Копия данных: " + full + " (файлов: " + n + ", " + (new FileInfo(full).Length / 1024 / 1024) + " МБ)");
         }
+
         void ClearData()
         {
             string dp = DataPath();
             if (!Directory.Exists(dp)) return;
-            string zip = Path.Combine(Path.GetDirectoryName(dp), "data_backup_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".zip");
-            Log("Копия данных: " + zip);
-            ZipFile.CreateFromDirectory(dp, zip, CompressionLevel.Fastest, false);
-            if (!File.Exists(zip) || new FileInfo(zip).Length < 22) throw new IOException("не удалось создать копию данных, очистка отменена");
             Directory.Delete(dp, true);
             Log("Данные очищены. Мод создаст их заново при следующем бое.");
         }
 
+        void ImportData(string zipPath)
+        {
+            string dp = DataPath();
+            string aside = null;
+            using (ZipArchive za = ZipFile.OpenRead(zipPath))
+            {
+                string prefix = BackupPrefix(za);
+                if (prefix == null) throw new IOException("в архиве нет данных мода");
+                try
+                {
+                    if (Directory.Exists(dp))
+                    {
+                        aside = dp + "_old_" + DateTime.Now.ToString("yyyyMMdd_HHmmss");
+                        Directory.Move(dp, aside);
+                    }
+                    Directory.CreateDirectory(dp);
+                    string root = Path.GetFullPath(dp).TrimEnd('\\') + "\\";
+                    int n = 0;
+                    foreach (ZipArchiveEntry e in za.Entries)
+                    {
+                        string name = e.FullName.Replace('\\', '/');
+                        if (prefix.Length > 0) { if (!name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) continue; name = name.Substring(prefix.Length); }
+                        if (name.Length == 0 || name.EndsWith("/")) continue;
+                        string target = Path.GetFullPath(Path.Combine(dp, name.Replace('/', '\\')));
+                        if (!target.StartsWith(root, StringComparison.OrdinalIgnoreCase)) throw new IOException("в архиве недопустимый путь: " + e.FullName);
+                        Directory.CreateDirectory(Path.GetDirectoryName(target));
+                        e.ExtractToFile(target, true);
+                        n++;
+                    }
+                    Log("Импортировано файлов: " + n);
+                    if (aside != null) Log("Прежние данные сохранены в: " + aside);
+                }
+                catch
+                {
+                    // put things back the way they were
+                    try
+                    {
+                        if (Directory.Exists(dp)) Directory.Delete(dp, true);
+                        if (aside != null && Directory.Exists(aside)) Directory.Move(aside, dp);
+                    }
+                    catch { }
+                    throw;
+                }
+            }
+        }
+
         // headless run for tests and scripts; returns "OK ..." or "ERROR ..." plus the log
-        public string RunSilent(string dir, string mode, bool remove, bool clear)
+        public string RunSilent(string dir, string mode, bool remove, bool clear, string backup, string import)
         {
             try
             {
                 cbGame.Text = dir;
                 if (!CheckGame()) return "ERROR: game not found in " + dir;
-                rbBoth.Checked = mode == "both"; rbGame.Checked = mode == "game"; rbBrowser.Checked = mode == "browser";
-                if (clear) ClearData();
+                cbIngame.Checked = mode != "browser";
+                cbBackup.Checked = backup.Length > 0; if (backup.Length > 0) tbBackup.Text = backup;
+                cbImport.Checked = import.Length > 0; if (import.Length > 0) tbImport.Text = import;
+                cbClear.Checked = clear && import.Length == 0;
+                if (!ValidateDataPaths()) return "ERROR: bad backup / import path";
+                DoDataSteps();
                 if (remove) { DoRemove(); return "OK removed\r\n" + log.Text; }
                 DoInstall();
                 return "OK installed\r\n" + log.Text;
