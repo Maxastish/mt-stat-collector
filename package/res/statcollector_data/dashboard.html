@@ -307,7 +307,7 @@
   .dlg-back{position:fixed;left:0;top:0;width:100vw;height:100vh;z-index:9000;background-color:rgba(0,0,0,.5)}
   .dlg{position:absolute;left:0;top:0;width:420px;padding:16px 18px;background-color:var(--panel);
     border:1px solid var(--accent);color:var(--fg);font-size:13px}
-  .dlg-text{line-height:1.45;margin-bottom:12px;word-wrap:break-word}
+  .dlg-text{line-height:1.45;margin-bottom:12px;word-wrap:break-word;white-space:pre-line}
   .dlg-in{display:block;width:100%;margin-bottom:12px;background-color:var(--panel2);color:var(--fg);
     border:1px solid var(--line);padding:6px 8px;font-size:13px;line-height:15px}
   .dlg-in:focus{border-color:var(--accent);outline:none}
@@ -5377,10 +5377,9 @@ function renderBattlesTable(shown){
 
 /* ---------- Детали боя ---------- */
 // ---- the danger zone of a battle page: delete THIS battle (in the game window only - the page has to ask the mod) ----
-// Deleting is guarded three times: a closed section, a dialog that names the battle, and a typed word. The mod moves the file to
+// Deleting asks once: a dialog that names the battle ("Точно удалить?"). The mod moves the file to
 // data\deleted\ (nothing is erased) and takes the battle out of the totals; the replay file is never touched.
 function battleDangerZoneHtml(id){
-  var e=IDX_BY_ID[String(id)]||{};
   if(typeof window.__SC_DELETE!=="function"){
     return '<div class="card muted" id="bv-danger">Удаление боёв доступно в окне игры (F10): этой странице нужен мод.</div>';
   }
@@ -5388,32 +5387,21 @@ function battleDangerZoneHtml(id){
     '<div class="muted" style="margin-bottom:8px">Убрать бой из статистики: из списков, сводки, карт и таблицы игроков. Файл боя не стирается, а переносится '+
     'в папку data\\deleted мода, реплей остаётся на месте.</div>'+
     '<button type="button" class="btn ghost" id="bv-del-open">Удалить этот бой…</button>'+
-    '<span id="bv-del-box" style="display:none">'+
-      ' <button type="button" class="btn" id="bv-del-go" style="border-color:var(--lose);color:var(--lose)">Да, это нужный бой: продолжить</button> '+
-      '<button type="button" class="btn ghost" id="bv-del-cancel">Отмена</button></span>'+
     '<div class="muted" id="bv-del-msg" style="margin-top:8px"></div></div>';
 }
 function bindBattleDangerZone(id){
   var open=document.getElementById("bv-del-open");
   if(!open)return;
-  var box=document.getElementById("bv-del-box"),go=document.getElementById("bv-del-go"),cancel=document.getElementById("bv-del-cancel"),
-      msg=document.getElementById("bv-del-msg");
-  open.onclick=function(){open.style.display="none";box.style.display="";};
-  cancel.onclick=function(){box.style.display="none";open.style.display="";msg.textContent="";};
-  go.onclick=function(){
+  var msg=document.getElementById("bv-del-msg");
+  open.onclick=function(){
     var e=IDX_BY_ID[String(id)]||{};
     var what="Бой "+(e.seq!=null?"№"+e.seq+" · ":"")+(e.mapName||e.map||"?")+" · "+(e.tankName||e.tank||"?")+" · "+
       (e.result==="win"?"победа":e.result==="lose"?"поражение":e.result==="draw"?"ничья":"")+" · "+fmtDate(e.ts);
-    uiConfirm("Удалить этот бой из статистики?\n\n"+what+"\n\nЭто уберёт его из всех списков и итогов. Вернуть его можно только вручную из папки data\\deleted.",function(){
-      uiPrompt("Чтобы подтвердить, напишите слово УДАЛИТЬ (большими или маленькими буквами).","",function(v){
-        if(String(v||"").replace(/^\s+|\s+$/g,"").toUpperCase()!=="УДАЛИТЬ"){
-          msg.textContent="Слово не совпало: бой НЕ удалён.";return;
-        }
-        msg.textContent="Удаляю…";
-        window.__SC_DELETE([String(id)],function(r){
-          if(!r||!r.deleted){msg.textContent="Не удалось удалить бой (мод ответил отказом). Ничего не изменено.";return;}
-          scAfterBattleDeleted(String(id));
-        });
+    uiConfirm("Точно удалить этот бой?\n\n"+what+"\n\nОн пропадёт из всех списков и итогов. Файл не стирается, а переносится в папку data\\deleted.",function(){
+      msg.textContent="Удаляю…";
+      window.__SC_DELETE([String(id)],function(r){
+        if(!r||!r.deleted){msg.textContent="Не удалось удалить бой (мод ответил отказом). Ничего не изменено.";return;}
+        scAfterBattleDeleted(String(id));
       });
     });
   };
