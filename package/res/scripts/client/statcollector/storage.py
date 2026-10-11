@@ -1002,44 +1002,39 @@ def deleted_dir():
 def _send_to_recycle_bin(path):
     """Send one file to the Windows Recycle Bin (it can be restored from there: the file comes back to its folder and
     ``reindex_missing()`` puts the battle back at the next start). True only when it really went to the bin (the item count of
-    that drive's bin went up); False on any doubt (no bin on that drive, an API error ...) - the caller keeps its own copy then."""
+    the bin went up); False on any doubt (no bin on that drive, PowerShell missing, a timeout ...) - the caller keeps its own copy.
+
+    The client's Python has no ctypes (``_ctypes`` is missing), so this asks PowerShell (the .NET FileSystem.DeleteFile with
+    SendToRecycleBin); the path travels in an environment variable, not in the command line."""
     try:
-        import ctypes
-        from ctypes import wintypes
-        shell32 = ctypes.windll.shell32
+        import subprocess
+        import threading
         if isinstance(path, bytes):
             try:
                 path = path.decode("mbcs")
             except Exception:
                 path = path.decode("utf-8", "replace")
         path = os.path.abspath(path)
-
-        class SHFILEOPSTRUCTW(ctypes.Structure):
-            _fields_ = [("hwnd", wintypes.HWND), ("wFunc", wintypes.UINT), ("pFrom", wintypes.LPCWSTR),
-                        ("pTo", wintypes.LPCWSTR), ("fFlags", ctypes.c_ushort), ("fAnyOperationsAborted", wintypes.BOOL),
-                        ("hNameMappings", ctypes.c_void_p), ("lpszProgressTitle", wintypes.LPCWSTR)]
-
-        class SHQUERYRBINFO(ctypes.Structure):
-            _fields_ = [("cbSize", wintypes.DWORD), ("i64Size", ctypes.c_longlong), ("i64NumItems", ctypes.c_longlong)]
-
-        root = os.path.splitdrive(path)[0] + u"\\"
-
-        def count():
-            info = SHQUERYRBINFO()
-            info.cbSize = ctypes.sizeof(info)
-            if shell32.SHQueryRecycleBinW(root, ctypes.byref(info)) != 0:
-                return None
-            return info.i64NumItems
-
-        before = count()
-        op = SHFILEOPSTRUCTW()
-        op.wFunc = 3                       # FO_DELETE
-        op.pFrom = path + u"\0"            # a double-null terminated list
-        op.fFlags = 0x40 | 0x10 | 0x4 | 0x400   # ALLOWUNDO | NOCONFIRMATION | SILENT | NOERRORUI
-        rc = shell32.SHFileOperationW(ctypes.byref(op))
-        after = count()
-        return bool(rc == 0 and not op.fAnyOperationsAborted and not os.path.exists(path)
-                    and before is not None and after is not None and after > before)
+        script = ("$ErrorActionPreference='Stop';"
+                  "$sh=New-Object -ComObject Shell.Application;"
+                  "$n0=@($sh.NameSpace(10).Items()).Count;"
+                  "Add-Type -AssemblyName Microsoft.VisualBasic;"
+                  "[Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile($env:SC_RECYCLE_PATH,'OnlyErrorDialogs','SendToRecycleBin');"
+                  "$n1=@($sh.NameSpace(10).Items()).Count;"
+                  "if($n1 -gt $n0){'RECYCLED'}else{'NOT_RECYCLED'}")
+        env = dict(os.environ)
+        env["SC_RECYCLE_PATH"] = path.encode("mbcs") if str is bytes else path
+        flags = 0x08000000 if os.name == "nt" else 0   # CREATE_NO_WINDOW
+        p = subprocess.Popen(["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script],
+                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env, creationflags=flags)
+        timer = threading.Timer(40.0, lambda: p.kill())
+        timer.start()
+        try:
+            out, err = p.communicate()
+        finally:
+            timer.cancel()
+        text = out.decode("utf-8", "replace") if isinstance(out, bytes) else out
+        return bool("RECYCLED" in text and "NOT_RECYCLED" not in text and not os.path.exists(path))
     except Exception:
         logs.exception("storage: the Recycle Bin is not available")
         return False
