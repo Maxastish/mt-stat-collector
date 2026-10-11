@@ -1107,7 +1107,7 @@ function attachStats(rec){
     ((rec.teams[t]||{}).players||[]).forEach(function(pl){
       var ov=pl.accountId?c[String(pl.accountId)]:null;
       if(ov)pl.stats={battles:ov.battles,winRate:ov.winRate,avgDamage:ov.avgDamage,wn8:ov.wn8,
-        globalRating:ov.globalRating,source:ov.source||"lesta-api"};
+        globalRating:ov.globalRating,source:ov.source||"cache"};
     });
   });
   rec._statsDone=true;

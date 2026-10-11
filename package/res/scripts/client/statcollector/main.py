@@ -517,8 +517,6 @@ def _greet():
     from statcollector import notify
     key = config.get("hotkey", "KEY_F9").replace("KEY_", "")
     msg = u"Stat Collector {0} загружен. Клавиша {1} - открыть статистику боёв.".format(VERSION, key)
-    if not config.api_enabled():
-        msg += u" API Lesta выключен: впиши application_id в mods/configs/statcollector/config.json."
     ok = notify.garage_message(msg)
     logs.note("main: greeting shown ({0})", "ok" if ok else "notification API unavailable")
 

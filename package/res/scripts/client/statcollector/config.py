@@ -1,16 +1,8 @@
 # -*- coding: utf-8 -*-
 """Configuration loading.
 
-The config file is created with sensible defaults on first run. DEFAULTS'
-``application_id`` used to always be the literal placeholder below, on the
-theory that a real key doesn't belong in a public repo - reversed (2026-09,
-user's explicit call): this repo stays private, and getting each friend to
-register their own free Lesta key was too much friction for a mod meant to
-just work out of the box. ``_PLACEHOLDER_APPLICATION_ID`` stays a separate
-constant from DEFAULTS so _valid_app_id() below keeps working correctly
-either way - it only ever needs to recognize "the sentinel that means
-nobody's configured a real key yet", not "whatever DEFAULTS happens to be
-right now".
+The config file is created with sensible defaults on first run. Keys that are not in DEFAULTS (for example the
+retired Lesta API settings of older installs) are dropped when the file is rewritten.
 """
 
 import json
@@ -19,20 +11,11 @@ import os
 from statcollector import paths
 from statcollector import logs
 
-_PLACEHOLDER_APPLICATION_ID = "PASTE_YOUR_LESTA_APPLICATION_ID"
-
 DEFAULTS = {
-    "application_id": _PLACEHOLDER_APPLICATION_ID,
-    "api_base": "https://api.tanki.su",
     "region": "ru",
     "hotkey": "KEY_F9",
-    "enable_api_lookups": True,
-    "cache_ttl_account_hours": 6,
-    "cache_ttl_tanks_hours": 24,
-    "api_max_rps": 5,
     # kttc.ru get-by-battles endpoint (see kttc_api.py) - free, no key
-    # needed, used automatically only while the Lesta API isn't configured
-    # (see api_enabled()). A third party's server with no published rate-
+    # needed. A third party's server with no published rate-
     # limit contract, so paced deliberately slowly (one request per ~10s,
     # trickled across the battle's own duration rather than bursted) -
     # user's explicit call (2026-10-01), with an eye on what happens if this
@@ -103,23 +86,7 @@ _cfg = dict(DEFAULTS)
 
 
 def load():
-    """(Re)load config from disk, writing defaults if the file is missing.
-
-    ``application_id`` gets special handling in both directions: reading a
-    literal placeholder from disk means "not overridden", not "use the
-    placeholder" (so an install saved before DEFAULTS carried a real key
-    still resolves to that real key, not a frozen-in-time copy of the old
-    placeholder); and a real embedded default is never *written* back to
-    disk in plain text (see _sanitize_for_disk() below) - real bug this
-    fixes (2026-09, "таким образом ключ не смогу получить из мода или
-    конфига?"): config.json is meant to be human-readable/editable, so
-    anyone who received the mod and opened that file would otherwise see
-    the real key with zero effort, which --protect's source obfuscation
-    does nothing to prevent (it only raises the bar on reading the packaged
-    .mtmod, not on reading a file the mod itself writes out in the clear).
-    A user's own explicitly-typed key is unaffected either way - it's
-    already something they know and chose to type in cleartext themselves.
-    """
+    """(Re)load config from disk, writing defaults if the file is missing."""
     global _cfg
     path = paths.config_file()
     data = {}
@@ -134,25 +101,13 @@ def load():
             data = {}
     merged = dict(DEFAULTS)
     for k, v in data.items():
-        if k not in DEFAULTS:
-            continue
-        if k == "application_id" and v == _PLACEHOLDER_APPLICATION_ID:
-            continue  # "not overridden" - keep whatever DEFAULTS holds
-        merged[k] = v
+        if k in DEFAULTS:
+            merged[k] = v
     _cfg = merged
-    to_write = _sanitize_for_disk(merged)
-    if not os.path.isfile(path) or set(data.keys()) != set(DEFAULTS.keys()) or to_write != data:
-        _write(to_write)
-    logs.note("config loaded (api lookups: {0}, hotkey: {1})",
-              merged["enable_api_lookups"], merged["hotkey"])
+    if not os.path.isfile(path) or set(data.keys()) != set(DEFAULTS.keys()) or merged != data:
+        _write(merged)
+    logs.note("config loaded (hotkey: {0})", merged["hotkey"])
     return merged
-
-
-def _sanitize_for_disk(merged):
-    out = dict(merged)
-    if out.get("application_id") == DEFAULTS["application_id"]:
-        out["application_id"] = _PLACEHOLDER_APPLICATION_ID
-    return out
 
 
 def _write(data):
@@ -170,16 +125,3 @@ def get(key, default=None):
 
 def all():
     return dict(_cfg)
-
-
-def api_enabled():
-    return bool(_cfg.get("enable_api_lookups")) and _valid_app_id()
-
-
-def _valid_app_id():
-    aid = (_cfg.get("application_id") or "").strip()
-    # compare against the sentinel constant, NOT DEFAULTS["application_id"] -
-    # those used to always be the same value, but now that DEFAULTS can hold
-    # a real key, "equals the current default" would wrongly read as
-    # "unconfigured" for everyone actually using that real default.
-    return bool(aid) and aid != _PLACEHOLDER_APPLICATION_ID

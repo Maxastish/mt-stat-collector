@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""On-disk cache of per-player statistics fetched from the Lesta API.
+"""On-disk cache of per-player statistics (filled from kttc.ru, see kttc_api.py).
 
 One file per account: ``data/cache/players/<account_id>.json``::
 

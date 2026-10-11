@@ -1,8 +1,7 @@
 # -*- coding: utf-8 -*-
 """Free, no-API-key fallback for per-player WN8/winrate/damage: kttc.ru's
-``get-by-battles`` endpoint, used only while the Lesta API isn't configured
-(see ``config.api_enabled()``) so nobody has to register their own
-application_id just to see roster/Игроки stats.
+``get-by-battles`` endpoint, so nobody has to register a key just to see
+roster/Игроки stats.
 
 Endpoint, response shape, and the fact that it needs no auth were confirmed
 live 2026-10-01 against the real site - not guessed, and not just read from
@@ -92,17 +91,14 @@ def stop():
 
 def enrich_accounts(account_ids):
     """Queue a batch of account ids for KTTC enrichment (deduped, cache-
-    aware). No-op whenever the Lesta API is already configured - that's the
-    authoritative, more complete (lifetime, not windowed) source, and
-    there's no reason to also hit a third party's server for the same
-    accounts.
+    aware).
 
     Also skips any id already queued/in-flight from an earlier call (see
     _pending above) - without this, the battle-start and battle-end calls
     for the same roster would each queue their own copy of every
     not-yet-cached id, needing twice as many sequential fetch slots to
     cover one battle's roster as actually necessary."""
-    if config.api_enabled() or not config.get("kttc_enabled", True):
+    if not config.get("kttc_enabled", True):
         return
     ids = set(int(a) for a in account_ids if a)
     if not ids:

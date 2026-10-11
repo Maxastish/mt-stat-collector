@@ -130,7 +130,7 @@ def lazy_incremental_checks(rec, ldir, lz, day1, geo):
         pc = read_lazy_js(os.path.join(ldir, "players-100.js"))[2]["cache"]
         check("lazy: players-<acc>.js carries the compact stats of the cached player",
               pc.get("200") == {"battles": 5000, "winRate": 55.5, "avgDamage": 1800.0, "wn8": 2000.0,
-                                "globalRating": 7000, "source": "lesta-api"}, pc.get("200"))
+                                "globalRating": 7000, "source": "cache"}, pc.get("200"))
 
         # pruned/deleted battles: the day's file and manifest entry go away
         os.remove(storage.battle_file([e for e in storage.read_index() if str(e["id"]) == "999050"][0]["file"]))
@@ -715,70 +715,20 @@ def main():
     cfg_path = os.path.join(work, "mods", "configs", "statcollector", "config.json")
     check("config: defaults present", cfg.get("hotkey") == "KEY_F9")
     check("config: file written", os.path.isfile(cfg_path))
-    check("config: api disabled without app id", config.api_enabled() is False)
-
-    # real bug caught while implementing this (2026-09, "ключ тяжело
-    # получить, а репозиторий закрытый"): _valid_app_id() used to compare
-    # the configured id against DEFAULTS["application_id"] directly - fine
-    # back when that was always the literal placeholder, but once DEFAULTS
-    # can hold a real embedded key (user's call, repo stays private), "равно
-    # текущему дефолту" would wrongly mean "not configured" for literally
-    # everyone using that real default. Must compare against the sentinel
-    # constant instead, regardless of what DEFAULTS currently holds.
-    # real bug #2, same feature (2026-09, "таким образом ключ не смогу
-    # получить из мода или конфига?"): config.json is meant to be human-
-    # readable/editable, so a real embedded default written there in plain
-    # text would be trivially visible to any friend who opens that file -
-    # --protect's obfuscation of the .mtmod does nothing to stop that, it
-    # only raises the bar on reading the *packaged* mod before it's ever
-    # run. _sanitize_for_disk() must scrub a real embedded default back to
-    # the placeholder before every write, while still using the real value
-    # in memory (_cfg) for actual API calls.
-    orig_default_app_id = config.DEFAULTS["application_id"]
-    try:
-        config.DEFAULTS["application_id"] = "REAL1234"
-        cfg2 = config.load()
-        check("config: a real embedded DEFAULTS application_id is treated as configured in-memory",
-              config.api_enabled() is True and cfg2.get("application_id") == "REAL1234",
-              cfg2.get("application_id"))
-        with io.open(cfg_path, "r", encoding="utf-8") as fh:
-            persisted = json.loads(fh.read())
-        check("config: the real embedded default is NEVER written to config.json in plain text",
-              persisted.get("application_id") == config._PLACEHOLDER_APPLICATION_ID,
-              persisted.get("application_id"))
-        # loading again (fresh process, e.g. next game session) must still
-        # resolve to the real default from the placeholder-only file on disk
-        # - not get stuck on a literal placeholder forever.
-        cfg3 = config.load()
-        check("config: reloading from the scrubbed-on-disk placeholder still "
-              "resolves to the real embedded default",
-              cfg3.get("application_id") == "REAL1234", cfg3.get("application_id"))
-        # a user's own explicitly-typed key is a different matter - they
-        # already know it (they typed it), so it's fine to persist as-is,
-        # and it must win over the embedded default.
-        own_cfg = dict(config.DEFAULTS)
-        own_cfg["application_id"] = "MY_OWN_KEY"
-        with open(cfg_path, "wb") as fh:
-            fh.write(json.dumps(own_cfg, indent=4, sort_keys=True,
-                                ensure_ascii=False).encode("utf-8"))
-        cfg4 = config.load()
-        check("config: a user's own explicit key wins over the embedded default",
-              cfg4.get("application_id") == "MY_OWN_KEY", cfg4.get("application_id"))
-        with io.open(cfg_path, "r", encoding="utf-8") as fh:
-            persisted2 = json.loads(fh.read())
-        check("config: a user's own explicit key is persisted as-is, not scrubbed",
-              persisted2.get("application_id") == "MY_OWN_KEY", persisted2.get("application_id"))
-    finally:
-        config.DEFAULTS["application_id"] = orig_default_app_id
-        # put config.json back the way the rest of this file expects it -
-        # api_enabled() must go back to False for the many checks below that
-        # assume the API is off.
-        with open(cfg_path, "wb") as fh:
-            fh.write(json.dumps(dict(config.DEFAULTS), indent=4, sort_keys=True,
-                                ensure_ascii=False).encode("utf-8"))
-        config.load()
-        check("config: api disabled again after restoring the placeholder default",
-              config.api_enabled() is False)
+    # the retired Lesta API keys of an older install are dropped from config.json at the next load
+    old_cfg = dict(config.DEFAULTS)
+    old_cfg["application_id"] = "MY_OWN_KEY"
+    old_cfg["api_base"] = "https://api.tanki.su"
+    old_cfg["enable_api_lookups"] = True
+    with open(cfg_path, "wb") as fh:
+        fh.write(json.dumps(old_cfg, indent=4, sort_keys=True, ensure_ascii=False).encode("utf-8"))
+    cfg2 = config.load()
+    with io.open(cfg_path, "r", encoding="utf-8") as fh:
+        persisted = json.loads(fh.read())
+    check("config: retired Lesta API keys are dropped from memory and from config.json",
+          "application_id" not in cfg2 and not any(k in persisted for k in ("application_id", "api_base", "enable_api_lookups")),
+          sorted(persisted.keys()))
+    check("config: no api_enabled() any more", not hasattr(config, "api_enabled"))
 
     # ---- WN8 ------------------------------------------------------------
     from statcollector import wn8 as wn8mod
@@ -1959,21 +1909,8 @@ def main():
     check("kttc_api: _extract returns None for a falsy/absent doc (network failure)",
           kttc_api._extract(None) is None)
 
-    config_mod._cfg["application_id"] = "123"  # a non-placeholder app id
-    config_mod._cfg["enable_api_lookups"] = True
-    try:
-        check("kttc_api: enrich_accounts is a no-op once the Lesta API is "
-              "configured (it's the more complete, authoritative source - "
-              "no reason to also hit a third party's server)",
-              kttc_api._q.qsize() == 0)
-        kttc_api.enrich_accounts([12345])
-        check("kttc_api: confirmed - nothing was queued", kttc_api._q.qsize() == 0)
-    finally:
-        config_mod._cfg["application_id"] = config_mod.DEFAULTS["application_id"]
-        config_mod._cfg["enable_api_lookups"] = True
-
     kttc_api.enrich_accounts([12345])
-    check("kttc_api: enrich_accounts queues a batch once the Lesta API is NOT configured",
+    check("kttc_api: enrich_accounts queues a batch",
           kttc_api._q.qsize() == 1)
     kttc_api._q.get_nowait()  # drain, don't actually start the worker in selftest
     kttc_api._pending.discard(12345)  # worker never ran, so release manually
@@ -2039,9 +1976,9 @@ def main():
                                         "globalRating": 7000},
                              "kttcOverall": {"wn8": 1500, "winRate": 50.0, "source": "kttc"}})
     overall2 = report_export._account_overall(555555)
-    check("report_export: _account_overall prefers Lesta's real lifetime total "
+    check("report_export: _account_overall prefers the cached lifetime total "
           "over the KTTC windowed fallback when both are present",
-          overall2 and overall2.get("source") == "lesta-api" and overall2.get("wn8") == 2000,
+          overall2 and overall2.get("source") == "cache" and overall2.get("wn8") == 2000,
           overall2)
 
     # user's explicit call (2026-10-01): start KTTC roster lookups at battle

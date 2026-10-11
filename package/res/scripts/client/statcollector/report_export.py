@@ -194,7 +194,7 @@ def _make_plan():
                     "f": "heat-" + _SAFE_RE.sub("_", acc) + "-" + _SAFE_RE.sub("_", geo) + ".js", "path": path,
                     "sig": _sig(["heat", acc, geo, ss])}
 
-    stats_on = bool(config.api_enabled() or config.get("kttc_enabled", True))
+    stats_on = bool(config.get("kttc_enabled", True))
     cdir = paths.players_cache_dir()
     try:
         cnames = os.listdir(cdir) if stats_on else []
@@ -260,7 +260,6 @@ def build_data(plan=None):
     return {
         "generatedAt": plan["generatedAt"],
         "version": VERSION,
-        "apiEnabled": config.api_enabled(),
         "index": plan["index"],
         # several accounts: [{id, name, hidden, battles, last}] (accounts with battles + the one logged in),
         # currentAccount = the one logged in when this report was built (null: unknown), defaultAccount = what to open
@@ -293,13 +292,13 @@ def _overall_from_entry(entry):
     ov = entry.get("overall")
     if ov:
         ov = dict(ov)
-        ov.setdefault("source", "lesta-api")
+        ov.setdefault("source", "cache")
         return ov
     return entry.get("kttcOverall")
 
 
 def _account_overall(account_id):
-    """Lesta's cached lifetime total if there is one, else the KTTC-sourced
+    """The cached lifetime total if there is one, else the KTTC-sourced
     entry (windowed, see kttc_api.py's own docstring for why)."""
     return _overall_from_entry(cache.read(account_id))  # one disk read per account
 
@@ -311,7 +310,7 @@ def _compact_overall(ov):
     for k in ("battles", "winRate", "avgDamage", "wn8", "globalRating"):
         if ov.get(k) is not None:
             out[k] = ov[k]
-    out["source"] = ov.get("source", "lesta-api")
+    out["source"] = ov.get("source", "cache")
     return out
 
 
