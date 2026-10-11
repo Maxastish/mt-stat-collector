@@ -999,12 +999,64 @@ def deleted_dir():
     return paths.sub("deleted")
 
 
+def _send_to_recycle_bin(path):
+    """Send one file to the Windows Recycle Bin (it can be restored from there: the file comes back to its folder and
+    ``reindex_missing()`` puts the battle back at the next start). True only when it really went to the bin (the item count of
+    that drive's bin went up); False on any doubt (no bin on that drive, an API error ...) - the caller keeps its own copy then."""
+    try:
+        import ctypes
+        from ctypes import wintypes
+        shell32 = ctypes.windll.shell32
+        if isinstance(path, bytes):
+            try:
+                path = path.decode("mbcs")
+            except Exception:
+                path = path.decode("utf-8", "replace")
+        path = os.path.abspath(path)
+
+        class SHFILEOPSTRUCTW(ctypes.Structure):
+            _fields_ = [("hwnd", wintypes.HWND), ("wFunc", wintypes.UINT), ("pFrom", wintypes.LPCWSTR),
+                        ("pTo", wintypes.LPCWSTR), ("fFlags", ctypes.c_ushort), ("fAnyOperationsAborted", wintypes.BOOL),
+                        ("hNameMappings", ctypes.c_void_p), ("lpszProgressTitle", wintypes.LPCWSTR)]
+
+        class SHQUERYRBINFO(ctypes.Structure):
+            _fields_ = [("cbSize", wintypes.DWORD), ("i64Size", ctypes.c_longlong), ("i64NumItems", ctypes.c_longlong)]
+
+        root = os.path.splitdrive(path)[0] + u"\\"
+
+        def count():
+            info = SHQUERYRBINFO()
+            info.cbSize = ctypes.sizeof(info)
+            if shell32.SHQueryRecycleBinW(root, ctypes.byref(info)) != 0:
+                return None
+            return info.i64NumItems
+
+        before = count()
+        op = SHFILEOPSTRUCTW()
+        op.wFunc = 3                       # FO_DELETE
+        op.pFrom = path + u"\0"            # a double-null terminated list
+        op.fFlags = 0x40 | 0x10 | 0x4 | 0x400   # ALLOWUNDO | NOCONFIRMATION | SILENT | NOERRORUI
+        rc = shell32.SHFileOperationW(ctypes.byref(op))
+        after = count()
+        return bool(rc == 0 and not op.fAnyOperationsAborted and not os.path.exists(path)
+                    and before is not None and after is not None and after > before)
+    except Exception:
+        logs.exception("storage: the Recycle Bin is not available")
+        return False
+
+
+# the hook the tests replace; (path) -> True when the file is in the Recycle Bin
+_trash = _send_to_recycle_bin
+
+
 def delete_battles(ids):
-    """Delete battles by id (text). Returns ``{"deleted": n, "unapplied": m, "unknown": k}``. Soft: every battle file moves to
-    data/deleted/battles/<month>/, the index before the change is kept next to it, the replay file is not touched."""
+    """Delete battles by id (text). Returns ``{"deleted": n, "unapplied": m, "unknown": k, "recycled": r}``. Soft: every battle
+    file goes to the Windows Recycle Bin (restore it there and the next start re-indexes it); when the bin cannot take it, the
+    file moves to data/deleted/battles/<month>/ instead. The index before the change is kept in data/deleted, the replay file
+    is not touched."""
     import shutil
     ids = [str(i) for i in ids if str(i).isdigit()][:200]
-    out = {"deleted": 0, "unapplied": 0, "unknown": 0}
+    out = {"deleted": 0, "unapplied": 0, "unknown": 0, "recycled": 0}
     if not ids:
         return out
     ok, idx = _read_json_retry(paths.index_file())
@@ -1038,13 +1090,22 @@ def delete_battles(ids):
                 logs.exception("storage: delete_battles: could not take battle {0} out of the totals", bid)
         if fp:
             try:
+                # a safety copy first; it stays only when the file did not reach the Recycle Bin
                 month = os.path.basename(os.path.dirname(fp))
                 tdir = os.path.join(ddir, "battles", month)
                 if not os.path.isdir(tdir):
                     os.makedirs(tdir)
-                shutil.move(fp, os.path.join(tdir, os.path.basename(fp)))
+                keep_copy = os.path.join(tdir, os.path.basename(fp))
+                shutil.copy2(fp, keep_copy)
+                if _trash(fp):
+                    os.remove(keep_copy)
+                    out["recycled"] += 1
+                else:
+                    if os.path.exists(fp):
+                        os.remove(fp)
+                    logs.warn("storage: battle {0} is in {1} (the Recycle Bin did not take it)", bid, keep_copy)
             except Exception:
-                logs.exception("storage: delete_battles: could not move the file of battle {0}", bid)
+                logs.exception("storage: delete_battles: could not remove the file of battle {0}", bid)
         out["deleted"] += 1
         want.discard(bid)
     out["unknown"] = len(want)
@@ -1054,7 +1115,8 @@ def delete_battles(ids):
             gone = set(ids) - want
             fresh = [e for e in fresh if str(e.get("id")) not in gone]
             _write_json(paths.index_file(), fresh)
-        logs.note("storage: {0} battle(s) deleted (moved to {1}), {2} taken out of the totals", out["deleted"], ddir, out["unapplied"])
+        logs.note("storage: {0} battle(s) deleted ({1} to the Recycle Bin, the rest kept in {2}), {3} taken out of the totals",
+                  out["deleted"], out["recycled"], ddir, out["unapplied"])
     return out
 
 

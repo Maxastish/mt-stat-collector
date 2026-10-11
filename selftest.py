@@ -1475,21 +1475,53 @@ def main():
     agg0 = storage.read_aggregate(acc_d)
     seen0 = storage.read_players_seen(acc_d)
     idx_n = len(storage.read_index())
-    res = storage.delete_battles(["9990777", "123", "abc"])
+    # the Recycle Bin is replaced by a fake one (a folder) so that the test does not fill the real bin
+    fake_bin = os.path.join(work, "fake_recycle_bin")
+    os.makedirs(fake_bin)
+    trashed = []
+
+    def _fake_trash(p):
+        trashed.append(p)
+        shutil.move(p, os.path.join(fake_bin, os.path.basename(p)))
+        return True
+    real_trash = storage._trash
+    storage._trash = _fake_trash
+    try:
+        res = storage.delete_battles(["9990777", "123", "abc"])
+    finally:
+        storage._trash = real_trash
     agg1 = storage.read_aggregate(acc_d)
-    check("delete: one battle deleted, the unknown id is counted, a non-numeric id is ignored",
-          res == {"deleted": 1, "unapplied": 1, "unknown": 1}, res)
-    check("delete: the index lost the entry, the file moved to data/deleted",
+    check("delete: one battle deleted, the unknown id is counted, a non-numeric id is ignored, it went to the Recycle Bin",
+          res == {"deleted": 1, "unapplied": 1, "unknown": 1, "recycled": 1}, res)
+    check("delete: the index lost the entry, the file is in the (fake) Recycle Bin and no copy stays in data/deleted",
           len(storage.read_index()) == idx_n - 1 and "9990777" not in [str(e["id"]) for e in storage.read_index()]
-          and os.path.isfile(os.path.join(storage.deleted_dir(), "battles", os.path.basename(os.path.dirname(path)), "9990777.json.gz"))
+          and os.path.isfile(os.path.join(fake_bin, "9990777.json.gz")) and len(trashed) == 1
+          and not os.path.isfile(os.path.join(storage.deleted_dir(), "battles", os.path.basename(os.path.dirname(path)), "9990777.json.gz"))
           and any(n.startswith("index_before_") for n in os.listdir(storage.deleted_dir())))
+    # restoring from the bin: the file comes back, the next start re-indexes it (and rebuilds the totals)
+    shutil.move(os.path.join(fake_bin, "9990777.json.gz"), path.replace(os.path.basename(path), "9990777.json.gz"))
+    check("delete: a file restored from the Recycle Bin is re-indexed at the next start",
+          storage.reindex_missing() == 1 and "9990777" in [str(e["id"]) for e in storage.read_index()])
+    storage.rebuild_all()                           # what main.start() does after a re-index: the totals see it again
+    # when the bin cannot take the file (no bin on that drive ...), the file is kept in data/deleted/ instead of being lost
+    storage._trash = lambda p: False
+    try:
+        res2 = storage.delete_battles(["9990777"])
+    finally:
+        storage._trash = real_trash
+    kept = os.path.join(storage.deleted_dir(), "battles", os.path.basename(os.path.dirname(path)), "9990777.json.gz")
+    check("delete: when the Recycle Bin does not take the file, it stays in data/deleted and the original is gone",
+          res2["deleted"] == 1 and res2["recycled"] == 0 and os.path.isfile(kept)
+          and not os.path.exists(path.replace(os.path.basename(path), "9990777.json.gz")), res2)
+
     check("delete: the aggregate lost the battle (battles / damage), never below zero",
           agg1["battles"] == agg0["battles"] - 1 and agg1["damageSum"] == agg0["damageSum"] - (r_del["personal"].get("damage") or 0)
           and agg1["damageSum"] >= 0, (agg0["battles"], agg1["battles"]))
     seen1 = storage.read_players_seen(acc_d)
     check("delete: players_seen counters went back down (a player met only there is gone)",
           sum(e.get("met", 0) for e in seen1.values()) < sum(e.get("met", 0) for e in seen0.values()) or not seen0)
-    check("delete: deleting nothing / the same id again is harmless", storage.delete_battles([]) == {"deleted": 0, "unapplied": 0, "unknown": 0}
+    check("delete: deleting nothing / the same id again is harmless",
+          storage.delete_battles([]) == {"deleted": 0, "unapplied": 0, "unknown": 0, "recycled": 0}
           and storage.delete_battles(["9990777"])["deleted"] == 0)
     # ---- Натиск (comp7) rating points in the index: pts / rating (task N1) ----
     import copy

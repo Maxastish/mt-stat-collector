@@ -5392,8 +5392,8 @@ function battleDangerZoneHtml(id){
     return '<div class="card muted" id="bv-danger">Удаление боёв доступно в окне игры (F10): этой странице нужен мод.</div>';
   }
   return '<div class="card" id="bv-danger"><h3>Опасная зона</h3>'+
-    '<div class="muted" style="margin-bottom:8px">Убрать бой из статистики: из списков, сводки, карт и таблицы игроков. Файл боя не стирается, а переносится '+
-    'в папку data\\deleted мода, реплей остаётся на месте.</div>'+
+    '<div class="muted" style="margin-bottom:8px">Убрать бой из статистики: из списков, сводки, карт и таблицы игроков. Файл боя не стирается, а уходит в корзину Windows: '+
+    'восстановите его оттуда, и после перезапуска игры бой вернётся. Реплей остаётся на месте.</div>'+
     '<button type="button" class="btn ghost" id="bv-del-open">Удалить этот бой…</button>'+
     '<div class="muted" id="bv-del-msg" style="margin-top:8px"></div></div>';
 }
@@ -5405,17 +5405,17 @@ function bindBattleDangerZone(id){
     var e=IDX_BY_ID[String(id)]||{};
     var what="Бой "+(e.seq!=null?"№"+e.seq+" · ":"")+(e.mapName||e.map||"?")+" · "+(e.tankName||e.tank||"?")+" · "+
       (e.result==="win"?"победа":e.result==="lose"?"поражение":e.result==="draw"?"ничья":"")+" · "+fmtDate(e.ts);
-    uiConfirm("Точно удалить этот бой?\n\n"+what+"\n\nОн пропадёт из всех списков и итогов. Файл не стирается, а переносится в папку data\\deleted.",function(){
+    uiConfirm("Точно удалить этот бой?\n\n"+what+"\n\nОн пропадёт из всех списков и итогов. Файл уйдёт в корзину Windows: если передумаете, восстановите его оттуда и перезапустите игру.",function(){
       msg.textContent="Удаляю…";
       window.__SC_DELETE([String(id)],function(r){
         if(!r||!r.deleted){msg.textContent="Не удалось удалить бой (мод ответил отказом). Ничего не изменено.";return;}
-        scAfterBattleDeleted(String(id));
+        scAfterBattleDeleted(String(id),r);
       });
     });
   };
 }
 // the deleted battle leaves every in-memory list and the page goes back (the report files are rebuilt by the mod in the background)
-function scAfterBattleDeleted(id){
+function scAfterBattleDeleted(id,r){
   function drop(a){for(var i=a.length-1;i>=0;i--){if(String(a[i].id)===id)a.splice(i,1);}}
   try{drop(IDX);}catch(e){}
   try{drop(IDX_ALL);}catch(e){}
@@ -5423,7 +5423,7 @@ function scAfterBattleDeleted(id){
   try{delete IDX_BY_ID[id];delete BATTLES[id];}catch(e){}
   SESSION_CACHE=null;BT_MOE=null;
   try{FULL_COUNT=IDX.filter(function(e){return !!e.day;}).length;}catch(e){}
-  SYNC_NOTE=" · бой удалён (перенесён в data\\deleted)";
+  SYNC_NOTE=r&&r.recycled?" · бой удалён (он в корзине Windows)":" · бой удалён (перенесён в папку data\\deleted)";
   OPEN_BATTLE_ID=null;
   TAB=TAB||"battles";
   render();

@@ -493,7 +493,7 @@ class _Handler(BaseHTTPRequestHandler):
                 for part in query.split("&"):
                     if part.startswith("ids="):
                         ids = [x for x in unquote(part[4:]).split(",") if x.isdigit()][:20]
-                res = {"deleted": 0, "unapplied": 0, "unknown": 0}
+                res = {"deleted": 0, "unapplied": 0, "unknown": 0, "recycled": 0}
                 if ids:
                     from statcollector import storage
                     res = storage.delete_battles(ids)
