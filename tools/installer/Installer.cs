@@ -6,6 +6,7 @@ using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.IO.Compression;
+using System.Linq;
 using System.Reflection;
 using System.Text.RegularExpressions;
 using System.Web.Script.Serialization;
@@ -71,7 +72,7 @@ namespace StatCollectorSetup
         string key9 = "KEY_F9", key10 = "KEY_F10";          // page 3: the keys (picked by pressing them)
         Button btKey9, btKey10;
         Button picking = null;                             // the key button that waits for a key press
-        int H = 480;                                       // client height (smaller on a low screen; the pages scroll then)
+        int H = 500;                                       // client height (smaller on a low screen; the pages scroll then)
         TextBox log;                                       // page 4: the work
 
         string gameDir = "";
@@ -118,6 +119,10 @@ namespace StatCollectorSetup
                 pages[i] = new Panel(); pages[i].SetBounds(250, 12, 560, H - 66); pages[i].BackColor = Bg; pages[i].AutoScroll = true; Controls.Add(pages[i]);
             }
             BuildPage0(); BuildPage1(); BuildPage2(); BuildPage3(); BuildPage4();
+            // the captions go to the back of the z-order: whatever is placed next to them is drawn over, never under
+            foreach (Panel pg in pages)
+                foreach (Control c in new List<Control>(pg.Controls.Cast<Control>()))
+                    if (c.Tag != null && c.Tag.ToString() == "hdr") c.SendToBack();
             Go(0);
         }
 
@@ -137,13 +142,16 @@ namespace StatCollectorSetup
         {
             Label h = new Label(); h.Text = text; h.Font = new Font("Impact", 20f); h.ForeColor = Bone; h.SetBounds(0, 0, 550, 44); p.Controls.Add(h);
             Panel r = new Panel(); r.SetBounds(2, 46, 60, 4); r.BackColor = Red; p.Controls.Add(r);
-            Label s = new Label(); s.Text = sub; s.ForeColor = Muted; s.SetBounds(0, 56, 540, 40); p.Controls.Add(s);
+            // the height follows the number of lines (about 80 characters fit in one): a taller label would sit over the first
+            // control under it and paint its background over the control's top edge
+            int lines = Math.Max(1, (int)Math.Ceiling(sub.Length / 80.0));
+            Label s = new Label(); s.Text = sub; s.ForeColor = Muted; s.SetBounds(0, 56, 540, 20 * lines + 2); s.Tag = "hdr"; p.Controls.Add(s);
         }
         RadioButton Radio(Panel p, string title, string desc, int y, bool check)
         {
             RadioButton r = new RadioButton(); r.Text = title; r.Font = new Font("Segoe UI Semibold", 10.5f); r.SetBounds(0, y, 540, 26);
             r.Checked = check; r.ForeColor = Bone; p.Controls.Add(r);
-            Label d = new Label(); d.Text = desc; d.ForeColor = Muted; d.SetBounds(26, y + 24, 510, 24); p.Controls.Add(d);
+            Label d = new Label(); d.Text = desc; d.ForeColor = Muted; d.SetBounds(26, y + 27, 510, 22); p.Controls.Add(d);
             return r;
         }
 
