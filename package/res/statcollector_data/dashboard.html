@@ -4423,7 +4423,7 @@ function heatCanvas(hm, layers, size){
   (layers||["route"]).forEach(function(name){
     var arr=hm[name];if(!arr)return;
     var max=1;for(var i=0;i<arr.length;i++)if(arr[i]>max)max=arr[i];
-    var col=name==="death"?[226,96,79]:name==="kill"?[126,224,192]:
+    var col=name==="death"?[226,96,79]:name==="kill"?[126,224,192]:name==="dmgIn"?[255,70,50]:name==="dmgOut"?[245,205,60]:
       name==="ally"?[120,200,130]:name==="enemySpot"?[230,160,60]:[90,169,230];
     var cell=size/g;
     for(var y=0;y<g;y++)for(var x=0;x<g;x++){
@@ -4470,11 +4470,11 @@ function markerLayer(wrap,spots,color,label,size){
 // records (lazy, BATTLES - only the last keep_full_battles of them), using the
 // same cell/normalisation formulas as storage._cell/_accumulate_bucket.
 var MAPSEL=null;
-var HM_LAYERS={route:true,death:true,kill:true,ally:false,enemy:false};
+var HM_LAYERS={route:true,death:true,kill:true,ally:false,enemy:false,dmgIn:false,dmgOut:false};
 
 function heatBlank(g){
   function z(){var a=new Array(g*g);for(var i=0;i<a.length;i++)a[i]=0;return a;}
-  return {battles:0,route:z(),death:z(),kill:z(),ally:z(),enemySpot:z(),deathSpots:[],killSpots:[]};
+  return {battles:0,route:z(),death:z(),kill:z(),ally:z(),enemySpot:z(),dmgIn:z(),dmgOut:z(),deathSpots:[],killSpots:[]};
 }
 // port of storage._cell: [flat grid index, u, v], u: left->right, v: top->bottom
 function heatCell(bounds,g,x,z){
@@ -4499,6 +4499,19 @@ function heatFromBattles(recs,g){
     if(!bounds)return;
     b.battles++;
     (st.route||[]).forEach(function(pt){if(pt.length<3)return;b.route[heatCell(bounds,g,pt[1],pt[2])[0]]++;});
+    // damage received = the drop of my HP between two route samples (percent of the tank), at the later sample's cell;
+    // damage dealt = the battle's damage spread over its shots (the shot's own damage is not recorded)
+    var prevHp=null;
+    (st.route||[]).forEach(function(pt){
+      if(pt.length<4||pt[3]==null)return;
+      if(prevHp!==null&&pt[3]<prevHp-0.0005)b.dmgIn[heatCell(bounds,g,pt[1],pt[2])[0]]+=Math.round((prevHp-pt[3])*100);
+      prevHp=pt[3];
+    });
+    var shots=st.shots||[],dmgTot=(rec.personal||{}).damage||0;
+    if(shots.length&&dmgTot){
+      var each=dmgTot/shots.length;
+      shots.forEach(function(sh){if(sh.length<3)return;b.dmgOut[heatCell(bounds,g,sh[1],sh[2])[0]]+=Math.round(each);});
+    }
     Object.keys(st.allyRoutes||{}).forEach(function(k){
       st.allyRoutes[k].forEach(function(pt){if(pt.length<3)return;b.ally[heatCell(bounds,g,pt[1],pt[2])[0]]++;});
     });
@@ -4519,7 +4532,7 @@ function heatMerge(parts,g){
   var b=heatBlank(g);
   parts.forEach(function(p){
     b.battles+=p.battles||0;
-    ["route","death","kill","ally","enemySpot"].forEach(function(k){
+    ["route","death","kill","ally","enemySpot","dmgIn","dmgOut"].forEach(function(k){
       var a=p[k]||[];for(var i=0;i<a.length&&i<b[k].length;i++)b[k][i]+=a[i];
     });
     b.deathSpots=b.deathSpots.concat(p.deathSpots||[]);b.killSpots=b.killSpots.concat(p.killSpots||[]);
@@ -4621,7 +4634,8 @@ function renderMaps(root){
   h+='<div class="filters">'+
     layerToggle("l-route","маршрут",HM_LAYERS.route)+layerToggle("l-death","смерти",HM_LAYERS.death)+
     layerToggle("l-kill","убийства",HM_LAYERS.kill)+layerToggle("l-ally","союзники",HM_LAYERS.ally)+
-    layerToggle("l-enemy","противник светился",HM_LAYERS.enemy)+'</div>'+
+    layerToggle("l-enemy","противник светился",HM_LAYERS.enemy)+
+    layerToggle("l-dmgin","получено урона",HM_LAYERS.dmgIn)+layerToggle("l-dmgout","нанесено урона (оценка)",HM_LAYERS.dmgOut)+'</div>'+
     '<div class="muted" style="margin-top:6px" id="mapcount"></div>';
   viewPart("hm-card",h);
 
@@ -4653,8 +4667,10 @@ function renderMaps(root){
     if(HM_LAYERS.kill)layers.push("kill");
     if(HM_LAYERS.ally)layers.push("ally");
     if(HM_LAYERS.enemy)layers.push("enemySpot");
+    if(HM_LAYERS.dmgOut)layers.push("dmgOut");
+    if(HM_LAYERS.dmgIn)layers.push("dmgIn");
     var w=heatCanvas({geometry:cur,grid:g,route:b.route,death:b.death,kill:b.kill,
-      ally:b.ally,enemySpot:b.enemySpot},layers,460);
+      ally:b.ally,enemySpot:b.enemySpot,dmgIn:b.dmgIn,dmgOut:b.dmgOut},layers,460);
     if(HM_LAYERS.death)markerLayer(w,b.deathSpots||[],"#e2604f","смерть");
     if(HM_LAYERS.kill)markerLayer(w,b.killSpots||[],"#7ee0c0","убийство");
     box.appendChild(w);
@@ -4665,7 +4681,9 @@ function renderMaps(root){
       '<span style="color:#e2604f">●</span> где тебя убивали ('+(b.deathSpots||[]).length+')<br>'+
       '<span style="color:#7ee0c0">▮</span> где убивал ты ('+(b.killSpots||[]).length+')<br>'+
       '<span style="color:#78c882">▮</span> где ездят союзники (плотность)<br>'+
-      '<span style="color:#e6a03c">▮</span> где светился противник (плотность)<br><br>'+
+      '<span style="color:#e6a03c">▮</span> где светился противник (плотность)<br>'+
+      '<span style="color:#ff4632">▮</span> где по тебе попадали (потеря прочности, % танка)<br>'+
+      '<span style="color:#f5cd3c">▮</span> откуда ты наносил урон (урон боя поровну по твоим выстрелам - оценка)<br><br>'+
       '<span class="muted">Союзники видны всегда - их маршруты полные. Противник - только пока '+
       'реально засвечен, так что это скорее карта «где чаще светят», а не полная карта врага. '+
       'Наведи на точку смерти - покажет, кто убил. Миникарта - с CDN Лесты.</span>';
@@ -4674,7 +4692,7 @@ function renderMaps(root){
   document.querySelectorAll("[data-hm-map]").forEach(function(btn){
     btn.onclick=function(){MAPSEL=btn.dataset.hmMap;render();};
   });
-  [["l-route","route"],["l-death","death"],["l-kill","kill"],["l-ally","ally"],["l-enemy","enemy"]].forEach(function(p){
+  [["l-route","route"],["l-death","death"],["l-kill","kill"],["l-ally","ally"],["l-enemy","enemy"],["l-dmgin","dmgIn"],["l-dmgout","dmgOut"]].forEach(function(p){
     document.getElementById(p[0]).onclick=function(){
       this.classList.toggle("on");HM_LAYERS[p[1]]=this.classList.contains("on");if(painted)redraw();
     };
@@ -6644,6 +6662,7 @@ var SUM_BLOCKS=[
   {id:"hours",title:"По часам суток"},
   {id:"sessions",title:"По сессиям"},
   {id:"groups",title:"Победы и поражения"},
+  {id:"death",title:"Цена смерти"},
   {id:"byTier",title:"По уровням",half:true},
   {id:"byClass",title:"По типам техники",half:true},
   {id:"byServer",title:"По серверам",half:true},
@@ -6776,6 +6795,7 @@ function renderSummary(root){
     byServer:function(){return serverBarsHtml(byServer);},
     byWeekday:function(){return weekdayDonutHtml(byWeekday);},
     hours:function(){return hourStripHtml(list,Math.max(320,Math.round((root.clientWidth||1100)/SK())-64));},
+    death:function(){return priceOfDeathHtml(list,Math.max(320,Math.round((root.clientWidth||1100)/SK())-64));},
     groups:function(){return groupButterflyHtml(list,Math.max(320,Math.round((root.clientWidth||1100)/SK())-64));},
     sessions:function(){return sessionsButterflyHtml(list,Math.max(320,Math.round((root.clientWidth||1100)/SK())-64));},
     iKilled:function(){return topTable("Кого я убивал чаще всего",TAGG.iKilled||{});},
@@ -8125,6 +8145,75 @@ function groupButterflyHtml(list,W){
   svg+='</svg>';
   var legend='<div class="hc-legend"><span>длина = боёв · цвет = ср. WN8 · справа боёв и % побед'+(BF_GROUP==="tank"||BF_GROUP==="map"?" · 12 самых частых":"")+'</span></div>';
   return '<div class="card"><h3>Победы и поражения</h3>'+chips+legend+svg+'</div>';
+}
+// the price of a death: how much damage a battle brings by the minute of the death (from the start of the action, ~40 s after
+// the arena clock starts), against the tanks that lived to the end. Median damage with the 25-75 % range, battles, win rate.
+function medianOf(a){
+  if(!a.length)return null;
+  var b=a.slice().sort(function(x,y){return x-y;}),m=Math.floor(b.length/2);
+  return b.length%2?b[m]:(b[m-1]+b[m])/2;
+}
+function quantileOf(a,q){
+  if(!a.length)return null;
+  var b=a.slice().sort(function(x,y){return x-y;}),p=(b.length-1)*q,i=Math.floor(p),r=p-i;
+  return i+1<b.length?b[i]*(1-r)+b[i+1]*r:b[i];
+}
+function priceOfDeathHtml(list,W){
+  svgColours();
+  var G=[{k:"d0",name:"умер до 3:00",lo:0,hi:180},{k:"d1",name:"3:00 - 5:00",lo:180,hi:300},{k:"d2",name:"5:00 - 7:00",lo:300,hi:420},
+         {k:"d3",name:"после 7:00",lo:420,hi:1e9},{k:"alive",name:"дожил до конца"}],i,e;
+  G.forEach(function(g){g.dmg=[];g.n=0;g.w=0;g.fr=0;g.frn=0;});
+  var xs=[],ys=[];
+  for(i=0;i<list.length;i++){
+    e=list[i];
+    if(e.dmg==null||e.partial)continue;
+    var g=null;
+    if(e.survived===true)g=G[4];
+    else if(e.diedAt!=null){
+      for(var j=0;j<4;j++)if(e.diedAt>=G[j].lo&&e.diedAt<G[j].hi){g=G[j];break;}
+      xs.push(e.diedAt/60);ys.push(e.dmg);
+    }
+    if(!g)continue;
+    g.n++;g.dmg.push(e.dmg);if(e.result==="win")g.w++;
+    if(e.frags!=null){g.fr+=e.frags;g.frn++;}
+  }
+  var total=0;G.forEach(function(g){total+=g.n;});
+  if(total<8)return '<div class="card"><h3>Цена смерти</h3><div class="muted">мало боёв с известным временем смерти</div></div>';
+  var slope=null;
+  if(xs.length>=10){
+    var mx=0,my=0,k;
+    for(k=0;k<xs.length;k++){mx+=xs[k];my+=ys[k];}
+    mx/=xs.length;my/=xs.length;
+    var sxy=0,sxx=0;
+    for(k=0;k<xs.length;k++){sxy+=(xs[k]-mx)*(ys[k]-my);sxx+=(xs[k]-mx)*(xs[k]-mx);}
+    if(sxx>0)slope=sxy/sxx;
+  }
+  var top=0;
+  G.forEach(function(g){var q=quantileOf(g.dmg,0.75);if(q!=null&&q>top)top=q;});
+  top=top||1;
+  var RH=46,labW=128,rightW=190,H=G.length*RH+10,pw=W-labW-rightW;
+  var svg='<svg viewBox="0 0 '+W+' '+H+'" style="width:100%;height:'+H+'px">';
+  G.forEach(function(g,idx){
+    var y=5+idx*RH,col=idx===4?"#5fa89c":"#bd8355";
+    svg+='<text x="'+(labW-10)+'" y="'+(y+RH/2+4)+'" font-size="13" fill="'+C_FG+'" text-anchor="end">'+g.name+'</text>';
+    if(!g.n){svg+='<text x="'+(labW+4)+'" y="'+(y+RH/2+4)+'" font-size="12" fill="'+C_MUTED+'">нет боёв</text>';return;}
+    var med=medianOf(g.dmg),q1=quantileOf(g.dmg,0.25),q3=quantileOf(g.dmg,0.75);
+    var wr=100*g.w/g.n;
+    svg+='<rect x="'+labW+'" y="'+(y+10)+'" width="'+(pw*med/top).toFixed(1)+'" height="'+(RH-20)+'" fill="'+col+'" fill-opacity="0.85"><title>'+
+      esc(g.name+": медиана урона "+num(Math.round(med))+", 25-75 %: "+num(Math.round(q1))+" - "+num(Math.round(q3))+", боёв "+g.n+", побед "+g.w)+'</title></rect>';
+    var xa=labW+pw*q1/top,xb=labW+pw*q3/top,yc=y+RH/2;
+    svg+='<line x1="'+xa.toFixed(1)+'" y1="'+yc+'" x2="'+xb.toFixed(1)+'" y2="'+yc+'" stroke="'+C_FG+'" stroke-width="2"/>';
+    svg+='<line x1="'+xa.toFixed(1)+'" y1="'+(yc-6)+'" x2="'+xa.toFixed(1)+'" y2="'+(yc+6)+'" stroke="'+C_FG+'" stroke-width="2"/>';
+    svg+='<line x1="'+xb.toFixed(1)+'" y1="'+(yc-6)+'" x2="'+xb.toFixed(1)+'" y2="'+(yc+6)+'" stroke="'+C_FG+'" stroke-width="2"/>';
+    svg+='<text x="'+(labW+pw+14)+'" y="'+(yc-3)+'" font-size="14" fill="'+C_FG+'">'+num(Math.round(med))+' урона</text>';
+    svg+='<text x="'+(labW+pw+14)+'" y="'+(yc+14)+'" font-size="12" fill="'+C_MUTED+'">'+g.n+' '+ruBattlesWord(g.n)+' · </text>';
+    svg+='<text x="'+(labW+pw+14+78)+'" y="'+(yc+14)+'" font-size="12" fill="'+wrColor(wr)+'">'+Math.round(wr)+'% побед</text>';
+  });
+  svg+='</svg>';
+  var note='<div class="muted" style="margin-top:6px">столбик - медиана урона, чёрточка - диапазон 25-75 %. Время считается от начала движения (~40 с после отсчёта арены).'+
+    (slope!=null?' <b style="color:var(--fg)">Каждая лишняя минута жизни ≈ '+(slope>=0?"+":"")+num(Math.round(slope))+' урона</b> ('+xs.length+' боёв, где танк погиб).':'')+
+    ' Процент побед у «дожил» высок, потому что выживает чаще выигрывающая команда - это следствие, а не причина.</div>';
+  return '<div class="card"><h3>Цена смерти</h3>'+svg+note+'</div>';
 }
 function topTable(title,o){
   var keys=Object.keys(o).sort(function(a,b){return o[b]-o[a];}).slice(0,15);

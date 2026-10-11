@@ -3358,6 +3358,23 @@ def main():
     missing_checks(work)
     accounts_checks(work, rec)
 
+    # heat map layers of the damage: received = HP drops along the route, dealt = the battle's damage spread over its shots
+    z = storage._GRID * storage._GRID
+    bk = storage._blank_bucket()
+    bounds = [[-100.0, -100.0], [100.0, 100.0]]
+    st = {"route": [[0, 0, 0, 1.0], [1, 0, 0, 0.9], [2, 50, 50, 0.6], [3, 50, 50, 0.6], [4, 50, 50, None]],
+          "shots": [[5, -50, -50], [6, -50, -50], [7, 50, -50], [8, 50, -50]]}
+    storage._accumulate_bucket(bk, bounds, st, {"personal": {"damage": 1000}})
+    i1 = storage._cell(bounds, 0, 0)[0]
+    i2 = storage._cell(bounds, 50, 50)[0]
+    i3 = storage._cell(bounds, -50, -50)[0]
+    check("heatmap: damage received = the HP drops (percent) at the later route sample",
+          len(bk["dmgIn"]) == z and bk["dmgIn"][i1] == 10 and bk["dmgIn"][i2] == 30 and sum(bk["dmgIn"]) == 40, [bk["dmgIn"][i1], bk["dmgIn"][i2]])
+    check("heatmap: damage dealt = the battle's damage spread evenly over its shots, at the shot positions",
+          bk["dmgOut"][i3] == 500 and sum(bk["dmgOut"]) == 1000, [bk["dmgOut"][i3], sum(bk["dmgOut"])])
+    check("heatmap: a battle without shots / HP leaves both layers empty",
+          (lambda b2: (storage._accumulate_bucket(b2, bounds, {"route": [[0, 1, 1]]}, {}), sum(b2["dmgIn"]) + sum(b2["dmgOut"]))[1] == 0)(storage._blank_bucket()))
+
     lazy_incremental_checks(**LAZY_ARGS)
 
     print("")

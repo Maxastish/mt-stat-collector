@@ -230,6 +230,40 @@ def _comp7_fields(record):
     return c.get("ratingDelta"), c.get("rating")
 
 
+_ACTION_START = 40.0   # seconds of the arena clock before the tanks start (the "Вперёд" signal): measured, median 40.3
+
+
+def _died_at(record):
+    """Seconds from the start of the action to the death of the owner's tank, or None (survived / not known). The arena clock of
+    deathAt includes the ~40 s countdown; the start is the first movement of the route when it is there."""
+    try:
+        p = record.get("personal") or {}
+        acc = p.get("accountId")
+        t = None
+        for team in (record.get("teams") or {}).values():
+            for pl in team.get("players", []) or []:
+                if acc is not None and str(pl.get("accountId")) == str(acc) and pl.get("deathAt") is not None:
+                    t = float(pl["deathAt"])
+        if t is None:
+            for k in (record.get("stream") or {}).get("kills") or []:
+                if k.get("iDied") and k.get("t") is not None:
+                    t = float(k["t"])
+        if t is None or p.get("survived"):
+            return None
+        start = _ACTION_START
+        route = (record.get("stream") or {}).get("route") or []
+        if len(route) > 3:
+            x0, z0 = route[0][1], route[0][2]
+            for pt in route[1:]:
+                if len(pt) >= 3 and abs(pt[1] - x0) + abs(pt[2] - z0) > 1.0:
+                    if 30.0 <= pt[0] <= 60.0:
+                        start = float(pt[0])
+                    break
+        return max(0, int(round(t - start)))
+    except Exception:
+        return None
+
+
 def _index_entry_base(record, rel):
     p = record.get("personal", {})
     veh = p.get("vehicle", {})
@@ -286,6 +320,9 @@ def _index_entry_base(record, rel):
         out["rating"] = rating
     elif out["modeName"] == _NATISK:
         out["pts"] = None         # "looked, there is none" - backfill_points() does not re-read this file at every start
+    died = _died_at(record)
+    if died is not None:
+        out["diedAt"] = died      # seconds from the start of the action to my death (the "price of death" block)
     if record.get("accGuess"):
         out["accGuess"] = True   # the owner was not in the record: the logged-in account was assumed
     if not out["accName"]:
@@ -330,6 +367,7 @@ def reindex_missing():
                     if bid not in known:
                         found.append((month + "/" + fn, bid))
         backfill_points()   # older Натиск entries get their rating points (does not count as "added")
+        backfill_died_at()  # older entries get the time of the owner's death
         relabel_types()     # "Бой #100" -> the name learned later (results._BONUS_TYPE_RU)
         added = 0
         for rel, bid in found:
@@ -383,6 +421,42 @@ def relabel_types():
             return n
     except Exception:
         logs.exception("storage: relabel_types failed")
+    return 0
+
+
+def backfill_died_at():
+    """Fill ``diedAt`` of the entries that predate it (the key is missing and the battle was lost with the tank): read from the
+    battle file; an entry whose file is gone / has no death time gets ``diedAt: None`` (not read again). Returns the number filled."""
+    try:
+        idx = read_index()
+        todo = [e for e in idx if "diedAt" not in e and e.get("survived") is False]
+        if not todo:
+            return 0
+        base = paths.sub("battles")
+        got = {}
+        for e in todo:
+            record = None
+            fp = battle_file(e.get("file") or e.get("id"), base)
+            if fp:
+                record = _read_battle_file(fp)
+            got[str(e.get("id"))] = _died_at(record or {})
+        ok, fresh = _read_json_retry(paths.index_file())
+        if not ok or not isinstance(fresh, list):
+            return 0
+        n = 0
+        for e in fresh:
+            k = str(e.get("id"))
+            if k in got and "diedAt" not in e:
+                if got[k] is not None:
+                    e["diedAt"] = got[k]
+                    n += 1
+                else:
+                    e["diedAt"] = None
+        if _write_json(paths.index_file(), fresh):
+            logs.note("storage: death time backfilled for {0} of {1} battles", n, len(todo))
+            return n
+    except Exception:
+        logs.exception("storage: backfill_died_at failed")
     return 0
 
 
@@ -472,7 +546,7 @@ def read_battle(rel_or_id, idx=None):
 # (see maybe_rebuild()) so historical data picks up the new field instead of
 # staying silently stuck at whatever count it had when the field was added.
 # (3 = the aggregate lives per account: data/accounts/<acc>/aggregate.json; same totals shape as 2)
-AGGREGATE_SCHEMA_VERSION = 3
+AGGREGATE_SCHEMA_VERSION = 4
 
 
 def _blank_aggregate():
@@ -854,7 +928,8 @@ def _read_heatmap(geometry, acc):
 def _blank_bucket():
     z = _GRID * _GRID
     return {"battles": 0, "route": [0] * z, "death": [0] * z, "kill": [0] * z,
-            "ally": [0] * z, "enemySpot": [0] * z, "deathSpots": [], "killSpots": []}
+            "ally": [0] * z, "enemySpot": [0] * z, "dmgIn": [0] * z, "dmgOut": [0] * z,
+            "deathSpots": [], "killSpots": []}
 
 
 def _blank_heatmap(geometry, bounds):
@@ -873,7 +948,7 @@ def _cell(bounds, x, z):
 
 def _accumulate_bucket(bucket, bounds, st, record):
     z = _GRID * _GRID
-    for key in ("route", "death", "kill", "ally", "enemySpot"):
+    for key in ("route", "death", "kill", "ally", "enemySpot", "dmgIn", "dmgOut"):
         if key not in bucket or len(bucket[key]) != z:
             bucket[key] = [0] * z  # upgrade a bucket saved before this field existed
     bucket.setdefault("deathSpots", [])
@@ -884,6 +959,27 @@ def _accumulate_bucket(bucket, bounds, st, record):
             continue
         idx, _, _ = _cell(bounds, pt[1], pt[2])
         bucket["route"][idx] += 1
+    # damage RECEIVED: the drop of my hit points (percent of the tank's strength) between two samples of the route, put at the
+    # place of the later sample (the route is sampled once a second: [t, x, z, hp 0..1])
+    prev_hp = None
+    for pt in st.get("route") or []:
+        if len(pt) < 4 or pt[3] is None:
+            continue
+        if prev_hp is not None and pt[3] < prev_hp - 0.0005:
+            idx, _, _ = _cell(bounds, pt[1], pt[2])
+            bucket["dmgIn"][idx] += int(round((prev_hp - pt[3]) * 100))
+        prev_hp = pt[3]
+    # damage DEALT: the record keeps where every shot was fired from, not what it did - the battle's damage is spread evenly over
+    # its shots (an estimate: "from where does my damage come")
+    shots = st.get("shots") or []
+    dmg = (record.get("personal") or {}).get("damage") or 0
+    if shots and dmg:
+        each = float(dmg) / len(shots)
+        for sh in shots:
+            if len(sh) < 3:
+                continue
+            idx, _, _ = _cell(bounds, sh[1], sh[2])
+            bucket["dmgOut"][idx] += int(round(each))
     for pts in (st.get("allyRoutes") or {}).values():
         for pt in pts:
             if len(pt) < 3:
