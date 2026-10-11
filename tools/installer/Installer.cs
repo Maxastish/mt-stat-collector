@@ -149,7 +149,7 @@ namespace StatCollectorSetup
         void BuildPage0()
         {
             Panel p = pages[0];
-            Head(p, "Добро пожаловать", "Установщик Stat Collector. Устанавливая мод, вы принимаете пользовательское соглашение ниже.");
+            Head(p, "Добро пожаловать", "Статистика ваших боёв хранится только на вашем компьютере и никуда не передаётся. Устанавливая мод, вы принимаете соглашение ниже.");
             TextBox eula = new TextBox(); eula.SetBounds(0, 100, 540, 262); eula.Multiline = true; eula.ReadOnly = true; eula.ScrollBars = ScrollBars.Vertical;
             eula.BackColor = Panel2; eula.ForeColor = Bone; eula.BorderStyle = BorderStyle.FixedSingle; eula.Font = new Font("Segoe UI", 9.5f);
             try { eula.Text = ReadText("eula.txt").Replace("\r\n", "\n").Replace("\n", "\r\n"); } catch { eula.Text = "Текст соглашения недоступен."; }
