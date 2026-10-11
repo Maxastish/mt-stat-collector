@@ -830,6 +830,12 @@ def _update_players_seen(record, acc=None):
     seen = _read_json(path, {})
     if not isinstance(seen, dict):
         seen = {}
+    _apply_players_seen(seen, record, acc)
+    _write_json(path, seen)
+
+
+def _apply_players_seen(seen, record, acc):
+    """Add one battle record to the players_seen dict ``seen`` (in memory)."""
     my_id = str(record.get("personal", {}).get("accountId") or "")
     ts = record.get("startedAt") or int(time.time())
     result = record.get("result")
@@ -889,12 +895,167 @@ def _update_players_seen(record, acc=None):
                 e["losses"] += 1
             elif pl_result == "draw":
                 e["draws"] += 1
-    _write_json(path, seen)
 
 
 def read_players_seen(acc=None):
     seen = _read_json(_players_seen_file(acc), {})
     return seen if isinstance(seen, dict) else {}
+
+
+# ---------------------------------------------------------------------------
+# deleting battles (the dashboard's "danger zone"): the file is MOVED to data/deleted/, the index entry goes, and the effect of the
+# battle is taken out of the derived stores (aggregate / players_seen / heat maps) by subtracting the same delta the battle added.
+# A battle whose full record is already pruned cannot be subtracted: it only leaves the list (the totals keep it).
+# ---------------------------------------------------------------------------
+
+_NO_SUBTRACT = ("firstBattleTs", "lastBattleTs", "schemaVersion", "lastTs", "grid", "geometry", "bounds", "deathSpots", "killSpots", "medalIcons")
+
+
+def _subtract(a, b):
+    """a -= b for nested dicts / lists of numbers (counters never go below zero; emptied counter-dict keys are dropped)."""
+    if not isinstance(a, dict) or not isinstance(b, dict):
+        return
+    for k, v in list(b.items()):
+        if k in _NO_SUBTRACT or k not in a:
+            continue
+        cur = a[k]
+        if isinstance(v, dict) and isinstance(cur, dict):
+            _subtract(cur, v)
+            # a group that lost its last battle disappears (byMap / byTier / ... entries)
+            for kk in [x for x, y in cur.items() if isinstance(y, dict) and (not y or y.get("battles", 1) == 0)]:
+                del cur[kk]
+        elif isinstance(v, list) and isinstance(cur, list) and len(v) == len(cur) and all(isinstance(x, (int, float)) for x in v):
+            for i in range(len(cur)):
+                cur[i] = max(0, cur[i] - v[i])
+        elif isinstance(v, (int, float)) and not isinstance(v, bool) and isinstance(cur, (int, float)):
+            nv = cur - v
+            a[k] = max(0, nv) if not isinstance(cur, float) else max(0.0, nv)
+    # a counter that fell to zero inside a dict of counters is dropped (medals / nemesis names / maps ...)
+    for k in list(a.keys()):
+        if isinstance(a[k], dict) and k in ("medals", "killedMeBy", "iKilled"):
+            for kk in [x for x, y in a[k].items() if isinstance(y, (int, float)) and y <= 0]:
+                del a[k][kk]
+
+
+def _unapply_battle(record, acc):
+    """Take the effect of one full battle record out of the account's aggregate.json / players_seen.json / heat map."""
+    acc = accounts.norm(acc) or accounts.record_owner(record) or accounts.UNKNOWN
+    # aggregate
+    path = paths.aggregate_file(acc)
+    agg = _read_json(path, None)
+    if isinstance(agg, dict):
+        delta = _blank_totals()
+        _apply_to_totals(delta, record)
+        _subtract(agg, delta)
+        btype = _text_key(record.get("battleType") or "?")
+        bucket = (agg.get("byType") or {}).get(btype)
+        if isinstance(bucket, dict):
+            d2 = _blank_totals()
+            _apply_to_totals(d2, record)
+            _subtract(bucket, d2)
+            if not bucket.get("battles"):
+                del agg["byType"][btype]
+        _write_json(path, agg)
+    # players met
+    pp = _players_seen_file(acc)
+    seen = _read_json(pp, None)
+    if isinstance(seen, dict):
+        delta = {}
+        _apply_players_seen(delta, record, acc)
+        for aid, d in delta.items():
+            cur = seen.get(aid)
+            if not isinstance(cur, dict):
+                continue
+            _subtract(cur, d)
+            if (cur.get("met") or 0) <= 0:
+                del seen[aid]
+        _write_json(pp, seen)
+    # heat map
+    st = record.get("stream") or {}
+    bounds = st.get("mapBounds")
+    geom = (record.get("map") or {}).get("geometry")
+    if geom and bounds:
+        hm = _read_heatmap(geom, acc)
+        if isinstance(hm, dict):
+            d = _blank_bucket()
+            _accumulate_bucket(d, bounds, st, record)
+            _subtract(hm, d)
+            for key in ("deathSpots", "killSpots"):
+                for spot in d.get(key) or []:
+                    try:
+                        hm.get(key, []).remove(spot)
+                    except ValueError:
+                        pass
+            btype = _text_key(record.get("battleType") or "?")
+            bt = (hm.get("byType") or {}).get(btype)
+            if isinstance(bt, dict):
+                d2 = _blank_bucket()
+                _accumulate_bucket(d2, bounds, st, record)
+                _subtract(bt, d2)
+            _write_gz(_heatmap_path(geom, acc, create=True), hm)
+
+
+def deleted_dir():
+    return paths.sub("deleted")
+
+
+def delete_battles(ids):
+    """Delete battles by id (text). Returns ``{"deleted": n, "unapplied": m, "unknown": k}``. Soft: every battle file moves to
+    data/deleted/battles/<month>/, the index before the change is kept next to it, the replay file is not touched."""
+    import shutil
+    ids = [str(i) for i in ids if str(i).isdigit()][:200]
+    out = {"deleted": 0, "unapplied": 0, "unknown": 0}
+    if not ids:
+        return out
+    ok, idx = _read_json_retry(paths.index_file())
+    if not ok or not isinstance(idx, list):
+        logs.error("storage: delete_battles: index.json unreadable")
+        return out
+    base = paths.sub("battles")
+    ddir = deleted_dir()
+    stamp = time.strftime("%Y%m%d_%H%M%S")
+    try:
+        if not os.path.isdir(ddir):
+            os.makedirs(ddir)
+        shutil.copy2(paths.index_file(), os.path.join(ddir, "index_before_%s.json" % stamp))
+    except Exception:
+        logs.exception("storage: delete_battles: could not keep a copy of the index")
+        return out
+    want = set(ids)
+    keep = []
+    for e in idx:
+        bid = str(e.get("id"))
+        if bid not in want:
+            keep.append(e)
+            continue
+        fp = battle_file(e.get("file") or bid, base)
+        record = _read_battle_file(fp) if fp else None
+        if record:
+            try:
+                _unapply_battle(record, e.get("acc"))
+                out["unapplied"] += 1
+            except Exception:
+                logs.exception("storage: delete_battles: could not take battle {0} out of the totals", bid)
+        if fp:
+            try:
+                month = os.path.basename(os.path.dirname(fp))
+                tdir = os.path.join(ddir, "battles", month)
+                if not os.path.isdir(tdir):
+                    os.makedirs(tdir)
+                shutil.move(fp, os.path.join(tdir, os.path.basename(fp)))
+            except Exception:
+                logs.exception("storage: delete_battles: could not move the file of battle {0}", bid)
+        out["deleted"] += 1
+        want.discard(bid)
+    out["unknown"] = len(want)
+    if out["deleted"]:
+        ok2, fresh = _read_json_retry(paths.index_file())
+        if ok2 and isinstance(fresh, list):
+            gone = set(ids) - want
+            fresh = [e for e in fresh if str(e.get("id")) not in gone]
+            _write_json(paths.index_file(), fresh)
+        logs.note("storage: {0} battle(s) deleted (moved to {1}), {2} taken out of the totals", out["deleted"], ddir, out["unapplied"])
+    return out
 
 
 # ---------------------------------------------------------------------------

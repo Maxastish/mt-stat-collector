@@ -1516,6 +1516,31 @@ def main():
     check("storage: reindex_missing puts a battle file that index.json lost back", storage.reindex_missing() == 1
           and lost_id in [str(e["id"]) for e in storage.read_index()])
     check("storage: reindex_missing is a no-op when nothing is missing", storage.reindex_missing() == 0)
+    # ---- deleting a battle: the file moves to data/deleted, the index entry goes, the totals lose its share ----
+    import copy as _cp
+    r_del = _cp.deepcopy(rec); r_del["id"] = "9990777"; r_del["startedAt"] = (rec.get("startedAt") or 1700000000) + 5000
+    storage.save_battle(r_del)
+    from statcollector import accounts as _acc_mod
+    acc_d = _acc_mod.record_owner(r_del) or _acc_mod.UNKNOWN
+    agg0 = storage.read_aggregate(acc_d)
+    seen0 = storage.read_players_seen(acc_d)
+    idx_n = len(storage.read_index())
+    res = storage.delete_battles(["9990777", "123", "abc"])
+    agg1 = storage.read_aggregate(acc_d)
+    check("delete: one battle deleted, the unknown id is counted, a non-numeric id is ignored",
+          res == {"deleted": 1, "unapplied": 1, "unknown": 1}, res)
+    check("delete: the index lost the entry, the file moved to data/deleted",
+          len(storage.read_index()) == idx_n - 1 and "9990777" not in [str(e["id"]) for e in storage.read_index()]
+          and os.path.isfile(os.path.join(storage.deleted_dir(), "battles", os.path.basename(os.path.dirname(path)), "9990777.json.gz"))
+          and any(n.startswith("index_before_") for n in os.listdir(storage.deleted_dir())))
+    check("delete: the aggregate lost the battle (battles / damage), never below zero",
+          agg1["battles"] == agg0["battles"] - 1 and agg1["damageSum"] == agg0["damageSum"] - (r_del["personal"].get("damage") or 0)
+          and agg1["damageSum"] >= 0, (agg0["battles"], agg1["battles"]))
+    seen1 = storage.read_players_seen(acc_d)
+    check("delete: players_seen counters went back down (a player met only there is gone)",
+          sum(e.get("met", 0) for e in seen1.values()) < sum(e.get("met", 0) for e in seen0.values()) or not seen0)
+    check("delete: deleting nothing / the same id again is harmless", storage.delete_battles([]) == {"deleted": 0, "unapplied": 0, "unknown": 0}
+          and storage.delete_battles(["9990777"])["deleted"] == 0)
     # ---- Натиск (comp7) rating points in the index: pts / rating (task N1) ----
     import copy
     from statcollector import report_export as _rx

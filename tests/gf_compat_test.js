@@ -515,6 +515,18 @@ check('class icon size is ONE variable used in longhands', /\.cls-icon\{[^}]*wid
       /ccView\("sum_blocks"\)/.test(rs) && /if\(want\.byTier\)bucket\(byTier/.test(rs) && /if\(want\.byWeekday\)bucket\(byWeekday/.test(rs) && !/byMap/.test(rs));
   }
 }
+// deleting a battle: the danger zone is guarded (a closed section, a named dialog, a typed word) and only works through the mod
+{
+  const grab = (name) => { const a = big.indexOf('function ' + name + '('); if (a < 0) return ''; const b = big.indexOf('\n}\n', a); return big.slice(a, b + 2); };
+  const dz = grab('battleDangerZoneHtml'), bind = grab('bindBattleDangerZone');
+  check('delete: the battle page has a danger zone, without the mod it only says where deleting works',
+    dz.length > 0 && dz.indexOf('typeof window.__SC_DELETE') >= 0 && dz.indexOf('F10') >= 0 && dz.indexOf('Опасная зона') >= 0);
+  check('delete: three guards before the mod is asked (open, a dialog naming the battle, the typed word); a wrong word deletes nothing',
+    bind.length > 0 && bind.indexOf('uiConfirm(') >= 0 && bind.indexOf('uiPrompt(') >= 0 && bind.indexOf('toUpperCase()!=="УДАЛИТЬ"') >= 0 &&
+    bind.indexOf('__SC_DELETE') > bind.indexOf('uiPrompt('));
+  const loader = fs.readFileSync(path.join(__dirname, '..', 'package', 'res', 'gui', 'gameface', 'mods', 'StatCollector', 'StatCollector.js'), 'utf8');
+  check('delete: the loader asks the mod through /delbattles', /window\.__SC_DELETE\s*=\s*function/.test(loader) && loader.indexOf("'delbattles?ids='") >= 0);
+}
 // battle page: platoon grouping (task 14) is a pure function of the record - run the dashboard's own source
 {
   const grab = (name) => { const m = new RegExp('function ' + name + '\\([\\s\\S]*?\\n\\}\\n').exec(big); return m ? m[0] : ''; };

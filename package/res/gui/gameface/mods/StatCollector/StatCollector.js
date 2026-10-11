@@ -330,6 +330,12 @@
         function () { if (done) { done(true); } },
         function () { if (done) { done(false); } });
     };
+    // "delete these battles" (loopback GET /delbattles?ids=..): answers the counts {deleted, unapplied, unknown} or null
+    window.__SC_DELETE = function (ids, done) {
+      xhr(base + 'delbattles?ids=' + encodeURIComponent(ids.join(',')),
+        function (text) { var r = null; try { r = JSON.parse(text); } catch (e) { r = null; } if (done) { done(r); } },
+        function () { if (done) { done(null); } });
+    };
     // "open this link in the PC browser" (the view has no window.open): the mod starts the default browser (loopback
     // GET /open?u=..., https + kttc.ru / tanki.su only, anything else answers 403)
     window.__SC_OPEN = function (url, done) {

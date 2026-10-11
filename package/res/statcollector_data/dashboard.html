@@ -5376,6 +5376,62 @@ function renderBattlesTable(shown){
 }
 
 /* ---------- Детали боя ---------- */
+// ---- the danger zone of a battle page: delete THIS battle (in the game window only - the page has to ask the mod) ----
+// Deleting is guarded three times: a closed section, a dialog that names the battle, and a typed word. The mod moves the file to
+// data\deleted\ (nothing is erased) and takes the battle out of the totals; the replay file is never touched.
+function battleDangerZoneHtml(id){
+  var e=IDX_BY_ID[String(id)]||{};
+  if(typeof window.__SC_DELETE!=="function"){
+    return '<div class="card muted" id="bv-danger">Удаление боёв доступно в окне игры (F10): этой странице нужен мод.</div>';
+  }
+  return '<div class="card" id="bv-danger"><h3>Опасная зона</h3>'+
+    '<div class="muted" style="margin-bottom:8px">Убрать бой из статистики: из списков, сводки, карт и таблицы игроков. Файл боя не стирается, а переносится '+
+    'в папку data\\deleted мода, реплей остаётся на месте.</div>'+
+    '<button type="button" class="btn ghost" id="bv-del-open">Удалить этот бой…</button>'+
+    '<span id="bv-del-box" style="display:none">'+
+      ' <button type="button" class="btn" id="bv-del-go" style="border-color:var(--lose);color:var(--lose)">Да, это нужный бой: продолжить</button> '+
+      '<button type="button" class="btn ghost" id="bv-del-cancel">Отмена</button></span>'+
+    '<div class="muted" id="bv-del-msg" style="margin-top:8px"></div></div>';
+}
+function bindBattleDangerZone(id){
+  var open=document.getElementById("bv-del-open");
+  if(!open)return;
+  var box=document.getElementById("bv-del-box"),go=document.getElementById("bv-del-go"),cancel=document.getElementById("bv-del-cancel"),
+      msg=document.getElementById("bv-del-msg");
+  open.onclick=function(){open.style.display="none";box.style.display="";};
+  cancel.onclick=function(){box.style.display="none";open.style.display="";msg.textContent="";};
+  go.onclick=function(){
+    var e=IDX_BY_ID[String(id)]||{};
+    var what="Бой "+(e.seq!=null?"№"+e.seq+" · ":"")+(e.mapName||e.map||"?")+" · "+(e.tankName||e.tank||"?")+" · "+
+      (e.result==="win"?"победа":e.result==="lose"?"поражение":e.result==="draw"?"ничья":"")+" · "+fmtDate(e.ts);
+    uiConfirm("Удалить этот бой из статистики?\n\n"+what+"\n\nЭто уберёт его из всех списков и итогов. Вернуть его можно только вручную из папки data\\deleted.",function(){
+      uiPrompt("Чтобы подтвердить, напишите слово УДАЛИТЬ (большими или маленькими буквами).","",function(v){
+        if(String(v||"").replace(/^\s+|\s+$/g,"").toUpperCase()!=="УДАЛИТЬ"){
+          msg.textContent="Слово не совпало: бой НЕ удалён.";return;
+        }
+        msg.textContent="Удаляю…";
+        window.__SC_DELETE([String(id)],function(r){
+          if(!r||!r.deleted){msg.textContent="Не удалось удалить бой (мод ответил отказом). Ничего не изменено.";return;}
+          scAfterBattleDeleted(String(id));
+        });
+      });
+    });
+  };
+}
+// the deleted battle leaves every in-memory list and the page goes back (the report files are rebuilt by the mod in the background)
+function scAfterBattleDeleted(id){
+  function drop(a){for(var i=a.length-1;i>=0;i--){if(String(a[i].id)===id)a.splice(i,1);}}
+  try{drop(IDX);}catch(e){}
+  try{drop(IDX_ALL);}catch(e){}
+  try{Object.keys(IDX_BY_ACC).forEach(function(k){drop(IDX_BY_ACC[k]);});}catch(e){}
+  try{delete IDX_BY_ID[id];delete BATTLES[id];}catch(e){}
+  SESSION_CACHE=null;BT_MOE=null;
+  try{FULL_COUNT=IDX.filter(function(e){return !!e.day;}).length;}catch(e){}
+  SYNC_NOTE=" · бой удалён (перенесён в data\\deleted)";
+  OPEN_BATTLE_ID=null;
+  TAB=TAB||"battles";
+  render();
+}
 function openBattle(id,fromHistory,highlightAid){
   var root=document.getElementById("main");
   rememberScroll();   // the list we leave (no-op when a battle / player page is what we leave)
@@ -5546,8 +5602,10 @@ function renderBattleView(id,highlightAid){
     h+='<div class="card"><h3>Маршрут и таймлайн</h3><div id="battle-stream" style="display:flex;gap:20px;flex-wrap:wrap"></div></div>';
   }
 
+  h+=battleDangerZoneHtml(id);
   root.innerHTML=h;
   root.querySelector(".back").onclick=navBackClick;
+  bindBattleDangerZone(id);
   // came here from a specific player's "Совместные бои" list (openPlayer())
   // - pick their row out of the roster tables so it isn't just "one of 14-30
   // names" on arrival. Not threaded through navState/popstate: this is a

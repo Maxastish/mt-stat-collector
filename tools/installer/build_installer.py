@@ -36,8 +36,9 @@ def main():
         ico = None
     out = os.path.join(ROOT, "dist", "StatCollector-Setup-%s.exe" % ver)
     cmd = [CSC, "/nologo", "/target:winexe", "/optimize+", "/codepage:65001", "/out:" + out,
-           "/r:System.dll", "/r:System.Windows.Forms.dll", "/r:System.Drawing.dll", "/r:System.Web.Extensions.dll",
-           "/resource:%s,stat_collector.mtmod" % mod, "/resource:%s,avatar.png" % avatar, "/resource:%s,version.txt" % vfile]
+           "/r:System.dll", "/r:System.Windows.Forms.dll", "/r:System.Drawing.dll", "/r:System.Web.Extensions.dll", "/r:System.IO.Compression.dll", "/r:System.IO.Compression.FileSystem.dll",
+           "/resource:%s,stat_collector.mtmod" % mod, "/resource:%s,avatar.png" % avatar, "/resource:%s,version.txt" % vfile,
+           "/resource:%s,eula.txt" % os.path.join(ROOT, "tools", "installer", "eula.txt")]
     if ico and os.path.isfile(ico):
         cmd.append("/win32icon:" + ico)
     cmd.append(os.path.join(ROOT, "tools", "installer", "Installer.cs"))

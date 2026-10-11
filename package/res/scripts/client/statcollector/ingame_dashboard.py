@@ -486,6 +486,28 @@ class _Handler(BaseHTTPRequestHandler):
                         arena = part[2:]
                 ok = reveal_replay(arena)
                 return self._send(200 if ok else 404, b"ok" if ok else b"no such replay")
+            if rel == "delbattles":
+                # the page asks to delete battles (the danger zone of a battle page): numeric ids only, soft delete (storage.delete_battles)
+                query = self.path.split("?", 1)[1] if "?" in self.path else ""
+                ids = []
+                for part in query.split("&"):
+                    if part.startswith("ids="):
+                        ids = [x for x in unquote(part[4:]).split(",") if x.isdigit()][:20]
+                res = {"deleted": 0, "unapplied": 0, "unknown": 0}
+                if ids:
+                    from statcollector import storage
+                    res = storage.delete_battles(ids)
+                    if res.get("deleted"):
+                        def _refresh():
+                            try:
+                                from statcollector import report_export
+                                report_export.write_report()
+                            except Exception:
+                                logs.exception("ingame_dashboard: report rebuild after deleting battles failed")
+                        t = threading.Thread(target=_refresh, name="StatCollectorDelRefresh")
+                        t.setDaemon(True)
+                        t.start()
+                return self._send(200, json.dumps(res).encode("utf-8"), "application/json")
             if rel == "open":
                 query = self.path.split("?", 1)[1] if "?" in self.path else ""
                 target = ""
