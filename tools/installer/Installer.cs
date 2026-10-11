@@ -66,7 +66,10 @@ namespace StatCollectorSetup
         CheckBox cbBackup, cbImport, cbClear; TextBox tbBackup, tbImport; Button btBackup, btImport;
         ComboBox cbGame; Label lbClient, lbFound;          // page 2: the game folder
         bool ingameOn = true;                              // the dashboard is embedded in the game (page 3 only asks for the keys)
-        ComboBox cbKey9, cbKey10;
+        string key9 = "KEY_F9", key10 = "KEY_F10";          // page 3: the keys (picked by pressing them)
+        Button btKey9, btKey10;
+        Button picking = null;                             // the key button that waits for a key press
+        int H = 480;                                       // client height (smaller on a low screen; the pages scroll then)
         TextBox log;                                       // page 4: the work
 
         string gameDir = "";
@@ -78,7 +81,8 @@ namespace StatCollectorSetup
         {
             try { version = ReadText("version.txt").Trim(); } catch { }
             Text = "Stat Collector " + version + " - установка";
-            ClientSize = new Size(820, 600);
+            try { int wa = Screen.PrimaryScreen.WorkingArea.Height; if (wa - 70 < H) H = Math.Max(380, wa - 70); } catch { }
+            ClientSize = new Size(820, H);
             StartPosition = FormStartPosition.CenterScreen;
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
@@ -86,21 +90,21 @@ namespace StatCollectorSetup
             Font = new Font("Segoe UI", 10f);
             try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
 
-            Panel side = new Panel(); side.SetBounds(0, 0, 230, 600); side.BackColor = Panel2; Controls.Add(side);
+            Panel side = new Panel(); side.SetBounds(0, 0, 230, H); side.BackColor = Panel2; Controls.Add(side);
             try
             {
-                PictureBox pb = new PictureBox(); pb.SetBounds(55, 28, 120, 120); pb.SizeMode = PictureBoxSizeMode.Zoom;
+                PictureBox pb = new PictureBox(); pb.SetBounds(65, 20, 100, 100); pb.SizeMode = PictureBoxSizeMode.Zoom;
                 pb.Image = Image.FromStream(Res("avatar.png")); side.Controls.Add(pb);
             }
             catch { }
-            Label t = new Label(); t.Text = "STAT COLLECTOR"; t.Font = new Font("Impact", 17f); t.ForeColor = Bone; t.SetBounds(0, 160, 230, 34); t.TextAlign = ContentAlignment.MiddleCenter; side.Controls.Add(t);
-            Label v = new Label(); v.Text = "версия " + version; v.ForeColor = Muted; v.SetBounds(0, 194, 230, 24); v.TextAlign = ContentAlignment.MiddleCenter; side.Controls.Add(v);
-            Panel bar = new Panel(); bar.SetBounds(75, 226, 80, 4); bar.BackColor = Red; side.Controls.Add(bar);
-            stepLabel = new Label(); stepLabel.SetBounds(20, 260, 195, 230); stepLabel.ForeColor = Muted; side.Controls.Add(stepLabel);
+            Label t = new Label(); t.Text = "STAT COLLECTOR"; t.Font = new Font("Impact", 17f); t.ForeColor = Bone; t.SetBounds(0, 128, 230, 34); t.TextAlign = ContentAlignment.MiddleCenter; side.Controls.Add(t);
+            Label v = new Label(); v.Text = "версия " + version; v.ForeColor = Muted; v.SetBounds(0, 162, 230, 24); v.TextAlign = ContentAlignment.MiddleCenter; side.Controls.Add(v);
+            Panel bar = new Panel(); bar.SetBounds(75, 192, 80, 4); bar.BackColor = Red; side.Controls.Add(bar);
+            stepLabel = new Label(); stepLabel.SetBounds(20, 214, 195, 210); stepLabel.ForeColor = Muted; side.Controls.Add(stepLabel);
             Label disc = new Label(); disc.Text = "Любительский мод\nдля «Мира танков»."; disc.ForeColor = Muted; disc.Font = new Font("Segoe UI", 8.5f);
-            disc.SetBounds(20, 540, 200, 40); side.Controls.Add(disc);
+            disc.SetBounds(20, H - 52, 200, 40); side.Controls.Add(disc);
 
-            back = MkButton("< Назад", 450, 550); next = MkButton("Далее >", 580, 550); cancel = MkButton("Отмена", 710, 550);
+            back = MkButton("< Назад", 450, H - 48); next = MkButton("Далее >", 580, H - 48); cancel = MkButton("Отмена", 710, H - 48);
             back.Click += delegate { Go(PrevPage()); };
             next.Click += OnNext;
             cancel.Click += delegate { Close(); };
@@ -109,7 +113,7 @@ namespace StatCollectorSetup
             pages = new Panel[5];
             for (int i = 0; i < pages.Length; i++)
             {
-                pages[i] = new Panel(); pages[i].SetBounds(250, 20, 550, 510); pages[i].BackColor = Bg; Controls.Add(pages[i]);
+                pages[i] = new Panel(); pages[i].SetBounds(250, 12, 560, H - 66); pages[i].BackColor = Bg; pages[i].AutoScroll = true; Controls.Add(pages[i]);
             }
             BuildPage0(); BuildPage1(); BuildPage2(); BuildPage3(); BuildPage4();
             Go(0);
@@ -131,13 +135,13 @@ namespace StatCollectorSetup
         {
             Label h = new Label(); h.Text = text; h.Font = new Font("Impact", 20f); h.ForeColor = Bone; h.SetBounds(0, 0, 550, 44); p.Controls.Add(h);
             Panel r = new Panel(); r.SetBounds(2, 46, 60, 4); r.BackColor = Red; p.Controls.Add(r);
-            Label s = new Label(); s.Text = sub; s.ForeColor = Muted; s.SetBounds(0, 58, 550, 52); p.Controls.Add(s);
+            Label s = new Label(); s.Text = sub; s.ForeColor = Muted; s.SetBounds(0, 56, 540, 40); p.Controls.Add(s);
         }
         RadioButton Radio(Panel p, string title, string desc, int y, bool check)
         {
             RadioButton r = new RadioButton(); r.Text = title; r.Font = new Font("Segoe UI Semibold", 10.5f); r.SetBounds(0, y, 540, 26);
             r.Checked = check; r.ForeColor = Bone; p.Controls.Add(r);
-            Label d = new Label(); d.Text = desc; d.ForeColor = Muted; d.SetBounds(26, y + 26, 510, 44); p.Controls.Add(d);
+            Label d = new Label(); d.Text = desc; d.ForeColor = Muted; d.SetBounds(26, y + 24, 510, 24); p.Controls.Add(d);
             return r;
         }
 
@@ -146,11 +150,11 @@ namespace StatCollectorSetup
         {
             Panel p = pages[0];
             Head(p, "Добро пожаловать", "Установщик Stat Collector. Устанавливая мод, вы принимаете пользовательское соглашение ниже.");
-            TextBox eula = new TextBox(); eula.SetBounds(0, 112, 540, 352); eula.Multiline = true; eula.ReadOnly = true; eula.ScrollBars = ScrollBars.Vertical;
+            TextBox eula = new TextBox(); eula.SetBounds(0, 100, 540, 262); eula.Multiline = true; eula.ReadOnly = true; eula.ScrollBars = ScrollBars.Vertical;
             eula.BackColor = Panel2; eula.ForeColor = Bone; eula.BorderStyle = BorderStyle.FixedSingle; eula.Font = new Font("Segoe UI", 9.5f);
             try { eula.Text = ReadText("eula.txt").Replace("\r\n", "\n").Replace("\n", "\r\n"); } catch { eula.Text = "Текст соглашения недоступен."; }
             p.Controls.Add(eula);
-            cbAgree = new CheckBox(); cbAgree.Text = "Я прочитал(а) соглашение и принимаю его условия"; cbAgree.SetBounds(0, 472, 540, 30); cbAgree.ForeColor = Bone;
+            cbAgree = new CheckBox(); cbAgree.Text = "Я прочитал(а) соглашение и принимаю его условия"; cbAgree.SetBounds(0, 370, 540, 30); cbAgree.ForeColor = Bone;
             cbAgree.CheckedChanged += delegate { if (page == 0) next.Enabled = cbAgree.Checked; };
             p.Controls.Add(cbAgree);
         }
@@ -159,16 +163,16 @@ namespace StatCollectorSetup
         {
             Panel p = pages[1];
             Head(p, "Что делать?", "Игру на время установки лучше закрыть: тогда файл мода не будет занят.");
-            rbInstall = Radio(p, "Установить или обновить", "Старые копии мода будут удалены автоматически, настройки сохранятся.", 100, true);
-            rbRemove = Radio(p, "Удалить мод", "Уберёт файл мода из папки игры. Бои и настройки останутся.", 172, false);
-            Label dl = new Label(); dl.Text = "Данные (бои и статистика)"; dl.Font = new Font("Segoe UI Semibold", 10.5f); dl.SetBounds(0, 262, 540, 24); p.Controls.Add(dl);
-            cbBackup = new CheckBox(); cbBackup.Text = "Создать резервную копию данных (zip)"; cbBackup.SetBounds(0, 288, 540, 26); cbBackup.ForeColor = Bone; p.Controls.Add(cbBackup);
-            tbBackup = PathBox(p, 316); btBackup = BrowseButton(p, 316);
-            cbImport = new CheckBox(); cbImport.Text = "Импортировать данные из архива (заменит текущие)"; cbImport.SetBounds(0, 358, 540, 26); cbImport.ForeColor = Bone; p.Controls.Add(cbImport);
-            tbImport = PathBox(p, 386); btImport = BrowseButton(p, 386);
-            cbClear = new CheckBox(); cbClear.Text = "Очистить данные (удалить все сохранённые бои)"; cbClear.SetBounds(0, 430, 540, 26); cbClear.ForeColor = Color.FromArgb(226, 96, 79); p.Controls.Add(cbClear);
+            rbInstall = Radio(p, "Установить или обновить", "Старые копии мода будут удалены автоматически, настройки сохранятся.", 84, true);
+            rbRemove = Radio(p, "Удалить мод", "Уберёт файл мода из папки игры. Бои и настройки останутся.", 134, false);
+            Label dl = new Label(); dl.Text = "Данные (бои и статистика)"; dl.Font = new Font("Segoe UI Semibold", 10.5f); dl.SetBounds(0, 188, 540, 24); p.Controls.Add(dl);
+            cbBackup = new CheckBox(); cbBackup.Text = "Создать резервную копию данных (zip)"; cbBackup.SetBounds(0, 214, 540, 26); cbBackup.ForeColor = Bone; p.Controls.Add(cbBackup);
+            tbBackup = PathBox(p, 242); btBackup = BrowseButton(p, 242);
+            cbImport = new CheckBox(); cbImport.Text = "Импортировать данные из архива (заменит текущие)"; cbImport.SetBounds(0, 278, 540, 26); cbImport.ForeColor = Bone; p.Controls.Add(cbImport);
+            tbImport = PathBox(p, 306); btImport = BrowseButton(p, 306);
+            cbClear = new CheckBox(); cbClear.Text = "Очистить данные (удалить все сохранённые бои)"; cbClear.SetBounds(0, 346, 540, 26); cbClear.ForeColor = Color.FromArgb(226, 96, 79); p.Controls.Add(cbClear);
             Label l = new Label(); l.Text = "Очистка и импорт делаются с закрытой игрой. Перед ними лучше создать копию: очищенные данные не вернуть."; l.ForeColor = Muted; l.Font = new Font("Segoe UI", 9f);
-            l.SetBounds(0, 462, 540, 44); p.Controls.Add(l);
+            l.SetBounds(0, 374, 540, 36); p.Controls.Add(l);
             tbBackup.Enabled = btBackup.Enabled = false; tbImport.Enabled = btImport.Enabled = false;
             cbBackup.CheckedChanged += delegate
             {
@@ -214,9 +218,9 @@ namespace StatCollectorSetup
         {
             Panel p = pages[2];
             Head(p, "Папка игры", "Это папка, где лежит «Мир танков» (в ней есть version.xml и папка win64). Пример: " + ExampleFolder + ".");
-            cbGame = new ComboBox(); cbGame.SetBounds(0, 130, 430, 28); cbGame.DropDownStyle = ComboBoxStyle.DropDown;
+            cbGame = new ComboBox(); cbGame.SetBounds(0, 104, 430, 28); cbGame.DropDownStyle = ComboBoxStyle.DropDown;
             cbGame.BackColor = Panel2; cbGame.ForeColor = Bone; p.Controls.Add(cbGame);
-            Button br = MkButton("Обзор...", 440, 127); br.Width = 100; p.Controls.Add(br);
+            Button br = MkButton("Обзор...", 440, 101); br.Width = 100; p.Controls.Add(br);
             br.Click += delegate
             {
                 FolderBrowserDialog d = new FolderBrowserDialog();
@@ -224,37 +228,89 @@ namespace StatCollectorSetup
                 if (d.ShowDialog() == DialogResult.OK) { cbGame.Text = d.SelectedPath; CheckGame(); }
             };
             cbGame.TextChanged += delegate { CheckGame(); };
-            lbClient = new Label(); lbClient.SetBounds(0, 175, 540, 140); lbClient.ForeColor = Muted; p.Controls.Add(lbClient);
-            lbFound = new Label(); lbFound.ForeColor = Muted; lbFound.SetBounds(0, 330, 540, 60); p.Controls.Add(lbFound);
+            lbClient = new Label(); lbClient.SetBounds(0, 150, 540, 130); lbClient.ForeColor = Muted; p.Controls.Add(lbClient);
+            lbFound = new Label(); lbFound.ForeColor = Muted; lbFound.SetBounds(0, 290, 540, 60); p.Controls.Add(lbFound);
         }
 
         void BuildPage3()
         {
             Panel p = pages[3];
-            Head(p, "Клавиши", "Дашборд - страница со всей статистикой. Выберите клавиши, которыми он будет открываться в ангаре.");
-            Label l1 = new Label(); l1.Text = "Внутри игры:"; l1.SetBounds(0, 140, 210, 24); p.Controls.Add(l1);
-            cbKey10 = KeyCombo(215, 136, "KEY_F10"); p.Controls.Add(cbKey10);
-            Label l2 = new Label(); l2.Text = "В браузере:"; l2.SetBounds(0, 190, 210, 24); p.Controls.Add(l2);
-            cbKey9 = KeyCombo(215, 186, "KEY_F9"); p.Controls.Add(cbKey9);
-            Label n = new Label(); n.ForeColor = Muted; n.SetBounds(0, 250, 540, 90);
-            n.Text = "При первом включении игра может один раз перезапуститься сама: так клиент подключает окно мода. Клавиши можно поменять позже в config.json.";
+            Head(p, "Клавиши", "Дашборд - страница со всей статистикой. Нажмите на кнопку и затем на нужную клавишу на клавиатуре.");
+            Label l1 = new Label(); l1.Text = "Внутри игры:"; l1.SetBounds(0, 116, 170, 28); l1.TextAlign = ContentAlignment.MiddleLeft; p.Controls.Add(l1);
+            btKey10 = KeyButton(p, 180, 112, 10);
+            Label l2 = new Label(); l2.Text = "В браузере:"; l2.SetBounds(0, 172, 170, 28); l2.TextAlign = ContentAlignment.MiddleLeft; p.Controls.Add(l2);
+            btKey9 = KeyButton(p, 180, 168, 9);
+            Label n = new Label(); n.ForeColor = Muted; n.SetBounds(0, 236, 540, 110);
+            n.Text = "Подойдут F1-F12, буквы, цифры, цифровой блок, Insert, Delete, Home, End, PgUp, PgDn, Pause. Esc отменяет выбор.\n\n" +
+                "При первом включении игра может один раз перезапуститься сама: так клиент подключает окно мода. Клавиши можно поменять позже в config.json.";
             p.Controls.Add(n);
+            ShowKeys();
         }
-        ComboBox KeyCombo(int x, int y, string sel)
+        // a button that shows the key, a click waits for the next key press; "Сбросить" puts the default back
+        Button KeyButton(Panel p, int x, int y, int which)
         {
-            ComboBox c = new ComboBox(); c.SetBounds(x, y, 140, 26); c.DropDownStyle = ComboBoxStyle.DropDownList; c.BackColor = Panel2; c.ForeColor = Bone;
-            for (int i = 1; i <= 12; i++) c.Items.Add("KEY_F" + i);
-            string[] more = { "KEY_INSERT", "KEY_HOME", "KEY_END", "KEY_PAGEUP", "KEY_PAGEDOWN", "KEY_PAUSE" };
-            foreach (string m in more) c.Items.Add(m);
-            c.SelectedItem = sel;
-            return c;
+            Button b = MkButton("", x, y); b.Width = 170; b.Height = 36; b.Font = new Font("Segoe UI Semibold", 11f);
+            b.Click += delegate { picking = b; b.Text = "Нажмите клавишу..."; b.ForeColor = Color.FromArgb(226, 190, 90); b.Focus(); };
+            p.Controls.Add(b);
+            Button r = MkButton("Сбросить", x + 180, y); r.Width = 110; r.Height = 36;
+            r.Click += delegate { picking = null; if (which == 10) key10 = "KEY_F10"; else key9 = "KEY_F9"; ShowKeys(); };
+            p.Controls.Add(r);
+            return b;
+        }
+        static string KeyLabel(string name) { return name.StartsWith("KEY_") ? name.Substring(4) : name; }
+        void ShowKeys()
+        {
+            if (btKey10 == null || btKey9 == null) return;
+            btKey10.Text = KeyLabel(key10); btKey10.ForeColor = Bone;
+            btKey9.Text = KeyLabel(key9); btKey9.ForeColor = Bone;
+        }
+        // the names of the game's Keys module (checked against the client's scripts: PGUP / PGDN, NUMPAD0, ...)
+        static string GameKey(Keys k)
+        {
+            k = k & Keys.KeyCode;
+            if (k >= Keys.F1 && k <= Keys.F12) return "KEY_F" + (1 + (int)k - (int)Keys.F1);
+            if (k >= Keys.A && k <= Keys.Z) return "KEY_" + k.ToString();
+            if (k >= Keys.D0 && k <= Keys.D9) return "KEY_" + (int)(k - Keys.D0);
+            if (k >= Keys.NumPad0 && k <= Keys.NumPad9) return "KEY_NUMPAD" + (int)(k - Keys.NumPad0);
+            switch (k)
+            {
+                case Keys.Insert: return "KEY_INSERT";
+                case Keys.Delete: return "KEY_DELETE";
+                case Keys.Home: return "KEY_HOME";
+                case Keys.End: return "KEY_END";
+                case Keys.PageUp: return "KEY_PGUP";
+                case Keys.PageDown: return "KEY_PGDN";
+                case Keys.Pause: return "KEY_PAUSE";
+                case Keys.Scroll: return "KEY_SCROLL";
+            }
+            return null;
+        }
+        protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+        {
+            if (picking != null)
+            {
+                Keys k = keyData & Keys.KeyCode;
+                if (k == Keys.ControlKey || k == Keys.ShiftKey || k == Keys.Menu || k == Keys.LWin || k == Keys.RWin) return true;   // a modifier alone: wait
+                if (k == Keys.Escape) { picking = null; ShowKeys(); return true; }
+                string name = GameKey(k);
+                if (name == null)
+                {
+                    picking.Text = "Эта клавиша не подходит"; picking.ForeColor = Color.FromArgb(226, 96, 79);
+                    return true;
+                }
+                if (picking == btKey10) key10 = name; else key9 = name;
+                picking = null;
+                ShowKeys();
+                return true;
+            }
+            return base.ProcessCmdKey(ref msg, keyData);
         }
 
         void BuildPage4()
         {
             Panel p = pages[4];
             Head(p, "Готово к установке", "Нажмите кнопку внизу. Ход работы будет виден ниже.");
-            log = new TextBox(); log.SetBounds(0, 120, 540, 372); log.Multiline = true; log.ReadOnly = true; log.ScrollBars = ScrollBars.Vertical;
+            log = new TextBox(); log.SetBounds(0, 100, 540, 300); log.Multiline = true; log.ReadOnly = true; log.ScrollBars = ScrollBars.Vertical;
             log.BackColor = Panel2; log.ForeColor = Bone; log.BorderStyle = BorderStyle.FixedSingle; p.Controls.Add(log);
         }
 
@@ -332,6 +388,11 @@ namespace StatCollectorSetup
                 return;
             }
             if (page == 1 && !ValidateDataPaths()) return;
+            if (page == 3 && key9 == key10)
+            {
+                MessageBox.Show(this, "Обе клавиши одинаковые. Выберите разные: одна открывает дашборд в игре, другая в браузере.", "Stat Collector", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
             if (page == 2 && !CheckGame())
             {
                 MessageBox.Show(this, "Здесь не видно игры: в папке нет version.xml. Выберите папку, где лежит «Мир танков», например " + ExampleFolder + ".", "Stat Collector", MessageBoxButtons.OK, MessageBoxIcon.Warning);
@@ -494,8 +555,9 @@ namespace StatCollectorSetup
                 Dictionary<string, object> c = ReadConfig();
                 if (c.Count == 0) return;
                 object v;
-                if (c.TryGetValue("hotkey", out v) && v != null && cbKey9.Items.Contains(v.ToString())) cbKey9.SelectedItem = v.ToString();
-                if (c.TryGetValue("ingame_dashboard_hotkey", out v) && v != null && cbKey10.Items.Contains(v.ToString())) cbKey10.SelectedItem = v.ToString();
+                if (c.TryGetValue("hotkey", out v) && v != null && v.ToString().StartsWith("KEY_")) key9 = v.ToString();
+                if (c.TryGetValue("ingame_dashboard_hotkey", out v) && v != null && v.ToString().StartsWith("KEY_")) key10 = v.ToString();
+                ShowKeys();
                 bool ingame = true; string mode = "";
                 if (c.TryGetValue("ingame_dashboard", out v) && v is bool) ingame = (bool)v;
                 if (c.TryGetValue("ingame_dashboard_mode", out v) && v != null) mode = v.ToString();
@@ -547,8 +609,7 @@ namespace StatCollectorSetup
             {
                 try { File.Copy(cfgPath, cfgPath + ".bak_installer", true); } catch { }
             }
-            string k9 = cbKey9.SelectedItem != null ? cbKey9.SelectedItem.ToString() : "KEY_F9";
-            string k10 = cbKey10.SelectedItem != null ? cbKey10.SelectedItem.ToString() : "KEY_F10";
+            string k9 = key9, k10 = key10;
             bool ingame = ingameOn;
             cfg["hotkey"] = k9;
             cfg["ingame_dashboard"] = ingame;
