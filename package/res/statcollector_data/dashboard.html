@@ -307,7 +307,7 @@
   .dlg-back{position:fixed;left:0;top:0;width:100vw;height:100vh;z-index:9000;background-color:rgba(0,0,0,.5)}
   .dlg{position:absolute;left:0;top:0;width:420px;padding:16px 18px;background-color:var(--panel);
     border:1px solid var(--accent);color:var(--fg);font-size:13px}
-  .dlg-text{line-height:1.45;margin-bottom:12px;word-wrap:break-word;white-space:pre-line}
+  .dlg-text{line-height:1.45;margin-bottom:12px;word-wrap:break-word}
   .dlg-in{display:block;width:100%;margin-bottom:12px;background-color:var(--panel2);color:var(--fg);
     border:1px solid var(--line);padding:6px 8px;font-size:13px;line-height:15px}
   .dlg-in:focus{border-color:var(--accent);outline:none}
@@ -1816,7 +1816,15 @@ function uiDialog(o){
   dlgClose();
   var back=document.createElement("div");back.className="dlg-back";
   var box=document.createElement("div");box.className="dlg";
-  var tx=document.createElement("div");tx.className="dlg-text";tx.textContent=String(o.text==null?"":o.text);box.appendChild(tx);
+  var tx=document.createElement("div");tx.className="dlg-text";
+  // one block per line: Cohtml ignores white-space:pre-line, so "\n" in the text would run the lines together
+  var lines=String(o.text==null?"":o.text).split("\n");
+  for(var li=0;li<lines.length;li++){
+    var ln=document.createElement("div");ln.textContent=lines[li];
+    if(!lines[li])ln.style.height="0.7em";
+    tx.appendChild(ln);
+  }
+  box.appendChild(tx);
   var inp=null;
   if(o.input){
     inp=document.createElement("input");inp.type="text";inp.className="dlg-in";
