@@ -4434,7 +4434,7 @@ function heatCanvas(hm, layers, size){
     var arr=hm[name];if(!arr)return;
     var max=1;for(var i=0;i<arr.length;i++)if(arr[i]>max)max=arr[i];
     var col=name==="death"?[226,96,79]:name==="kill"?[126,224,192]:name==="dmgIn"?[255,70,50]:name==="dmgOut"?[245,205,60]:
-      name==="ally"?[120,200,130]:name==="enemySpot"?[230,160,60]:[90,169,230];
+      name==="ally"?[120,200,130]:name==="enemySpot"?[186,104,240]:[90,169,230];
     var cell=size/g;
     for(var y=0;y<g;y++)for(var x=0;x<g;x++){
       var v=arr[y*g+x];if(!v)continue;
@@ -4691,7 +4691,7 @@ function renderMaps(root){
       '<span style="color:#e2604f">●</span> где тебя убивали ('+(b.deathSpots||[]).length+')<br>'+
       '<span style="color:#7ee0c0">▮</span> где убивал ты ('+(b.killSpots||[]).length+')<br>'+
       '<span style="color:#78c882">▮</span> где ездят союзники (плотность)<br>'+
-      '<span style="color:#e6a03c">▮</span> где светился противник (плотность)<br>'+
+      '<span style="color:#ba68f0">▮</span> где светился противник (плотность)<br>'+
       '<span style="color:#ff4632">▮</span> где по тебе попадали (потеря прочности, % танка)<br>'+
       '<span style="color:#f5cd3c">▮</span> откуда ты наносил урон (урон боя поровну по твоим выстрелам - оценка)<br><br>'+
       '<span class="muted">Союзники видны всегда - их маршруты полные. Противник - только пока '+
@@ -7922,7 +7922,7 @@ function hvFix(html){
 }
 // the five looks of the hours block: the line chart + four variants (chips on top switch them, the choice is kept)
 var HOUR_VIEWS=[["line","Линии"],["radial","Часы"],["matrix","Матрица"],["butterfly","Бабочка"],["ribbon","Лента"]];
-var HOUR_VIEW="butterfly";
+var HOUR_VIEW="ribbon";
 try{var hvSaved=localStorage.getItem("sc_hour_view");if(hvSaved)HOUR_VIEW=hvSaved;}catch(e){}
 function hourViewChips(){
   return '<div class="chiprow" style="margin-bottom:8px">'+HOUR_VIEWS.map(function(m){
