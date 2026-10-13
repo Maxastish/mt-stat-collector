@@ -758,8 +758,8 @@
   </div>
 </header>
 <nav id="nav">
-  <button data-tab="battles" class="active">Бои</button>
-  <button data-tab="summary">Сводка</button>
+  <button data-tab="summary" class="active">Сводка</button>
+  <button data-tab="battles">Бои</button>
   <button data-tab="maps">Карты</button>
   <button data-tab="players">Игроки</button>
   <div class="nav-sp"></div>
@@ -3963,7 +3963,7 @@ function showDmgSuggest(forId){
 }
 
 /* ---------- tabs ---------- */
-var TAB="battles", SORT={battles:{k:"ts",dir:-1}};
+var TAB="summary", SORT={battles:{k:"ts",dir:-1}};
 // bug report (2026-10-01, "кнопка back через спец. кнопку на мыши не
 // работает"): the page never touched history at all - every navigation
 // (tab switch, opening a battle/player, "<- назад") just overwrote #main
@@ -4036,10 +4036,10 @@ function pushNavState(){
   try{history.pushState(navState(),"");}catch(e){}
 }
 function applyNavState(st){
-  st=st||{tab:"battles",battleId:null,playerId:null};
+  st=st||{tab:"summary",battleId:null,playerId:null};
   // history entries remember the account they were made in: going back across a switch switches back
   if(st.acc&&String(st.acc)!==ACC&&accInfo(st.acc))setAccount(String(st.acc));
-  TAB=st.tab||"battles";
+  TAB=st.tab||"summary";
   Array.prototype.forEach.call(document.getElementById("nav").children,function(x){
     x.classList.toggle("active",x.dataset.tab===TAB);
   });
@@ -5427,7 +5427,7 @@ function scAfterBattleDeleted(id,r){
   try{FULL_COUNT=IDX.filter(function(e){return !!e.day;}).length;}catch(e){}
   SYNC_NOTE=r&&r.recycled?" · бой удалён (он в корзине Windows)":" · бой удалён (перенесён в папку data\\deleted)";
   OPEN_BATTLE_ID=null;
-  TAB=TAB||"battles";
+  TAB=TAB||"summary";
   render();
 }
 // ---- a newer release is out (R4): the plate under the header + the switch in the settings. In-game page only (the mod answers) ----
