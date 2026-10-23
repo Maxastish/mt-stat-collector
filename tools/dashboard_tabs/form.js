@@ -61,12 +61,12 @@
     }
     return {pos:(gt+eq/2)/(pl.length-1),rank:gt+1,size:pl.length};
   }
+  // the places of a team of 15 (the place of a smaller team is scaled to it): pos 0 = the first place, 1 = the last
   var PLACE_BUCKETS=[
-    {name:"лучшие 20 % по урону",lo:0,hi:0.2},
-    {name:"20-40 %",lo:0.2,hi:0.4},
-    {name:"середина (40-60 %)",lo:0.4,hi:0.6},
-    {name:"60-80 %",lo:0.6,hi:0.8},
-    {name:"худшие 20 % по урону",lo:0.8,hi:1.0001}
+    {name:"Топ 1-3 по урону",lo:0,hi:0.18},
+    {name:"Места 4-7",lo:0.18,hi:0.465},
+    {name:"Места 8-11",lo:0.465,hi:0.75},
+    {name:"Места 12-15",lo:0.75,hi:1.0001}
   ];
   function placeBlock(items){
     // items: [{e:entry, p:{pos,...}}]
@@ -140,27 +140,36 @@
   function wnTxt(v){return v==null?"—":'<b style="color:'+wn8Color(v)+'">'+ds(Math.round(v))+'</b>';}
   function groupTable(rows,base,firstCol,opts){
     opts=opts||{};
-    var h='<div class="scroll"><table><thead><tr><th>'+esc2(firstCol)+'</th><th style="text-align:right">Боёв</th><th style="text-align:right">Побед</th>'+
-      '<th style="min-width:150px">Доля побед (серая полоса - обычный разброс)</th><th style="text-align:right">Ср. WN8</th><th>Вердикт</th></tr></thead><tbody>';
+    var withWn=rows.some(function(r){return r.wn8!=null;});
+    var h='<div class="scroll"><table><thead><tr><th>'+esc2(firstCol)+'</th><th style="text-align:right">Боёв</th><th style="text-align:right">% побед</th>'+
+      '<th style="min-width:150px">% побед на шкале (серая полоса - обычный разброс)</th>'+(withWn?'<th style="text-align:right">Ср. WN8</th>':'')+'</tr></thead><tbody>';
     rows.forEach(function(r){
       var dim=r.n<MIN_N?' style="opacity:0.6"':'';
-      h+='<tr'+dim+'><td>'+esc2(r.name)+'</td><td style="text-align:right">'+r.n+'</td><td style="text-align:right">'+
-        (r.wr==null?"—":pctTxt(r.wr))+'</td><td>'+wrBar(r.wr,r.n,base)+'</td><td style="text-align:right">'+
-        (r.wn8==null?"—":wnTxt(r.wn8))+(r.wn8n&&r.wn8n<r.n?' <span class="muted" title="боёв с WN8">('+r.wn8n+')</span>':'')+'</td><td>'+vTag(r.v,(r.wr!=null&&base!=null)?r.wr-base:0)+'</td></tr>';
+      h+='<tr'+dim+'><td>'+esc2(r.name)+(r.n<MIN_N?' <span class="tag">мало боёв</span>':'')+'</td><td style="text-align:right">'+r.n+'</td><td style="text-align:right">'+
+        (r.wr==null?"—":pctTxt(r.wr))+'</td><td>'+wrBar(r.wr,r.n,base)+'</td>'+
+        (withWn?'<td style="text-align:right">'+(r.wn8==null?"—":wnTxt(r.wn8))+'</td>':'')+'</tr>';
     });
     return h+'</tbody></table></div>';
   }
 
+  // the one line that answers the question of the block: does the place by damage go with the result
+  function placeConclusion(res){
+    var rows=res.rows.filter(function(r){return r.n>=MIN_N&&r.wr!=null;});
+    if(rows.length<2)return "Боёв для вывода пока мало.";
+    var top=rows[0],low=rows[rows.length-1];
+    var outTop=top.v==="out"&&top.wr>res.base.wr,outLow=low.v==="out"&&low.wr<res.base.wr;
+    if(outTop||outLow)return "Чем выше место по урону в команде, тем чаще победа: "+pctTxt(top.wr)+" побед на «"+top.name.toLowerCase()+"» и "+pctTxt(low.wr)+" на «"+low.name.toLowerCase()+"».";
+    return "Место по урону в команде почти не связано с результатом: доли побед по местам близки к общей ("+pctTxt(res.base.wr)+").";
+  }
   function placeHtml(res,nFull,nSel){
     var h='<div class="card"><h3>Место по урону в команде и результат</h3>';
-    var baseTxt=res.base.n?pctTxt(res.base.wr):"—";
-    h+='<div class="muted" style="margin-bottom:8px">Общая доля побед этих боёв - <b style="color:var(--fg)">'+baseTxt+'</b> ('+res.base.n+' '+ruBattlesWord(res.base.n)+
-      ', записи есть у '+nFull+' из '+nSel+').</div>';
     if(res.base.n<20){
-      return h+'<div class="muted">Мало боёв с полной записью (нужно хотя бы 20).</div></div>';
+      return h+'<div class="muted">Мало боёв с полной записью: '+res.base.n+' (нужно хотя бы 20).</div></div>';
     }
+    h+='<div style="margin-bottom:8px"><b>'+esc2(placeConclusion(res))+'</b></div>';
+    h+='<div class="muted" style="margin-bottom:8px">Общий % побед - '+pctTxt(res.base.wr)+' ('+res.base.n+' '+ruBattlesWord(res.base.n)+' с полной записью). Места считаются для команды из 15 танков.</div>';
     h+=groupTable(res.rows,res.base.wr,"Место в команде по урону");
-    h+='<div class="muted" style="margin-top:6px">Серая полоса - обычный разброс доли побед вокруг общей доли побед для такого числа боёв. Внутри полосы по этим боям разницу не показать (это не значит, что её нет); за её пределами разница заметна.</div>';
+    h+='<div class="muted" style="margin-top:6px">Серая полоса - диапазон, куда доля побед попала бы и просто случайно при таком числе боёв. Точка внутри полосы - разницы по этим боям не видно; вне полосы - разница заметна.</div>';
     return h+'</div>';
   }
 
@@ -176,23 +185,23 @@
     return '<span style="color:'+(g.n<MIN_N?"#9aa0ab":(d>0?"#8fac66":d<0?"#b9584a":"#9aa0ab"))+'">'+(d>=0?"+":"−")+ds(Math.abs(d))+'</span>';
   }
   function tanksHtml(res){
-    var h='<div class="card"><h3>Танки: факт против ожидания</h3>';
-    h+='<div class="muted" style="margin-bottom:8px">«К среднему» - WN8 на танке минус средний WN8 всей выборки'+(res.m0!=null?' ('+ds(Math.round(res.m0))+')':'')+'. WN8 есть у '+res.nWn+' из '+res.nAll+' боёв.</div>';
+    var h='<div class="card"><h3>Танки: лучше или хуже среднего</h3>';
+    h+='<div class="muted" style="margin-bottom:8px">Одна цифра на танк: средний WN8 танка минус средний WN8 всех танков'+(res.m0!=null?' ('+ds(Math.round(res.m0))+')':'')+'. Плюс - танк играется лучше среднего, минус - хуже. WN8 посчитан в '+res.nWn+' из '+res.nAll+' боёв.</div>';
     var rows=res.rows.filter(function(g){return g.n>=3;});
     var hidden=res.rows.length-rows.length;
     if(!rows.length){return h+'<div class="muted">Мало боёв на одном танке (нужно хотя бы 3).</div></div>';}
     var shown=rows.slice(0,30);
     h+='<div class="scroll"><table><thead><tr><th>Танк</th><th style="text-align:right">Боёв</th><th style="text-align:right">Ср. WN8</th>'+
-      '<th style="text-align:right">WN8 против среднего</th><th style="text-align:right">Ср. урон</th><th style="text-align:right">Урон против среднего</th><th style="text-align:right">Доля побед</th><th>Вердикт по WN8</th></tr></thead><tbody>';
+      '<th style="text-align:right">Лучше / хуже среднего</th><th style="text-align:right">Ср. урон</th><th style="text-align:right">% побед</th></tr></thead><tbody>';
     // the reference row: the whole selection (every tank together)
-    h+='<tr style="font-weight:600"><td>Весь аккаунт (выборка)</td><td style="text-align:right">'+res.nAll+'</td><td style="text-align:right">'+(res.m0==null?"—":wnTxt(res.m0))+'</td><td style="text-align:right" class="muted">—</td><td style="text-align:right">'+
-      (res.d0==null?"—":ds(Math.round(res.d0)))+'</td><td style="text-align:right" class="muted">—</td><td style="text-align:right">'+(res.p0==null?"—":wrCell(res.p0*100))+'</td><td></td></tr>';
+    h+='<tr style="font-weight:600"><td>Все танки вместе</td><td style="text-align:right">'+res.nAll+'</td><td style="text-align:right">'+(res.m0==null?"—":wnTxt(res.m0))+'</td><td style="text-align:right" class="muted">—</td><td style="text-align:right">'+
+      (res.d0==null?"—":ds(Math.round(res.d0)))+'</td><td style="text-align:right">'+(res.p0==null?"—":wrCell(res.p0*100))+'</td></tr>';
     shown.forEach(function(g){
       var dim=g.n<MIN_N?' style="opacity:0.6"':'';
       h+='<tr'+dim+'><td>'+esc2(g.name)+(g.n<MIN_N?' <span class="tag">мало боёв</span>':'')+'</td><td style="text-align:right">'+g.n+'</td><td style="text-align:right">'+
         (g.wn8==null?'<span class="muted" title="Для этого танка нет ожидаемых значений">—</span>':wnTxt(g.wn8)+(g.wn8n<g.n?' <span class="muted">('+g.wn8n+')</span>':''))+
-        '</td><td style="text-align:right">'+tankDelta(g,res.m0)+'</td><td style="text-align:right">'+(g.dmg==null?"—":ds(Math.round(g.dmg)))+'</td><td style="text-align:right">'+dmgDelta(g,res.d0)+
-        '</td><td style="text-align:right">'+(g.wr==null?"—":wrCell(g.wr*100))+'</td><td>'+vTag(g.vWn,(g.wn8!=null&&res.m0!=null)?g.wn8-res.m0:0)+'</td></tr>';
+        '</td><td style="text-align:right">'+tankDelta(g,res.m0)+'</td><td style="text-align:right">'+(g.dmg==null?"—":ds(Math.round(g.dmg)))+
+        '</td><td style="text-align:right">'+(g.wr==null?"—":wrCell(g.wr*100))+'</td></tr>';
     });
     h+='</tbody></table></div>';
     var more=rows.length-shown.length;
