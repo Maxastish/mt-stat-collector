@@ -713,6 +713,8 @@
     background:var(--panel);
     border:1px solid var(--line);border-image:linear-gradient(135deg,rgba(113,116,152,.5),rgba(113,152,127,.5)) 1;
     box-shadow:0 12px 28px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.08)}
+  /* a pop-up moved to <body> (openFloatingPopup) sits above the filter dock (z-index 26) and is opaque: what is under it must not show through */
+  .dmg-suggest[data-floating-popup]{z-index:60;background-color:var(--bg)}
   .dmg-suggest-label{font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);
     font-family:var(--font-head);margin-bottom:7px}
   .dmg-suggest-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}
@@ -1925,6 +1927,27 @@ applyTheme(); // as early as possible - before any tab content renders, to avoid
 // bigger z-index number could never have fixed this, it's a different
 // mechanism. Moving the popup to a direct child of <body> with
 // position:fixed sidesteps every ancestor's stacking context entirely.
+// a pop-up that would leave the visible area (the filter dock sits low and at the left edge; the game's page area ends at 96 % of
+// the view) goes above its anchor, or is moved up and given its own scroll when it does not fit anywhere; never out at the sides
+function floatPopFit(pop,anchorEl){
+  try{
+    if(!pop||pop.style.display==="none"||!anchorEl)return;
+    var vw=window.innerWidth||1000,vh=window.innerHeight||800,gm=6;
+    var top0=window.GF?Math.round(vh*0.03)+gm:gm,bot=window.GF?Math.round(vh*0.96)-gm:vh-gm;
+    pop.style.maxHeight="";pop.style.overflowY="";
+    var a=anchorEl.getBoundingClientRect(),r=pop.getBoundingClientRect(),h=r.height,w=r.width;
+    var top=Math.round(a.bottom+4);
+    if(top+h>bot){
+      var above=Math.round(a.top-4-h);
+      if(above>=top0)top=above;
+      else{top=Math.max(top0,bot-h);if(top+h>bot){pop.style.maxHeight=Math.max(120,bot-top)+"px";pop.style.overflowY="auto";}}
+    }
+    var left=Math.round(a.left);
+    if(left+w>vw-gm)left=Math.max(gm,vw-gm-w);
+    if(left<gm)left=gm;
+    pop.style.top=top+"px";pop.style.left=left+"px";
+  }catch(e){}
+}
 function openFloatingPopup(id,anchorEl){
   var pop=document.getElementById(id);
   if(!pop||!anchorEl)return null;
@@ -1942,6 +1965,8 @@ function openFloatingPopup(id,anchorEl){
   pop.style.top=Math.round(r.bottom+4)+"px";
   pop.style.margin="0";
   pop.style.display="block";
+  // the content is written right after this returns: the box is fitted into the visible page area one tick later (and again, for a slow layout)
+  setTimeout(function(){floatPopFit(pop,anchorEl);},0);setTimeout(function(){floatPopFit(pop,anchorEl);},120);
   // (a "close on scroll" listener was tried here and pulled again during
   // testing - it raced against the browser's own auto-scroll-into-view on
   // focus for an input not fully in view, closing the popup the same tick
@@ -3625,22 +3650,6 @@ function mapTiles(maps,mapNames,selected,counts){
 // toggle the map picker between the minimap thumbnail and the loading-
 // screen splash art - just swaps each tile's <img src>, no full re-render.
 // only the map tiles fold (2026-10-22: the rest of the filter stays on screen); folded by default, the choice is kept
-var MAPS_FOLD=true;
-try{var mfSaved=localStorage.getItem("sc_maps_fold");if(mfSaved!==null)MAPS_FOLD=mfSaved!=="0";}catch(eMf){}
-function mapsFoldLabel(){
-  var n=(typeof F!=="undefined"&&F&&F.maps)?F.maps.length:0;
-  return MAPS_FOLD?(n?"Показать (выбрано "+n+")":"Показать"):"Скрыть";
-}
-function toggleMapsFold(){
-  MAPS_FOLD=!MAPS_FOLD;
-  try{localStorage.setItem("sc_maps_fold",MAPS_FOLD?"1":"0");}catch(eMf2){}
-  var b=document.getElementById("f-maps-body");
-  if(b)b.style.display=MAPS_FOLD?"none":"";
-  setTimeout(lazyScan,30);
-  var btn=document.getElementById("f-maps-fold");
-  if(btn)btn.textContent=mapsFoldLabel();
-  if(window.GF&&GF.barsSync)barsResize();
-}
 function toggleMapArt(){
   // three views in turn: minimap -> loading-screen art -> no pictures -> minimap
   if(MAP_NO_IMG){MAP_NO_IMG=false;MAP_ART_MODE=false;}
@@ -3880,12 +3889,11 @@ function filtersBarSync(){
   // the tank chips: the list on offer follows the other filters (TANK_POOL), the selected ones come first
   TANK_POOL={};
   applyFilters(poolIdx(),{skipTanks:true}).forEach(tankPoolAdd);
-  var th=tankChipsHtml(TANK_POOL,F.tanks,TANKQ);
+  var th=tankChipsHtml(TANK_POOL,F.tanks,TANKQ),keptSc=fdockScrollGet();
   if(th!==FB_TANKS){FB_TANKS=th;viewPart("f-tank-chips",th);}
   mapTilesChanged();
+  fdockScrollPut(keptSc);
   spawnFilterSync();
-  var mfb=document.getElementById("f-maps-fold");
-  if(mfb)mfb.textContent=mapsFoldLabel();
   var ap=document.getElementById("f-apply");
   if(ap)ap.style.display=INSTANT_FILTERS?"none":"";
 }
@@ -3960,14 +3968,13 @@ function filtersBar(){
     '</div>'+
     '<div class="filter-divider"></div>'+
     '<div style="display:flex;align-items:flex-start;flex-wrap:wrap"><div style="flex:1 1 0;min-width:0">'+
-    '<label class="muted maplabel">Карта <button type="button" class="chip" id="f-maps-fold" '+
-      'style="font-size:10px;padding:1px 6px;margin-left:6px" title="Показать или скрыть плитки карт">'+mapsFoldLabel()+'</button> '+
+    '<label class="muted maplabel">Карта '+
       '<button type="button" class="chip" id="f-map-art-toggle" '+
       'style="font-size:10px;padding:1px 6px;margin-left:6px" title="Переключить миникарта/загрузочный экран">'+
       mapViewLabel()+'</button></label></div>'+
     '<div style="margin-left:8px">'+ccGearHtml("maptiles","Показатели")+'</div></div>'+
     spawnFilterHtml()+
-    '<div id="f-maps-body"'+(MAPS_FOLD?' style="display:none"':'')+'>'+mapTiles(maps,mapNames,F.maps,mapCountsNow)+'</div>'+
+    '<div id="f-maps-body">'+mapTiles(maps,mapNames,F.maps,mapCountsNow)+'</div>'+
     // redundant once INSTANT_FILTERS is on (every control already re-applies
     // itself) - hidden rather than removed, so switching the setting back
     // off in Оформление is a plain re-render, no extra wiring needed
@@ -3985,8 +3992,6 @@ function bindFilters(rerender){
       onFilterControlChanged();
     };
   });
-  var mapFoldBtn=document.getElementById("f-maps-fold");
-  if(mapFoldBtn)mapFoldBtn.onclick=function(e){e.stopPropagation();toggleMapsFold();};
   var mapArtBtn=document.getElementById("f-map-art-toggle");
   if(mapArtBtn)mapArtBtn.onclick=function(e){e.stopPropagation();toggleMapArt();};
   var mp=document.getElementById("f-maps-picker");
@@ -5304,6 +5309,22 @@ function fdockRoom(){
   return main?main.getBoundingClientRect().left:0;
 }
 // the dock = a pinned head (the reset button and the count of the selection: always visible) + a body that scrolls (the bar)
+function fdockScrollGet(){
+  var dock=document.getElementById("fdock"),o={};
+  if(!dock)return o;
+  [["body","#fdock-body"],["tank","#fdock .tank-list"],["maps","#fdock .mappicker"]].forEach(function(p){
+    var el=document.querySelector(p[1]);if(el)o[p[0]]=el.scrollTop||0;
+  });
+  return o;
+}
+function fdockScrollPut(o){
+  function put(){
+    [["body","#fdock-body"],["tank","#fdock .tank-list"],["maps","#fdock .mappicker"]].forEach(function(p){
+      var el=document.querySelector(p[1]);if(el&&o[p[0]]!=null&&el.scrollTop!==o[p[0]])el.scrollTop=o[p[0]];
+    });
+  }
+  put();setTimeout(put,60);setTimeout(put,300);
+}
 function fdockParts(){
   var dock=document.getElementById("fdock"),head=document.getElementById("fdock-head"),body=document.getElementById("fdock-body");
   if(!head||!body||head.parentNode!==dock){
@@ -5333,11 +5354,13 @@ function fdockSync(){
   if(!dock||!main)return;
   var fresh=main.querySelector("#f-bar"),docked=dock.querySelector("#f-bar"),room=fdockRoom();
   if(fresh){                               // a bar was just built in the page: it replaces the docked one
+    var kept=fdockScrollGet();
     dock.innerHTML="";
     if(room>=270){
       var P=fdockParts();
       P.body.appendChild(fresh);fdockHeadFill(fresh,P.head);
       dock.style.display="block";fdockGroups(true);fdockLayout();
+      fdockScrollPut(kept);
     }else dock.style.display="none";
     return;
   }
@@ -5401,8 +5424,9 @@ var TYPE_MORE=false;
   var box=document.getElementById("typebar");
   if(box)box.addEventListener("click",function(e){
     var b=e.target.closest("button");if(!b)return;
-    if(b.dataset.more!==undefined){TYPE_MORE=!TYPE_MORE;renderTypeBar();return;}
-    if(b.dataset.sub!==undefined){
+    // hasAttribute, not dataset.x!==undefined: the game's engine answers "" for a missing data attribute, so every button looked like "Ещё"
+    if(b.hasAttribute("data-more")){TYPE_MORE=!TYPE_MORE;renderTypeBar();return;}
+    if(b.hasAttribute("data-sub")){
       var v=b.dataset.sub,all=typeVariantsOf(TYPE_TAB);
       if(v===""){setTypeSubs(null);return;}
       // from "all" a click picks that one mode alone; further clicks add / remove modes; none or all chosen = all
@@ -5411,8 +5435,8 @@ var TYPE_MORE=false;
       setTypeSubs(cur.length&&cur.length<all.length?cur:null);
       return;
     }
-    if(b.dataset.type===undefined)return;
-    setTypeTab(b.dataset.type);
+    if(!b.hasAttribute("data-type"))return;
+    setTypeTab(b.getAttribute("data-type"));
   });
 })();
 function tabValid(id){return !!({battles:1,summary:1,maps:1,players:1}[id]||EXT_TABS[id]||ctFind(id));}
@@ -5742,16 +5766,16 @@ function renderMaps(root){
 
   var h='<div class="hm-head" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px">'+
     '<b style="margin-right:10px">Тепловая карта: '+esc(geoName(cur))+'</b>';
-  if(cands.length>1){
-    h+='<span class="muted" style="font-size:12px">'+(selMaps.length?"выбранные карты:":"самые частые карты:")+'</span>'+
-      cands.slice(0,selMaps.length?cands.length:8).map(function(k){
+  if(cands.length>1&&selMaps.length>1){
+    h+='<span class="muted" style="font-size:12px">выбранные карты:</span>'+
+      cands.slice(0,cands.length).map(function(k){
         return '<button type="button" class="chip'+(k===cur?" on":"")+'" data-hm-map="'+esc(k)+'">'+
           esc(geoName(k))+' ('+(counts[k]||0)+')</button>';
       }).join("");
   }
   h+='</div>';
   if(!selMaps.length){
-    h+='<div class="muted" style="margin-bottom:8px">Карта не выбрана: показана самая частая. Выбрать карту можно в фильтрах, в строке «Карта» (кнопка «Показать»).</div>';
+    h+='<div class="muted" style="margin-bottom:8px">Карта не выбрана: показана самая частая. Выбрать карту можно в фильтре слева, в разделе «Карта».</div>';
   }else if(selMaps.length>1){
     h+='<div class="muted" style="margin-bottom:8px">Выбрано карт: '+selMaps.length+'. Тепловая карта строится для одной (переключение кнопками выше), статистика ниже - по всем выбранным.</div>';
   }
