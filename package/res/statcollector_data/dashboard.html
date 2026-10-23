@@ -11,7 +11,7 @@
     --bg:#111111; --tint:#1d1d21; --panel:#191919; --panel2:#212121; --line:#333333;
     --fg:#e4e6ea; --muted:#9e9e9e; --accent:#8b8eac; --accent2:#71987f;
     --accent-a:#717498; --accent-b:#71987f; --accent-ink:#14151c;
-    --win:#7c9a4e; --lose:#a8432b; --draw:#b3924f;
+    --win:#7c9a4e; --lose:#a8432b; --draw:#b3924f; --win-rgb:124,154,78; --lose-rgb:168,67,43; --draw-rgb:179,146,79;
     --win-dark:#526a35; --lose-dark:#7a3020; --draw-dark:#7d6737;
     --font-head:"Consolas","Cascadia Mono","SF Mono",monospace;
     --font-body:"Segoe UI",Roboto,system-ui,sans-serif;
@@ -347,6 +347,9 @@
   /* the groups of the filter block docked at the left: 2 columns (after .chipgrid on purpose: the later rule wins in the game's engine) */
   .fchipgrid{display:grid;grid-template-columns:repeat(1,1fr);gap:6px 0}
   .fdock .flabel,.fdock .chipgroup>label,.fdock .session-filter-label{display:none}
+  .fdock .res-row{margin-top:12px}
+  .phw{position:relative;display:block;flex:1 1 0;min-width:0}
+  .phint{position:absolute;left:10px;top:0;bottom:0;display:none;align-items:center;font-size:12px;color:var(--muted);pointer-events:none;white-space:nowrap;overflow:hidden}   /* the result chips stand apart from the nations above them */
   .fdock .rangepair{display:block}
   .fdock .rangefield{margin-bottom:6px}
   .fdock .session-filter-box{margin:0 0 6px 0}
@@ -417,9 +420,16 @@
   .chip-flag{display:none}
   .chip-nation.has-flag:hover{color:var(--fg)}
   .chip-nation.has-flag.on{background-image:linear-gradient(90deg,rgba(var(--accent-rgb),.3) 0,var(--accent) 88%),var(--flag)}
-  .chip.res-win.on{background:var(--win);border-color:var(--win);color:#0e1409}
-  .chip.res-lose.on{background:var(--lose);border-color:var(--lose);color:#160a06}
-  .chip.res-draw.on{background:var(--draw);border-color:var(--draw);color:#181305}
+  /* the result chips keep their colour: an outline when off, a faint fill under the pointer, a bright fill when on */
+  .chip.res-win{border-color:var(--win);color:var(--win)}
+  .chip.res-lose{border-color:var(--lose);color:#d9694f}
+  .chip.res-draw{border-color:var(--draw);color:var(--draw)}
+  .chip.res-win:hover{background-color:rgba(var(--win-rgb),.22);border-color:var(--win);color:var(--win)}
+  .chip.res-lose:hover{background-color:rgba(var(--lose-rgb),.26);border-color:var(--lose);color:#d9694f}
+  .chip.res-draw:hover{background-color:rgba(var(--draw-rgb),.24);border-color:var(--draw);color:var(--draw)}
+  .chip.res-win.on,.chip.res-win.on:hover{background-color:var(--win);border-color:var(--win);color:#0e1409}
+  .chip.res-lose.on,.chip.res-lose.on:hover{background-color:#c4512f;border-color:#c4512f;color:#160a06}
+  .chip.res-draw.on,.chip.res-draw.on:hover{background-color:var(--draw);border-color:var(--draw);color:#181305}
   .chipsearch{display:block;width:100%;max-width:260px;background:var(--panel2);color:var(--fg);
     border:1px solid var(--line);padding:4px 8px;font-size:11px;margin-bottom:5px}
   .chipscroll{max-height:84px;overflow-y:auto;padding-right:2px}
@@ -3954,7 +3964,7 @@ function filtersBar(){
       '<div class="chipgroup"><label>Уровень</label><div class="chiprow" data-group="tier">'+chipRow("tier",tiers,roman,F.tiers)+'</div></div>'+
       '<div class="chipgroup"><label>Тип техники</label><div class="chiprow" data-group="class">'+chipRow("class",classes,classRu,F.classes)+'</div></div>'+
       '<div class="chipgroup"><label>Нация</label><div class="chiprow" data-group="nation">'+chipRow("nation",nations,nationRu,F.nations)+'</div></div>'+
-      '<div class="chipgroup"><label>Результат</label><div class="chiprow" data-group="result">'+
+      '<div class="chipgroup"><label>Результат</label><div class="chiprow res-row" data-group="result">'+
         chip("result","win","Победа","res-win",F.results.indexOf("win")>=0)+
         chip("result","lose","Поражение","res-lose",F.results.indexOf("lose")>=0)+
         chip("result","draw","Ничья","res-draw",F.results.indexOf("draw")>=0)+
@@ -3983,7 +3993,18 @@ function filtersBar(){
     '</div><div class="muted" id="f-count" style="margin-top:8px"></div></div>';
   return html;
 }
+// A new view builds its own filter bar in the page while the docked bar of the previous view still sits in the dock: both carry the same ids and
+// the dock comes first in the document, so getElementById in bindFilters() found the OLD controls and the new ones got no handlers (a map
+// or a tank could not be picked after switching tabs). The stale bar goes first; its scroll offsets are kept for the new one.
+var FDOCK_KEPT=null;
+function fdockDropStale(){
+  var dock=document.getElementById("fdock"),main=document.getElementById("main");
+  if(!dock||!main||!dock.querySelector("#f-bar")||!main.querySelector("#f-bar"))return;
+  FDOCK_KEPT=fdockScrollGet();
+  dock.innerHTML="";dock.style.display="none";
+}
 function bindFilters(rerender){
+  fdockDropStale();
   FILTERS_RERENDER=rerender;
   document.querySelectorAll(".chiprow").forEach(function(row){
     row.onclick=function(e){
@@ -5309,6 +5330,37 @@ function fdockRoom(){
   return main?main.getBoundingClientRect().left:0;
 }
 // the dock = a pinned head (the reset button and the count of the selection: always visible) + a body that scrolls (the bar)
+// The game's engine draws no placeholder text: an empty input box there showed nothing. Each input of a filter bar gets a hint laid over it (a plain
+// text, hidden while the box has focus or a value; a click on the hint focuses the box). Only in the game: a browser draws its own placeholder.
+function gfPlaceholders(){
+  if(!window.GF)return;
+  var list=document.querySelectorAll("#f-bar input[placeholder],#fdock input[placeholder]"),i;
+  for(i=0;i<list.length;i++){
+    var inp=list[i];
+    if(!inp.__phHint){
+      var txt=inp.getAttribute("placeholder");
+      if(!txt||!inp.parentNode)continue;
+      inp.setAttribute("placeholder","");
+      var w=document.createElement("span");
+      w.className="phw";
+      inp.parentNode.insertBefore(w,inp);
+      w.appendChild(inp);
+      inp.style.width="100%";inp.style.boxSizing="border-box";
+      var h=document.createElement("span");
+      h.className="phint";h.textContent=txt;
+      w.appendChild(h);
+      inp.__phHint=h;
+      (function(inp2,h2){
+        h2.onclick=function(){inp2.focus();};
+        function sync(){h2.style.display=(inp2.value===""&&document.activeElement!==inp2)?"flex":"none";}
+        inp2.addEventListener("focus",function(){h2.style.display="none";});
+        inp2.addEventListener("blur",sync);inp2.addEventListener("input",sync);
+        inp2.__phSync=sync;
+      })(inp,h);
+    }
+    if(inp.__phSync)inp.__phSync();
+  }
+}
 function fdockScrollGet(){
   var dock=document.getElementById("fdock"),o={};
   if(!dock)return o;
@@ -5354,7 +5406,8 @@ function fdockSync(){
   if(!dock||!main)return;
   var fresh=main.querySelector("#f-bar"),docked=dock.querySelector("#f-bar"),room=fdockRoom();
   if(fresh){                               // a bar was just built in the page: it replaces the docked one
-    var kept=fdockScrollGet();
+    var kept=FDOCK_KEPT||fdockScrollGet();
+    FDOCK_KEPT=null;
     dock.innerHTML="";
     if(room>=270){
       var P=fdockParts();
@@ -5383,6 +5436,7 @@ function fdockGroups(on){
 }
 function fdockLayout(){
   var dock=document.getElementById("fdock"),main=document.getElementById("main");
+  try{gfPlaceholders();}catch(ePh){}
   if(!dock||!main||dock.style.display==="none")return;
   // in the game the engine's own wheel is inverted and tiny: the body of the dock (and the tank list in it) scroll with the same learned wheel as the page
   var body=document.getElementById("fdock-body"),head=document.getElementById("fdock-head");
@@ -5459,7 +5513,7 @@ function render(){
   try{renderTypeBar();}catch(e){}
   renderAcctStrip();
   setTimeout(alignRows,0);setTimeout(alignRows,400);
-  setTimeout(function(){try{fixSvgText();hintify();}catch(e){}},30);setTimeout(function(){try{fixSvgText();hintify();}catch(e){}},200);
+  setTimeout(function(){try{fixSvgText();hintify();gfPlaceholders();}catch(e){}},30);setTimeout(function(){try{fixSvgText();hintify();gfPlaceholders();}catch(e){}},200);
   var playNote="";
   try{   // the hours follow the battle count: in battles (the sum of the saved battles) and in the game (the mod's own counter)
     var hb=playSeconds("battle",0),hg=playSeconds("game",0);
