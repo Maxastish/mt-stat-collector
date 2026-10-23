@@ -13827,7 +13827,7 @@ function openPlayer(aid,fromHistory){
   //   dragging the chart sideways pans the window (mousedown/mousemove/mouseup on the chart: the game reports the whole
   //   <svg> as the target and has no PointerEvent, so only coordinates are used); a click without moving picks the nearest point.
   function stockWindow(cfg){
-    var w={sizes:cfg.sizes||[],prefer:cfg.prefer,integer:!!cfg.integer,min:0,max:1,key:null,used:[],sizeIdx:0,end:1,custom:0};
+    var w={sizes:cfg.sizes||[],prefer:cfg.prefer,integer:!!cfg.integer,label:cfg.label||"",min:0,max:1,key:null,used:[],sizeIdx:0,end:1,custom:0};
     function clamp(v,a,b){return v<a?a:v>b?b:v;}
     w.setDomain=function(min,max,key){
       w.min=min;w.max=max;
@@ -13871,13 +13871,13 @@ function openPlayer(aid,fromHistory){
       return w.end;
     };
     w.controlsHtml=function(legend){
-      var h='<div class="chiprow" style="align-items:center">';
+      var h='<div class="chiprow" style="align-items:center">'+(w.label?'<span class="muted" style="margin-right:8px;font-size:12px">'+fesc(w.label)+'</span>':'');
       w.used.forEach(function(s,i){
         h+='<button type="button" class="chip'+(i===w.sizeIdx&&!w.custom?' on':'')+'" data-tk-wsz="'+i+'">'+fesc(s.l)+'</button>';
       });
       var all=w.size()>=w.max-w.min;
-      h+='<button type="button" class="chip'+(all?' dim':'')+'" data-tk-wpan="-1" title="раньше">&lt;</button>'+
-         '<button type="button" class="chip'+(all?' dim':'')+'" data-tk-wpan="1" title="позже">&gt;</button>';
+      h+='<button type="button" class="chip'+(all?' dim':'')+'" data-tk-wpan="-1" title="раньше">&lt; раньше</button>'+
+         '<button type="button" class="chip'+(all?' dim':'')+'" data-tk-wpan="1" title="позже">позже &gt;</button>';
       if(legend)h+='<span style="margin-left:12px;font-size:12px">'+legend+'</span>';
       if(w.used.length>1)h+='<span class="muted" style="margin-left:12px;font-size:11px">график можно двигать: тяните его или рамку под ним</span>';
       return h+'</div>';
@@ -14181,11 +14181,11 @@ function openPlayer(aid,fromHistory){
       var markHtml=(typeof gunMarksIcon==="function")?gunMarksIcon(m,nation,key):String(m);
       var nextT=p<65?65:p<85?85:p<95?95:null;
       tiles+=tile("Процент отметки",p.toFixed(1)+"%",(nextT?"до "+(m+1)+"-й: "+(nextT-p).toFixed(1)+" % · ":"максимум · ")+fday(ser.last.ts),"#5fa89c",170);
-      tiles+=tile("Отметок сейчас",markHtml,"65 / 85 / 95%",null,150);
-      if(ser.mad!=null)tiles+=tile("Скользящий урон",fnum(ser.mad),"по данным игры",null,150);
+      tiles+=tile("Отметок на орудии",markHtml,"1-я с 65 %, 2-я с 85 %, 3-я с 95 %",null,150);
+      if(ser.mad!=null)tiles+=tile("Средний урон для отметки",fnum(ser.mad),"скользящее среднее урона и помощи (из игры)",null,150);
       if(ser.first&&ser.last&&ser.first!==ser.last){
         var d=ser.last.pct-ser.first.pct;
-        tiles+=tile("Изменение",(d>0?"+":"")+d.toFixed(1)+" %","с "+fday(ser.first.ts),d>0?COL_WIN:d<0?COL_LOSE:null,150);
+        tiles+=tile("Изменение процента",(d>0?"+":"")+d.toFixed(1).replace(".",",")+" %","с "+fday(ser.first.ts),d>0?COL_WIN:d<0?COL_LOSE:null,150);
       }
     }
     tiles+=masteryTile(masteryCounts(ctxList));
@@ -14230,11 +14230,11 @@ function openPlayer(aid,fromHistory){
       tilesBox(
         tile("Боёв",String(st.n),st.w+" побед",null)+
         tile("% побед",fpct(st.wr),"",wcolor(st.wr))+
-        tile("Ср. урон",fnum(st.dmg.avg),"по "+st.dmg.n+" "+fword(st.dmg.n),null)+
-        tile("Ср. помощь",fnum(st.assist.avg),st.assist.n<st.n?st.assist.n+" из "+st.n+" боёв":"",null)+
-        tile("Ср. блок",fnum(st.blocked.avg),st.blocked.n<st.n?st.blocked.n+" из "+st.n+" боёв":"",null)+
-        tile("Ср. опыт",fnum(st.xp.avg),"",null)+
-        tile("Ср. серебро",fnum(st.credits.avg),"чистое за бой",null)+
+        tile("Ср. урон за бой",fnum(st.dmg.avg),"по "+st.dmg.n+" "+fword(st.dmg.n),null)+
+        tile("Ср. помощь за бой",fnum(st.assist.avg),st.assist.n<st.n?st.assist.n+" из "+st.n+" боёв":"",null)+
+        tile("Ср. заблокировано за бой",fnum(st.blocked.avg),st.blocked.n<st.n?st.blocked.n+" из "+st.n+" боёв":"",null)+
+        tile("Ср. опыт за бой",fnum(st.xp.avg),"",null)+
+        tile("Ср. серебро за бой",fnum(st.credits.avg),"чистое, после расходов",null)+
         tile("Ср. WN8",st.wn8.avg==null?"-":fnum(st.wn8.avg),st.wn8.avg==null?"нет WN8":"по "+st.wn8.n+" "+fword(st.wn8.n),tcolor(st.wn8.avg))
       )+'</div>';
     var mounts=[];
@@ -14259,8 +14259,8 @@ function openPlayer(aid,fromHistory){
   }
 
   // the two windows live in the module (like selTank), so the chosen range survives a repaint of the tab
-  var winDmg=stockWindow({sizes:[{l:"10",s:9},{l:"30",s:29},{l:"100",s:99}],prefer:"30",integer:true});
-  var winPct=stockWindow({sizes:[{l:"7 д",s:7*DAY},{l:"30 д",s:30*DAY},{l:"90 д",s:90*DAY}],prefer:"все",integer:false});
+  var winDmg=stockWindow({label:"Боёв на графике:",sizes:[{l:"10",s:9},{l:"30",s:29},{l:"100",s:99}],prefer:"30",integer:true});
+  var winPct=stockWindow({label:"Период:",sizes:[{l:"7 дней",s:7*DAY},{l:"30 дней",s:30*DAY},{l:"90 дней",s:90*DAY}],prefer:"все",integer:false});
 
   function legendDot(c){return '<span style="display:inline-block;width:9px;height:9px;border-radius:5px;margin-right:4px;background:'+c+'"></span>';}
   function mountDmg(root,tank,cur,avg){
