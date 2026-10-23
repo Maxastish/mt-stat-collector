@@ -346,6 +346,24 @@
   .fdock .rangepair{display:block}
   .fdock .rangefield{margin-bottom:6px}
   .fdock .session-filter-box{margin:0 0 6px 0}
+  /* the map tiles in the dock: a compact list - a small picture, the name and the numbers in one line (the 104 px tiles were a column of
+     big pictures in a 300 px box). The rows are the same elements, only their look differs. */
+  .fdock .mappicker{display:flex;flex-direction:column;flex-wrap:nowrap;margin-top:4px}   /* explicit: in the game a plain block lays the rows out in several columns */
+  .maps-hint{display:none}
+  .fdock .maps-hint{display:block;font-size:11px;color:var(--muted);margin:2px 0 4px 2px}
+  .fdock .maptile{display:flex;align-items:center;width:100%;box-sizing:border-box;margin:0 0 3px 0;padding:3px 6px 3px 3px}
+  .fdock .maptile .gf-cb{display:none}
+  .fdock .mt-img{flex:none;width:32px;height:32px;margin-right:8px}
+  .fdock .maptile img{width:32px;height:32px}
+  .fdock .mt-img .sp-dot{display:none}
+  .fdock .maptile .mt-name{flex:1 1 0;min-width:0;margin:0;font-size:12px}
+  .fdock .mt-stats{flex:none;display:flex;align-items:baseline}
+  .fdock .mt-row{display:flex;margin-left:10px;font-size:11px}
+  .fdock .mt-lab{display:none}
+  .fdock .maptile.sel{background-color:rgba(var(--accent-rgb),.22)}
+  .fdock .mappicker.noimg .mt-img{display:none}
+  .fdock .mappicker.noimg .maptile{width:100%;min-width:0;padding:5px 8px}
+  .fdock .map-legend{display:none}
   /* the Карты tab keeps the maps and the respawns only; after the rules above on purpose (the later rule wins in the game's engine) */
   .f-mapsonly .rangepair,.f-mapsonly .session-filter-box,.f-mapsonly .chipgrid,.f-mapsonly .tank-group,.f-mapsonly .f-div-a{display:none}
   /* feedback (2026-09, "про дизайнерскую часть"): the filter card was
@@ -3484,7 +3502,7 @@ var MT_DEFS=[
 ];
 // one row: the label, the value (already html, "—" in the edit mode where the tile has none)
 function mtRow(lab,valHtml,eye){
-  return '<div class="mt-row">'+(eye?'<span class="mt-row-l">'+eye+lab+'</span>':lab)+valHtml+'</div>';
+  return '<div class="mt-row">'+(eye?'<span class="mt-row-l">'+eye+lab+'</span>':'<span class="mt-lab">'+lab+'</span>')+valHtml+'</div>';
 }
 // the rows under the tile name, in the user's order. v = ccView("maptiles"); c = battles on the map under the filters; ms =
 // mapStats()[map] (absent when c is 0); key = the map (the drag group of the tile in the edit mode). Without stats only the
@@ -3561,6 +3579,8 @@ function mapTilesChanged(){
   });
   var lg=document.getElementById("map-legend");
   if(lg)lg.style.display=dotOn?"":"none";
+  var mh=document.getElementById("maps-hint");
+  if(mh)mh.textContent=mapsHintText();
 }
 // the tooltip text of one map tile (raw: esc() it for an attribute string)
 function mtTip(nm,c,ms){
@@ -3571,12 +3591,18 @@ function mtTip(nm,c,ms){
   }
   return tip;
 }
+// the numbers of a row in the dock's compact map list, named in the order the rows are shown
+function mapsHintText(){
+  var names={n:"боёв",wr:"% побед",wn8:"WN8",dmg:"урон"},out=[];
+  try{ccView("maptiles").ids.forEach(function(id){if(names[id])out.push(names[id]);});}catch(e){}
+  return out.join(" · ");
+}
 function mapTiles(maps,mapNames,selected,counts){
   counts=counts||{};
   var urlFn=MAP_ART_MODE?loadingArtURL:minimapURL;
   var stats=mapStats();
   var v=ccView("maptiles"),dotOn=mtDotOn(v);
-  return '<div class="mappicker'+(MAP_ART_MODE?' art':'')+(MAP_NO_IMG?' noimg':'')+'" id="f-maps-picker">'+maps.map(function(m){
+  return '<div class="maps-hint" id="maps-hint">'+esc(mapsHintText())+'</div><div class="mappicker'+(MAP_ART_MODE?' art':'')+(MAP_NO_IMG?' noimg':'')+'" id="f-maps-picker">'+maps.map(function(m){
     var sel=selected.indexOf(m)>=0;
     var c=counts[m]||0, ms=stats[m];
     var nm=mapNames[m]||m;
