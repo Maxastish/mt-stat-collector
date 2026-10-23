@@ -243,7 +243,7 @@
     else{
       body='<div><b>'+fesc(rec.camp)+'</b>'+(rec.q.nm?' <span class="muted">· '+fesc(rec.q.nm)+'</span>':'')+'</div>'+
         '<div class="muted" style="margin:2px 0 4px">'+rec.text.map(fesc).join("; ")+(rec.limit?' · '+fesc(rec.limit):'')+'</div>'+
-        rowLine(rec.best.name,rec.best.p!=null?'<b>'+Math.round(rec.best.p*100)+'%</b> <span class="muted">боёв подходят</span>':'','на танке '+rec.best.n+' '+bw(rec.best.n)+(rec.exp?' · выполнение ожидаемо за '+fesc(rec.exp):''));
+        rowLine(rec.best.name,rec.best.p!=null?'<b style="margin-right:5px">'+Math.round(rec.best.p*100)+'%</b><span class="muted">боёв подходят</span>':'','на танке '+rec.best.n+' '+bw(rec.best.n)+(rec.exp?' · выполнение ожидаемо за '+fesc(rec.exp):''));
     }
     body+='<div style="margin-top:6px"><button type="button" class="btn ghost" data-home-go="lbz" style="width:auto;padding:3px 10px;font-size:11px">Все задания</button></div>';
     return tileBox("ЛБЗ: что делать","Задание, которое быстрее всего закрыть, и танк для него",body);

@@ -11298,7 +11298,7 @@ function openPlayer(aid,fromHistory){
     else{
       body='<div><b>'+fesc(rec.camp)+'</b>'+(rec.q.nm?' <span class="muted">· '+fesc(rec.q.nm)+'</span>':'')+'</div>'+
         '<div class="muted" style="margin:2px 0 4px">'+rec.text.map(fesc).join("; ")+(rec.limit?' · '+fesc(rec.limit):'')+'</div>'+
-        rowLine(rec.best.name,rec.best.p!=null?'<b>'+Math.round(rec.best.p*100)+'%</b> <span class="muted">боёв подходят</span>':'','на танке '+rec.best.n+' '+bw(rec.best.n)+(rec.exp?' · выполнение ожидаемо за '+fesc(rec.exp):''));
+        rowLine(rec.best.name,rec.best.p!=null?'<b style="margin-right:5px">'+Math.round(rec.best.p*100)+'%</b><span class="muted">боёв подходят</span>':'','на танке '+rec.best.n+' '+bw(rec.best.n)+(rec.exp?' · выполнение ожидаемо за '+fesc(rec.exp):''));
     }
     body+='<div style="margin-top:6px"><button type="button" class="btn ghost" data-home-go="lbz" style="width:auto;padding:3px 10px;font-size:11px">Все задания</button></div>';
     return tileBox("ЛБЗ: что делать","Задание, которое быстрее всего закрыть, и танк для него",body);
@@ -13419,7 +13419,7 @@ function openPlayer(aid,fromHistory){
     // team flank vs result
     var tf=teamFlankResult(withF);
     var trows=tf.map(function(g){
-      var nm=g.lane<0?"поровну или неясно":("больше всего танков на "+(g.lane===0?"левом фланге":g.lane===1?"в центре":"правом фланге"));
+      var nm=g.lane<0?"поровну или неясно":("больше всего танков "+(g.lane===0?"на левом фланге":g.lane===1?"в центре":"на правом фланге"));
       var wr=g.n?100*g.w/g.n:null,wl=wilson(g.w,g.n);
       return row([E(nm)+tag(g.n),String(g.n),String(g.w),g.n?('<span style="color:'+(typeof wrColor==="function"?wrColor(wr):fg())+'">'+Math.round(wr)+'%</span>'+(wl?' <span class="muted">('+Math.round(100*wl[0])+'-'+Math.round(100*wl[1])+'%)</span>':'')):"—"],dimStyle(g.n));
     });

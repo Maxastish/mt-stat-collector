@@ -741,7 +741,7 @@
     // team flank vs result
     var tf=teamFlankResult(withF);
     var trows=tf.map(function(g){
-      var nm=g.lane<0?"поровну или неясно":("больше всего танков на "+(g.lane===0?"левом фланге":g.lane===1?"в центре":"правом фланге"));
+      var nm=g.lane<0?"поровну или неясно":("больше всего танков "+(g.lane===0?"на левом фланге":g.lane===1?"в центре":"на правом фланге"));
       var wr=g.n?100*g.w/g.n:null,wl=wilson(g.w,g.n);
       return row([E(nm)+tag(g.n),String(g.n),String(g.w),g.n?('<span style="color:'+(typeof wrColor==="function"?wrColor(wr):fg())+'">'+Math.round(wr)+'%</span>'+(wl?' <span class="muted">('+Math.round(100*wl[0])+'-'+Math.round(100*wl[1])+'%)</span>':'')):"—"],dimStyle(g.n));
     });
