@@ -5199,19 +5199,34 @@ function tocBuild(){
   tocLayout();
   tocMark();
 }
+// In the game a fixed box that sits INSIDE the scrolling page moves with the page (the engine shifts it by -scrollTop); the old way put it back
+// with a transform on a timer, and the boxes jerked (2026-10-23). A box that lives directly in <body>, outside #sc-dash, stays where it
+// is put, so the contents list and the filter dock are moved there once and need no correction at all.
+function gfHoist(el){
+  try{if(window.GF&&el&&el.parentNode!==document.body){document.body.appendChild(el);el.style.transform="";}}catch(e){}
+}
+// top edge of a side box: right under the top bar as it is now; the bottom limit: the end of the page area (96 % of the view in the game)
+function sideBoxTop(){
+  var tb=document.getElementById("topbar");
+  // the bar's HEIGHT (not its current position: while the page scrolls the bar is shifted for a moment before it is pinned back)
+  if(window.GF&&tb)return Math.round((window.innerHeight||0)*0.03+tb.getBoundingClientRect().height+14);
+  return (window.GF?Math.round((window.innerHeight||0)*0.03):0)+tocBarHeight()+14;
+}
+function sideBoxMaxH(top){
+  var bottom=window.GF?Math.round((window.innerHeight||800)*0.96)-8:(window.innerHeight||800)-40;
+  return Math.max(160,bottom-top);
+}
 function tocLayout(){
   var box=document.getElementById("toc"),main=document.getElementById("main");
   if(!box||!main||!TOC_ITEMS.length)return;
   var r=main.getBoundingClientRect(),room=(window.innerWidth||0)-r.right;
   if(room<190){box.style.display="none";return;}   // no room at the right of the column
   box.style.display="block";
+  gfHoist(box);
   box.style.left=Math.round(r.right+14)+"px";
-  var vh5=window.GF?Math.round((window.innerHeight||0)*0.03):0;
-  box.style.top=(vh5+tocBarHeight()+14)+"px";
-  var sb=scrollBox();
-  if(window.GF&&sb)box.style.transform="translateY("+(sb.scrollTop||0)+"px)";
-  var maxH=(window.innerHeight||800)-vh5-tocBarHeight()-60;
-  box.style.maxHeight=Math.max(120,maxH)+"px";box.style.overflow="hidden";
+  var topPx=sideBoxTop();
+  box.style.top=topPx+"px";
+  box.style.maxHeight=Math.max(120,sideBoxMaxH(topPx)-20)+"px";box.style.overflow="hidden";
 }
 function tocMark(){
   var box=document.getElementById("toc");
@@ -5247,8 +5262,10 @@ function tocSoon(){
     // the page was rebuilt under the list (a tab switch): the old cards are gone - build the list again
     var first=TOC_ITEMS.length?TOC_ITEMS[0].el:null,mn=document.getElementById("main");
     if(mn&&(!first||!mn.contains(first)))tocBuild();
-    tocMark();var sb=scrollBox();if(window.GF&&sb&&box&&box.style.display==="block")box.style.transform="translateY("+(sb.scrollTop||0)+"px)";
-    var fd=document.getElementById("fdock");if(fd&&fd.style.display==="block")fdockLayout();}catch(e){}},250);
+    tocMark();
+    // the bar can grow after the first layout (the rows of battle types): the side boxes follow its bottom edge
+    var fd=document.getElementById("fdock");if(fd&&fd.style.display==="block")fdockLayout();
+    if(box&&box.style.display==="block")tocLayout();}catch(e){}},250);
 })();
 // ---- the filter block docked at the left of the column when there is room (>= 270 px); otherwise it stays on top of the page
 function fdockRoom(){
@@ -5290,15 +5307,12 @@ function fdockLayout(){
   var r=main.getBoundingClientRect(),w=Math.max(250,Math.min(300,Math.round(r.left-22)));
   dock.style.width=w+"px";
   dock.style.left=Math.max(6,Math.round(r.left-w-12))+"px";
-  var vh5=window.GF?Math.round((window.innerHeight||0)*0.03):0;
-  var tbEl=document.getElementById("topbar");
-  dock.style.top=Math.round(tbEl?tbEl.getBoundingClientRect().bottom+14:(vh5+tocBarHeight()+14))+"px";   // under the bar as it is NOW (its height grows after the first layout)
-  var sb=scrollBox();
-  if(window.GF&&sb)dock.style.transform="translateY("+(sb.scrollTop||0)+"px)";
+  gfHoist(dock);
+  var topPx=sideBoxTop();
+  dock.style.top=topPx+"px";             // under the bar as it is NOW (its height grows after the first layout)
   // the filter block scrolls on its own, apart from the page (2026-10-22); the calendar pop-ups are moved to <body>
   // by openFloatingPopup, so the scroll box does not clip them
-  var avail=(window.innerHeight||800)-vh5-tocBarHeight()-40;
-  dock.style.maxHeight=Math.max(200,avail)+"px";dock.style.overflowY="auto";
+  dock.style.maxHeight=Math.max(200,sideBoxMaxH(topPx))+"px";dock.style.overflowY="auto";
 }
 window.addEventListener("resize",function(){setTimeout(function(){try{fdockSync();}catch(e){}},60);});
 function setTypeTab(t){
