@@ -347,9 +347,10 @@
   /* the groups of the filter block docked at the left: 2 columns (after .chipgrid on purpose: the later rule wins in the game's engine) */
   .fchipgrid{display:grid;grid-template-columns:repeat(1,1fr);gap:6px 0}
   .fdock .flabel,.fdock .chipgroup>label,.fdock .session-filter-label{display:none}
-  .fdock .res-row{margin-top:12px}
+  .fdock .res-row{margin-top:12px}   /* the result chips stand apart from the nations above them */
+  /* the hint laid over an empty input box in the game (gfPlaceholders) */
   .phw{position:relative;display:block;flex:1 1 0;min-width:0}
-  .phint{position:absolute;left:10px;top:0;bottom:0;display:none;align-items:center;font-size:12px;color:var(--muted);pointer-events:none;white-space:nowrap;overflow:hidden}   /* the result chips stand apart from the nations above them */
+  .phint{position:absolute;left:10px;top:0;height:24px;display:none;align-items:center;font-size:12px;color:var(--muted);pointer-events:none;white-space:nowrap;overflow:hidden}
   .fdock .rangepair{display:block}
   .fdock .rangefield{margin-bottom:6px}
   .fdock .session-filter-box{margin:0 0 6px 0}
@@ -5352,7 +5353,13 @@ function gfPlaceholders(){
       inp.__phHint=h;
       (function(inp2,h2){
         h2.onclick=function(){inp2.focus();};
-        function sync(){h2.style.display=(inp2.value===""&&document.activeElement!==inp2)?"flex":"none";}
+        function sync(){
+          var show=inp2.value===""&&document.activeElement!==inp2;
+          // laid over the box by its own offsets (the wrapper's height is not the box's height when the box has margins)
+          // (offsets are real px, PX() wants design px: divided by the game's scale)
+          if(show){var k=SK();h2.style.top=PX(inp2.offsetTop/k);h2.style.height=PX(inp2.offsetHeight/k);h2.style.left=PX((inp2.offsetLeft||0)/k+10);}
+          h2.style.display=show?"flex":"none";
+        }
         inp2.addEventListener("focus",function(){h2.style.display="none";});
         inp2.addEventListener("blur",sync);inp2.addEventListener("input",sync);
         inp2.__phSync=sync;
