@@ -11,6 +11,7 @@ a failure here is always harmless.
 """
 
 import os
+import time
 import re
 import struct
 import threading
@@ -111,6 +112,17 @@ def ensure_icons(dest_dir, game_dirs=()):
             ensure_minimap(dest_dir, list(game_dirs))
     except Exception:
         logs.exception("game_icons: minimap copies failed")
+    try:
+        if game_dirs:
+            ensure_tankicons(dest_dir, tank_icon_names(), list(game_dirs))
+    except Exception:
+        logs.exception("game_icons: tank icon copies failed")
+    try:
+        if game_dirs:
+            ensure_gunmodels(dest_dir, list(game_dirs))
+            ensure_markboxes(dest_dir, MARKBOX_NAMES, list(game_dirs))
+    except Exception:
+        logs.exception("game_icons: gun mark models failed")
     return present
 
 # ---------------------------------------------------------------------------
@@ -171,6 +183,20 @@ def _pkg_index(dirs):
         return idx
 
 
+def _tank_candidates(stem):
+    """The special vehicles of a mode (france-F18_Bat_Chatillon25t_hound_TLXXL, czech-Cz04_T50_51_Waf_Hound_3DSt, ...) have no
+    small picture of their own, or only a placeholder (..._NewOnBoarding): the base tank's one is the next best, so the key is
+    cut back one "_" part at a time (never below the first two parts)."""
+    if stem.endswith("_NewOnBoarding"):
+        stem = stem[:-len("_NewOnBoarding")]
+    parts = stem.split("_")
+    stems = []
+    for k in range(len(parts), 1, -1):
+        stems.append("_".join(parts[:k]))
+    return (["gui/maps/icons/vehicle/small/%s.png" % st for st in stems] +
+            ["gui/maps/icons/vehicle/contour/%s.png" % st for st in stems[:1]])
+
+
 def candidates(kind, rest, table=None):
     """vfs paths to try, best first, for ``gi/<kind>/<rest>``; [] if the request is not allowed.
     ``table`` (insignia only) is the style table of insignia_table(); without it only the plain
@@ -199,6 +225,8 @@ def candidates(kind, rest, table=None):
         return ["gui/maps/icons/map/battleLoading/%s.png" % st for st in stems]
     if kind == "marks":
         return ["gui/maps/icons/marksOnGun/180x180/%s.png" % stem, "gui/maps/icons/marksOnGun/95x85/%s.png" % stem]
+    if kind == "tank":         # <nation>-<tank key> (ussr-R04_T-34): the small profile picture of the garage lists, 124 x 31
+        return _tank_candidates(stem)
     return []
 
 
@@ -208,6 +236,10 @@ def read_icon(kind, rest, cache_root, dirs=None):
         return _read_insignia(rest, cache_root, dirs)
     if kind == "minimap":
         return _read_minimap(rest, cache_root, dirs)
+    if kind == "gunmodel":
+        return _read_gunmodel(rest, cache_root, dirs)
+    if kind == "markbox":
+        return _read_markbox(rest, cache_root, dirs)
     cands = candidates(kind, rest)
     if not cands:
         return None
@@ -674,6 +706,117 @@ def _read_insignia(rest, cache_root, dirs):
     return None
 
 
+def _read_markbox(rest, cache_root, dirs):
+    """PNG bytes of gi/markbox/<insignia name>.png: the same picture as gi/insignia/<name>.png, but fitted into the fixed canvas of the marks
+    tab (BOX_W x BOX_H, proportions kept); cached under ``cache_root/markbox/``."""
+    stem = rest.split("/")[-1]
+    stem = stem[:-4] if stem.lower().endswith(".png") else stem
+    if not _SAFE.match(stem):
+        return None
+    cache = os.path.join(cache_root, "markbox", stem + ".png")
+    try:
+        if os.path.isfile(cache) and os.path.getsize(cache) > 0:
+            with open(cache, "rb") as fh:
+                return fh.read()
+    except Exception:
+        pass
+    dirs = dirs if dirs is not None else game_dirs()
+    needs_table = bool(_STYLE_NAME.match(stem) or _TANK_NAME.match(stem))
+    table = insignia_table(dirs, cache_root) if needs_table else None
+    cands = _insignia_candidates(stem + ".png", table)
+    idx = _pkg_index(dirs)
+    import zipfile
+    for vfs in cands:
+        pkg = idx.get(vfs)
+        if not pkg:
+            continue
+        try:
+            zf = zipfile.ZipFile(pkg)
+            try:
+                raw = zf.read(vfs)
+            finally:
+                zf.close()
+            w, h, rgba = decode_dds(raw)
+            w, h, rgba = crop_alpha(w, h, rgba)
+            png = fit_canvas(w, h, rgba)
+        except Exception:
+            logs.exception("game_icons: markbox {0} could not be built", vfs)
+            continue
+        try:
+            folder = os.path.dirname(cache)
+            if not os.path.isdir(folder):
+                os.makedirs(folder)
+            with open(cache, "wb") as fh:
+                fh.write(png)
+        except Exception:
+            pass
+        return png
+    return None
+
+
+def ensure_markboxes(dest_dir, names, dirs=None):
+    """Plain-browser report: write ``<dest_dir>/markbox_<name>.png`` for the given insignia names; returns the names written."""
+    done = []
+    try:
+        if not os.path.isdir(dest_dir):
+            os.makedirs(dest_dir)
+    except Exception:
+        return done
+    cache_root = os.path.join(dest_dir, "_cache")
+    for name in sorted(set(names)):
+        out = os.path.join(dest_dir, "markbox_%s.png" % name)
+        try:
+            if os.path.isfile(out) and os.path.getsize(out) > 0:
+                done.append(name)
+                continue
+            data = _read_markbox(name, cache_root, dirs)
+            if data:
+                with open(out, "wb") as fh:
+                    fh.write(data)
+                done.append(name)
+        except Exception:
+            logs.exception("game_icons: markbox {0} not written", name)
+    return done
+
+
+def tank_icon_names(index=None):
+    """``<nation>-<tank key>`` of every tank in the saved battles ("ussr:R04_T-34" -> "ussr-R04_T-34")."""
+    if index is None:
+        from statcollector import storage
+        index = storage.read_index()
+    names = set()
+    for e in index or []:
+        t = (e.get("tank") or "") if isinstance(e, dict) else ""
+        if ":" in t:
+            names.add(t.replace(":", "-", 1))
+    return sorted(names)
+
+
+def ensure_tankicons(dest_dir, names, dirs=None):
+    """Plain-browser report: ``<dest_dir>/tank_<name>.png`` for every tank the client has a small picture of."""
+    done = []
+    try:
+        if not os.path.isdir(dest_dir):
+            os.makedirs(dest_dir)
+    except Exception:
+        return done
+    cache_root = os.path.join(dest_dir, "_cache")
+    for name in sorted(set(names)):
+        out = os.path.join(dest_dir, "tank_%s.png" % name)
+        try:
+            if os.path.isfile(out) and os.path.getsize(out) > 0:
+                done.append(name)
+                continue
+            data = read_icon("tank", name + ".png", cache_root, dirs)
+            if data:
+                with open(out, "wb") as fh:
+                    fh.write(data)
+                done.append(name)
+        except Exception:
+            logs.exception("game_icons: tank icon {0} not written", name)
+    return done
+
+
 def insignia_names_in_use(dirs, index=None):
     """Insignia request names (``s<styleId>_<n>`` / ``t_<tank>_<n>``) the saved battles can need: the recorded style of
     every battle, and every tank that has a style locked to it (the dashboard's fallback for battles without a
@@ -861,4 +1004,355 @@ def ensure_minimap(dest_dir, dirs=None):
             done.append(name)
         except Exception:
             logs.exception("game_icons: minimap icon {0} not written", name)
+    return done
+
+
+# ---------------------------------------------------------------------------
+# gun-mark models ("gunmodel"), gi/gunmodel/<tank>.png
+#
+# A few tanks (Feuerbär, Wilk ...) have no flat picture of their gun marks: the three marks are three small 3D meshes on the barrel
+# (a bear head / a wolf head), lit in the tank's own colour. They are cut out of the client the same way as the other icons: the
+# effect sequence ``particles/Tank/customization/<tank>/*_gun_3.seq`` names the gun model, ``<model>.visual_processed`` the texture and
+# the tint colour of every mark, ``<model>.primitives_processed`` the triangles. The three marks are drawn from the side (the barrel
+# runs left to right) by a small pure-python rasteriser, the black of the glow texture becomes transparent (the game blends it
+# additively), and the PNG is cached like every other icon. Nothing of it is shipped with the mod.
+# ---------------------------------------------------------------------------
+
+# the tanks of the marks tab whose marks are a flat picture of the client (insignia names, 3 marks): shown fitted into the fixed canvas
+MARKBOX_NAMES = ("t_GB88_T95_Chieftain_turret_3", "t_F68_AMX_Chasseur_de_char_46_02_3")
+GUN_MARK_TANKS = {
+    "G189_E100_02": "particles/Tank/customization/G189_E100_02/G189_gun_3.seq",
+    "Pl34_CS_63_02": "particles/Tank/customization/Pl34_CS_63_02/Pl34_gun_3.seq",
+}
+_MODEL_PATH = re.compile(r"particles/[A-Za-z0-9_/\-]+\.model")
+_PARTICLES_PKG = "particles.pkg"
+_GUN_SCALE = 700.0          # pixels per metre of the model
+
+
+class _Yield(object):
+    """Pure-python picture work on a background thread starves the game's own thread (the python 2 GIL: a 70 s freeze of the whole client
+    was seen when four pictures were drawn at once). ``tick()`` is cheap; every few milliseconds of work it sleeps a moment, which hands the
+    GIL to the game."""
+
+    def __init__(self, every=0.004, nap=0.006):
+        self.every, self.nap, self.t = every, nap, time.time()
+
+    def tick(self):
+        now = time.time()
+        if now - self.t > self.every:
+            time.sleep(self.nap)
+            self.t = time.time()
+
+BOX_W, BOX_H = 660, 220       # the picture canvas of the marks tab (3 : 1): every mark picture is fitted into it, so a page that
+                              # stretches it to a fixed box (the game's engine ignores object-fit) can not distort it
+
+
+def _read_particles(vfs_paths, dirs):
+    """{vfs path: bytes} of files of particles.pkg (a plain zip read, safe on the server's thread); missing ones are absent."""
+    import zipfile
+    out = {}
+    for root in dirs:
+        path = os.path.join(root, "res", "packages", _PARTICLES_PKG)
+        if not os.path.isfile(path):
+            continue
+        try:
+            zf = zipfile.ZipFile(path)
+            try:
+                for p in vfs_paths:
+                    if p in out:
+                        continue
+                    try:
+                        out[p] = zf.read(p)
+                    except KeyError:
+                        pass
+            finally:
+                zf.close()
+        except Exception:
+            logs.exception("game_icons: {0} not readable", path)
+    return out
+
+
+def _prim_sections(raw):
+    """{section name: (offset, length)} of a BigWorld .primitives_processed file."""
+    tl = struct.unpack_from("<I", raw, len(raw) - 4)[0]
+    table = raw[len(raw) - 4 - tl:len(raw) - 4]
+    pos, off, secs = 0, 4, {}
+    while pos < len(table):
+        ln = struct.unpack_from("<I", table, pos)[0]
+        pos += 4 + 16
+        nl = struct.unpack_from("<I", table, pos)[0]
+        pos += 4
+        name = table[pos:pos + nl].decode("ascii", "replace")
+        pos = (pos + nl + 3) & ~3
+        secs[name] = (off, ln)
+        off += (ln + 3) & ~3
+    return secs
+
+
+def parse_primitives(raw):
+    """([(startIndex, primitives, startVertex, vertices)], [vertex index, ...], [(x, y, z, u, v), ...]) of a model file."""
+    secs = _prim_sections(raw)
+    iname = [n for n in secs if n.endswith("indices")][0]
+    vname = [n for n in secs if n.endswith("vertices")][0]
+    io, _il = secs[iname]
+    vo, vl = secs[vname]
+    n, g = struct.unpack_from("<II", raw, io + 64)
+    big = raw[io:io + 64].split(b"\0")[0] == b"list32"
+    isz = 4 if big else 2
+    idx = list(struct.unpack_from("<%d%s" % (n, "I" if big else "H"), raw, io + 72))
+    groups = [struct.unpack_from("<IIII", raw, io + 72 + n * isz + 16 * k) for k in range(g)]
+    if raw[vo:vo + 4] == b"BPVT":              # the newer container: two format names (64 bytes each) before the count
+        vn = struct.unpack_from("<I", raw, vo + 132)[0]
+        data = vo + 136
+    else:
+        vn = struct.unpack_from("<I", raw, vo + 64)[0]
+        data = vo + 68
+    stride = (vl - (data - vo)) // vn
+    verts = [struct.unpack_from("<fff", raw, data + stride * k) + struct.unpack_from("<ff", raw, data + stride * k + 16) for k in range(vn)]
+    return groups, idx, verts
+
+
+def _kids_of(node, name):
+    return [(n, c) for n, c in node[1] if n == name]
+
+
+def _material_of(group_node):
+    """(diffuse map path, tint [r, g, b, a]) of one primitiveGroup of a .visual_processed."""
+    tex, tint = None, [1.0, 1.0, 1.0, 1.0]
+    for _n, mat in _kids_of(group_node, "material"):
+        for pname, prop in mat[1]:
+            if pname != "property":
+                continue
+            key = prop[0]
+            if not isinstance(key, type(u"")):         # a hashed (binary) property name
+                continue
+            for kind, val in prop[1]:
+                if key == u"diffuseMap" and kind == "Texture":
+                    tex = val[0]
+                elif key == u"TintlColor" and kind == "Vector4":
+                    try:
+                        tint = [float(x) for x in val[0]][:4]
+                    except Exception:
+                        pass
+    return tex, tint
+
+
+def _byte(c):
+    return ord(c) if isinstance(c, str) else c
+
+
+def fit_canvas(width, height, rgba, cw=None, ch=None, pad=6):
+    """PNG bytes: the picture scaled (bilinear) to fit a cw x ch canvas, centred, transparent around; the proportions are kept."""
+    cw, ch = cw or BOX_W, ch or BOX_H
+    rgba = bytes(rgba)
+    k = min((cw - 2 * pad) / float(width), (ch - 2 * pad) / float(height))
+    nw, nh = max(1, int(width * k)), max(1, int(height * k))
+    ox, oy = (cw - nw) // 2, (ch - nh) // 2
+    out = bytearray(cw * ch * 4)
+    px = bytearray(rgba)
+    yl = _Yield()
+    for y in range(nh):
+        yl.tick()
+        sy = min(height - 1.001, y / k) if k else 0
+        y0 = int(sy)
+        fy = sy - y0
+        for x in range(nw):
+            sx = min(width - 1.001, x / k)
+            x0 = int(sx)
+            fx = sx - x0
+            o = ((oy + y) * cw + ox + x) * 4
+            acc = [0.0, 0.0, 0.0, 0.0]
+            for dy, wy in ((0, 1 - fy), (1, fy)):
+                for dx, wx in ((0, 1 - fx), (1, fx)):
+                    q = ((y0 + dy) * width + x0 + dx) * 4
+                    wgt = wy * wx
+                    a_ = px[q + 3]
+                    acc[3] += a_ * wgt
+                    acc[0] += px[q] * a_ * wgt          # premultiplied, so a transparent neighbour does not darken the edge
+                    acc[1] += px[q + 1] * a_ * wgt
+                    acc[2] += px[q + 2] * a_ * wgt
+            if acc[3] > 0.5:
+                out[o] = int(min(255, acc[0] / acc[3]))
+                out[o + 1] = int(min(255, acc[1] / acc[3]))
+                out[o + 2] = int(min(255, acc[2] / acc[3]))
+                out[o + 3] = int(min(255, acc[3]))
+    return encode_png(cw, ch, bytes(out))
+
+
+def render_gun_marks(tank, dirs=None):
+    """PNG bytes of the three gun marks of ``tank`` (a key of GUN_MARK_TANKS) drawn from the client's model, or None."""
+    seq_path = GUN_MARK_TANKS.get(tank)
+    if not seq_path:
+        return None
+    dirs = dirs if dirs is not None else game_dirs()
+    first = _read_particles([seq_path], dirs)
+    if seq_path not in first:
+        return None
+    m = _MODEL_PATH.search(first[seq_path].decode("latin-1"))
+    if not m:
+        return None
+    base = m.group(0)[:-len(".model")]
+    files = _read_particles([base + ".visual_processed", base + ".primitives_processed"], dirs)
+    vis, prim = files.get(base + ".visual_processed"), files.get(base + ".primitives_processed")
+    if not vis or not prim:
+        return None
+    root = parse_packed_xml(vis)
+    rset = _kids_of(root, "renderSet")
+    geom = _kids_of(rset[0][1], "geometry") if rset else []
+    mats = [_material_of(pg[1]) for pg in _kids_of(geom[0][1], "primitiveGroup")] if geom else []
+    groups, idx, verts = parse_primitives(prim)
+    textures = {}
+    for path, raw in _read_particles(sorted(set(t for t, _c in mats if t)), dirs).items():
+        textures[path] = decode_dds(raw)
+    ys = [v[1] for v in verts]
+    zs = [v[2] for v in verts]
+    pad = 0.02
+    z0, y1 = min(zs) - pad, max(ys) + pad
+    W = int((max(zs) + pad - z0) * _GUN_SCALE) + 1
+    H = int((y1 - (min(ys) - pad)) * _GUN_SCALE) + 1
+    if W <= 0 or H <= 0 or W > 1200 or H > 600:
+        return None
+    # smooth vertex normals (the area weighted mean of the faces around a vertex), for a simple light on the relief
+    nrm = [[0.0, 0.0, 0.0] for _v in verts]
+    yl = _Yield()
+    for gi0, (si0, npr0, _sv0, _nv0) in enumerate(groups):
+        for t0 in range(npr0):
+            yl.tick()
+            ia, ib, ic = idx[si0 + 3 * t0], idx[si0 + 3 * t0 + 1], idx[si0 + 3 * t0 + 2]
+            va, vb, vc = verts[ia], verts[ib], verts[ic]
+            e1 = (vb[0] - va[0], vb[1] - va[1], vb[2] - va[2])
+            e2 = (vc[0] - va[0], vc[1] - va[1], vc[2] - va[2])
+            fx, fy, fz = e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]
+            for k0 in (ia, ib, ic):
+                nrm[k0][0] += fx
+                nrm[k0][1] += fy
+                nrm[k0][2] += fz
+    for n0 in nrm:
+        ln = (n0[0] * n0[0] + n0[1] * n0[1] + n0[2] * n0[2]) ** 0.5 or 1.0
+        n0[0] /= ln
+        n0[1] /= ln
+        n0[2] /= ln
+    colour = [None] * (W * H)              # (r, g, b, tint, light) of the nearest triangle
+    depth = [1e9] * (W * H)
+    for gi, (si, npr, _sv, _nv) in enumerate(groups):
+        tex, tint = mats[gi] if gi < len(mats) else (None, [1.0, 1.0, 1.0, 1.0])
+        tw, th, trgba = textures.get(tex, (0, 0, b""))
+        for t in range(npr):
+            pts = []
+            tri = (idx[si + 3 * t], idx[si + 3 * t + 1], idx[si + 3 * t + 2])
+            for k in tri:
+                v = verts[k]
+                pts.append(((v[2] - z0) * _GUN_SCALE, (y1 - v[1]) * _GUN_SCALE, v[0], v[3], v[4]))
+            (ax, ay, ad, au, av), (bx, by, bd, bu, bv), (cx, cy, cd, cu, cv) = pts
+            na, nb, nc = nrm[tri[0]], nrm[tri[1]], nrm[tri[2]]
+            den = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy)
+            if abs(den) < 1e-9:
+                continue
+            for y in range(max(0, int(min(ay, by, cy))), min(H - 1, int(max(ay, by, cy)) + 1) + 1):
+                yl.tick()
+                for x in range(max(0, int(min(ax, bx, cx))), min(W - 1, int(max(ax, bx, cx)) + 1) + 1):
+                    l1 = ((by - cy) * (x - cx) + (cx - bx) * (y - cy)) / den
+                    l2 = ((cy - ay) * (x - cx) + (ax - cx) * (y - cy)) / den
+                    l3 = 1.0 - l1 - l2
+                    if l1 < -0.001 or l2 < -0.001 or l3 < -0.001:
+                        continue
+                    d = l1 * ad + l2 * bd + l3 * cd
+                    p = y * W + x
+                    if d >= depth[p]:
+                        continue
+                    if tw:
+                        u = (l1 * au + l2 * bu + l3 * cu) % 1.0
+                        v = (l1 * av + l2 * bv + l3 * cv) % 1.0
+                        o = (int(v * (th - 1)) * tw + int(u * (tw - 1))) * 4
+                        r, gg, b, a = [_byte(c) for c in trgba[o:o + 4]]
+                    else:
+                        r = gg = b = a = 255
+                    depth[p] = d
+                    # light: from above, left and the viewer (the view runs along +x, the nearer side has the smaller x)
+                    nx = l1 * na[0] + l2 * nb[0] + l3 * nc[0]
+                    ny = l1 * na[1] + l2 * nb[1] + l3 * nc[1]
+                    nz = l1 * na[2] + l2 * nb[2] + l3 * nc[2]
+                    nl_ = (nx * nx + ny * ny + nz * nz) ** 0.5 or 1.0
+                    lam = max(0.0, (-0.62 * nx + 0.62 * ny - 0.48 * nz) / nl_)
+                    colour[p] = (r * tint[0] * a / 255.0, gg * tint[1] * a / 255.0, b * tint[2] * a / 255.0, tint, lam)
+    out = bytearray(W * H * 4)
+    for p in range(W * H):
+        if p % 4096 == 0:
+            yl.tick()
+        c = colour[p]
+        if c is None:
+            continue
+        r, gg, b, tint, lam = c
+        o = p * 4
+        # the body of the mark is lit (a dim metal in the tint colour, brighter where the surface faces the light); the glow texture
+        # is added over it the way the game blends it additively
+        body = 0.16 + 0.55 * lam
+        glow = 1.05 + 0.6 * lam
+        out[o] = int(min(255, tint[0] * 255 * body + r * glow))
+        out[o + 1] = int(min(255, tint[1] * 255 * body + gg * glow))
+        out[o + 2] = int(min(255, tint[2] * 255 * body + b * glow))
+        out[o + 3] = 255
+    cw, ch, crgba = crop_alpha(W, H, bytes(out))
+    return fit_canvas(cw, ch, crgba)
+
+
+def _read_gunmodel(rest, cache_root, dirs):
+    """PNG bytes of gi/gunmodel/<tank>.png, or None; rendered once, then served from ``cache_root/gunmodel/<tank>.png``."""
+    stem = rest.split("/")[-1]
+    tank = stem[:-4] if stem.lower().endswith(".png") else stem
+    if tank not in GUN_MARK_TANKS:
+        return None
+    cache = os.path.join(cache_root, "gunmodel2", tank + ".png")      # (gunmodel2: the first version drew 400 x 80 pictures)
+    try:
+        if os.path.isfile(cache) and os.path.getsize(cache) > 0:
+            with open(cache, "rb") as fh:
+                return fh.read()
+    except Exception:
+        pass
+    try:
+        png = render_gun_marks(tank, dirs if dirs is not None else game_dirs())
+    except Exception:
+        logs.exception("game_icons: gun marks of {0} not rendered", tank)
+        return None
+    if not png:
+        return None
+    try:
+        folder = os.path.dirname(cache)
+        if not os.path.isdir(folder):
+            os.makedirs(folder)
+        with open(cache, "wb") as fh:
+            fh.write(png)
+    except Exception:
+        pass
+    return png
+
+
+def ensure_gunmodels(dest_dir, dirs=None):
+    """Plain-browser report: write ``<dest_dir>/gunmodel_<tank>.png`` for every tank of GUN_MARK_TANKS; returns the tanks written."""
+    done = []
+    try:
+        if not os.path.isdir(dest_dir):
+            os.makedirs(dest_dir)
+    except Exception:
+        return done
+    cache_root = os.path.join(dest_dir, "_cache")
+    for tank in sorted(GUN_MARK_TANKS):
+        out = os.path.join(dest_dir, "gunmodel2_%s.png" % tank)
+        try:
+            old = os.path.join(dest_dir, "gunmodel_%s.png" % tank)
+            if os.path.isfile(old):
+                os.remove(old)
+        except Exception:
+            pass
+        try:
+            if os.path.isfile(out) and os.path.getsize(out) > 0:
+                done.append(tank)
+                continue
+            data = _read_gunmodel(tank, cache_root, dirs)
+            if data:
+                with open(out, "wb") as fh:
+                    fh.write(data)
+                done.append(tank)
+        except Exception:
+            logs.exception("game_icons: gun marks of {0} not written", tank)
     return done

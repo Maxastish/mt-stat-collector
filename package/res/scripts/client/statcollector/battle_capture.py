@@ -74,6 +74,12 @@ def install():
 def remove():
     global _tick_gen
     _tick_gen += 1
+    _unhook_observed()
+    try:
+        from statcollector import capture_extras
+        capture_extras.stop()
+    except Exception:
+        pass
     try:
         from PlayerEvents import g_playerEvents
         g_playerEvents.onAvatarReady -= _on_avatar_ready
@@ -112,6 +118,7 @@ def _new_capture():
                                       # lethal or not); see _on_show_shooter_tracer below for
                                       # why this is scoped to my own vehicle only, not everyone's.
         "deathAt": None,
+        "observedBy": [],           # [[t_on, t_off], ...] intervals in which the ENEMY sees MY vehicle (FE5); t_off None = open
         "markBefore": None,         # {"marks","pct","avg","style","src","at"} of my tank when the battle loaded (mark_state.py)
         "myMaxHealth": None,
         "lastPos": {},              # vehicleID(str) -> [x, z], refreshed each tick
@@ -138,6 +145,12 @@ def _on_become_player():
                                or getattr(at, "geometry", None))
             cap["mapBounds"] = _bounding_box(at)
             cap["basePositions"] = _read_base_positions(at)
+        _unhook_observed()
+        try:
+            from statcollector import capture_extras
+            capture_extras.stop()      # the previous battle's controllers are gone: drop its subscriptions
+        except Exception:
+            pass
         uid = cap["arenaUniqueID"] or int(time.time())
         _current_uid = uid
         _captures[uid] = cap
@@ -230,6 +243,12 @@ def _on_avatar_ready():
             except Exception:
                 logs.exception("battle_capture: onVehicleKilled hook failed")
             BigWorld.callback(2.0, _make_tick(_tick_gen))
+            _hook_observed(cap)
+            try:
+                from statcollector import capture_extras
+                capture_extras.start(cap)
+            except Exception:
+                logs.exception("battle_capture: capture_extras.start")
         BigWorld.callback(3.0, _capture_spawn)
     except Exception:
         logs.exception("battle_capture: _on_avatar_ready")
@@ -335,8 +354,92 @@ def _on_period_change(*args):
         if getattr(BigWorld.player().arena, "period", None) == ARENA_PERIOD.AFTERBATTLE:
             global _tick_gen
             _tick_gen += 1
+            _obs_set(False)
+            _unhook_observed()
+            try:
+                from statcollector import capture_extras
+                capture_extras.stop()
+            except Exception:
+                pass
     except Exception:
         pass
+
+
+# ---------------------------------------------------------------------------
+# FE5: when the enemy sees MY vehicle (VEHICLE_VIEW_STATE.OBSERVED_BY_ENEMY, the "sixth sense" lamp's own signal).
+# Only my car: the client has no such state for allies. The event fires on change only, so the open interval is closed
+# by hand at my death and at the end of the battle.
+# ---------------------------------------------------------------------------
+
+_OBSERVED_BY_ENEMY = 4096      # gui.battle_control.battle_constants.VEHICLE_VIEW_STATE.OBSERVED_BY_ENEMY
+_obs_ctrl = None
+_obs_open = None
+
+
+def _hook_observed(cap, attempt=0):
+    global _obs_ctrl, _obs_open
+    try:
+        if _obs_ctrl is not None:
+            return
+        from helpers import dependency
+        from skeletons.gui.battle_session import IBattleSessionProvider
+        provider = dependency.instance(IBattleSessionProvider)
+        ctrl = getattr(getattr(provider, "shared", None), "vehicleState", None)
+        if ctrl is None:
+            if attempt < 5:
+                import BigWorld
+                BigWorld.callback(2.0, lambda: _hook_observed(cap, attempt + 1))
+            return
+        _obs_open = None
+        ctrl.onVehicleStateUpdated += _on_vehicle_state
+        _obs_ctrl = ctrl
+        logs.note("battle_capture: observed-by-enemy hook installed")
+        try:
+            import BigWorld
+            ent = BigWorld.entity(cap.get("playerVehicleID"))
+            if getattr(ent, "sixthSenseState", False):
+                _obs_set(True)   # already seen when the hook went in (the event only reports changes)
+        except Exception:
+            pass
+    except Exception:
+        logs.exception("battle_capture: _hook_observed")
+
+
+def _unhook_observed():
+    global _obs_ctrl, _obs_open
+    try:
+        if _obs_ctrl is not None:
+            _obs_ctrl.onVehicleStateUpdated -= _on_vehicle_state
+    except Exception:
+        pass
+    _obs_ctrl = None
+    _obs_open = None
+
+
+def _on_vehicle_state(state_id, value=None, *rest):
+    try:
+        if state_id == _OBSERVED_BY_ENEMY:
+            _obs_set(bool(value))
+    except Exception:
+        logs.exception("battle_capture: _on_vehicle_state")
+
+
+def _obs_set(on):
+    global _obs_open
+    try:
+        cap = latest()
+        if cap is None:
+            return
+        t = round(time.time() - _battle_start_mono, 1)
+        lst = cap.setdefault("observedBy", [])
+        if on and _obs_open is None:
+            _obs_open = [t, None]
+            lst.append(_obs_open)
+        elif not on and _obs_open is not None:
+            _obs_open[1] = t
+            _obs_open = None
+    except Exception:
+        logs.exception("battle_capture: _obs_set")
 
 
 # ---------------------------------------------------------------------------
@@ -375,6 +478,11 @@ def _sample(gen):
                                  round(hp, 3) if hp is not None else None])
         _refresh_roster(cap, player)
         _refresh_last_positions(cap)
+        try:
+            from statcollector import capture_extras
+            capture_extras.tick(cap, round(time.time() - _battle_start_mono, 1))
+        except Exception:
+            logs.exception("battle_capture: capture_extras.tick")
         if len(cap["route"]) < maxp:
             BigWorld.callback(dt, _make_tick(gen))
     except Exception:
@@ -412,7 +520,14 @@ def _refresh_last_positions(cap):
             vid = vid_str
         xz = _entity_xz_live(vid)
         if xz is None:
-            continue
+            # outside the client's draw distance there is no entity; the minimap still has the position (task BG5)
+            xz = _arena_xz(vid)
+            if xz is None:
+                continue
+            cap["arenaPosCount"] = cap.get("arenaPosCount", 0) + 1
+            if cap["arenaPosCount"] in (1, 10, 100):
+                logs.note("battle_capture: {0} positions from arena.positions so far (vid {1} -> {2})",
+                          cap["arenaPosCount"], vid_str, xz)
         lp[vid_str] = xz
         if vid_str == my_vid:
             continue  # already tracked via cap["route"]
@@ -463,6 +578,7 @@ def _on_vehicle_killed(victim_id, attacker_id, *rest):
         cap["kills"].append(rec)
         if rec["iDied"]:
             cap["deathAt"] = t
+            _obs_set(False)   # the event may not arrive after my death (the camera leaves my car): close the open interval
         logs.note("battle_capture: kill vid {0}<-{1} victimPos={2} attackerPos={3}"
                   " myVid={4!r} mine={5} iDied={6}",
                   victim_id, attacker_id, rec["victimPos"], rec["attackerPos"],
@@ -568,6 +684,28 @@ def _entity_xz_live(vid):
     except Exception:
         pass
     return None
+
+
+def _arena_xz(vid):
+    """The position the minimap shows for a vehicle that has no entity near us (ClientArena.positions, filled by the server
+    for what the whole team sees). None when the key is off, the vehicle is not in the dict or the value is unusable."""
+    try:
+        if not config.get("use_arena_positions", True):
+            return None
+        import BigWorld
+        arena = getattr(BigWorld.player(), "arena", None)
+        positions = getattr(arena, "positions", None)
+        if not positions:
+            return None
+        p = positions.get(vid)
+        if p is None:
+            return None
+        x, z = float(p[0]), float(p[2])
+        if x == 0.0 and z == 0.0:
+            return None
+        return [round(x, 1), round(z, 1)]
+    except Exception:
+        return None
 
 
 def _entity_xz(cap, vid):

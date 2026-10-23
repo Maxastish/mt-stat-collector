@@ -23,16 +23,28 @@ DEFAULTS = {
     "kttc_enabled": True,
     # ask GitHub once per start for a newer release and tell about it (update_check.py); the only request "home"
     "update_check": True,
+    # once per game start, shortly after the hangar is up, a 4:3 rectangle in the middle of the screen tells about a newer release
+    # (gameface_widget.open_notice; needs update_check and enable_gameface_widget)
+    "update_notice": True,
     "kttc_cache_ttl_hours": 6,
     "kttc_min_gap_seconds": 10,
     "expected_values_url": "https://static.modxvm.com/wn8-data-exp/json/wn8exp.json",
     "expected_values_refresh_days": 7,
     "auto_open_dashboard_on_hotkey": True,
     "snapshot_daily": True,
-    "keep_full_battles": 300,
+    # full battle records kept per account; 0 = all of them (default; they were cut at 300 before 0.3.132)
+    "keep_full_battles_limit": 0,
     "dump_first_result": True,
     "enable_battle_tracking": True,
     "route_sample_seconds": 1.0,
+    # positions of vehicles outside the draw distance from the minimap data (arena.positions); BG5, needs a live battle to confirm
+    "use_arena_positions": True,
+    # chat / minimap commands of the team (who ordered what and where) into stream.extras.cmds; needs a live battle to confirm
+    "capture_commands": True,
+    # one-shot hangar dump of the personal missions / Натиск ranks formats into data/debug/lbz_probe.json (a research tool)
+    "lbz_probe": True,
+    # the personal missions of the logged-in account into data/missions_<id>.json for the dashboard tab «ЛБЗ»
+    "missions_export": True,
     "route_max_points": 900,
     # own-shots-fired marker on the route map (battle_capture.py's "shots"
     # stream) - generous headroom above any realistic per-battle shot count
@@ -40,6 +52,14 @@ DEFAULTS = {
     # battle) so the cap is purely a safety net against a runaway capture,
     # not something a normal battle would ever actually hit.
     "shots_max_points": 200,
+    # extra per-battle capture (capture_extras.py) saved as stream.extras; every part has its own switch and a
+    # hard cap on stored points (about +10 KB gz per battle in total). Needs a live battle to confirm the client API names.
+    "capture_extras": True,
+    "capture_damage_events": True,    # damage dealt / received / blocked / assists / my hit results, with time
+    "capture_hp_series": True,        # HP of every vehicle whose entity exists, every 5 s (changes only)
+    "capture_shells": True,           # shell kinds, ammo at start / end, which shell each shot used
+    "capture_equipment": True,        # mounted consumables / optional devices and when consumables were used
+    "capture_ping_fps": True,         # ping and FPS aggregated per 5 s
     # rebuild index.html after every battle so an open dashboard tab shows it on
     # a plain F5. Off by default: that rebuild was the single heaviest thing the
     # mod did (whole-history JSON, seconds of CPU with the GIL contended) and it
@@ -53,7 +73,7 @@ DEFAULTS = {
     # summary (xp/credits/result/mark) is saved instead, flagged "неполные данные"
     "save_early_exit_battles": True,
     "auto_backup": True,
-    "keep_backups": 14,
+    "keep_backups": 3,
     # off by default: this feature registers a resource-map entry with the
     # client (via the vendored openwg_gameface helper) and can trigger a
     # one-time game restart the first time it activates - not something an

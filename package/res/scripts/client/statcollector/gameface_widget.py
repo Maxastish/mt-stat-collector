@@ -26,6 +26,7 @@ _in_lobby = True
 _dash_url = None   # loopback address of the report folder, handed to the page as model.dashUrl
 _window = None      # the full-screen wulf Window that holds the view in "window" layer mode
 _dash_acc = None   # text dbid of the logged-in account, handed to the page as model.dashAcc (-> window.__SC_ACC)
+_view_mode = "dash"   # what the next / current view shows: "dash" (the dashboard) or "notice" (the new-version rectangle, FE2)
 
 try:
     from frameworks.wulf import ViewModel, ViewSettings, ViewFlags
@@ -182,12 +183,28 @@ def _on_gui_space_entered(space_id):
         _in_lobby = (space_id == GuiGlobalSpaceID.LOBBY)
     except Exception:
         logs.exception("gameface_widget: _on_gui_space_entered")
+        return
+    try:
+        if not _in_lobby and _is_open and _view_mode == "notice":
+            logs.note("gameface_widget: the GUI space changed away from the garage - closing the update notice")
+            close_widget()
+    except Exception:
+        logs.exception("gameface_widget: closing the notice on a space change")
 
 
 def _target_key():
     try:
         import Keys
         return getattr(Keys, config.get("gameface_widget_hotkey", "KEY_F10"), None)
+    except Exception:
+        return None
+
+
+def _dashboard_key():
+    try:
+        import Keys
+        from statcollector import ingame_dashboard
+        return getattr(Keys, ingame_dashboard.hotkey_name(), None)
     except Exception:
         return None
 
@@ -244,6 +261,61 @@ def open_widget():
         on_ready(_open_now)
     except Exception:
         logs.exception("gameface_widget: open_widget failed")
+
+
+def open_notice():
+    """FE2: the "new version" rectangle in the middle of the screen - the SAME Gameface view as the dashboard (same layoutID, so
+    res_map does not change); the page shows the notice instead of the dashboard when model.mode == "notice". Returns True when the
+    request was passed on. Hangar only; nothing happens while the view is already open (the F10 dashboard is up)."""
+    if _is_open or _accessor is None:
+        return False
+    if not _in_lobby:
+        logs.note("gameface_widget: update notice not opened - not in the garage")
+        return False
+    try:
+        on_ready = _openwg().on_ready
+        on_ready(_open_notice_now)
+        return True
+    except Exception:
+        logs.exception("gameface_widget: open_notice failed")
+        return False
+
+
+def _open_notice_now():
+    global _is_open, _view_mode
+    if _is_open or not _in_lobby:
+        return
+    try:
+        layout_id = _accessor() if _accessor is not None else None
+        if layout_id is None or layout_id < 0:
+            logs.warn("gameface_widget: update notice: no resourceID resolved for {0}", MOD_KEY)
+            return
+        from gui.shared import events, g_eventBus
+        from gui.shared.event_bus import EVENT_BUS_SCOPE
+        from gui.Scaleform.framework import ScopeTemplates
+        from gui.Scaleform.framework.managers.loaders import GuiImplViewLoadParams
+        _view_mode = "notice"
+        g_eventBus.handleEvent(
+            events.LoadGuiImplViewEvent(
+                GuiImplViewLoadParams(layout_id, StatCollectorView, ScopeTemplates.LOBBY_SUB_SCOPE)),
+            scope=EVENT_BUS_SCOPE.LOBBY)
+        _is_open = True
+        logs.note("gameface_widget: update notice opened (layoutID={0})", layout_id)
+    except Exception:
+        _view_mode = "dash"
+        logs.exception("gameface_widget: _open_notice_now failed")
+
+
+def _notice_update_clicked():
+    """"Обновить": the release page in the PC browser. The address comes from update_check, never from the page."""
+    try:
+        from statcollector import ingame_dashboard
+        from statcollector import update_check
+        url = update_check.status().get("url") or update_check.RELEASES_PAGE
+        ingame_dashboard.open_external(url)
+    except Exception:
+        logs.exception("gameface_widget: update notice: could not open the release page")
+    close_widget()
 
 
 def _open_now():
@@ -364,9 +436,10 @@ def close_widget():
 
 
 def _on_view_finalized():
-    global _is_open, _window
+    global _is_open, _window, _view_mode
     _is_open = False
     _window = None
+    _view_mode = "dash"
 
 
 def _notify(text, good=True):
@@ -385,6 +458,15 @@ def _fmt_int(n):
 
 
 _RESULT_LABELS = {"win": u"Победа", "lose": u"Поражение", "draw": u"Ничья"}
+
+
+def _populate_notice(view_model):
+    from statcollector import update_check
+    s = update_check.status()
+    with view_model.transaction() as m:
+        m.setMode(u"notice")
+        m.setNoticeTitle(u"Вышла новая версия {0}".format(s.get("latest") or u""))
+        m.setNoticeSub(u"у вас {0}".format(s.get("current") or u""))
 
 
 def _populate(view_model):
@@ -429,7 +511,7 @@ if _FRAMEWORK_AVAILABLE:
     class StatCollectorViewModel(ViewModel):
 
         def __init__(self):
-            super(StatCollectorViewModel, self).__init__(properties=14, commands=2)
+            super(StatCollectorViewModel, self).__init__(properties=17, commands=4)
 
         def getBattlesTotal(self):
             return self._getString(0)
@@ -515,6 +597,24 @@ if _FRAMEWORK_AVAILABLE:
         def setDashAcc(self, value):
             self._setString(13, value)
 
+        def getMode(self):
+            return self._getString(14)
+
+        def setMode(self, value):
+            self._setString(14, value)
+
+        def getNoticeTitle(self):
+            return self._getString(15)
+
+        def setNoticeTitle(self, value):
+            self._setString(15, value)
+
+        def getNoticeSub(self):
+            return self._getString(16)
+
+        def setNoticeSub(self, value):
+            self._setString(16, value)
+
         def _initialize(self, *args, **kwargs):
             super(StatCollectorViewModel, self)._initialize(*args, **kwargs)
             self._addStringProperty("battlesTotal", u"—")
@@ -531,9 +631,13 @@ if _FRAMEWORK_AVAILABLE:
             self._addStringProperty("lastWn8", u"—")
             self._addStringProperty("dashUrl", u"")
             self._addStringProperty("dashAcc", u"")
+            self._addStringProperty("mode", u"dash")
+            self._addStringProperty("noticeTitle", u"")
+            self._addStringProperty("noticeSub", u"")
             self.close = self._addCommand("close")
             self.log = self._addCommand("log")
             self.modal = self._addCommand("modal")
+            self.noticeUpdate = self._addCommand("noticeUpdate")
             try:
                 gf_mod_inject = _openwg().gf_mod_inject
                 gf_mod_inject(
@@ -561,6 +665,7 @@ if _FRAMEWORK_AVAILABLE:
                 self.viewModel.close += self._onClose
                 self.viewModel.log += self._onLog
                 self.viewModel.modal += self._onModal
+                self.viewModel.noticeUpdate += self._onNoticeUpdate
             except Exception:
                 logs.exception("gameface_widget: view _initialize")
             try:
@@ -580,6 +685,7 @@ if _FRAMEWORK_AVAILABLE:
                 self.viewModel.close -= self._onClose
                 self.viewModel.log -= self._onLog
                 self.viewModel.modal -= self._onModal
+                self.viewModel.noticeUpdate -= self._onNoticeUpdate
             except Exception:
                 pass
             _modal_state[0] = False
@@ -603,12 +709,19 @@ if _FRAMEWORK_AVAILABLE:
         def _onLoading(self, *args, **kwargs):
             super(StatCollectorView, self)._onLoading(*args, **kwargs)
             try:
-                _populate(self.viewModel)
+                if _view_mode == "notice":
+                    _populate_notice(self.viewModel)
+                else:
+                    _populate(self.viewModel)
             except Exception:
                 logs.exception("gameface_widget: _onLoading populate failed")
 
         def _onClose(self, *args, **kwargs):
             close_widget()
+
+        def _onNoticeUpdate(self, *args, **kwargs):
+            if _view_mode == "notice":
+                _notice_update_clicked()
 
         def _onLog(self, *args, **kwargs):
             # the page reports its own progress / errors here (window.model.log({msg}))
@@ -660,5 +773,9 @@ if _FRAMEWORK_AVAILABLE:
                     if _modal_state[0]:
                         return
                     close_widget()
+                elif _view_mode == "notice" and getattr(event, "key", None) == _dashboard_key():
+                    # F10 while the update notice is up closes it (in "gameface" dashboard mode toggle_widget() does that itself)
+                    if config.get("ingame_dashboard_mode", "app_window") != "gameface":
+                        close_widget()
             except Exception:
                 pass

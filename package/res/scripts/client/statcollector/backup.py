@@ -10,6 +10,7 @@ safe to swap data/ out from under a mod that might still be writing to it.
 """
 
 import os
+import re
 import threading
 import time
 import zipfile
@@ -30,6 +31,31 @@ def _backups_dir():
     if not os.path.isdir(d):
         os.makedirs(d)
     return d
+
+
+def game_version():
+    """The game's version as text ("1.45.0.0"), or None when the client does not say. Used in the backup's file name so the backups of an
+    older game version can be told from the current ones."""
+    for name in ("getShortClientVersion", "getClientVersion"):
+        try:
+            import helpers
+            v = getattr(helpers, name)()
+            m = re.search(r"\d+(?:\.\d+){1,4}", str(v))
+            if m:
+                return m.group(0)
+        except Exception:
+            pass
+    try:                       # the game's own version.xml: <version> v.1.46.0.0 #2300 </version>
+        with open(os.path.join(paths.game_dir(), "version.xml"), "rb") as fh:
+            m = re.search(r"<version>\s*v?\.?\s*(\d+(?:\.\d+){1,4})", fh.read(2000).decode("utf-8", "replace"))
+        if m:
+            return m.group(1)
+    except Exception:
+        pass
+    return None
+
+
+_NAME_RE = re.compile(r"^statcollector_backup_\d{8}_\d{6}(?:_v([0-9.]+))?\.zip$")
 
 
 def _marker_file():
@@ -83,7 +109,8 @@ def create_backup():
     data_dir = paths.data_dir()
     out_dir = _backups_dir()
     ts = time.strftime("%Y%m%d_%H%M%S")
-    out_path = os.path.join(out_dir, "statcollector_backup_{0}.zip".format(ts))
+    ver = game_version()
+    out_path = os.path.join(out_dir, "statcollector_backup_{0}{1}.zip".format(ts, "_v" + ver if ver else ""))
     tmp_path = out_path + ".tmp"
     out_dir_abs = os.path.abspath(out_dir)
     try:
@@ -106,7 +133,7 @@ def create_backup():
             os.remove(out_path)
         os.rename(tmp_path, out_path)
         logs.note("backup: wrote {0}", out_path)
-        _prune_old_backups(out_dir)
+        _prune_old_backups(out_dir, ver)
         return out_path
     except Exception:
         logs.exception("backup: create_backup failed")
@@ -118,14 +145,30 @@ def create_backup():
         return None
 
 
-def _prune_old_backups(out_dir):
-    keep = int(config.get("keep_backups", 14) or 14)
-    if keep <= 0:
-        return
+def prune_plan(names, cur_ver, keep):
+    """Which backup files to delete. The backups of the CURRENT game version: the newest ``keep`` stay. Of EVERY other version (1.45, 1.46 ...,
+    each on its own) only the single newest backup stays - so after a game update the last backup of each earlier version is kept for good.
+    Files with no version in the name (older mod builds) count as one group of their own. Without a known version all files count as current."""
+    files = sorted(n for n in names if _NAME_RE.match(n))
+    if cur_ver is None:
+        return files[:-keep] if keep > 0 else []
+    groups = {}
+    for n in files:
+        groups.setdefault(_NAME_RE.match(n).group(1), []).append(n)      # each list is oldest -> newest
+    drop = []
+    for ver, lst in groups.items():
+        if ver == cur_ver:
+            if keep > 0:
+                drop += lst[:-keep]
+        else:
+            drop += lst[:-1]
+    return sorted(drop)
+
+
+def _prune_old_backups(out_dir, cur_ver=None):
+    keep = int(config.get("keep_backups", 3) or 3)
     try:
-        files = sorted(f for f in os.listdir(out_dir)
-                        if f.startswith("statcollector_backup_") and f.endswith(".zip"))
-        for old in files[:-keep]:
+        for old in prune_plan(os.listdir(out_dir), cur_ver, keep):
             os.remove(os.path.join(out_dir, old))
     except Exception:
         logs.exception("backup: _prune_old_backups")

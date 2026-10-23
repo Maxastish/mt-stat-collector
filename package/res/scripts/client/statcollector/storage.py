@@ -230,6 +230,35 @@ def _comp7_fields(record):
     return c.get("ratingDelta"), c.get("rating")
 
 
+def _mission_fields(record):
+    """The per-battle numbers the personal missions (ЛБЗ) count and the index did not carry: spotted, assist by radio / by tracks,
+    hits, penetrations, and my place in my team by experience / by damage (1 = the best; ties share the better place).
+    ``mf`` = 1 marks "looked" (an entry without the numbers - a summary-only battle - is not read again)."""
+    out = {"mf": 1}
+    try:
+        p = record.get("personal") or {}
+        for key, name in (("spot", "spotted"), ("rad", "assistRadio"), ("trk", "assistTrack"), ("hits", "hits"), ("pens", "pens"),
+                          ("tgt", "damagedTargets")):
+            if p.get(name) is not None:
+                out[key] = p.get(name)
+        acc = p.get("accountId")
+        my_team = record.get("myTeam")
+        team = (record.get("teams") or {}).get(str(my_team)) if my_team is not None else None
+        players = (team or {}).get("players") or []
+        me = None
+        for pl in players:
+            if acc is not None and str(pl.get("accountId")) == str(acc):
+                me = pl
+        if me is not None:
+            for key, name in (("xpPos", "xp"), ("dmgPos", "damage")):
+                mine = me.get(name)
+                if mine is not None:
+                    out[key] = 1 + sum(1 for pl in players if (pl.get(name) or 0) > mine)
+    except Exception:
+        logs.exception("storage: _mission_fields")
+    return out
+
+
 _ACTION_START = 40.0   # seconds of the arena clock before the tanks start (the "Вперёд" signal): measured, median 40.3
 
 
@@ -320,6 +349,7 @@ def _index_entry_base(record, rel):
         out["rating"] = rating
     elif out["modeName"] == _NATISK:
         out["pts"] = None         # "looked, there is none" - backfill_points() does not re-read this file at every start
+    out.update(_mission_fields(record))
     died = _died_at(record)
     if died is not None:
         out["diedAt"] = died      # seconds from the start of the action to my death (the "price of death" block)
@@ -368,6 +398,7 @@ def reindex_missing():
                         found.append((month + "/" + fn, bid))
         backfill_points()   # older Натиск entries get their rating points (does not count as "added")
         backfill_died_at()  # older entries get the time of the owner's death
+        backfill_mission_fields()   # ... and the numbers the personal missions count (spotted, hits, place by experience ...)
         relabel_types()     # "Бой #100" -> the name learned later (results._BONUS_TYPE_RU)
         added = 0
         for rel, bid in found:
@@ -457,6 +488,38 @@ def backfill_died_at():
             return n
     except Exception:
         logs.exception("storage: backfill_died_at failed")
+    return 0
+
+
+def backfill_mission_fields():
+    """Fill the ``mf`` numbers (see _mission_fields) of the entries that predate them, from the battle files. Returns how many."""
+    try:
+        idx = read_index()
+        todo = [e for e in idx if "mf" not in e]
+        if not todo:
+            return 0
+        base = paths.sub("battles")
+        got = {}
+        for e in todo:
+            record = None
+            fp = battle_file(e.get("file") or e.get("id"), base)
+            if fp:
+                record = _read_battle_file(fp)
+            got[str(e.get("id"))] = _mission_fields(record) if record else {"mf": 1}
+        ok, fresh = _read_json_retry(paths.index_file())
+        if not ok or not isinstance(fresh, list):
+            return 0
+        n = 0
+        for e in fresh:
+            k = str(e.get("id"))
+            if k in got and "mf" not in e:
+                e.update(got[k])
+                n += 1
+        if n and _write_json(paths.index_file(), fresh):
+            logs.note("storage: mission numbers backfilled for {0} battles", n)
+            return n
+    except Exception:
+        logs.exception("storage: backfill_mission_fields failed")
     return 0
 
 
@@ -1301,7 +1364,9 @@ def read_heatmaps(acc=None):
 def _prune_full_battles():
     """Keep the newest ``keep_full_battles`` full records of EACH account (a busy account must not evict another's)."""
     from statcollector import config
-    keep = int(config.get("keep_full_battles", 300) or 300)
+    keep = int(config.get("keep_full_battles_limit", 0) or 0)
+    if keep <= 0:   # 0 (the default) = keep every full record: collected data is never thrown away (task J1)
+        return
     idx = read_index()
     by_acc = {}
     for e in idx:

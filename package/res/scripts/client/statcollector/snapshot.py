@@ -140,7 +140,7 @@ def _own_totals_since(ts_from, acc=None, index=None):
         if e.get("result") == "win":
             wins += 1
         damage += e.get("dmg") or 0
-        if e.get("wn8") is not None:
+        if e.get("wn8") is not None and e.get("battleType") == u"Случайный бой":   # WN8 is a number of random battles only
             wn8_sum += e["wn8"]
             wn8_count += 1
         if e.get("pts") is not None:   # Натиск rating points (storage.py index entry)

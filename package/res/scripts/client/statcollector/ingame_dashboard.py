@@ -100,12 +100,27 @@ def symbols_font_bytes():
                 return fh.read()
     except Exception:
         logs.exception("ingame_dashboard: cannot read the user's symbols.ttf")
+    data = _bundled_binary("SYMBOLS_TTF_B64", "symbols.ttf")
+    if data and len(data) <= _FONT_MAX:
+        return data
+    return None
+
+
+def _bundled_binary(const, fname):
+    """A binary data file of the mod: the generated ``assets`` module first (base64; the packed .mtmod does not expose data
+    files), else the file itself. None when neither is there."""
     try:
-        data = paths.read_bundled("symbols.ttf")
-        if data and len(data) <= _FONT_MAX:
-            return data
+        from statcollector import assets
+        b64 = getattr(assets, const, None)
+        if b64:
+            import base64
+            return base64.b64decode(b64)
     except Exception:
-        logs.exception("ingame_dashboard: cannot read the bundled symbols.ttf")
+        logs.exception("ingame_dashboard: assets.{0}", const)
+    try:
+        return paths.read_bundled(fname)
+    except Exception:
+        logs.exception("ingame_dashboard: cannot read the bundled {0}", fname)
     return None
 
 
@@ -424,6 +439,11 @@ class _Handler(BaseHTTPRequestHandler):
             rel = unquote(rel)
             if rel.startswith("gi/"):
                 return self._send_icon(rel[3:])
+            if rel == "logo.png":
+                data = _bundled_binary("LOGO_PNG_B64", "logo.png")
+                if not data:
+                    return self._send(404, b"not found")
+                return self._send(200, data, "image/png")
             if rel == SYMBOLS_FONT_URL:
                 data = symbols_font_bytes()
                 if not data:

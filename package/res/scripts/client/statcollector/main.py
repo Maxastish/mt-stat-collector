@@ -18,6 +18,7 @@ from statcollector import kttc_api
 from statcollector import logs
 from statcollector import missing
 from statcollector import moe_snapshot
+from statcollector import playtime
 from statcollector import report_export
 from statcollector import results as results_mod
 from statcollector import snapshot
@@ -34,6 +35,9 @@ _pending_moe_acc = None   # the account that played that tank (its dossier is th
 # arenaUniqueID -> service-channel summary still waiting to see whether the normal
 # full-results path delivers the battle first (see _flush_service_pending)
 _service_pending = {}
+# FE2: the "new version" rectangle in the middle of the screen, once per game start
+_hangar_listener = None     # (event type, handler) while subscribed to HangarSimpleEvent.HANGAR_LOADED
+_notice_scheduled = False   # the first hangar of this run already scheduled the notice
 
 
 def start():
@@ -57,10 +61,12 @@ def start():
     battle_capture.install()
     _subscribe_results()
     _subscribe_lobby()
+    _subscribe_hangar_notice()
     _subscribe_battle_start()
     hotkey.install()
     gameface_widget.install()
     moe_snapshot.install()
+    playtime.start()
     _register_mods_list_button()
     missing.report_previous_sessions()
     missing.scan_in_background()
@@ -96,12 +102,14 @@ def stop():
         if config.get("report_after_battle", True):
             report_export.flush_report()   # whoever opens the page in a browser after the game is closed sees every battle
         _unsubscribe_results()
+        _unsubscribe_hangar_notice()
         _unsubscribe_battle_start()
         battle_capture.remove()
         hotkey.remove()
         gameface_widget.remove()
         ingame_dashboard.shutdown()
         moe_snapshot.remove()
+        playtime.stop()
         kttc_api.stop()
         try:
             from gui.modsListApi import g_modsListApi
@@ -261,6 +269,95 @@ def _subscribe_lobby():
         logs.exception("main: could not subscribe to onAccountShowGUI")
 
 
+def _subscribe_hangar_notice():
+    """FE2: HangarSimpleEvent.HANGAR_LOADED = the hangar is up; the first one of a run schedules the update notice."""
+    global _hangar_listener
+    try:
+        from gui.shared import events, g_eventBus
+        from gui.shared.event_bus import EVENT_BUS_SCOPE
+        ev_type = getattr(getattr(events, "HangarSimpleEvent", None), "HANGAR_LOADED", None)
+        if ev_type is None:
+            logs.warn("main: HangarSimpleEvent.HANGAR_LOADED does not exist on this client - the update notice starts from the login instead")
+            return
+        g_eventBus.addListener(ev_type, _on_hangar_loaded, EVENT_BUS_SCOPE.LOBBY)
+        _hangar_listener = (ev_type, _on_hangar_loaded)
+    except Exception:
+        logs.exception("main: could not subscribe to HANGAR_LOADED")
+
+
+def _unsubscribe_hangar_notice():
+    global _hangar_listener
+    try:
+        if _hangar_listener is not None:
+            from gui.shared import g_eventBus
+            from gui.shared.event_bus import EVENT_BUS_SCOPE
+            g_eventBus.removeListener(_hangar_listener[0], _hangar_listener[1], EVENT_BUS_SCOPE.LOBBY)
+    except Exception:
+        pass
+    _hangar_listener = None
+
+
+_missions_scheduled = False
+
+
+def _schedule_missions(first=25.0):
+    """Once per run: copy the personal missions into the data folder (twice: the quests sync a little after the hangar is up) and make
+    the research dump of lbz_probe. ``first`` is the delay of the first read; the others follow from it."""
+    global _missions_scheduled
+    if _missions_scheduled:
+        return
+    _missions_scheduled = True
+    try:
+        import BigWorld
+        from statcollector import missions
+        BigWorld.callback(first, missions.run)
+        BigWorld.callback(first + 95.0, missions.run)
+        from statcollector import lbz_probe
+        BigWorld.callback(first + 15.0, lbz_probe.run)   # a research dump (config lbz_probe), once per run
+    except Exception:
+        logs.exception("main: missions schedule")
+
+
+def _on_hangar_loaded(*args):
+    _schedule_update_notice(4.0)
+    _schedule_missions(25.0)
+
+
+def _schedule_update_notice(delay):
+    """Once per game start: look at the GitHub answer `delay` s from now, once more 15 s later if it was not there yet."""
+    global _notice_scheduled
+    try:
+        if _notice_scheduled:
+            return
+        from statcollector import update_check
+        if not (update_check.enabled() and config.get("update_notice", True)):
+            return
+        _notice_scheduled = True
+        import BigWorld
+        BigWorld.callback(delay, lambda: _show_update_notice(1))
+    except Exception:
+        logs.exception("main: _schedule_update_notice")
+
+
+def _show_update_notice(attempt):
+    try:
+        from statcollector import update_check
+        if not (update_check.enabled() and config.get("update_notice", True)):
+            return
+        if not ingame_dashboard._in_lobby():
+            return   # a battle is loading: never open anything now
+        s = update_check.status()
+        if s.get("available"):
+            logs.note("main: update notice: {0} is out, installed {1}", s.get("latest"), s.get("current"))
+            gameface_widget.open_notice()
+            return
+        if attempt < 2:
+            import BigWorld
+            BigWorld.callback(15.0, lambda: _show_update_notice(2))   # the request to GitHub may still be on its way
+    except Exception:
+        logs.exception("main: _show_update_notice")
+
+
 def _subscribe_battle_start():
     # user's explicit call (2026-10-01): start KTTC roster lookups as soon
     # as the roster is known, not after the battle ends - a real battle
@@ -335,6 +432,11 @@ def _on_account_show_gui(*args):
             _pending_moe_tcd = None
             _pending_moe_acc = None
         _check_abandoned_battle()
+        try:
+            import BigWorld
+            BigWorld.callback(20.0, _pull_journaled_arenas)
+        except Exception:
+            pass
         if _service_pending:
             import BigWorld
             BigWorld.callback(3.0, _flush_service_pending)
@@ -364,8 +466,51 @@ def _check_update_soon():
         import BigWorld
         BigWorld.callback(25.0, update_check.notify_if_needed)
         BigWorld.callback(90.0, update_check.notify_if_needed)
+        if _hangar_listener is None:
+            _schedule_update_notice(10.0)   # HANGAR_LOADED could not be subscribed (it is gone in game 1.46): the login is the next best moment
+            _schedule_missions(45.0)
     except Exception:
         logs.exception("main: update check")
+
+
+_journal_pulled = set()
+
+
+def _pull_journaled_arenas():
+    """BG6 / E1: battles that a client that was closed (or crashed) before the results arrived left in the journal
+    (battle_journal.json) with no stored result. ``_check_abandoned_battle`` only knows the captures of THIS run, so an early
+    exit followed by closing the game was never asked for again. Ask the server's results cache once per run for the
+    newest few of them; the normal pipeline saves what comes back (without a route when the capture is gone). Safe to repeat:
+    ``_handle`` dedupes by arenaUniqueID and an answer of 'no results' just ends up in the log."""
+    try:
+        import time as _t
+        ids = missing._index_ids()
+        if ids is None:
+            return
+        journal = missing._load().get("battles") or {}
+        now = _t.time()
+        cur = battle_capture.latest()
+        cur_uid = str(cur.get("arenaUniqueID")) if cur else None
+        todo = []
+        for uid, e in missing.unresolved(journal, ids):
+            if uid == cur_uid or uid in _journal_pulled:
+                continue
+            start = e.get("start") or 0
+            if now - start < 180 or now - start > 7 * 86400:
+                continue
+            todo.append(uid)
+        for uid in todo[-5:]:
+            _journal_pulled.add(uid)
+            try:
+                num = int(uid)
+            except (TypeError, ValueError):
+                continue
+            if num in _seen_arenas:
+                continue
+            logs.note("main: asking the server for the results of journaled arena {0} (no stored battle)", uid)
+            _try_pull_battle_results(num)
+    except Exception:
+        logs.exception("main: _pull_journaled_arenas")
 
 
 def _check_abandoned_battle():

@@ -159,6 +159,7 @@ def _process_batch(account_ids):
             entry = cache.read(aid) or {"account_id": aid}
             if ov is not None:
                 entry["kttcOverall"] = ov
+                _remember_history(entry, ov)
             entry["kttcFetchedAt"] = int(time.time())
             cache.write(aid, entry)
             _release_pending([aid])
@@ -169,6 +170,30 @@ def _process_batch(account_ids):
         # exception (logs and moves on), so these must not stay stuck in
         # _pending forever or they'd never be retryable.
         _release_pending(need)
+
+
+_HISTORY_KEEP = 16
+_HISTORY_MIN_GAP = 3 * 86400
+
+
+def _remember_history(entry, ov):
+    """DC7: keep the player's earlier readings [[ts, wn8, winRate, avgDamage], ...] (newest last) so a report can say what the
+    statistics were around the date of a battle, not only what they are now. A reading is added when it differs from the last
+    one, at most once in three days; the list is capped."""
+    try:
+        now = int(time.time())
+        hist = entry.get("history")
+        if not isinstance(hist, list):
+            hist = []
+        row = [now, ov.get("wn8"), ov.get("winRate"), ov.get("avgDamage")]
+        if hist:
+            last = hist[-1]
+            if now - last[0] < _HISTORY_MIN_GAP or last[1:] == row[1:]:
+                return
+        hist.append(row)
+        entry["history"] = hist[-_HISTORY_KEEP:]
+    except Exception:
+        logs.exception("kttc_api: history")
 
 
 def _extract(doc):

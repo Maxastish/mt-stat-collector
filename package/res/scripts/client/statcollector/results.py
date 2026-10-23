@@ -136,6 +136,12 @@ def _oriented_stream(geometry, capture):
         # point generically, no dedicated helper needed.
         "shots": _oriented_route(geometry, capture.get("shots")),
         "deathAt": capture.get("deathAt"),
+        # FE5: [[t_on, t_off], ...] intervals in which the enemy saw my vehicle (t_off None = until the end); absent in old battles
+        "observedBy": capture.get("observedBy"),
+        # DC1-DC6: damage events, HP series, shells, equipment, ping / FPS (capture_extras.py); absent in old battles
+        "extras": capture.get("extras"),
+        # vehicle id -> account id of this battle: stream.extras.hp is keyed by vehicle id (the map shows other players' health)
+        "vidAcc": capture.get("vehicleIdToAccount"),
         "bases": _oriented_bases(geometry, (capture.get("basePositions") or {}).get("bases")),
         "neutralPoints": _oriented_points(geometry, (capture.get("basePositions") or {}).get("neutral")),
     }
@@ -619,6 +625,16 @@ def _note_uncovered_tank(tcd, rv):
               tcd, rv.get("name") or "?")
 
 
+def _damaged_targets(me_veh):
+    try:
+        det = (me_veh or {}).get("details")
+        if not isinstance(det, dict):
+            return None
+        return sum(1 for v in det.values() if isinstance(v, dict) and (v.get("damageDealt") or 0) > 0)
+    except Exception:
+        return None
+
+
 def _personal_block(me_veh, me_id, my_vehicle_id, vehicles, players, id_to_account,
                     result, expected_values, hint=None, me_key=None, capture=None,
                     avatar=None):
@@ -682,6 +698,8 @@ def _personal_block(me_veh, me_id, my_vehicle_id, vehicles, players, id_to_accou
         "blocked": me_veh.get("damageBlockedByArmor", 0) or 0,
         "shots": me_veh.get("shots", 0) or 0,
         "hits": me_veh.get("directHits", 0) or 0,
+        # how many different enemy vehicles I damaged (from the per-target "details"; the personal missions count it); None = unknown
+        "damagedTargets": _damaged_targets(me_veh),
         "pens": me_veh.get("piercings", 0) or 0,
         "spotted": spotted,
         "droppedCapturePoints": dropped,
@@ -721,12 +739,12 @@ def _personal_block(me_veh, me_id, my_vehicle_id, vehicles, players, id_to_accou
         # previous battle in our own history, not read directly.
         "marksOnGun": me_veh.get("marksOnGun", 0) or 0,
         "achievements": _achievements(me_veh),
-        "comp7": _comp7_block(avatar),
+        "comp7": _comp7_block(avatar, me_veh),
     }
     return block, i_killed, killed_me_by
 
 
-def _comp7_block(avatar):
+def _comp7_block(avatar, me_veh=None):
     # bug report (2026-10-01, "в Натиске не показываются очки"): Натиск is
     # WG/Lesta's "comp7" gameplay (see bonusType 41/43 -> "Натиск" above) and
     # its rating-points delta was never captured at all - we only ever
@@ -752,12 +770,31 @@ def _comp7_block(avatar):
         debug.dump_dict_once("comp7Avatar", avatar)
     except Exception:
         pass
-    return {
+    out = {
         "ratingDelta": delta,
         "rating": pre_rating + delta,
         "qualBattleIndex": avatar.get("comp7QualBattleIndex", 0) or 0,
         "qualActive": bool(avatar.get("comp7QualActive", False)),
     }
+    # what the client sends besides the delta (a research of 2026-10-20: the client has NO breakdown of the points; the server
+    # computes them): the rank before the battle (rank id, division index), the place in the team by prestige, my prestige points
+    try:
+        rank = avatar.get("comp7Rank")
+        if rank is not None:
+            out["rankBefore"] = [rank[0], rank[1]]
+        pos = avatar.get("fareTeamPrestigePointsPosition")
+        if pos is not None:
+            out["teamPos"] = pos
+        if me_veh:
+            pp = me_veh.get("comp7PrestigePoints")
+            if pp is not None:
+                out["prestige"] = pp
+            ru = me_veh.get("roleSkillUsed")
+            if ru is not None:
+                out["roleSkillUsed"] = ru
+    except Exception:
+        pass
+    return out
 
 
 def _credits_gross(me_veh):

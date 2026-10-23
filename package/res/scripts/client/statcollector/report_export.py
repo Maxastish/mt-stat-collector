@@ -45,6 +45,8 @@ from statcollector import game_icons
 from statcollector import logs
 from statcollector import moe_snapshot
 from statcollector import paths
+from statcollector import missions
+from statcollector import playtime
 from statcollector import replay_finder
 from statcollector import snapshot
 from statcollector import storage
@@ -136,14 +138,14 @@ def _make_plan():
     """Everything index.html needs plus the signature of every lazy file.
     Costs one index.json read and an ``os.stat`` per kept battle file."""
     idx = storage.read_index()
-    keep = int(config.get("keep_full_battles", 500) or 500)
+    keep = int(config.get("keep_full_battles_limit", 0) or 0)   # 0 = no limit (task J1)
     by_acc = {}
     for e in idx:
         if not e.get("pruned"):
             by_acc.setdefault(accounts.norm(e.get("acc")) or accounts.UNKNOWN, []).append(e)
     full_ids = set()
-    for live in by_acc.values():   # the newest ``keep`` battles of EACH account have a full record
-        full_ids.update(id(e) for e in live[-keep:])
+    for live in by_acc.values():   # the newest ``keep`` battles of EACH account have a full record (all when keep is 0)
+        full_ids.update(id(e) for e in (live[-keep:] if keep > 0 else live))
     acc_list = accounts.account_list(idx)
 
     days = {}
@@ -278,6 +280,10 @@ def build_data(plan=None):
         # _safe() isn't used here since it falls back to {} (a dict), but
         # this is a list - an empty dict would break the dashboard's .forEach.
         "moeSnapshots": _safe_list(moe_snapshot.read_snapshots),
+        # T1: the client's running time with the mod, [[start, end, hangar_s, battle_s, account], ...] (playtime.py)
+        "playtime": _safe_list(playtime.read),
+        # the personal missions (ЛБЗ) per account id: {acc: {ts, quests: [...]}} (missions.py)
+        "missions": _safe(missions.read_all),
         # the game's own replays (nothing is copied any more): replayFiles = {arenaUniqueID: file name} found by the
         # arenaUniqueID in each file's header (replay_finder), replaysDir = the folder they sit in. A browser cannot
         # start Explorer, so the plain page shows the path; in the game the button asks the mod to reveal the file.
