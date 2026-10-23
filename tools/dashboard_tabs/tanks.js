@@ -239,7 +239,7 @@
     w.mount=function(holder,draw,opts){
       opts=opts||{};
       holder.innerHTML='<div class="tk-ctl" style="margin-bottom:6px"></div>'+
-        '<div class="tk-chart" style="cursor:ew-resize;-webkit-user-select:none;user-select:none"></div>'+
+        '<div class="tk-chart" style="cursor:pointer;-webkit-user-select:none;user-select:none"></div>'+
         '<div class="tk-info" style="min-height:20px;font-size:12px;margin-top:4px"></div>'+
         '<div class="tk-brush" style="display:none"></div>';
       var ctl=holder.querySelector(".tk-ctl"),chart=holder.querySelector(".tk-chart"),info=holder.querySelector(".tk-info"),brush=holder.querySelector(".tk-brush");
@@ -270,7 +270,7 @@
           return bx(p.x).toFixed(1)+","+(BH-4-(BH-10)*(p.v-mn)/rng).toFixed(1);}).join(" ")+'"/>';
         h+='<g class="tk-bwin"><rect class="bw" x="0" y="1" width="1" height="'+(BH-2)+'" fill="#4fc3f7" fill-opacity="0.18" stroke="#4fc3f7" stroke-width="1.5"/>'+
           '<rect class="bl" x="0" y="9" width="6" height="'+(BH-18)+'" fill="#4fc3f7"/><rect class="br" x="0" y="9" width="6" height="'+(BH-18)+'" fill="#4fc3f7"/></g></svg>';
-        brush.innerHTML=h;brush.style.display="block";brush.style.cursor="ew-resize";brush.style.marginTop="4px";
+        brush.innerHTML=h;brush.style.display="block";brush.style.cursor="pointer";brush.style.marginTop="4px";
         brush.title="Перетащите окно, чтобы сдвинуть; края - чтобы показать больше или меньше; щелчок рядом - окно встанет туда";
         brushSync();
       }

@@ -272,7 +272,11 @@
   /* the filter block docked at the left of the column (like the contents list was); the page column keeps its own width */
   .fdock{display:none;position:fixed;z-index:26;width:300px;box-sizing:border-box}
   .fdock .card{margin-bottom:0}
-  .fdock .chipscroll.tank-list{max-height:none;overflow:visible}
+  /* the head of the dock (the reset button and the count) is pinned: only the body under it scrolls */
+  .fdock-head{display:flex;align-items:center;padding:6px 8px;margin-bottom:6px;background-color:var(--panel2);border:1px solid var(--line)}
+  .fdock-head>div{display:flex;align-items:center}
+  .fdock .fdock-head .btn{padding:4px 12px;width:auto;margin:0 10px 0 0}
+  .fdock-head .muted{font-size:12px}
   .fdock .filter-divider{margin:10px 0}
   .fdock .rangepair{gap:8px}
   /* «Ещё»: the tabs that did not fit are a list under the button (laid over the page, own markup: divs, so no nav-button look applies) */
@@ -355,7 +359,7 @@
   .fdock .maptile .gf-cb{display:none}
   .fdock .mt-img{flex:none;width:32px;height:32px;margin-right:8px}
   .fdock .maptile img{width:32px;height:32px}
-  .fdock .mt-img .sp-dot{display:none}
+  .fdock .mt-img .sp-dot{width:8px;height:8px;margin:-4px 0 0 -4px}
   .fdock .maptile .mt-name{flex:1 1 0;min-width:0;margin:0;font-size:12px}
   .fdock .mt-stats{flex:none;display:flex;align-items:baseline}
   .fdock .mt-row{display:flex;margin-left:10px;font-size:11px}
@@ -363,7 +367,7 @@
   .fdock .maptile.sel{background-color:rgba(var(--accent-rgb),.22)}
   .fdock .mappicker.noimg .mt-img{display:none}
   .fdock .mappicker.noimg .maptile{width:100%;min-width:0;padding:5px 8px}
-  .fdock .map-legend{display:none}
+  .fdock .map-legend{margin-top:4px;font-size:11px}
   /* the Карты tab keeps the maps and the respawns only; after the rules above on purpose (the later rule wins in the game's engine) */
   .f-mapsonly .rangepair,.f-mapsonly .session-filter-box,.f-mapsonly .chipgrid,.f-mapsonly .tank-group,.f-mapsonly .f-div-a{display:none}
   /* feedback (2026-09, "про дизайнерскую часть"): the filter card was
@@ -419,6 +423,7 @@
   .chipsearch{display:block;width:100%;max-width:260px;background:var(--panel2);color:var(--fg);
     border:1px solid var(--line);padding:4px 8px;font-size:11px;margin-bottom:5px}
   .chipscroll{max-height:84px;overflow-y:auto;padding-right:2px}
+  .fdock .chipscroll.tank-list{max-height:260px;overflow-y:auto}
   .chipscroll::-webkit-scrollbar{width:6px}
   .notefield{display:block;width:100%;max-width:640px;background:var(--panel2);color:var(--fg);
     border:1px solid var(--line);padding:7px 9px;font:inherit;font-size:13px;resize:vertical;box-sizing:border-box}
@@ -3615,7 +3620,6 @@ function mapTiles(maps,mapNames,selected,counts){
       '<div class="mt-img"><img '+(MAP_NO_IMG?'src=""':'data-lazy="'+urlFn(m)+'"')+' alt="" onerror="this.style.display=\'none\'">'+dot+'</div>'+
       '<span class="mt-name">'+esc(nm)+'</span><div class="mt-stats">'+mtStatsHtml(c,ms,v,m)+'</div></div>';
   }).join("")+'</div>'+
-  spawnFilterHtml()+
   '<div class="map-legend" id="map-legend"'+(dotOn?'':' style="display:none"')+'><i class="sp-dot"></i> - место, где чаще всего начинается бой (респ)</div>';
 }
 // toggle the map picker between the minimap thumbnail and the loading-
@@ -3962,6 +3966,7 @@ function filtersBar(){
       'style="font-size:10px;padding:1px 6px;margin-left:6px" title="Переключить миникарта/загрузочный экран">'+
       mapViewLabel()+'</button></label></div>'+
     '<div style="margin-left:8px">'+ccGearHtml("maptiles","Показатели")+'</div></div>'+
+    spawnFilterHtml()+
     '<div id="f-maps-body"'+(MAPS_FOLD?' style="display:none"':'')+'>'+mapTiles(maps,mapNames,F.maps,mapCountsNow)+'</div>'+
     // redundant once INSTANT_FILTERS is on (every control already re-applies
     // itself) - hidden rather than removed, so switching the setting back
@@ -5298,20 +5303,48 @@ function fdockRoom(){
   var main=document.getElementById("main");
   return main?main.getBoundingClientRect().left:0;
 }
+// the dock = a pinned head (the reset button and the count of the selection: always visible) + a body that scrolls (the bar)
+function fdockParts(){
+  var dock=document.getElementById("fdock"),head=document.getElementById("fdock-head"),body=document.getElementById("fdock-body");
+  if(!head||!body||head.parentNode!==dock){
+    dock.innerHTML='<div id="fdock-head" class="fdock-head"></div><div id="fdock-body"></div>';
+    head=document.getElementById("fdock-head");body=document.getElementById("fdock-body");
+  }
+  return {dock:dock,head:head,body:body};
+}
+function fdockHeadFill(bar,head){
+  var reset=bar.querySelector("#f-reset"),cnt=bar.querySelector("#f-count");
+  if(!reset||!reset.parentNode)return;
+  var btns=reset.parentNode;
+  btns.style.marginTop="0px";
+  head.appendChild(btns);
+  if(cnt){cnt.style.marginTop="0px";head.appendChild(cnt);}
+}
+function fdockHeadBack(bar){
+  var head=document.getElementById("fdock-head");
+  if(!head)return;
+  var btns=head.firstChild,cnt=head.lastChild;
+  if(btns&&btns.style)btns.style.marginTop="10px";
+  if(cnt&&cnt!==btns&&cnt.style)cnt.style.marginTop="8px";
+  while(head.firstChild)bar.appendChild(head.firstChild);
+}
 function fdockSync(){
   var dock=document.getElementById("fdock"),main=document.getElementById("main");
   if(!dock||!main)return;
   var fresh=main.querySelector("#f-bar"),docked=dock.querySelector("#f-bar"),room=fdockRoom();
   if(fresh){                               // a bar was just built in the page: it replaces the docked one
     dock.innerHTML="";
-    if(room>=270){dock.appendChild(fresh);dock.style.display="block";fdockGroups(true);fdockLayout();}
-    else dock.style.display="none";
+    if(room>=270){
+      var P=fdockParts();
+      P.body.appendChild(fresh);fdockHeadFill(fresh,P.head);
+      dock.style.display="block";fdockGroups(true);fdockLayout();
+    }else dock.style.display="none";
     return;
   }
   if(docked){
     if(docked!==VIEW.bar){dock.innerHTML="";dock.style.display="none";return;}    // the page shown now has no such bar
     if(room>=270){dock.style.display="block";fdockLayout();}
-    else{fdockGroups(false);main.insertBefore(docked,main.firstChild);dock.style.display="none";}   // no room any more: back on top of the page
+    else{fdockHeadBack(docked);fdockGroups(false);main.insertBefore(docked,main.firstChild);dock.style.display="none";}   // no room any more: back on top of the page
     return;
   }
   dock.style.display="none";
@@ -5328,8 +5361,13 @@ function fdockGroups(on){
 function fdockLayout(){
   var dock=document.getElementById("fdock"),main=document.getElementById("main");
   if(!dock||!main||dock.style.display==="none")return;
-  // in the game the engine's own wheel is inverted and tiny: the dock scrolls with the same learned wheel as the page
-  if(window.GF&&GF.installWheel&&!dock.__gfWheel){try{GF.installWheel(dock,true);}catch(eW){}}
+  // in the game the engine's own wheel is inverted and tiny: the body of the dock (and the tank list in it) scroll with the same learned wheel as the page
+  var body=document.getElementById("fdock-body"),head=document.getElementById("fdock-head");
+  if(window.GF&&GF.installWheel){
+    if(body&&!body.__gfWheel){try{GF.installWheel(body,true);}catch(eW){}}
+    var tl=dock.querySelector(".tank-list");
+    if(tl&&!tl.__gfWheel){try{GF.installWheel(tl,true);}catch(eW2){}}
+  }
   var r=main.getBoundingClientRect(),w=Math.max(250,Math.min(300,Math.round(r.left-22)));
   dock.style.width=w+"px";
   dock.style.left=Math.max(6,Math.round(r.left-w-12))+"px";
@@ -5338,7 +5376,8 @@ function fdockLayout(){
   dock.style.top=topPx+"px";             // under the bar as it is NOW (its height grows after the first layout)
   // the filter block scrolls on its own, apart from the page (2026-10-22); the calendar pop-ups are moved to <body>
   // by openFloatingPopup, so the scroll box does not clip them
-  dock.style.maxHeight=Math.max(200,sideBoxMaxH(topPx))+"px";dock.style.overflowY="auto";
+  dock.style.maxHeight="";dock.style.overflowY="";
+  if(body){body.style.maxHeight=Math.max(120,sideBoxMaxH(topPx)-(head?head.offsetHeight:0)-8)+"px";body.style.overflowY="auto";}
 }
 window.addEventListener("resize",function(){setTimeout(function(){try{fdockSync();}catch(e){}},60);});
 function setTypeTab(t){
@@ -9794,7 +9833,7 @@ function sessionsButterflyHtml(list,W){
     return '<button type="button" class="chip'+(String(SESS_N)===m[0]?" on":"")+'" data-sw="'+m[0]+'">'+m[1]+'</button>';}).join("")+
     '<span style="flex:1"></span><button type="button" class="chip" data-sw-pan="1" style="white-space:nowrap;'+(SESS_OFF>=maxOff?'opacity:.4':'')+'"'+(SESS_OFF>=maxOff?' disabled':'')+'>раньше</button>'+
     '<button type="button" class="chip" data-sw-pan="-1" style="white-space:nowrap;'+(SESS_OFF<=0?'opacity:.4':'')+'"'+(SESS_OFF<=0?' disabled':'')+'>позже</button></div>';
-  return '<div class="card"><h3>По сессиям'+(nvis<total?' ('+nvis+' из '+total+')':'')+'</h3>'+ctl+legend+'<div class="sess-svg">'+svg+'</div>'+
+  return '<div class="card"><h3>По сессиям'+(nvis<total?' ('+nvis+' из '+total+')':'')+'</h3>'+ctl+legend+'<div class="sess-svg" style="cursor:pointer">'+svg+'</div>'+
     (total>8?sessBrushHtml(allRows,W,total,nvis):'')+'</div>';
 }
 // The range strip under the chart (browser only): every session as a thin column, and the window of the chart on it. Drag the window to
@@ -9813,7 +9852,7 @@ function sessBrushHtml(rows,W,total,nvis){
     '<rect class="sb-l" x="'+(pad+L*slot-3).toFixed(1)+'" y="10" width="6" height="'+(H-20)+'" fill="#4fc3f7"/>'+
     '<rect class="sb-r" x="'+(pad+R*slot-3).toFixed(1)+'" y="10" width="6" height="'+(H-20)+'" fill="#4fc3f7"/></g>';
   s+='</svg>';
-  return '<div class="sess-brush" data-w="'+W+'" style="margin-top:6px;cursor:ew-resize" title="Перетащите окно, чтобы сдвинуть; края - чтобы показать больше или меньше сессий">'+s+'</div>';
+  return '<div class="sess-brush" data-w="'+W+'" style="margin-top:6px;cursor:pointer" title="Перетащите окно, чтобы сдвинуть; края - чтобы показать больше или меньше сессий">'+s+'</div>';
 }
 function sessBrushSync(card){
   var g=card.querySelector("#sess-win"),box=card.querySelector(".sess-brush");
@@ -14002,7 +14041,7 @@ function openPlayer(aid,fromHistory){
     w.mount=function(holder,draw,opts){
       opts=opts||{};
       holder.innerHTML='<div class="tk-ctl" style="margin-bottom:6px"></div>'+
-        '<div class="tk-chart" style="cursor:ew-resize;-webkit-user-select:none;user-select:none"></div>'+
+        '<div class="tk-chart" style="cursor:pointer;-webkit-user-select:none;user-select:none"></div>'+
         '<div class="tk-info" style="min-height:20px;font-size:12px;margin-top:4px"></div>'+
         '<div class="tk-brush" style="display:none"></div>';
       var ctl=holder.querySelector(".tk-ctl"),chart=holder.querySelector(".tk-chart"),info=holder.querySelector(".tk-info"),brush=holder.querySelector(".tk-brush");
@@ -14033,7 +14072,7 @@ function openPlayer(aid,fromHistory){
           return bx(p.x).toFixed(1)+","+(BH-4-(BH-10)*(p.v-mn)/rng).toFixed(1);}).join(" ")+'"/>';
         h+='<g class="tk-bwin"><rect class="bw" x="0" y="1" width="1" height="'+(BH-2)+'" fill="#4fc3f7" fill-opacity="0.18" stroke="#4fc3f7" stroke-width="1.5"/>'+
           '<rect class="bl" x="0" y="9" width="6" height="'+(BH-18)+'" fill="#4fc3f7"/><rect class="br" x="0" y="9" width="6" height="'+(BH-18)+'" fill="#4fc3f7"/></g></svg>';
-        brush.innerHTML=h;brush.style.display="block";brush.style.cursor="ew-resize";brush.style.marginTop="4px";
+        brush.innerHTML=h;brush.style.display="block";brush.style.cursor="pointer";brush.style.marginTop="4px";
         brush.title="Перетащите окно, чтобы сдвинуть; края - чтобы показать больше или меньше; щелчок рядом - окно встанет туда";
         brushSync();
       }
