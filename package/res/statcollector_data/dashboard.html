@@ -7177,17 +7177,26 @@ function drawBattleStream(box,rec,onMapSelect){
   }
 
   var legend=document.createElement("div");legend.className="muted";legend.style.cssText=CT("max-width:"+size+"px;margin-top:6px;font-size:11px;line-height:1.6");
-  function lg(sym,col,txt){return '<div style="margin-bottom:2px"><span style="display:inline-block;width:18px;color:'+col+'">'+sym+'</span>'+txt+'</div>';}
-  legend.innerHTML='<div style="font-weight:600;margin-bottom:3px">Что нарисовано на карте</div>'+
-    lg("━","#5aa9e6","маршрут танка (виден весь бой)")+
-    lg("┄","#e5453a","противник: только пока был виден")+
-    lg("●","#7ee0c0","начало пути (респ)")+
-    lg("●","#e2604f","гибель выбранного игрока")+
-    lg("★","#5aa9e6","выстрел выбранного игрока, ● оранжевая - его фраг")+
-    lg("◉","#fff","где выбранный игрок в выбранный момент (ползунок или ▶)")+
-    lg("●","rgba(170,170,170,.9)","прочие фраги боя")+
-    (((st.shots||[]).length)?lg("·","rgba(90,169,230,.8)","выстрелы (все, не только фраги)"):'')+
-    (((st.bases||[]).length||(st.neutralPoints||[]).length)?lg("●","#4caf7d","база: своя зелёная, чужая красная"+((st.neutralPoints||[]).length?"; серая - нейтральная точка":"")):'')+
+  // the signs are drawn as small coloured boxes (the game's font has no ━ ┄ ★ ◉ glyphs)
+  function sw(kind,col){
+    var base='display:inline-block;vertical-align:middle;margin-right:6px;';
+    if(kind==="line")return '<span style="'+base+'width:16px;height:3px;background-color:'+col+'"></span>';
+    if(kind==="dash")return '<span style="'+base+'width:16px;height:3px"><span style="display:inline-block;width:5px;height:3px;margin-right:3px;background-color:'+col+'"></span><span style="display:inline-block;width:5px;height:3px;background-color:'+col+'"></span></span>';
+    if(kind==="ring")return '<span style="'+base+'width:10px;height:10px;border-radius:5px;border-width:2px;border-style:solid;border-color:'+col+'"></span>';
+    if(kind==="small")return '<span style="'+base+'width:4px;height:4px;border-radius:2px;background-color:'+col+';margin-left:6px;margin-right:12px"></span>';
+    return '<span style="'+base+'width:10px;height:10px;border-radius:5px;background-color:'+col+'"></span>';
+  }
+  function lg(kind,col,txt){return '<div style="margin-bottom:3px">'+sw(kind,col)+txt+'</div>';}
+  legend.innerHTML='<div style="font-weight:600;margin-bottom:4px">Что нарисовано на карте</div>'+
+    lg("line","#5aa9e6","маршрут танка (виден весь бой)")+
+    lg("dash","#e5453a","противник: только пока был виден")+
+    lg("dot","#7ee0c0","начало пути (респ)")+
+    lg("dot","#e2604f","гибель выбранного игрока")+
+    lg("dot","#5aa9e6","выстрел выбранного игрока; оранжевая точка - его фраг")+
+    lg("ring","#ffffff","где выбранный игрок в выбранный момент (ползунок или кнопка «Играть»)")+
+    lg("dot","rgba(170,170,170,.9)","прочие фраги боя")+
+    (((st.shots||[]).length)?lg("small","rgba(90,169,230,.8)","выстрелы (все, не только фраги)"):'')+
+    (((st.bases||[]).length||(st.neutralPoints||[]).length)?lg("dot","#4caf7d","база: своя зелёная, чужая красная"+((st.neutralPoints||[]).length?"; серая - нейтральная точка":"")):'')+
     '<div style="font-weight:600;margin:6px 0 3px">Режим «Все сразу»</div>'+
     '<div style="margin-bottom:2px">Дуга вокруг значка - здоровье танка (в новых боях), крестик - танк уничтожен.</div>'+
     '<div style="margin-bottom:2px">Противники красные: сплошная дуга - виден сейчас, пунктир - только что пропал (меньше '+SPOT_AFTER_S+' с назад) или давно потерян (бледнее).</div>'+
