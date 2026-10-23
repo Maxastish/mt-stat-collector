@@ -106,6 +106,11 @@ def generate_assets(dst_statcollector):
         with open(os.path.join(data_dir, fname), "rb") as fh:
             text = fh.read().decode("utf-8")
         parts.append("{0} = {1}\n".format(const, _pyliteral(text)))
+    # binary files: base64, because a data file inside a packed .mtmod is not reachable by the game's file functions
+    import base64
+    for const, fname in (("LOGO_PNG_B64", "logo.png"), ("SYMBOLS_TTF_B64", "symbols.ttf")):
+        with open(os.path.join(data_dir, fname), "rb") as fh:
+            parts.append("{0} = '{1}'\n".format(const, base64.b64encode(fh.read()).decode("ascii")))
     with open(out, "wb") as fh:
         fh.write(("\n".join(parts)).encode("utf-8"))
 
