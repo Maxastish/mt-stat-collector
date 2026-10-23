@@ -2,10 +2,8 @@
 
 Facts about the WoT/BigWorld client, this mod's own architecture, and asset
 sources that have already been confirmed from real data, decompiled source,
-or live testing - kept here so a future session can look something up
-instead of re-deriving or re-searching it. `ROADMAP.md` is the chronological
-"what happened and why" log; this file is the topical "what do we know"
-reference. When a fact here turns out to be stale or wrong, fix it in place
+or live testing - kept here so it can be looked up instead of
+re-derived. When a fact here turns out to be stale or wrong, fix it in place
 rather than leaving a contradicting duplicate.
 
 ## Battle-results event & payload shape
