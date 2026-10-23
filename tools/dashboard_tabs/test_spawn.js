@@ -112,10 +112,10 @@ setTimeout(function(){
   var h=box.innerHTML;
   console.log("render (all types, auto type=random) length",h.length);fs.writeFileSync(process.env.SPAWN_HTML0||"NUL",h);
   assert(h.indexOf("NaN")<0,"NaN in html");assert(h.indexOf("undefined")<0,"undefined in html");
-  ["Часы старта","Инерция фланга","Полоса смерти","Строй по классам","Сторона респа и исход"].forEach(function(t){assert(h.indexOf(t)>=0,"missing block "+t+" :: "+h.slice(0,300).replace(/<[^>]*>/g," "));});
-  console.log("null note present:",h.indexOf("на исход не влияет")>=0);
+  ["Когда в бою что происходит","Куда идёт команда","Где погибает мой танк","Состав команды по классам","Влияет ли сторона респа на победу"].forEach(function(t){assert(h.indexOf(t)>=0,"missing block "+t+" :: "+h.slice(0,300).replace(/<[^>]*>/g," "));});
+  console.log("null note present:",h.indexOf("на победу не влияет")>=0);
   ["выберите карту","С крайней трети","не причина","мало</span>","шум</span>"].forEach(function(bad){assert(h.indexOf(bad)<0,"must not contain: "+bad);});
-  ["Куда команда уходит с каждого респа","Лево","Верх","Право","Низ"].forEach(function(t){assert(h.indexOf(t)>=0,"missing "+t);});
+  ["Куда команда уходит с каждого респа","Налево","Направо"].forEach(function(t){assert(h.indexOf(t)>=0,"missing "+t);});
   var nThumb=(h.match(/<img src="https:\/\/example\.test\/arenas\/[a-z0-9_]+\.png"/g)||[]).length;
   console.log("thumbnails",nThumb,"percent labels",(h.match(/\d+ %<\/div><\/div>/g)||[]).length);assert(nThumb>0,"no thumbnails");
   assert(!/src="[^"]*[^ -][^"]*"/.test(h),"non-ASCII in a src");

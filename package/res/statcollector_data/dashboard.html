@@ -13129,7 +13129,11 @@ function openPlayer(aid,fromHistory){
     colours();
     // upright: my respawn (the allied base) at the bottom, the enemy base at the top, left of the line = left on the picture;
     // right of the band - the same way split in tenths with the number of deaths in each (the rows line up with the band)
-    var H=440,padT=26,padB=26,padL=46,gap=24,bandW=Math.max(240,Math.round(W*0.5)),px1=padL+bandW,ph=H-padT-padB,sMin=-0.2,sMax=1.2,latR=400,i;
+    var H=440,padT=26,padB=26,padL=46,gap=24,ph=H-padT-padB,bandW=Math.max(240,Math.min(ph,Math.round(W*0.5))),px1=padL+bandW,i;
+    // the plot is square and holds every point: the scales come from the data (rounded up), nothing is cut off at the edge
+    var maxLat=0,minS=0,maxS=1;
+    ds.deaths.concat(ds.bloods).forEach(function(d){if(Math.abs(d.lat)>maxLat)maxLat=Math.abs(d.lat);if(d.s<minS)minS=d.s;if(d.s>maxS)maxS=d.s;});
+    var latR=Math.max(150,Math.ceil(maxLat/50)*50),sMin=Math.min(-0.2,Math.floor(minS*10)/10-0.1),sMax=Math.max(1.2,Math.ceil(maxS*10)/10+0.1);
     function cl(v,a,b2){return Math.max(a,Math.min(b2,v));}
     function Y(sv){return padT+ph*(1-(cl(sv,sMin,sMax)-sMin)/(sMax-sMin));}
     function X(l){return padL+bandW/2-bandW/2*cl(l,-latR,latR)/latR;}
@@ -13143,8 +13147,8 @@ function openPlayer(aid,fromHistory){
       if(i%2===0)s+='<text x="'+(padL-6)+'" y="'+f1(gy+4)+'" font-size="11" fill="'+mu()+'" text-anchor="end">'+(i*10)+'%</text>';
     }
     s+='<line x1="'+f1(X(0))+'" y1="'+padT+'" x2="'+f1(X(0))+'" y2="'+(padT+ph)+'" stroke="'+mu()+'" stroke-width="1" stroke-dasharray="4 4"/>';
-    s+='<text x="'+(padL+4)+'" y="'+(padT-8)+'" font-size="10" fill="'+mu()+'">← влево</text>';
-    s+='<text x="'+(px1-4)+'" y="'+(padT-8)+'" font-size="10" fill="'+mu()+'" text-anchor="end">вправо →</text>';
+    s+='<text x="'+(padL+4)+'" y="'+(padT-8)+'" font-size="10" fill="'+mu()+'">← влево ('+latR+' м)</text>';
+    s+='<text x="'+(px1-4)+'" y="'+(padT-8)+'" font-size="10" fill="'+mu()+'" text-anchor="end">вправо ('+latR+' м) →</text>';
     s+='<text x="'+f1(X(0)+22)+'" y="'+f1(Y(0)+4)+'" font-size="11" fill="'+mu()+'">респ (союзная база)</text>';
     s+='<text x="'+f1(X(0)+22)+'" y="'+f1(Y(1)+4)+'" font-size="11" fill="'+mu()+'">база врага</text>';
     // the bases at 0 and 100 %: a plate with a white flag, green for my side and red for the enemy (as on the battle minimap)
@@ -13186,7 +13190,7 @@ function openPlayer(aid,fromHistory){
 
   /* ------------------------------------------------------------------ the blocks */
   function blockClock(P,W,mapSel,allP){
-    var h='<div class="card"><h3>Часы старта</h3>';
+    var h='<div class="card"><h3>Когда в бою что происходит</h3>';
     var withEv=P.filter(function(p){return p.hasStream;});
     if(withEv.length<NOISE_N){
       return h+noData("Мало боёв с записью хода боя: "+withEv.length+" из "+P.length+".")+'</div>';
@@ -13240,7 +13244,7 @@ function openPlayer(aid,fromHistory){
   }
 
   /* ------------------------------------------------------------------ where the team goes from each respawn (pictures) */
-  var DIR_NAME=["Лево","Верх","Право","Низ"];       // as seen on the minimap picture: u to the right, v downwards
+  var DIR_NAME=["Налево","По центру","Направо"];     // from the team's own base towards the enemy base (not the sides of the minimap picture)
   var TH=132, CELL=TH/16, DIR_MIN_SHARE=0.5, DIR_CAP=6;
   var dirAll=false;                                  // false: at most DIR_CAP maps per column
   function dirOf(u,v){return Math.abs(u)>=Math.abs(v)?(u>0?2:0):(v>0?3:1);}
@@ -13294,7 +13298,13 @@ function openPlayer(aid,fromHistory){
     function pt(s,t){return [r.cu+r.f[0]*s+r.l[0]*t,r.cv+r.f[1]*s+r.l[1]*t];}
     return clipSquare([pt(-S,lo),pt(S,lo),pt(S,hi),pt(-S,hi)]);
   }
-  function thumbHtml(r,share,lanes){
+  function laneShare(r,l){return r.nl?r.lane[l]/r.nl:0;}
+  // a map where the team goes two ways in about equal parts: the two lanes {l, s}, else null
+  function splitOf(r){
+    var arr=[0,1,2].map(function(l){return {l:l,s:laneShare(r,l)};}).sort(function(a,b){return b.s-a.s;});
+    return (arr[0].s<0.62&&arr[1].s>=0.32)?[arr[0],arr[1]]:null;
+  }
+  function thumbHtml(r,share,lanes,label){
     var i,mx=0,s='';
     for(i=0;i<256;i++)if(r.grid[i]>mx)mx=r.grid[i];
     s+='<svg viewBox="0 0 '+TH+' '+TH+'" style="position:absolute;left:0px;top:0px;width:'+TH+'px;height:'+TH+'px">';
@@ -13308,49 +13318,60 @@ function openPlayer(aid,fromHistory){
       var q=r.grid[i]/mx;
       s+='<rect x="'+f1((i%16)*CELL)+'" y="'+f1(Math.floor(i/16)*CELL)+'" width="'+f1(CELL)+'" height="'+f1(CELL)+'" fill="'+(q>0.6?"#ffe14d":"#ff9f1c")+'" fill-opacity="'+(0.2+0.65*Math.pow(q,0.7)).toFixed(2)+'"/>';
     }
+    // the two bases: ours (white dot, at the respawn) and the enemy's (red) - the flanks are counted from one to the other
+    if(isNum(r.bu)&&isNum(r.bv))s+='<circle cx="'+f1(Math.max(0.03,Math.min(0.97,r.bu))*TH)+'" cy="'+f1(Math.max(0.03,Math.min(0.97,r.bv))*TH)+'" r="5" fill="#e2604f" stroke="#ffffff" stroke-width="1.5"/>';
     s+='<circle cx="'+f1(r.cu*TH)+'" cy="'+f1(r.cv*TH)+'" r="4" fill="#ffffff" stroke="#000000" stroke-width="1.5"/>';
     s+='</svg>';
     var url=(typeof minimapURL==="function")?minimapURL(r.map):"";
     return '<div style="width:'+TH+'px;margin:0px 8px 10px 0px">'+
       '<div style="position:relative;width:'+TH+'px;height:'+TH+'px;background:#0c0f14;overflow:hidden" title="'+E(r.mapName+": респ "+r.team+", боёв "+r.nl)+'">'+
       (url?'<img src="'+E(url)+'" alt="" style="position:absolute;left:0px;top:0px;width:'+TH+'px;height:'+TH+'px;opacity:.7" onerror="this.style.display=\'none\'">':'')+s+
-      '<div style="position:absolute;right:5px;bottom:3px;font-size:22px;line-height:24px;font-weight:700;color:#ffffff;text-shadow:0 0 3px #000000,0 0 5px #000000">'+Math.round(100*share)+' %</div></div>'+
+      '<div style="position:absolute;right:5px;bottom:3px;font-size:22px;line-height:24px;font-weight:700;color:#ffffff;text-shadow:0 0 3px #000000,0 0 5px #000000">'+(label||(Math.round(100*share)+' %'))+'</div></div>'+
       '<div style="font-size:12px;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;width:'+TH+'px">'+E(r.mapName)+'</div>'+
       '<div class="muted" style="font-size:11px">'+r.nl+' '+words(r.nl)+'</div></div>';
   }
   function dirBlock(P,mapSel){
     var groups=dirGroups(P),minB=mapSel?1:DIR_N,h='',hidden=0,any=false;
     h+='<div style="margin-top:12px"><b>Куда команда уходит с каждого респа</b></div>'+
-      '<div class="muted" style="margin-bottom:4px">% - доля боёв, где большинство союзников к 90-й секунде было на этом фланге (лево, верх, право, низ - как на миникарте). '+
-      'Жёлтое - где команда стояла на 60-90 с, рамка - сам фланг, белая точка - респ. Показаны карты, где этот фланг выбирают в '+Math.round(100*DIR_MIN_SHARE)+' % боёв и чаще; карты от '+minB+' '+words(minB)+'.</div>';
+      '<div class="muted" style="margin-bottom:4px">% - в скольких боях большая часть союзников к 90-й секунде была на этом фланге. Фланги считаются от своей базы к базе врага: налево - слева от этой линии, направо - справа. '+
+      'Белая точка - наш респ, красная - база врага, рамка - сам фланг, жёлтое - где команда стояла на 60-90 секундах. Карты, где этот фланг выбирают в '+Math.round(100*DIR_MIN_SHARE)+' % боёв и чаще; от '+minB+' '+words(minB)+'.</div>';
+    var splits=[];
     [1,2].forEach(function(team){
       var gs=groups.filter(function(r){return r.team===team&&r.nl>=minB&&(!mapSel||r.map===mapSel);});
       if(!gs.length)return;
       any=true;
       var cols='';
-      [0,1,2,3].forEach(function(d){
+      [0,1,2].forEach(function(l){
         var items=[];
         gs.forEach(function(r){
-          if(r.dirShare[d]<DIR_MIN_SHARE)return;
-          var lanes=[0,1,2].filter(function(l){return r.laneDir[l]===d;});
-          items.push({r:r,share:r.dirShare[d],lanes:lanes});
+          if(splitOf(r)){if(l===0)splits.push({r:r,sp:splitOf(r)});return;}
+          if(laneShare(r,l)<DIR_MIN_SHARE)return;
+          items.push({r:r,share:laneShare(r,l),lanes:[l]});
         });
         items.sort(function(a,b){return b.share-a.share||b.r.nl-a.r.nl;});
         var shown=(dirAll||mapSel)?items:items.slice(0,DIR_CAP);
         hidden+=items.length-shown.length;
-        cols+='<div style="flex:1 1 150px;min-width:150px;padding-right:6px"><div style="font-weight:700;margin-bottom:6px">'+DIR_NAME[d]+'</div>'+
+        cols+='<div style="flex:1 1 150px;min-width:150px;padding-right:6px"><div style="font-weight:700;margin-bottom:6px">'+DIR_NAME[l]+'</div>'+
           (shown.length?'<div style="display:flex;flex-wrap:wrap">'+shown.map(function(it){return thumbHtml(it.r,it.share,it.lanes);}).join("")+'</div>':'<div class="muted">-</div>')+'</div>';
       });
       h+='<div style="margin-top:8px"><b>Респ '+team+'</b> <span class="muted">· карт: '+gs.length+'</span></div><div style="display:flex;flex-wrap:wrap;margin-top:6px">'+cols+'</div>';
     });
     if(!any)return h+noData("Нет карт, где с одного респа набралось "+minB+" "+words(minB)+" со строем команды.");
+    // the maps where the team splits about in half: apart from the columns above
+    if(splits.length){
+      h+='<div style="margin-top:12px"><b>Команда расходится пополам</b> <span class="muted">— здесь нет одного любимого фланга: рамками отмечены оба, подписано, как делятся бои</span></div><div style="display:flex;flex-wrap:wrap;margin-top:6px">'+
+        splits.map(function(x){
+          var A=x.sp[0],B=x.sp[1];
+          return thumbHtml(x.r,A.s,[A.l,B.l],Math.round(100*A.s)+" / "+Math.round(100*B.s)+" %");
+        }).join("")+'</div><div class="muted" style="font-size:11px">Подпись на карте: доли двух самых частых флангов (слева направо: '+DIR_NAME[0].toLowerCase()+', '+DIR_NAME[1].toLowerCase()+', '+DIR_NAME[2].toLowerCase()+'; первый - более частый).</div>';
+    }
     if(hidden>0)h+='<button type="button" class="chip" data-sp-all="1">Показать все карты (ещё '+hidden+')</button>';
     else if(dirAll)h+='<button type="button" class="chip on" data-sp-all="0">Только самые частые</button>';
     return h;
   }
 
   function blockFlank(P,W,mapSel){
-    var h='<div class="card"><h3>Инерция фланга</h3>';
+    var h='<div class="card"><h3>Куда идёт команда</h3>';
     var withF=P.filter(function(p){return p.flank;});
     var m=flankMatrix(withF);
     if(withF.length<NOISE_N||m.tanks<30){
@@ -13367,7 +13388,7 @@ function openPlayer(aid,fromHistory){
       });
       return row(cells);
     });
-    h+=table(["Слот в строю на загрузке","→ левая полоса через 90 с","→ центр","→ правая полоса"],rows);
+    h+=table(["Где стоял в строю на загрузке","ушёл на левый фланг","остался в центре","ушёл на правый фланг"],rows);
     var sc=stayCross(m);
     if(sc.n>=NOISE_N){
       h+='<div style="margin-top:8px">Остаются на своём фланге <b>'+pc(sc.stay)+'</b>, уходят на противоположный <b>'+pc(sc.cross)+'</b>, в центр '+pc(sc.centre)+' (танков: '+sc.n+').</div>';
@@ -13375,12 +13396,12 @@ function openPlayer(aid,fromHistory){
     // team flank vs result
     var tf=teamFlankResult(withF);
     var trows=tf.map(function(g){
-      var nm=g.lane<0?"поровну / неясно":("больше всего танков - "+LANE_NAME[g.lane]+" полоса");
+      var nm=g.lane<0?"поровну или неясно":("больше всего танков на "+(g.lane===0?"левом фланге":g.lane===1?"в центре":"правом фланге"));
       var wr=g.n?100*g.w/g.n:null,wl=wilson(g.w,g.n);
       return row([E(nm)+tag(g.n),String(g.n),String(g.w),g.n?('<span style="color:'+(typeof wrColor==="function"?wrColor(wr):fg())+'">'+Math.round(wr)+'%</span>'+(wl?' <span class="muted">('+Math.round(100*wl[0])+'-'+Math.round(100*wl[1])+'%)</span>':'')):"—"],dimStyle(g.n));
     });
-    h+='<div style="margin-top:12px"><b>Куда пошла команда и что было с исходом</b> <span class="muted">— в скобках 95 % интервал</span></div>'+
-      table(["Полоса через 90 с","Боёв","Побед","% побед"],trows);
+    h+='<div style="margin-top:12px"><b>Куда пошла команда и чем кончился бой</b> <span class="muted">— в скобках диапазон, в который результат попал бы и случайно</span></div>'+
+      table(["Куда пошла большая часть команды","Боёв","Побед","% побед"],trows);
     var mf=myFlankResult(withF);
     var mrows=mf.map(function(g){
       var wr=g.n?100*g.w/g.n:null;
@@ -13392,14 +13413,13 @@ function openPlayer(aid,fromHistory){
   }
 
   function blockDeath(P,W,mapSel){
-    var h='<div class="card"><h3>Полоса смерти от респа до базы</h3>';
+    var h='<div class="card"><h3>Где погибает мой танк</h3>';
     var withL=P.filter(function(p){return p.line;});
     var ds=deathStats(withL);
     if(ds.deaths.length<NOISE_N){
       return h+noData("Мало смертей с позицией и базой врага: "+ds.deaths.length+" (боёв с линией респ - база: "+withL.length+" из "+P.length+")."+NOBASE)+'</div>';
     }
-    h+='<div class="muted" style="margin-bottom:6px">Кружки - места моих смертей: <span style="color:'+C_WIN+'">зелёные</span> в выигранных боях, <span style="color:'+C_LOSE+'">красные</span> в проигранных; бледно-жёлтые - первая кровь. '+
-      'Картинка стоит так: внизу респ (союзная база), вверху база врага; левее линии - влево, правее - вправо, если смотреть от респа на базу. Справа - сколько смертей пришлось на каждую десятую часть пути. Смертей: '+ds.deaths.length+' из '+withL.length+' боёв.</div>';
+    h+='<div class="muted" style="margin-bottom:6px">Где на пути от своего респа (внизу) к базе врага (вверху) погибает мой танк; слева и справа - в стороне от этой линии. Погибнуть позади респа или за базой врага - обычное дело: так стоит артиллерия. Справа - сколько смертей пришлось на каждую десятую часть пути. Смертей: '+ds.deaths.length+' из '+withL.length+' боёв.</div>';
     h+=bandSvg(ds,W);
     var s=ds.deaths.map(function(d){return d.s;});
     var inMid=ds.deaths.filter(function(d){return d.s>=0.3&&d.s<0.6;}).length;
@@ -13489,7 +13509,7 @@ function openPlayer(aid,fromHistory){
   }
 
   function blockMix(P,W,mapSel){
-    var h='<div class="card"><h3>Строй по классам</h3>';
+    var h='<div class="card"><h3>Состав команды по классам</h3>';
     var withF=P.filter(function(p){return p.flank;});
     var bySlot=classMix(withF,function(p,s){return s.slot!=null?("slot"+s.slot):null;});
     var tanks=0;[0,1,2].forEach(function(i){if(bySlot["slot"+i])tanks+=bySlot["slot"+i].n;});
@@ -13529,26 +13549,26 @@ function openPlayer(aid,fromHistory){
       var frows=cl.map(function(c){
         var a=fw.all.adv[c],m=med(a);
         return row([E(CLS_NAME[c]),'<b>'+(m>=0?"":"−")+Math.abs(Math.round(m))+' м</b>',fillBar(m,mxA,CLS_COL[c]),String(a.length)]);});
-      if(frows.length>=2)h+='<div style="margin-top:12px"><b>Как далеко танк каждого класса уходит вперёд</b> <span class="muted">— на сколько метров он к 90-й секунде впереди линии респа (типично)</span></div>'+table(["Класс","Вперёд","","Танков"],frows);
+      if(frows.length>=2)h+='<div style="margin-top:12px"><b>Насколько каждый класс уходит вперёд</b> <span class="muted">— на сколько метров танк к 90-й секунде боя впереди линии респа (типично)</span></div>'+table(["Класс","Вперёд","","Танков"],frows);
     }
     return h+'</div>';
   }
 
   function blockSide(L,mapSel,mixed){
     var so=sideOutcome(L);
-    var h='<div class="card"><h3>Сторона респа и исход</h3>';
+    var h='<div class="card"><h3>Влияет ли сторона респа на победу</h3>';
     if(so.all.t1[1]<NOISE_N||so.all.t2[1]<NOISE_N){
       return h+noData("Мало боёв с известным респом: респ 1 - "+so.all.t1[1]+", респ 2 - "+so.all.t2[1]+".")+'</div>';
     }
     var a1=so.all.t1,a2=so.all.t2,pl=so.pooled;
     if(mixed)h+='<div class="muted" style="margin-bottom:8px">В выборке смешаны разные типы боя: номер респа в них значит разное. Для честной проверки нужен один тип боя.</div>';
     var txt='Все карты выбранного типа боя. Респ 1: <b>'+a1[0]+' из '+a1[1]+'</b> побед ('+pc(a1[0]/a1[1])+'); респ 2: <b>'+a2[0]+' из '+a2[1]+'</b> ('+pc(a2[0]/a2[1])+'). '+
-      'Разница '+pp(pl.diff)+' (95 % интервал от '+pp(pl.lo)+' до '+pp(pl.hi)+'), p = '+fmtP(pl.p)+', боёв '+so.n+'.';
+      'Разница '+pp(pl.diff)+', боёв '+so.n+'.';
     if(so.nullOk&&!mixed){
-      h+='<div style="border:1px dashed var(--line);padding:10px 14px;margin-bottom:10px;color:var(--muted)"><b>Сторона респа на исход не влияет</b>'+
-        '<div style="margin-top:4px">'+txt+(so.tested?' Ни в сумме, ни на одной из '+so.tested+' карт с проверяемым числом боёв значимой разницы нет. ':' Отдельно по картам боёв пока слишком мало для проверки (нужно 8 и больше на сторону); вывод сделан по всем картам вместе. ')+
-        'Оговорка: на таком числе боёв заметна только разница больше примерно '+Math.round(100*pl.mde)+' %; меньшую эта выборка не показала бы. '+
-        '«Вылазка» (атака/защита) не учтена.</div></div>';
+      h+='<div style="border:1px dashed var(--line);padding:10px 14px;margin-bottom:10px;color:var(--muted)"><b>Сторона респа на победу не влияет</b>'+
+        '<div style="margin-top:4px">'+txt+' Эта разница может казаться заметной, но на '+so.n+' '+words(so.n)+' такая разница получается и просто по случайности: даже честная монета редко выпадает ровно пополам. '+
+        'Чтобы считать разницу настоящей, она должна быть больше примерно '+Math.round(100*pl.mde)+' %, а здесь она меньше.'+(so.tested?' Так же ведут себя отдельные карты (проверено '+so.tested+').':' По отдельным картам боёв пока мало для такой проверки (нужно 8 и больше на сторону), вывод сделан по всем картам вместе.')+
+        ' Режим «Вылазка» (атака / защита) не учтён.</div></div>';
     }else{
       h+='<div style="margin-bottom:10px">'+txt+(so.anyMap?' На одной из карт разница заметна (таблица ниже).':(pl.p<0.05?' Разница статистически значима.':' Данных пока мало, чтобы что-то утверждать.'))+
         '</div>';
@@ -13562,13 +13582,13 @@ function openPlayer(aid,fromHistory){
       var t=m.test;
       return row([E(m.mapName)+(mapSel&&m.map===mapSel?' <span class="muted">· выбрана</span>':'')+tag(n),
         cell(m.t1)+(s1?' <span class="muted">'+E(s1)+'</span>':''),cell(m.t2)+(s2?' <span class="muted">'+E(s2)+'</span>':''),
-        t?(pp(t.diff)+' <span class="muted">p = '+fmtP(t.p)+'</span>'):'<span class="muted">мало (нужно ≥ 8 боёв на сторону)</span>'],dimStyle(n));
+        t?(pp(t.diff)+' <span class="muted">'+(t.p<0.05?'вряд ли случайность':'может быть случайной')+'</span>'):'<span class="muted">мало (нужно ≥ 8 боёв на сторону)</span>'],dimStyle(n));
     });
     if(rows.length)h+=table(["Карта","Респ 1 (побед)","Респ 2 (побед)","Разница 1 - 2"],rows);
     if(!rows.length)h+='<div class="muted">По отдельным картам таблицы нет: ни на одной карте нет 10 боёв с известным респом (проверять разницу можно от 8 боёв на каждую сторону).</div>';
     else if(so.maps.length>shown.length)h+='<div class="muted">ещё '+(so.maps.length-shown.length)+' карт с меньшим числом боёв не показаны.</div>';
-    h+='<div class="muted" style="margin-top:6px">Респ 1 / 2 - номер стартовой базы команды (правая/левая/верхняя/нижняя сторона - где чаще бывал этот респ). '+
-      'Разница по карте проверяется только при ≥ 8 боях на сторону; значимость по картам - с поправкой на число проверок (p < '+fmtP(so.bonf)+').</div>';
+    h+='<div class="muted" style="margin-top:6px">Респ 1 и респ 2 - номер стартовой базы команды (рядом подписана сторона миникарты, где этот респ бывал чаще). '+
+      'Разница по карте проверяется только при 8 и больше боях на каждую сторону.</div>';
     return h+'</div>';
   }
 
@@ -13609,12 +13629,7 @@ function openPlayer(aid,fromHistory){
     h+='<div class="card"><h3>Респ</h3>';
     if(ty.order.length>1&&ty.auto!==null)h+='<div class="muted" style="margin-bottom:6px">Показаны бои типа «'+E(ty.cur||"все")+'»: в разных режимах время и позиции несравнимы. Другой режим выбирается во вкладках режимов выше.</div>';
     if(selMap)h+='<div class="muted" style="margin-bottom:6px">Карта: <b>'+E(mapName[selMap])+'</b> (по фильтру страницы)</div>';
-    var cov=function(f){return PM.filter(f).length;};
-    h+='<div class="kpis" style="margin-top:10px">'+
-      kp("Боёв в выборке",String(LM.length),"с респом: "+withSpawn)+
-      kp("С полной записью",String(PM.length),"из "+LM.length)+
-      kp("Со строем команды",String(cov(function(p){return p.flank;})),"из "+PM.length)+
-      kp("С базой врага",String(cov(function(p){return p.hasBase;})),"из "+PM.length)+'</div>';
+    h+='<div class="muted" style="margin-top:6px;font-size:12px">Боёв в выборке: '+LM.length+', с полной записью хода: '+PM.length+'. Блоки ниже считаются только по боям, где нужные данные записаны.</div>';
     if(selMap&&LM.length<FEW_N)h+='<div class="muted" style="margin-top:8px">На этой карте сейчас '+LM.length+' '+words(LM.length)+': нужно около 15-30, чтобы цифры стали надёжными. Для сравнения есть «Все карты».</div>';
     h+='</div>';
     h+=blockClock(PM,W,selMap,P);
