@@ -9,6 +9,7 @@
     dash [open|close]      open (default) / close the dashboard (F10); waits until it really is so
     tab <id>               switch the open dashboard to a tab (home, summary, battles, maps, tanks, players, marks, lbz, ...)
     eval <js | @file.js>   run JS in the in-game dashboard page and print the result
+    front                  bring the game window forward (restore, never minimise anything)
     shot [name]            screenshot of the whole screen -> %TEMP%/sc_shots/<name>.png (the path is printed: open it with the Read tool)
     key <vk>               press a key with a scan code (F10 = 121, Esc = 27, Enter = 13)
     click <x> <y> [n]      click at screen pixels (the game needs a first click to focus: n = 2 when it did nothing)
@@ -312,6 +313,12 @@ def main(argv):
         tab(a[0])
     elif cmd == "eval":
         evaluate(" ".join(a))
+    elif cmd == "front":
+        pid, hwnd = game_window()
+        if not hwnd:
+            sys.exit("the game has no window")
+        front(hwnd)
+        print("game in front")
     elif cmd == "shot":
         print(shot(a[0] if a else None))
     elif cmd == "key":

@@ -450,6 +450,9 @@
     var grouped=ST.camp==="all"&&ops.length>1;
     var open=!!ST.open[id],total=rows.length,shown=0,hidden=0;
     var perGroup=grouped?Math.max(4,Math.ceil(SHOW_FIRST/ops.length)):SHOW_FIRST;
+    if(!rows.length&&noEst.length&&!unkOn(id)){
+      return '<div class="muted">Пока ни для одного задания нет оценки: мало боёв на подходящих танках.</div><div style="margin-top:8px"><button type="button" class="chip" data-lbz-unk="'+id+'">Показать '+noEst.length+' '+plural(noEst.length,"задание","задания","заданий")+' без оценки</button></div>';
+    }
     var h='<div class="scroll"><table class="lbz-tab"><thead><tr><th>Ур.</th><th>Задание</th><th>'+head+'</th><th class="lbz-r">'+(expHead||"Боёв до выполнения (ожидаемо)")+'</th></tr></thead><tbody>';
     (grouped?ops:[null]).forEach(function(op){
       var part=grouped?rows.filter(function(r){return r.q.op===op;}):rows;
