@@ -352,7 +352,7 @@
   .fdock .session-filter-box{margin:0 0 6px 0}
   /* the map tiles in the dock: a compact list - a small picture, the name and the numbers in one line (the 104 px tiles were a column of
      big pictures in a 300 px box). The rows are the same elements, only their look differs. */
-  .fdock .mappicker{display:flex;flex-direction:column;flex-wrap:nowrap;margin-top:4px}   /* explicit: in the game a plain block lays the rows out in several columns */
+  .fdock .mappicker{display:flex;flex-direction:column;flex-wrap:nowrap;margin-top:4px;max-height:300px;overflow-y:auto}   /* explicit: in the game a plain block lays the rows out in several columns */
   .maps-hint{display:none}
   .fdock .maps-hint{display:block;font-size:11px;color:var(--muted);margin:2px 0 4px 2px}
   .fdock .maptile{display:flex;align-items:center;width:100%;box-sizing:border-box;margin:0 0 3px 0;padding:3px 6px 3px 3px}
@@ -5365,8 +5365,8 @@ function fdockLayout(){
   var body=document.getElementById("fdock-body"),head=document.getElementById("fdock-head");
   if(window.GF&&GF.installWheel){
     if(body&&!body.__gfWheel){try{GF.installWheel(body,true);}catch(eW){}}
-    var tl=dock.querySelector(".tank-list");
-    if(tl&&!tl.__gfWheel){try{GF.installWheel(tl,true);}catch(eW2){}}
+    var lists=dock.querySelectorAll(".tank-list,.mappicker"),li;
+    for(li=0;li<lists.length;li++)if(!lists[li].__gfWheel){try{GF.installWheel(lists[li],true);}catch(eW2){}}
   }
   var r=main.getBoundingClientRect(),w=Math.max(250,Math.min(300,Math.round(r.left-22)));
   dock.style.width=w+"px";

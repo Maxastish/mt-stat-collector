@@ -778,6 +778,8 @@
         return;
       }
       if (e.preventDefault) { e.preventDefault(); }
+      // a scroller inside another one (the tank / map lists of the filter dock) keeps the notch to itself: the box around it does not move too
+      if (inner && e.stopPropagation && dash.scrollHeight > dash.offsetHeight + 1) { e.stopPropagation(); }
       scrollBy(dy);
     }
     dash.addEventListener('wheel', onWheel, false);
