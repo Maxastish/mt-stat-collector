@@ -109,7 +109,8 @@ check('class icon size is ONE variable used in longhands', /\.cls-icon\{[^}]*wid
     num: n => String(n), esc: s => String(s), roman: s => s, classBadge: s => '', nationFlag: s => '', masteryBadge: s => '', wn8Cell: s => '', tankValCell: s => s,
     partialMark: () => '', battleTypeSuffix: () => '', statIcon: () => '', CLASS_COLOR: {}, classFill: () => '',
     marksFromPct: x => x >= 95 ? 3 : x >= 85 ? 2 : x >= 65 ? 1 : 0, gunMarksIcon: (n, nat) => '[gm' + n + ']', prevGunMarks: () => 1,
-    btColsChanged: () => {}, localStorage: { getItem: () => null, setItem() {}, removeItem() {} } };
+    btColsChanged: () => {}, localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+    document: { getElementById: () => null, querySelectorAll: () => [] } };
   sb.IDX[0].battleType = sb.IDX[1].battleType = 'Случайный бой';
   vm.createContext(sb);
   const ca = big.indexOf('// ---- configurable columns (in-place editor)'), cb = big.indexOf('// ---- end configurable columns ----');
@@ -171,7 +172,7 @@ check('class icon size is ONE variable used in longhands', /\.cls-icon\{[^}]*wid
 // configurable columns (gear, task 11): the pure state logic of the shared helper, run from the dashboard's own source
 {
   const ca = big.indexOf('// ---- configurable columns (in-place editor)'), cb = big.indexOf('// ---- end configurable columns ----');
-  const mkSb = (store) => { const sb = { esc: s => String(s), localStorage: store }; vm.createContext(sb); vm.runInContext(big.slice(ca, cb) + '\nthis.__c={ccRegister,ccVisible,ccResolve,ccMove,ccSetShown,ccReset,ccIsDefault,ccGearHtml,ccToolsInner,CC,CC_EDIT,ccKey,ccMoveBefore,ccMoveItem,ccInsertAt,ccInsertIndex,ccHit,ccView,ccSetEdit,ccEditing,ccItemHtml,ccCellHtml,ccBlockHtml,ccInject,ccEyeHtml,ccEyeClick,ccTitle,ccGearClick,ccResetClick};', sb); return sb.__c; };
+  const mkSb = (store) => { const sb = { esc: s => String(s), localStorage: store, document: { getElementById: () => null, querySelectorAll: () => [] } }; vm.createContext(sb); vm.runInContext(big.slice(ca, cb) + '\nthis.__c={ccRegister,ccVisible,ccResolve,ccMove,ccSetShown,ccReset,ccIsDefault,ccGearHtml,ccToolsInner,CC,CC_EDIT,ccKey,ccMoveBefore,ccMoveItem,ccInsertAt,ccInsertIndex,ccHit,ccView,ccSetEdit,ccEditing,ccItemHtml,ccCellHtml,ccBlockHtml,ccInject,ccEyeHtml,ccEyeClick,ccTitle,ccGearClick,ccResetClick};', sb); return sb.__c; };
   const mem = () => { const m = {}; return { m, getItem: k => (k in m ? m[k] : null), setItem: (k, v) => { m[k] = String(v); }, removeItem: k => { delete m[k]; } }; };
   const defs = [{ id: 'a', title: 'A', fixed: true }, { id: 'b', title: 'B' }, { id: 'c', title: 'C', def: false }, { id: 'd', title: 'D' }];
   const J = x => JSON.stringify(x);
@@ -307,7 +308,7 @@ check('class icon size is ONE variable used in longhands', /\.cls-icon\{[^}]*wid
   check('roster column block found in the dashboard script', ca > 0 && cb > ca && ra > cb && rb > ra);
   const store = { m: {}, getItem(k) { return k in this.m ? this.m[k] : null; }, setItem(k, v) { this.m[k] = String(v); }, removeItem(k) { delete this.m[k]; } };
   let redraws = 0;
-  const sb = { esc: s => String(s), localStorage: store, roman: s => 'T' + s, statIcon: n => '[i:' + n + ']', tankValCell: d => '[dmg ' + d + ']', num: n => String(n),
+  const sb = { document: { getElementById: () => null, querySelectorAll: () => [] }, esc: s => String(s), localStorage: store, roman: s => 'T' + s, statIcon: n => '[i:' + n + ']', tankValCell: d => '[dmg ' + d + ']', num: n => String(n),
     wn8Cell: v => '[wn8 ' + v + ']', wrCell: v => '[wr ' + v + ']', miniMedals: () => '[medals]', deathCell: () => '[death]', reputationCell: id => '[rep ' + id + ']',
     anonBadge: () => '', platoonChip: () => '' };
   vm.createContext(sb);
@@ -361,7 +362,7 @@ check('class icon size is ONE variable used in longhands', /\.cls-icon\{[^}]*wid
   const ma = big.indexOf('// ---- map tile stats (in-place editor)'), mb = big.indexOf('// ---- end map tile stats ----');
   check('map tile stats block found in the dashboard script', ma > 0 && mb > ma && ga > 0 && gb > ga);
   const store = { m: {}, getItem(k) { return k in this.m ? this.m[k] : null; }, setItem(k, v) { this.m[k] = String(v); }, removeItem(k) { delete this.m[k]; } };
-  const sb = { esc: s => String(s), localStorage: store, fmtCount: n => String(n), wrColor: () => '#w', wn8Color: () => '#n', COLOR_BY_TANK: false, num: n => String(n) };
+  const sb = { document: { getElementById: () => null, querySelectorAll: () => [] }, esc: s => String(s), localStorage: store, fmtCount: n => String(n), wrColor: () => '#w', wn8Color: () => '#n', COLOR_BY_TANK: false, num: n => String(n) };
   vm.createContext(sb);
   vm.runInContext(big.slice(ga, gb) + big.slice(ma, mb) + '\nthis.__m={MT_DEFS,mtStatsHtml,mtDotPos,mtDotOn,ccRegister,ccVisible,ccSetShown,ccMove,ccReset,ccView,ccSetEdit};', sb);
   const M = sb.__m, J = JSON.stringify;
@@ -403,15 +404,15 @@ check('class icon size is ONE variable used in longhands', /\.cls-icon\{[^}]*wid
   const mem = () => { const m = {}; return { m, getItem: k => (k in m ? m[k] : null), setItem: (k, v) => { m[k] = String(v); }, removeItem: k => { delete m[k]; } }; };
   const st = mem(), win = {};
   const sb = { window: win, localStorage: st, PSORT: { k: 'met', dir: -1 }, esc: x => String(x), num: x => String(x), fmtDate: x => 'D' + x, wrCell: x => 'WR' + x, wn8Cell: x => 'W8' + x,
-    reputationCell: id => '[rep' + id + ']', resultCell: x => String(x), tankValCell: x => String(x), FULL_COUNT: 10, plColsChanged: () => {}, document: { getElementById: () => null } };
+    reputationCell: id => '[rep' + id + ']', resultCell: x => String(x), tankValCell: x => String(x), ruBattlesWord: n => 'b', FULL_COUNT: 10, plColsChanged: () => {}, document: { getElementById: () => null } };
   vm.createContext(sb);
   vm.runInContext(big.slice(ca, cb) + big.slice(pa, pb) + big.slice(sa, sb2) + '\nthis.__p={PL_COLS,plVisibleCols,plSort,plSortRows,plSlice,plChunkSize,plTableHtml,plTopCount,ccSetShown,ccMove,ccReset,ccSetEdit,SH_COLS,sharedBattlesTableHtml,setRows:function(r,n){PL_ROWS=r;PL_SHOWN=n||0;},setSort:function(s){PSORT=s;}};', sb);
   const P = sb.__p, ids = () => P.plVisibleCols().map(c => c.id).join();
   check('players: column ids are unique, the default list is the 10 stat columns + Оценка + Действия in today\'s order',
     new Set(P.PL_COLS.map(c => c.id)).size === P.PL_COLS.length && ids() === 'name,fav,met,ally,enemy,mywr,wr,wn8,dmg,last,rep,act', ids());
-  check('players: default header texts are the old ones (non-breaking spaces kept)',
-    P.PL_COLS.slice(0, 10).map(c => c.title).join('|') === 'Игрок|Любимый танк|Встреч|В команде|Против|% побед со мной|% побед|WN8|Ср. урон|Последний бой' &&
-    P.PL_COLS[10].title === 'Оценка' && P.PL_COLS[11].title === '' && !P.PL_COLS[10].k && !P.PL_COLS[11].k);
+  check('players: default header texts say whose numbers they are (audit block 5)',
+    P.PL_COLS.slice(0, 10).map(c => c.title).join('|') === 'Игрок|Любимый танк|Встреч|В моей команде|Против меня|Побед вместе|Его % побед|WN8|Ср. урон|Последний бой' &&
+    P.PL_COLS[10].title === 'Моя оценка' && P.PL_COLS[11].title === '' && !P.PL_COLS[10].k && !P.PL_COLS[11].k);
   const rows = []; for (let i = 0; i < 250; i++) rows.push({ id: 'a' + i, name: 'N' + i, clan: i % 2 ? 'C' : '', met: i % 7, ally: 1, enemy: 2, myWr: i % 3 ? 50 : null, winRate: 50, wn8: 1000 + i, avgDamage: 100 + (i * 37) % 251, lastTs: i, favTank: 'T', favTankCount: 2, hidden: false });
   P.setRows(rows.slice()); P.plSortRows();
   check('players: default sort = most meetings first', P.plSort().k === 'met' && P.plSort().dir === -1 && sb.PL_ROWS[0].met === 6 && sb.PL_ROWS[249].met === 0);
@@ -457,7 +458,7 @@ check('class icon size is ONE variable used in longhands', /\.cls-icon\{[^}]*wid
   check('browser mode: old 1000-row cap, now with a visible note instead of a silent cut', (h1.match(/<tr class="clickable"/g) || []).length === 1000 && /Показаны первые 1000 из 1200/.test(h1) && !/pl-more/.test(h1));
   // the profile's shared-battles table
   check('shared table: 12 columns by default, the date cannot be hidden, titles as before',
-    P.SH_COLS.map(c => c.title).join('|') === 'Дата|Карта|Итог|Команда|Мой танк|Мой урон|Мои фраги|Мой WN8|Его танк|Его урон|Его фраги|Общий WN8');
+    P.SH_COLS.map(c => c.title).join('|') === 'Дата|Карта|Итог|Команда|Мой танк|Его танк|Мой урон|Мои фраги|Мой WN8|Его урон|Его фраги|Общий WN8');
   P.ccSetShown('shared', 'map', false); P.ccSetShown('shared', 'date', false);
   const shRow = { id: 'b1', sameTeam: true, rec: { startedAt: 5, map: { name: 'M' }, result: 'win', personal: { vehicle: { userName: 'mine' }, damage: 1, frags: 2, wn8: 3 } }, theirs: { vehicleName: 'his', damage: 4, frags: 5, stats: { wn8: 6 } } };
   const sh = P.sharedBattlesTableHtml([shRow]);
@@ -470,7 +471,7 @@ check('class icon size is ONE variable used in longhands', /\.cls-icon\{[^}]*wid
   const grabFn = (name) => { const m = new RegExp('function ' + name + '\\([\\s\\S]*?\\n\\}\\n').exec(big); return m ? m[0] : ''; };
   const ca = big.indexOf('// ---- configurable columns (in-place editor)'), cb = big.indexOf('// ---- end configurable columns ----');
   const store = (() => { const m = {}; return { m, getItem: k => (k in m ? m[k] : null), setItem: (k, v) => { m[k] = String(v); }, removeItem: k => { delete m[k]; } }; })();
-  const sb = { esc: s => String(s), localStorage: store, TAB: 'summary', OPEN_BATTLE_ID: null, OPEN_PLAYER_ID: null, rendered: 0, render() { sb.rendered++; } };
+  const sb = { esc: s => String(s), localStorage: store, TAB: 'summary', OPEN_BATTLE_ID: null, OPEN_PLAYER_ID: null, document: { getElementById: () => null, querySelectorAll: () => [] }, rendered: 0, render() { sb.rendered++; } };
   vm.createContext(sb);
   const lists = ['SUM_BLOCKS', 'SUM_ACCT_TILES', 'SUM_BUCKET_COLS'];
   const src = big.slice(ca, cb) + lists.map(grabVar).join('') + grabFn('sumDefs') + grabFn('sumChanged') + grabFn('sumRows') + grabFn('sumHead') +
@@ -483,15 +484,15 @@ check('class icon size is ONE variable used in longhands', /\.cls-icon\{[^}]*wid
     const ids = a => a.map(d => d.id);
     check('summary gear: every list has unique ids', lists.every(l => { const a = ids(Z[l]); return new Set(a).size === a.length && a.length > 0; }));
     check('summary gear: default order = account, filters, the chart, tables, server / weekday, killed, awards (no selection / marks / by-map blocks)',
-      J(Z.ccVisible('sum_blocks')) === J(ids(Z.SUM_BLOCKS)) && ids(Z.SUM_BLOCKS).join() === 'account,filters,hours,sessions,groups,death,byTier,byClass,byServer,byWeekday,byMode,byTank,iKilled,killedMe,awards');
+      J(Z.ccVisible('sum_blocks')) === J(ids(Z.SUM_BLOCKS)) && ids(Z.SUM_BLOCKS).join() === 'insights,account,filters,hours,sessions,groups,death,victory,byTier,byClass,byServer,byWeekday,byMode,byTank,iKilled,killedMe,awards');
     check('summary gear: default rows (pairs tier+class, server+weekday, the full-width mode and tank tables, killed+killedMe)',
-      J(Z.sumRows(Z.ccVisible('sum_blocks'), half)) === '[["account"],["filters"],["hours"],["sessions"],["groups"],["death"],["byTier","byClass"],["byServer","byWeekday"],["byMode"],["byTank"],["iKilled","killedMe"],["awards"]]',
+      J(Z.sumRows(Z.ccVisible('sum_blocks'), half)) === '[["insights"],["account"],["filters"],["hours"],["sessions"],["groups"],["death"],["victory"],["byTier","byClass"],["byServer","byWeekday"],["byMode"],["byTank"],["iKilled","killedMe"],["awards"]]',
       J(Z.sumRows(Z.ccVisible('sum_blocks'), half)));
     check('summary gear: a half block without a half neighbour gets a full-width row (no empty half)',
       J(Z.sumRows(['byTier', 'byTank', 'byServer'], half)) === '[["byTier"],["byTank"],["byServer"]]' && J(Z.sumRows(['byTier', 'byClass', 'byServer'], half)) === '[["byTier","byClass"],["byServer"]]' && J(Z.sumRows([], half)) === '[]');
     Z.ccSetShown('sum_blocks', 'byTier', false); Z.ccSetShown('sum_blocks', 'filters', false); Z.ccMove('sum_blocks', 'filters', 1); Z.ccMove('sum_blocks', 'awards', -1);
     const v = Z.ccVisible('sum_blocks');
-    check('summary gear: hide / move whole blocks; the filter bar cannot be hidden but can move', !v.includes('byTier') && v.includes('filters') && v.indexOf('filters') === 2 && v.indexOf('awards') === v.length - 2, v.join());
+    check('summary gear: hide / move whole blocks; the filter bar cannot be hidden but can move', !v.includes('byTier') && v.includes('filters') && v.indexOf('filters') === 3 && v.indexOf('awards') === v.length - 2, v.join());
     check('summary gear: after hiding a table the rest re-pairs without a hole', J(Z.sumRows(v, half)).indexOf('["byClass","byServer"]') > 0, J(Z.sumRows(v, half)));
     Z.ccSetShown('sum_acct', 'wrAll', false); Z.ccSetShown('sum_acct', 'wrAll', true); Z.ccMove('sum_acct', 'wn8All', -1); Z.ccSetShown('sum_bucket', 'wn8', false); Z.ccSetShown('sum_bucket', 'name', false);
     check('summary gear: tiles / columns follow their own lists; the first column of the tables cannot be hidden',
@@ -512,7 +513,7 @@ check('class icon size is ONE variable used in longhands', /\.cls-icon\{[^}]*wid
     check('hours block: five looks with a switcher (line + four variants), var() of the page resolved before the game sees it, the matrix gets a 7x24 grid',
       /var HOUR_VIEWS=\[\["line"/.test(big) && ['A', 'B', 'C', 'D'].every(v => big.indexOf('function hoursVariant' + v + '(') > 0) && /function hvFix\(/.test(big) && /data-hour-view/.test(big) && /hoursVariantB\(mx,W\)/.test(big));
     check('summary gear: renderSummary asks ccView for the blocks and builds per-group buckets only for shown ones',
-      /ccView\("sum_blocks"\)/.test(rs) && /if\(want\.byTier\)bucket\(byTier/.test(rs) && /if\(want\.byWeekday\)bucket\(byWeekday/.test(rs) && !/byMap/.test(rs));
+      /ccView\(PLACE\)/.test(rs) && /if\(want\.byTier\)bucket\(byTier/.test(rs) && /if\(want\.byWeekday\)bucket\(byWeekday/.test(rs) && !/byMap/.test(rs));
   }
 }
 // deleting a battle: one question that names the battle, and it only works through the mod
@@ -600,8 +601,8 @@ check('class icon size is ONE variable used in longhands', /\.cls-icon\{[^}]*wid
     check('mark tile: 1-3 marks give the nation art, or the own-style art, and only without any art the text',
       /<img class="gm-icon" src="[^"]*france_3_marks\.png/.test(G.gunMarksIcon(3, 'france', null)) && /gm-ins" src="[^"]*t_F68_AMX_Chasseur_de_char_46_02_3\.png/.test(G.gunMarksIcon(3, 'france', 't_F68_AMX_Chasseur_de_char_46_02')) &&
       G.gunMarksIcon(3, '', null) === '3 отметки');
-    check('mark tile: Mortelle -> locked style key unless the record says style 0; a recorded style wins',
-      G.markStyleOf({ tank: 'france:F68_AMX_Chasseur_de_char_46_02' }) === 't_F68_AMX_Chasseur_de_char_46_02' && G.markStyleOf({ tank: 'france:F68_AMX_Chasseur_de_char_46_02', markBefore: { style: 0 } }) === null &&
+    check('mark tile: Mortelle -> locked style key even where the record says style 0 (the art of the tank wins); a recorded style wins',
+      G.markStyleOf({ tank: 'france:F68_AMX_Chasseur_de_char_46_02' }) === 't_F68_AMX_Chasseur_de_char_46_02' && G.markStyleOf({ tank: 'france:F68_AMX_Chasseur_de_char_46_02', markBefore: { style: 0 } }) === 't_F68_AMX_Chasseur_de_char_46_02' &&
       G.markStyleOf({ tank: 'france:F68_AMX_Chasseur_de_char_46_02', markBefore: { style: 140 } }) === 's140');
   }
 }
@@ -669,12 +670,12 @@ check('class icon size is ONE variable used in longhands', /\.cls-icon\{[^}]*wid
   check('lazy: playersInfo reads the per-account manifest, an account without a file has none', lz.__t.playersInfo('A').f === 'players-A.js' && lz.__t.playersInfo('B') === null && lz.__t.playersInfo('X') === null);
   // the switcher: plain flex divs + buttons, no <select>; own css survives the game's css filter
   const hdr = /<nav id="nav">[\s\S]*?<\/nav>/.exec(html)[0];
-  check('switcher: container on the tabs line, built without <select>', hdr.indexOf('id="acc-switch"') > 0 && !/<select\b/i.test(g('renderAccSwitch')));
+  check('switcher: container on the tabs line, built without <select>', hdr.indexOf('id="acc-switch"') > 0 && !/<select\b/i.test(g('renderAccSwitch').replace(/\/\/.*$/gm, '')));
   check('switcher: chip styles reach the game css (flex, margins, longhands only)', /\.acc-chip\{[^}]*margin-right:6px/.test(css) && /\.acc-chip\.on\{/.test(css) && /\.acc-switch\{display:flex/.test(css));
   check('switcher: chip text is flat (no nested spans) and the account choice goes through the mod-backed store',
-    /acc-chip[^;]*\+esc\(a\.name\)\+" · "\+n\+/.test(big) && GF.js('localStorage.getItem("sc_account")').indexOf('__scStore') === 0);
+    /return a\.name\+" · "\+n\+/.test(big) && GF.js('localStorage.getItem("sc_account")').indexOf('__scStore') === 0);
   // per-account state: filters key, history entries carry the account
-  check('filters are saved per account, history entries carry the account', /function filtersKey\(\)\{return FILTERS_KEY\+\(ACC\?":"\+ACC:""\);\}/.test(big) && /function navState\(\)\{return \{tab:TAB,battleId:OPEN_BATTLE_ID,playerId:OPEN_PLAYER_ID,acc:ACC\};\}/.test(big));
+  check('filters are saved per account, history entries carry the account', /function filtersKey\(\)\{return FILTERS_KEY\+\(ACC\?":"\+ACC:""\)\+\(TYPE_TAB\?"_"\+typeSlug\(TYPE_TAB\):""\);\}/.test(big) && /function navState\(\)\{return \{tab:TAB,battleId:OPEN_BATTLE_ID,playerId:OPEN_PLAYER_ID,acc:ACC\};\}/.test(big));
   check('nothing reads the removed top-level D.aggregate / D.summary / D.moeSnapshots outside the account views', !/D\.aggregate|D\.summary\b/.test(big) && (big.match(/D\.moeSnapshots/g) || []).length <= 3);
 }
 
@@ -793,11 +794,11 @@ check('maps css: dot ring is a border (box-shadow is dropped), tooltip is a body
     T.baseIconIndex(bs, bs[0]) === 0 && T.baseIconIndex(bs, bs[1]) === 1 && T.baseIconIndex(bs, bs[3]) === 2 && T.baseIconIndex(bs, bs[2]) === 3 &&
     T.baseIconIndex([{ team: 1, id: 7 }], { team: 1, id: 7 }) === 0 && T.baseIconIndex(null, { team: 1 }) === 0 &&
     (() => { const five = [1, 2, 3, 4, 5].map(i => ({ team: 1, id: i })); return T.baseIconIndex(five, five[4]) === 3; })());
-  check('base plates: twice the old radius (7 -> 14)', T.BASE_RADIUS === 14);
+  check('base plates: three times the old radius (7 -> 21, UX6)', T.BASE_RADIUS === 21);
   const calls = []; const ctx = new Proxy({}, { get: (t, k) => (typeof k === 'string' && /^(arc|beginPath|moveTo|lineTo|closePath|fill|stroke)$/.test(k)) ? (...args) => calls.push([k, ...args]) : undefined, set: () => true });
-  T.drawBasePlate(ctx, [100, 50], 14, 'f', 's');
+  T.drawBasePlate(ctx, [100, 50], 21, 'f', 's');
   check('base plates fallback: a disc of the full radius with a flag (pole + pennant) when the art is missing',
-    calls.some(c => c[0] === 'arc' && c[1] === 100 && c[2] === 50 && c[3] === 14) && calls.filter(c => c[0] === 'lineTo').length === 3 && calls.filter(c => c[0] === 'fill').length === 2, JSON.stringify(calls.slice(0, 4)));
+    calls.some(c => c[0] === 'arc' && c[1] === 100 && c[2] === 50 && c[3] === 21) && calls.filter(c => c[0] === 'lineTo').length === 3 && calls.filter(c => c[0] === 'fill').length === 2, JSON.stringify(calls.slice(0, 4)));
   let got = 0; const imgs = []; const sb2 = { Image: function () { imgs.push(this); }, MARKS_ICON_CDN: 'x', window: {}, document: {} };
   vm.createContext(sb2); vm.runInContext(big.slice(a, b) + '\nthis.__i={baseIcon,BASE_ICONS};', sb2);
   const cb = () => { got++; };

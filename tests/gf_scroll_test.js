@@ -49,7 +49,7 @@ global.document = {
   createDocumentFragment: () => ({}), createEvent: () => ({})
 };
 global.Document = function () {}; Document.prototype = {};
-global.addEventListener = () => {};
+global.addEventListener = () => {}; global.removeEventListener = () => {};
 let timers = [], intervals = [];
 global.setTimeout = f => { timers.push(f); return timers.length; };
 global.setInterval = f => { intervals.push(f); return intervals.length; };
