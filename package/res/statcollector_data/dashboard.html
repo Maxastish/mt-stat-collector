@@ -991,7 +991,7 @@
     </div>
     <div class="theme-section">
       <span class="theme-section-label">Таблицы</span>
-      <div class="theme-mode-row"><button type="button" class="chip" id="settings-color-by-tank">Красить урон/опыт по танку</button></div>
+      <div class="theme-mode-row"><button type="button" class="chip" id="settings-color-by-tank">Цвет урона и опыта: хорошо или плохо для этого танка</button></div>
     </div>
   </div>
 </div>
@@ -1533,7 +1533,7 @@ function syncThemeUI(){
 
   var instantBtn = document.getElementById("settings-instant-filters");
   if(instantBtn){
-    instantBtn.textContent = INSTANT_FILTERS ? "Применять фильтры сразу" : "Применять после кнопки «Применить»";
+    instantBtn.textContent = INSTANT_FILTERS ? "Фильтры применяются сразу, как только выбраны" : "Фильтры применяются кнопкой «Применить»";
     instantBtn.classList.toggle("on", INSTANT_FILTERS);
   }
   var colorByTankBtn = document.getElementById("settings-color-by-tank");
