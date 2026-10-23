@@ -3444,7 +3444,7 @@ function spawnChipsInfo(){
       var best=null;Object.keys(i.sides).forEach(function(k){if(!best||i.sides[k]>i.sides[best])best=k;});
       if(best)label+=" · "+best;
     }
-    if(i)label+=" ("+i.n+")";
+    if(i)label+=" · "+i.n+" "+ruBattlesWord(i.n);
     return {t:t,label:label,dim:!i};
   });
   return chips;
@@ -3589,7 +3589,7 @@ function mapTiles(maps,mapNames,selected,counts){
       '<span class="mt-name">'+esc(nm)+'</span><div class="mt-stats">'+mtStatsHtml(c,ms,v,m)+'</div></div>';
   }).join("")+'</div>'+
   spawnFilterHtml()+
-  '<div class="map-legend" id="map-legend"'+(dotOn?'':' style="display:none"')+'><i class="sp-dot"></i>- самый частый респ</div>';
+  '<div class="map-legend" id="map-legend"'+(dotOn?'':' style="display:none"')+'><i class="sp-dot"></i> - место, где чаще всего начинается бой (респ)</div>';
 }
 // toggle the map picker between the minimap thumbnail and the loading-
 // screen splash art - just swaps each tile's <img src>, no full re-render.

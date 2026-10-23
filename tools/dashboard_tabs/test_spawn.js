@@ -110,7 +110,7 @@ var list=IDX.slice();
 TAB.fn(box,{list:list,all:IDX});
 setTimeout(function(){
   var h=box.innerHTML;
-  console.log("render (all types, auto type=random) length",h.length);fs.writeFileSync(process.env.SPAWN_HTML0||"NUL",h);
+  console.log("render (all types, auto type=random) length",h.length);if(process.env.SPAWN_HTML0)fs.writeFileSync(process.env.SPAWN_HTML0,h);
   assert(h.indexOf("NaN")<0,"NaN in html");assert(h.indexOf("undefined")<0,"undefined in html");
   ["Когда в бою что происходит","Куда идёт команда","Где погибает мой танк","Состав команды по классам","Влияет ли сторона респа на победу"].forEach(function(t){assert(h.indexOf(t)>=0,"missing block "+t+" :: "+h.slice(0,300).replace(/<[^>]*>/g," "));});
   console.log("null note present:",h.indexOf("на победу не влияет")>=0);
