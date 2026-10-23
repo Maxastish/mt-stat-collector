@@ -162,7 +162,7 @@
     return esc(t.name || t.key) + ' <span class="muted">' + (t.tier ? roman(t.tier) : "") + ' ' + (t.cls ? classRu(t.cls) : "") + '</span>';
   }
   function chips(attr, cur, defs){
-    return '<div class="chiprow" style="margin-bottom:8px">' + defs.map(function(d){
+    return '<div class="chiprow" style="margin-bottom:8px"><span class="muted" style="margin-right:8px;font-size:12px">Сначала показать:</span>' + defs.map(function(d){
       return '<button type="button" class="chip' + (d[0] === cur ? " on" : "") + '" ' + attr + '="' + d[0] + '">' + esc(d[1]) + '</button>';
     }).join("") + '</div>';
   }
@@ -195,7 +195,7 @@
     }).join("");
     var empty = VIEW.tankSort === "freq" ? "нет данных" : "нет танков, которых было бы " + MIN_N + " боёв и больше";
     return '<div class="card scroll"><h3>' + (ally ? "Союзники: танки в моей команде" : "Противники: танки в команде врага") + '</h3>' +
-      '<table><thead><tr><th>Танк</th><th>Боёв</th><th>' + (ally ? "% побед с ним" : "Мой % побед против") + '</th><th>К моему среднему</th></tr></thead><tbody>' +
+      '<table><thead><tr><th>Танк</th><th>Боёв</th><th>' + (ally ? "% побед с ним" : "Мой % побед против") + '</th><th>Лучше или хуже моего среднего</th></tr></thead><tbody>' +
       (body || '<tr><td colspan="4" class="empty">' + empty + '</td></tr>') + '</tbody></table>' +
       moreBtn("data-meta-tall", VIEW.tankAll, sorted.length, shown.length) + '</div>';
   }
@@ -209,8 +209,8 @@
         '</td><td><b style="color:' + wrColor(wr) + '">' + pct(wr) + '</b></td><td>' + deltaHtml(wr, c.wr, m.n, MAP_MIN) + '</td></tr>';
     }).join("");
     return '<div class="card scroll"><h3>Карты: мой % побед</h3>' +
-      chips("data-meta-msort", VIEW.mapSort, [["freq", "Чаще всего играю"], ["hard", "Мой % ниже"], ["easy", "Мой % выше"]]) +
-      '<table><thead><tr><th>Карта</th><th>Боёв</th><th>Побед</th><th>% побед</th><th>К моему среднему</th></tr></thead><tbody>' +
+      chips("data-meta-msort", VIEW.mapSort, [["freq", "где играю чаще всего"], ["hard", "где мой % побед ниже"], ["easy", "где мой % побед выше"]]) +
+      '<table><thead><tr><th>Карта</th><th>Боёв</th><th>Побед</th><th>% побед</th><th>Лучше или хуже моего среднего</th></tr></thead><tbody>' +
       (body || '<tr><td colspan="5" class="empty">нет карт, где было бы ' + MAP_MIN + ' боёв и больше</td></tr>') + '</tbody></table></div>';
   }
 
@@ -232,7 +232,7 @@
     }).join("");
     return '<div class="card scroll"><h3>Кто убивает меня повторно</h3>' +
       '<div class="muted" style="margin-bottom:8px">Игроки, убившие меня в двух и более боях. Нажатие на строку открывает бои.</div>' +
-      '<table><thead><tr><th>Игрок</th><th>Убил меня, боёв</th><th>Встречались, боёв</th><th>Доля</th><th style="text-align:left">Чем убивал</th></tr></thead><tbody>' +
+      '<table><thead><tr><th>Игрок</th><th>Сколько раз убил меня</th><th>Сколько раз встретились</th><th>Как часто убивал при встрече</th><th style="text-align:left">Чем убивал</th></tr></thead><tbody>' +
       (body || '<tr><td colspan="5" class="empty">никто не убивал меня дважды в этой выборке (убийц всего: ' + c.killers.length + ')</td></tr>') + '</tbody></table></div>';
   }
 
@@ -244,8 +244,8 @@
         '</td><td>' + t.eB + '</td><td>' + pct(t.rate) + '</td></tr>';
     }).join("");
     return '<div class="card scroll"><h3>Чем меня убивают</h3>' +
-      '<div class="muted" style="margin-bottom:8px">«Доля» - в скольких боях с таким танком у врага он меня и убил.</div>' +
-      '<table><thead><tr><th>Танк</th><th>Убил меня, боёв</th><th>Разных игроков</th><th>Был у врага, боёв</th><th>Доля</th></tr></thead><tbody>' +
+      '<div class="muted" style="margin-bottom:8px">Последний столбец - в какой доле боёв, где такой танк был у врага, он меня и уничтожил.</div>' +
+      '<table><thead><tr><th>Танк</th><th>Сколько раз убил меня</th><th>Сколько разных игроков</th><th>Сколько раз был у врага</th><th>В какой доле таких боёв убил</th></tr></thead><tbody>' +
       (body || '<tr><td colspan="5" class="empty">нет данных об убийцах</td></tr>') + '</tbody></table>' +
       moreBtn("data-meta-kall", VIEW.killAll, rows.length, shown.length) + '</div>';
   }
@@ -259,7 +259,7 @@
       '</div>' +
       '</div>';
     h += '<div class="card"><h3>Танки: кто встречается чаще</h3>' +
-      chips("data-meta-tsort", VIEW.tankSort, [["freq", "Чаще всего"], ["hard", "Мой % ниже"], ["easy", "Мой % выше"]]) + '</div>';
+      chips("data-meta-tsort", VIEW.tankSort, [["freq", "встречаются чаще всего"], ["hard", "против них мой % ниже"], ["easy", "против них мой % выше"]]) + '</div>';
     h += '<div class="grid2">' + tanksCard(c, "ally") + tanksCard(c, "enemy") + '</div>';
     h += mapsCard(c);
     h += '<div class="grid2">' + killersCard(c) + tankKillersCard(c) + '</div>';
