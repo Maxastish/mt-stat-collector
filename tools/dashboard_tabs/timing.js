@@ -300,17 +300,17 @@
     }
     svg+='</svg>';
     return '<h4 style="margin:14px 0 4px">Когда по мне попали в первый раз</h4>'+svg+
-      noteHtml('Боёв по отрезкам в 30 с от начала движения: всего '+t.length+(A.hit.never?', без попаданий по HP ещё '+A.hit.never:'')+'.');
+      noteHtml('По горизонтали - время от начала движения (минуты:секунды), по вертикали - число боёв, где первое попадание по танку пришлось на этот отрезок в 30 секунд. Всего боёв: '+t.length+(A.hit.never?', ещё '+A.hit.never+' без попаданий по HP':'')+'.');
   }
 
   function hoursTable(A){
     var pts=A.hp.filter(function(h){return h.alive>0;});
     if(!pts.length)return "";
-    var head='<tr><th></th>'+pts.map(function(h){return '<th>'+h.m+':00</th>';}).join("")+'</tr>';
-    var r1='<tr><td>ещё в бою</td>'+pts.map(function(h){return '<td>'+h.alive+'</td>';}).join("")+'</tr>';
-    var r2='<tr><td>HP, типично</td>'+pts.map(function(h){
+    var head='<tr><th>Минута боя</th>'+pts.map(function(h){return '<th>'+h.m+':00</th>';}).join("")+'</tr>';
+    var r1='<tr><td>Боёв, где танк ещё жив</td>'+pts.map(function(h){return '<td>'+h.alive+'</td>';}).join("")+'</tr>';
+    var r2='<tr><td>Типичное HP</td>'+pts.map(function(h){
       return h.n?'<td'+(h.n<TM_MIN_N?' style="opacity:.5"':'')+'>'+Math.round(h.med*100)+'%'+(h.n<TM_MIN_N?' <span class="tag">мало боёв</span>':'')+'</td>':'<td>—</td>';}).join("")+'</tr>';
-    var r3='<tr><td>25-75 %</td>'+pts.map(function(h){
+    var r3='<tr><td>Где лежит основная половина боёв (HP, %)</td>'+pts.map(function(h){
       return h.n?'<td'+(h.n<TM_MIN_N?' style="opacity:.5"':'')+'>'+Math.round(h.q1*100)+'-'+Math.round(h.q3*100)+'</td>':'<td>—</td>';}).join("")+'</tr>';
     return '<div class="scroll" style="margin-top:8px"><table><thead>'+head+'</thead><tbody>'+r1+r2+r3+'</tbody></table></div>';
   }
@@ -329,6 +329,15 @@
     var F=A.first3;
     if(F.nComplete<8)return '<div class="muted">Мало боёв с полной записью смертей: '+F.nComplete+' (нужно хотя бы 8).</div>';
     var tm=[0,1,2].map(function(i){return median(F.t[i]);});
+    // the conclusion: which side loses the first three tanks more often (own = my side, me included)
+    var concl='',ownSum=0,k;
+    for(k=0;k<4;k++)ownSum+=k*F.dist[k];
+    if(F.distN>=8){
+      var mo=ownSum/F.distN,wv=F.allyWon.length>=3?F.allyWon.reduce(function(a,b){return a+b;},0)/F.allyWon.length:null,lv=F.allyLost.length>=3?F.allyLost.reduce(function(a,b){return a+b;},0)/F.allyLost.length:null;
+      concl='<div style="margin-bottom:8px"><b>Среди первых трёх потерь боя в среднем '+f1(mo)+' своих и '+f1(3-mo)+' вражеских: '+
+        (mo>1.7?'первыми чаще выбывают свои.':mo<1.3?'первыми чаще выбывают враги.':'стороны теряют первыми примерно поровну.')+'</b>'+
+        (wv!=null&&lv!=null?'<div class="muted">В выигранных боях среди первых трёх потерь в среднем '+f1(wv)+' своих, в проигранных - '+f1(lv)+'. Чем меньше своих среди первых потерь, тем чаще победа.</div>':'')+'</div>';
+    }
     var kp='';
     if(typeof kpi==="function"){
       kp='<div class="kpis" style="margin-bottom:10px">'+kpi("1-я смерть боя, типично",fmtT(tm[0]),F.nComplete+" "+battlesWord(F.nComplete))+kpi("2-я смерть",fmtT(tm[1]))+
@@ -341,7 +350,7 @@
           evCell(x.events[0])+evCell(x.events[1])+evCell(x.events[2])+'</tr>';
       }).join("")+'</tbody></table></div>'+
       noteHtml('Время - от начала движения. «*» - сторона определена по убийце.');
-    return kp+tbl;
+    return concl+kp+tbl;
   }
 
   // the "Цена смерти" chart of the page itself (a global of dashboard.html), drawn here for the battles of this tab
@@ -374,7 +383,8 @@
     else{
       var mh2=median(A.hit.times);
       h+='<div class="hc-legend"><span><i style="background:#5fa89c"></i>HP моего танка, типично</span><span><i class="bar" style="background:#5fa89c"></i>диапазон 25-75 %</span>'+
-        (mh2!=null?'<span><i style="background:#bd8355"></i>первое попадание по мне, типично '+fmtT(mh2)+'</span>':'')+'</div>'+svg+hoursTable(A)+
+        (mh2!=null?'<span><i style="background:#bd8355"></i>первое попадание по мне, типично '+fmtT(mh2)+'</span>':'')+'</div>'+svg+
+        noteHtml('По горизонтали - минуты боя от начала движения, по вертикали - HP танка в процентах.')+hoursTable(A)+
         (A.hit.toDeath.length>=TM_MIN_N?noteHtml('От первого попадания до смерти проходит '+fmtT(median(A.hit.toDeath))+' (типично, '+A.hit.toDeath.length+' '+battlesWord(A.hit.toDeath.length)+').'):'')+hist;
     }
     h+='</div>';
