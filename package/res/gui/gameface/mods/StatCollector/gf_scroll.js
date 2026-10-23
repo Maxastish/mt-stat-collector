@@ -73,15 +73,32 @@
   function mk(cls) { var d = document.createElement('div'); d.className = cls; return d; }
   function sgn(x) { return x > 0 ? 1 : x < 0 ? -1 : 0; }
   // a drag with document-level mouse listeners (the pattern the GF slider uses); `move(e)` gets every mousemove
+  // 2026-10-19: a button released OUTSIDE the view (over the hangar's resource bar above it) never reaches the page, so the drag stayed
+  // glued to the mouse until the next click. Now the drag also ends when the mouse leaves the view / the window, when a move arrives
+  // with no button held, and when the window loses focus.
   function startDrag(e, move, done) {
-    function onMove(m) { move(m); }
+    var ended = false;
+    function onMove(m) {
+      if (ended) { return; }
+      if (m && (m.buttons === 0 || m.which === 0)) { onUp(); return; }    // released somewhere we did not see
+      move(m);
+    }
+    function onOut(m) { if (m && !m.relatedTarget) { onUp(); } }          // left the window / the view
     function onUp() {
+      if (ended) { return; }
+      ended = true;
       document.removeEventListener('mousemove', onMove, false);
       document.removeEventListener('mouseup', onUp, false);
+      document.removeEventListener('mouseleave', onUp, false);
+      window.removeEventListener('mouseout', onOut, false);
+      window.removeEventListener('blur', onUp, false);
       if (done) { done(); }
     }
     document.addEventListener('mousemove', onMove, false);
     document.addEventListener('mouseup', onUp, false);
+    document.addEventListener('mouseleave', onUp, false);
+    window.addEventListener('mouseout', onOut, false);
+    window.addEventListener('blur', onUp, false);
   }
   function hover(thumb) {
     var over = false, drag = false;
@@ -322,7 +339,7 @@
     css: [
       // the strip covers the native bar: position / size follow #sc-dash (same top / height as .sc-dash), colours are set by
       // the script from the theme variables; z-index below the close button (.sc-x, 99999)
-      '.gf-vtrack{display:none;position:fixed;right:0;top:5vh;width:18px;height:91vh;z-index:99998;cursor:pointer;background-color:#111111}',
+      '.gf-vtrack{display:none;position:fixed;right:0;top:3vh;width:18px;height:93vh;z-index:99998;cursor:pointer;background-color:#111111}',
       '.gf-vthumb{position:absolute;right:3px;top:0;width:12px;height:40px;background-color:#6b6b6b}',
       '.gf-hbar{display:none;position:absolute;left:4px;bottom:3px;width:100px;height:5px;z-index:3;cursor:pointer;background-color:#333333}',
       '.gf-hthumb{position:absolute;left:0;top:0;width:40px;height:5px;background-color:#6b6b6b}'

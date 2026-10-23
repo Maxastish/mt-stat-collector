@@ -453,7 +453,78 @@
     });
   }
 
+  // ---- the "new version" notice (FE2): the same view, opened by the mod with model.mode == 'notice' ----
+  // A 4:3 rectangle in the middle of the SCREEN (not of the page): height about 0.4 of the view, width = height * 4 / 3. The view starts below
+  // the lobby's top bar (python.log: "view window ... globalPosition=(0, 50)" on a 1152-high screen), so the rectangle sits half a bar
+  // higher than the middle of the view. Plain divs, sizes in px (Cohtml has no calc()), nothing from the dashboard is loaded.
+  var noticeEls = null;
+
+  function noticeLayout() {
+    if (!noticeEls) { return; }
+    var W = window.innerWidth || 1, H = window.innerHeight || 1;
+    var h = Math.round(H * 0.4), w = Math.round(h * 4 / 3);
+    var left = Math.round((W - w) / 2);
+    var top = Math.round((H - h) / 2 - H * 0.0227);   // 0.0227 * 1101 = 25 px = half of the 50 px top bar
+    var pad = Math.round(h * 0.07), gap = Math.round(h * 0.04);
+    var bh = Math.round(h * 0.16), bw = Math.round((w - 2 * pad - gap) / 2);
+    var s;
+    s = noticeEls.dim.style; s.left = '0px'; s.top = '0px'; s.width = W + 'px'; s.height = H + 'px';
+    s = noticeEls.box.style; s.left = left + 'px'; s.top = top + 'px'; s.width = w + 'px'; s.height = h + 'px';
+    s = noticeEls.title.style; s.left = pad + 'px'; s.top = Math.round(h * 0.17) + 'px'; s.width = (w - 2 * pad) + 'px';
+    s.fontSize = Math.round(h * 0.085) + 'px'; s.lineHeight = Math.round(h * 0.11) + 'px';
+    s = noticeEls.sub.style; s.left = pad + 'px'; s.top = Math.round(h * 0.40) + 'px'; s.width = (w - 2 * pad) + 'px';
+    s.fontSize = Math.round(h * 0.06) + 'px'; s.lineHeight = Math.round(h * 0.09) + 'px';
+    s = noticeEls.update.style; s.left = pad + 'px'; s.top = (h - pad - bh) + 'px'; s.width = bw + 'px'; s.height = bh + 'px';
+    s.fontSize = Math.round(h * 0.06) + 'px'; s.lineHeight = bh + 'px';
+    s = noticeEls.close.style; s.left = (pad + bw + gap) + 'px'; s.top = (h - pad - bh) + 'px'; s.width = bw + 'px'; s.height = bh + 'px';
+    s.fontSize = Math.round(h * 0.06) + 'px'; s.lineHeight = bh + 'px';
+    noticeEls.rect = left + ',' + top + ' ' + w + 'x' + h + ' in ' + W + 'x' + H;
+  }
+
+  function showNotice() {
+    var m = window.model;
+    ['sc-boot', 'sc-dash', 'sc-x', 'sc-root'].forEach(function (id) {
+      var e = el(id);
+      if (e) { e.style.display = 'none'; }
+    });
+    function mk(parent, cls, text) {
+      var d = document.createElement('div');
+      d.className = cls;
+      if (text) { d.textContent = text; }
+      parent.appendChild(d);
+      return d;
+    }
+    var dim = mk(document.body, 'sc-nt-dim', '');
+    var box = mk(dim, 'sc-nt-box', '');
+    noticeEls = {
+      dim: dim,
+      box: box,
+      title: mk(box, 'sc-nt-title', (m && m.noticeTitle) || 'Вышла новая версия'),
+      sub: mk(box, 'sc-nt-sub', (m && m.noticeSub) || ''),
+      update: mk(box, 'sc-nt-btn sc-nt-btn-main', 'Обновить'),
+      close: mk(box, 'sc-nt-btn', 'Закрыть')
+    };
+    noticeEls.update.id = 'sc-nt-update';
+    noticeEls.close.id = 'sc-nt-close';
+    // the address of the release page is never handled here: the mod opens it itself (python: update_check.status()["url"])
+    noticeEls.update.addEventListener('click', function () {
+      var mm = window.model;
+      if (mm && typeof mm.noticeUpdate === 'function') { mm.noticeUpdate(); } else { L('notice: model.noticeUpdate is not a function'); }
+    });
+    noticeEls.close.addEventListener('click', close);
+    noticeLayout();
+    [300, 1200].forEach(function (ms) { setTimeout(noticeLayout, ms); });
+    setTimeout(function () { L('notice shown: ' + (noticeEls && noticeEls.rect)); }, 1300);
+    try { engine.on('clientResized', noticeLayout); engine.on('self.onScaleUpdated', noticeLayout); } catch (e) { /* the three timed layouts are enough */ }
+  }
+
   function init() {
+    var m = window.model;
+    if (m && m.mode === 'notice') {
+      L('loader start in notice mode; ' + features());
+      try { showNotice(); } catch (e) { L('notice failed: ' + e); close(); }
+      return;
+    }
     bindButtons();
     start();
   }

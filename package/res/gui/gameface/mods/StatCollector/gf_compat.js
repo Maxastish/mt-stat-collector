@@ -532,6 +532,15 @@
         bgEl.style.left = '0px';
         bgEl.style.width = W + 'px';
       }
+      // the strip above the page area (3vh) showed the theme background while the top bar below it is the flat panel colour: a cap of the
+      // panel colour over it (2026-10-22); it sits outside #sc-dash, so it does not scroll or get clipped with the page
+      var capEl = document.getElementById('gf-topcap');
+      if (!capEl && dash.parentNode && !(window.__SC_DIAG && window.__SC_DIAG.nocolbg)) {
+        capEl = document.createElement('div');
+        capEl.id = 'gf-topcap';
+        dash.parentNode.insertBefore(capEl, dash);
+      }
+      if (capEl) { capEl.style.left = '0px'; capEl.style.width = W + 'px'; }
     } catch (eBg) { /* the column just keeps its own backgrounds */ }
     GF.barsSync(dash, m, cw, W);
   };
@@ -543,12 +552,33 @@
     try {
       var d = (dash && dash.nodeType === 1 && dash.id === 'sc-dash') ? dash : document.getElementById('sc-dash');
       if (!d) { return; }
-      var st = d.scrollTop || 0, vh5 = Math.round((window.innerHeight || 0) * 0.05);
+      var st = d.scrollTop || 0, vh5 = Math.round((window.innerHeight || 0) * 0.03);
       if (st === GF.pinSt && vh5 === GF.pinVh) { return; }
       GF.pinSt = st; GF.pinVh = vh5;
       var tb = document.getElementById('topbar'), sb = document.getElementById('sel-bar');
-      if (tb) { tb.style.top = (vh5 + st) + 'px'; }
-      if (sb) { sb.style.bottom = (-vh5 - st) + 'px'; }
+      // 2026-10-19: the bars are moved with a transform (the engine composites it) instead of a new `top` on every scroll step:
+      // changing `top` re-laid-out and redrew the whole bar each time (it looked "drawn again at every scroll", icons blinking).
+      // Checked once after the first scroll: when the bar is not where it should be, the old `top` way comes back for good.
+      if (GF.pinMode !== 'top') {
+        if (tb) { tb.style.top = vh5 + 'px'; tb.style.transform = 'translateY(' + st + 'px)'; }
+        if (sb) { sb.style.bottom = (-vh5) + 'px'; sb.style.transform = 'translateY(' + st + 'px)'; }   // +st like the top bar: the engine shifts a fixed bar by -scrollTop (measured 2026-10-20: -st made the bottom bar fly up by 2*st)
+        if (st > 40 && !GF.pinChecked && tb) {
+          GF.pinChecked = true;
+          setTimeout(function () {
+            try {
+              var r = tb.getBoundingClientRect();
+              if (Math.abs(r.top - vh5) > 6) {
+                GF.pinMode = 'top'; tb.style.transform = ''; if (sb) { sb.style.transform = ''; }
+                GF.pinSt = -1; GF.barsPin(dash);
+                if (window.__SC_LOG) { window.__SC_LOG('gf: bar transform pin off (top ' + r.top + ', expected ' + vh5 + ')'); }
+              } else if (window.__SC_LOG) { window.__SC_LOG('gf: bar transform pin ok (top ' + r.top + ')'); }
+            } catch (ePinChk) { /* keep the transform way */ }
+          }, 150);
+        }
+      } else {
+        if (tb) { tb.style.top = (vh5 + st) + 'px'; }
+        if (sb) { sb.style.bottom = (-vh5 - st) + 'px'; }
+      }
     } catch (ePin) { /* the bars just scroll with the page */ }
   };
   // the support logos are plain paths with fill:currentColor in the page's css; the engine paints them black: the real colour of the
@@ -1168,6 +1198,7 @@
     // no themes in the game (design decision): the gear, the drawer and the placeholder donation links (empty boxes: emoji) are hidden
     '.theme-drawer,.theme-backdrop{display:none}',
     '#gf-dim{position:fixed;top:0px;left:0px;width:100%;height:100vh}',
+    '#gf-topcap{position:fixed;top:0px;left:0px;width:100%;height:3vh;background-color:var(--bg)}',
     // a wrapped flex row stretches EVERY item to the height of the whole container in this engine (the type chips were 64 px, 30 normal)
     '.chiprow{align-items:flex-start}',
     '#theme-gear{color:#d8dce6}',
@@ -1180,10 +1211,10 @@
     '#gf-colbg{position:fixed;top:0px;left:0px;width:100%;height:100vh;background-color:var(--bg);background-size:cover;background-position:center}',
     '#sc-dash.gf-themed header,#sc-dash.gf-themed nav,#sc-dash.gf-themed main{background-color:rgba(0,0,0,0)}',
     'main{padding-bottom:48px}',
-    // position:fixed here is laid out against a box as tall as #sc-dash that starts at the top of the view: the page area begins 5vh
-    // below the view top and ends 5vh above its bottom (measured live, 2026-10-09)
-    '#topbar{position:fixed;top:5vh;left:0px;width:100%;z-index:30}',
-    '#sel-bar{bottom:-5vh;background-color:rgba(12,14,24,0.94)}',
+    // position:fixed here is laid out against a box as tall as #sc-dash that starts at the top of the view: the page area begins 3vh
+    // below the view top (5vh until 2026-10-22) and ends 4vh above its bottom (measured live, 2026-10-09)
+    '#topbar{position:fixed;top:3vh;left:0px;width:100%;z-index:30}',
+    '#sel-bar{bottom:-3vh;background-color:rgba(12,14,24,0.94)}',
     // client flags are 26x16 (the CDN's dark 131x31 stripes were sampled into a 40x20 box before)
     '.nation-flag{width:32px;height:20px}',
     '.chip{display:block}',

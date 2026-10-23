@@ -58,7 +58,10 @@
       var all = [];
       for (i = 0; i < list.length; i++) { all.push(list[i]); }
       var rc = ' ' + (root.getAttribute('class') || '') + ' ';
-      if (/ (card|kpi|maptile) /.test(rc) || root.tagName === 'BUTTON') { all.push(root); }
+      // a button handed over whole (the tab bar rebuilds its buttons) gets the brackets only when it is a tab button: the
+      // other buttons (the settings gear) are not positioned, and brackets on them fly off to a corner of the page
+      var tabButton = root.tagName === 'BUTTON' && root.parentNode && (root.parentNode.tagName === 'NAV' || (root.parentNode.parentNode && root.parentNode.parentNode.tagName === 'NAV'));
+      if (/ (card|kpi|maptile) /.test(rc) || tabButton) { all.push(root); }
       for (i = 0; i < all.length; i++) {
         el = all[i];
         if (el.querySelector && el.querySelector('.gf-cb')) { continue; }    // already decorated (an innerHTML rewrite removes them)

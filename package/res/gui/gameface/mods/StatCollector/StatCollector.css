@@ -81,9 +81,9 @@
      (top bar) and the chat bar are drawn over this view, so keep clear of them */
   position: fixed;
   left: 0;
-  top: 5vh;
+  top: 3vh;      /* 3vh (2026-10-22: the page starts right under the lobby menu labels), height 93vh keeps the bottom edge at 96vh */
   width: 100vw;
-  height: 91vh;
+  height: 93vh;
   overflow: auto;
   /* transparent: only the free space around the page column shows the hangar (the column itself is solid,
      see header/nav/main in gf_compat.js) */
@@ -138,4 +138,58 @@
   color: #ff9d6c;
   margin-bottom: 8px;
   word-wrap: break-word;
+}
+
+/* ---- the "new version" notice (model.mode == "notice"; positions and sizes are set in px by StatCollector.js) ---- */
+.sc-nt-dim {
+  position: fixed;
+  background-color: rgba(0, 0, 0, 0.35);
+  font-family: Arial, sans-serif;
+}
+
+.sc-nt-box {
+  position: absolute;
+  background-color: rgba(20, 22, 26, 0.97);
+  border: 2px solid rgba(255, 255, 255, 0.25);
+  border-radius: 10px;
+  color: #f0f0f0;
+}
+
+.sc-nt-title {
+  position: absolute;
+  text-align: center;
+  font-weight: bold;
+  color: #ffffff;
+}
+
+.sc-nt-sub {
+  position: absolute;
+  text-align: center;
+  color: #9aa2ad;
+}
+
+.sc-nt-btn {
+  position: absolute;
+  text-align: center;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 6px;
+  background-color: rgba(60, 66, 76, 0.95);
+  color: #e6e6e6;
+  cursor: pointer;
+}
+
+.sc-nt-btn:hover {
+  border-color: #ffffff;
+  background-color: rgba(84, 92, 106, 0.98);
+}
+
+.sc-nt-btn-main {
+  background-color: #b8860b;
+  border-color: #e0a526;
+  color: #ffffff;
+  font-weight: bold;
+}
+
+.sc-nt-btn-main:hover {
+  background-color: #d89d12;
 }
