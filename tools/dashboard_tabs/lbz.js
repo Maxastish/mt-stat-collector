@@ -17,7 +17,7 @@
   var RECENT=100;         // the last battles of a tank that count
   var SHOW_FIRST=12;      // rows of a long list before "show all"
 
-  var ST={chain:"all",camp:"all",open:{}};
+  var ST={chain:"all",camp:"all",open:{},unk:{}};
   try{var raw=localStorage.getItem(LS_KEY);if(raw){var o=JSON.parse(raw);if(o&&typeof o==="object"){if(o.chain)ST.chain=String(o.chain);if(o.camp)ST.camp=String(o.camp);if(o.open&&typeof o.open==="object")ST.open=o.open;}}}catch(eLs){}
   function saveSt(){try{localStorage.setItem(LS_KEY,JSON.stringify(ST));}catch(e){}}
 
@@ -103,7 +103,9 @@
       assistedKills:"помощь в уничтожении",assistedHits:"попадания по подсвеченным",hitsFrequency:"доля попаданий",
       hitsDiversity:"попадания по разным целям",hitsReceivedLimit:"полученные попадания",damagePercent:"урон в процентах здоровья цели",
       topByKills:"место по фрагам",blockedDamage:"заблокированный урон от запаса прочности",baseCapture:"очки захвата базы",dropCapture:"очки сбития захвата",
-      hitsReceived:"полученные попадания"}[k]||k;
+      hitsReceived:"полученные попадания",baseCaptureOrDropCapture:"очки захвата или сбития захвата базы",noCrits:"не получить критических повреждений",
+      blockedDamageInBattle:"заблокированный урон за бой",topByBlockedDamage:"место по заблокированному урону",assistInBattle:"помощь за бой",
+      medal:"медали"}[k]||"особое условие";
   }
 
   // ---- the text of a condition ----
@@ -337,6 +339,7 @@
       var s=tankStats(g.list,a,prior);
       if(s.expected==null){noData++;return;}
       if(!isFinite(s.expected))return;
+      if(a.per.length&&s.p===0)return;            // "0 % of the battles fit": the best of the zeros is no advice
       out.push({name:g.name,tank:g.tank,n:s.n,p:a.per.length?s.p:null,mean:s.mean,expected:s.expected,chance:s.chance,soft:s.n<MIN_N});
     });
     out.sort(function(x,y){
@@ -400,8 +403,10 @@
     var word=r===Math.round(r)?battlesW(r):"боя";
     return "≈ "+String(r).replace(".",",")+" "+word;
   }
-  function chipHtml(b){
-    var what=b.p!=null?Math.round(b.p*100)+" % боёв подходят":(b.mean!=null?"в среднем "+fnum(b.mean)+" за бой":"");
+  function unkOn(id){return !!(ST.unk&&ST.unk[id]);}
+  function uniqueList(arr){var seen={},out=[];arr.forEach(function(x){if(!seen[x]){seen[x]=1;out.push(x);}});return out;}
+  function chipHtml(b,rough){
+    var what=b.p!=null?(rough?"до ":"")+Math.round(b.p*100)+" % боёв подходят":(b.mean!=null?"в среднем "+fnum(b.mean)+" за бой":"");
     return '<span class="lbz-t'+(b.soft?' lbz-soft':'')+'"><b>'+fesc(b.name)+'</b> '+
       '<span class="muted">'+(what?what+" · ":"")+b.n+" "+battlesW(b.n)+(b.soft?" · мало боёв":"")+'</span></span>';
   }
@@ -417,30 +422,35 @@
     }
     var tanks;
     if(a.unknown.length)tanks='<span class="muted">по записанным боям не посчитать</span>';
-    else if(!best.length)tanks='<span class="muted">'+(best.noData?'пока не посчитать: нужны бои, записанные версией 0.3.132 и новее':'нет подходящих танков с боями')+'</span>';
-    else tanks=best.map(chipHtml).join("<br>");
+    else if(!best.length)tanks='<span class="muted">'+(best.noData?'пока не оценить: нужны бои, записанные версией 0.3.132 и новее':'ни на одном танке в записанных боях условие не выполнялось')+'</span>';
+    else tanks=best.map(function(b){return chipHtml(b,a.approx.length>0);}).join("<br>");
     var note="";
-    if(best.length&&a.approx.length)note='<br><span class="muted lbz-note">оценка: условия «'+fesc(a.approx.join("; "))+'» не учтены</span>';
+    if(best.length&&a.approx.length)note='<br><span class="muted lbz-note">Оценка грубая: условие «'+fesc(uniqueList(a.approx).join("; "))+'» по записанным боям не проверить, считаются все бои. Реальный шанс ниже.</span>';
     var first=best[0];
-    var need=first?'<b>'+expTxt(first,a.remaining)+'</b>'+(first.chance!=null?'<br><span class="muted">шанс уложиться в '+a.series.limit+': '+Math.round(first.chance*100)+' %</span>':''):'';
+    var need=first?'<b>'+expTxt(first,a.remaining)+'</b>'+(first.chance!=null?'<br><span class="muted">шанс выполнить за '+a.series.limit+' '+battlesW(a.series.limit)+': '+Math.round(first.chance*100)+' %</span>':''):'';
     // one block per cell: the game's engine spreads the several children of a table cell over its height
     return '<tr><td class="lbz-l"><div>'+fesc(levelTxt(q))+(q.nm?'<br><span class="muted">'+fesc(q.nm)+'</span>':'')+(vehLimit(q)?'<br><span class="muted">'+fesc(vehLimit(q).text)+'</span>':'')+'</div></td><td><div style="white-space:normal">'+text+'</div></td><td><div style="white-space:normal">'+tanks+note+'</div></td><td class="lbz-r"><div>'+need+'</div></td></tr>';
   }
   function sortKey(q,groups,adv){
     var a=analyse(q,adv),b=bestTanks(groups,q,a,1)[0];
-    return b?(b.soft?1e6:0)+b.expected:1e9;
+    return b?(b.soft?1e6:0)+(a.approx.length?5e5:0)+b.expected:1e9;      // a rough estimate comes after the exact ones
   }
   function tableHtml(id,list,groups,adv,head,expHead){
     if(!list.length)return '<div class="muted">Заданий нет.</div>';
     var rows=list.map(function(q){return {q:q,k:sortKey(q,groups,adv)};});
     rows.sort(function(x,y){return x.k-y.k||(x.q.id-y.q.id);});
+    var noEst=[];
+    if(id!=="work"){
+      noEst=rows.filter(function(r){return r.k>=1e9;});
+      if(!unkOn(id))rows=rows.filter(function(r){return r.k<1e9;});
+    }
     var ops=[],seen={};
     rows.forEach(function(r){if(!seen[r.q.op]){seen[r.q.op]=1;ops.push(r.q.op);}});
     ops.sort(function(a,b){return a-b;});
     var grouped=ST.camp==="all"&&ops.length>1;
     var open=!!ST.open[id],total=rows.length,shown=0,hidden=0;
     var perGroup=grouped?Math.max(4,Math.ceil(SHOW_FIRST/ops.length)):SHOW_FIRST;
-    var h='<div class="scroll"><table class="lbz-tab"><thead><tr><th>Ур.</th><th>Задание</th><th>'+head+'</th><th class="lbz-r">'+(expHead||"Ожидаемо")+'</th></tr></thead><tbody>';
+    var h='<div class="scroll"><table class="lbz-tab"><thead><tr><th>Ур.</th><th>Задание</th><th>'+head+'</th><th class="lbz-r">'+(expHead||"Боёв до выполнения (ожидаемо)")+'</th></tr></thead><tbody>';
     (grouped?ops:[null]).forEach(function(op){
       var part=grouped?rows.filter(function(r){return r.q.op===op;}):rows;
       if(grouped)h+='<tr class="lbz-g"><td colspan="4"><b>'+fesc(campName(op))+'</b> <span class="muted">· '+part.length+' '+plural(part.length,"задание","задания","заданий")+'</span></td></tr>';
@@ -450,6 +460,7 @@
     });
     h+='</tbody></table></div>';
     if(hidden>0)h+='<div style="margin-top:8px"><button type="button" class="chip" data-lbz-all="'+id+'">Показать все '+total+'</button></div>';
+    if(noEst.length)h+='<div style="margin-top:8px"><button type="button" class="chip" data-lbz-unk="'+id+'">'+(unkOn(id)?'Скрыть задания без оценки':'Ещё '+noEst.length+' '+plural(noEst.length,"задание","задания","заданий")+' без оценки (условия, которые бой не записывает)')+'</button></div>';
     return h;
   }
   function tile(l,v,sub){
@@ -461,6 +472,17 @@
     qs.forEach(function(q){var t=levelTxt(q);if(t&&!seen[t]){seen[t]=1;out.push({t:t,lo:q.lv[0]});}});
     out.sort(function(a,b){return a.lo-b.lo;});
     return out;
+  }
+  // the top of the tab: what to do now (the three missions that need the fewest battles on a tank that fits)
+  function nowHtml(data,all){
+    var list=recommendList(data,all,3);
+    if(!list.length)return "";
+    var h='<div class="card"><h3>Главное сейчас</h3><div class="muted" style="margin-bottom:6px">Задания, которые быстрее всего закрыть на подходящем танке (по боям в случайных боях).</div>';
+    list.forEach(function(r){
+      h+='<div style="padding:5px 0;border-top:1px solid var(--line)"><b>'+fesc(r.best.name)+'</b> <span class="muted">· '+fesc(r.camp)+(r.q.nm?', '+fesc(r.q.nm):'')+'</span><br>'+
+        '<span class="muted">'+fesc(r.text.join("; "))+'</span><br><span>'+(r.exp?'ожидаемо за '+fesc(r.exp):'')+(r.best.p!=null?' · '+Math.round(r.best.p*100)+' % боёв подходят':'')+'</span></div>';
+    });
+    return h+'</div>';
   }
   function build(data,all){
     var qs=(data&&data.quests)||[];
@@ -474,16 +496,18 @@
     var filt=function(q){return (ST.chain==="all"||levelTxt(q)===ST.chain)&&(ST.camp==="all"||String(q.op)===ST.camp);};
     var by={work:[],open:[],done:[],full:[],locked:[]};
     qs.forEach(function(q){by[stateOf(q)].push(q);});
-    var h='<div class="card"><h3>ЛБЗ</h3>'+
+    var h=nowHtml(data,all);
+    h+='<div class="card"><h3>ЛБЗ</h3>'+
       '<div style="display:flex;flex-wrap:wrap;margin-right:-8px">'+
       tile("в работе",by.work.length)+tile("можно взять",by.open.length)+tile("выполнены без отличия",by.done.length,"можно добить до отличия")+
       tile("выполнены с отличием",by.full.length)+tile("закрыты",by.locked.length,"откроются позже")+'</div>'+
       '<div class="muted">Танки считаются по боям в случайных боях: доля боёв, в которых условие выполнено, и сколько боёв в среднем нужно. Показаны танки подходящего уровня; рядом с числом боёв пометка «мало боёв», если на танке сыграно меньше '+MIN_N+'.</div>'+
       (CAMP.order.length>1?'<div class="chiprow" style="margin-top:8px"><button type="button" class="chip'+(ST.camp==="all"?" on":"")+'" data-lbz-camp="all">Все кампании</button>'+
         CAMP.order.map(function(op){return '<button type="button" class="chip'+(ST.camp===String(op)?" on":"")+'" data-lbz-camp="'+op+'">'+fesc(campName(op))+'</button>';}).join("")+'</div>':'')+
-      '<div class="chiprow" style="margin-top:8px"><button type="button" class="chip'+(ST.chain==="all"?" on":"")+'" data-lbz-chain="all">Все уровни</button>'+
-      chains.map(function(c){return '<button type="button" class="chip'+(ST.chain===c.t?" on":"")+'" data-lbz-chain="'+fesc(c.t)+'">'+fesc(c.t)+' уровень</button>';}).join("")+'</div></div>';
-    if(by.work.length)h+='<div class="card"><h3>В работе</h3>'+tableHtml("work",by.work.filter(filt),groups,false,"Лучшие танки","Осталось")+'</div>';
+      '<div class="muted" style="margin-top:8px;font-size:12px">Цепочка заданий по уровню техники, на которой они выполняются:</div>'+
+      '<div class="chiprow" style="margin-top:4px"><button type="button" class="chip'+(ST.chain==="all"?" on":"")+'" data-lbz-chain="all">Все уровни</button>'+
+      chains.map(function(c){return '<button type="button" class="chip'+(ST.chain===c.t?" on":"")+'" data-lbz-chain="'+fesc(c.t)+'">Танки '+fesc(c.t)+' ур.</button>';}).join("")+'</div></div>';
+    if(by.work.length)h+='<div class="card"><h3>В работе</h3>'+tableHtml("work",by.work.filter(filt),groups,false,"Лучшие танки","Осталось боёв (ожидаемо)")+'</div>';
     h+='<div class="card"><h3>Что можно взять</h3>'+tableHtml("open",by.open.filter(filt),groups,false,"Лучшие танки")+'</div>';
     h+='<div class="card"><h3>Добить до отличия</h3><div class="muted">Задания выполнены, но без отличия: список танков считается для условий с отличием.</div>'+
       tableHtml("done",by.done.filter(filt),groups,true,"Лучшие танки")+'</div>';
@@ -499,28 +523,31 @@
 
   // the mission worth doing first (the home page): among the missions in work / open the one whose best tank (enough battles) needs the fewest
   // battles; a mission already in work gets a small head start. null when nothing can be counted.
-  function recommend(data,all){
+  // the missions worth doing first, the best first: among the missions in work / open, by the battles the best tank (enough battles) needs; a mission
+  // already in work gets a small head start; a rough estimate (a condition that cannot be checked) comes after the exact ones
+  function recommendList(data,all,n){
     var qs=(data&&data.quests)||[];
-    if(!qs.length)return null;
-    var groups=groupTanks(all);
+    if(!qs.length)return [];
+    var groups=groupTanks(all),cand=[];
     setCampaigns(data);
-    var best=null;
     qs.forEach(function(q){
       var st=stateOf(q);
       if(st!=="work"&&st!=="open")return;
       var a=analyse(q,false);
       var b=bestTanks(groups,q,a,1)[0];
       if(!b||b.soft||b.expected==null||!isFinite(b.expected))return;
-      var k=b.expected-(st==="work"?3:0);
-      if(!best||k<best.k)best={k:k,q:q,a:a,b:b,st:st};
+      cand.push({k:b.expected-(st==="work"?3:0)+(a.approx.length?500:0),q:q,a:a,b:b,st:st});
     });
-    if(!best)return null;
-    var lim=vehLimit(best.q);
-    return {q:best.q,state:best.st,camp:campName(best.q.op),text:modelText(best.a),best:best.b,exp:expTxt(best.b,best.a.remaining),limit:lim?lim.text:""};
+    cand.sort(function(x,y){return x.k-y.k;});
+    return cand.slice(0,n||1).map(function(c){
+      var lim=vehLimit(c.q);
+      return {q:c.q,state:c.st,camp:campName(c.q.op),text:modelText(c.a),best:c.b,exp:expTxt(c.b,c.a.remaining),limit:lim?lim.text:""};
+    });
   }
+  function recommend(data,all){return recommendList(data,all,1)[0]||null;}
 
   window.__tab_lbz_calc={analyse:analyse,modelText:modelText,groupTanks:groupTanks,bestTanks:bestTanks,tankStats:tankStats,stateOf:stateOf,
-    pTxt:pTxt,build:build,binomAtLeast:binomAtLeast,progressOf:progressOf,expTxt:expTxt,vehLimit:vehLimit,recommend:recommend,setState:function(o){ST=o;}};
+    pTxt:pTxt,build:build,binomAtLeast:binomAtLeast,progressOf:progressOf,expTxt:expTxt,vehLimit:vehLimit,recommend:recommend,recommendList:recommendList,setState:function(o){ST=o;}};
 
   if(typeof registerTab==="function"){
     registerTab("lbz","ЛБЗ",function(box,ctx){
@@ -531,6 +558,9 @@
         });
         Array.prototype.forEach.call(box.querySelectorAll("[data-lbz-camp]"),function(b){
           b.addEventListener("click",function(){ST.camp=b.getAttribute("data-lbz-camp")||"all";saveSt();draw();},false);
+        });
+        Array.prototype.forEach.call(box.querySelectorAll("[data-lbz-unk]"),function(b){
+          b.addEventListener("click",function(){var k=b.getAttribute("data-lbz-unk");if(!ST.unk)ST.unk={};ST.unk[k]=ST.unk[k]?0:1;saveSt();draw();},false);
         });
         Array.prototype.forEach.call(box.querySelectorAll("[data-lbz-all]"),function(b){
           b.addEventListener("click",function(){ST.open[b.getAttribute("data-lbz-all")]=1;saveSt();draw();},false);
