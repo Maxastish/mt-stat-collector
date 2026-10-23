@@ -147,7 +147,7 @@ setTimeout(function(){
     assert(h2.indexOf("NaN")<0&&h2.indexOf("undefined")<0);
     assert(h2.indexOf("по фильтру страницы")>=0,"map note");
     h3=h2;
-    fs.writeFileSync(process.env.SPAWN_HTML||"NUL",h3);
+    if(process.env.SPAWN_HTML)fs.writeFileSync(process.env.SPAWN_HTML,h3);
     // empty and tiny selections must not throw
     var b3=fakeBox();TAB.fn(b3,{list:[],all:IDX});assert(b3.innerHTML.length>0);
     var b4=fakeBox();TAB.fn(b4,{list:rnd.slice(0,3),all:IDX});
