@@ -9743,8 +9743,8 @@ function sessionsButterflyHtml(list,W){
     '<span>шкала слева - боёв в сессии · высота = боёв в сессии · цвет = ср. WN8 · снизу: дата, % побед, боёв</span></div>';
   var ctl='<div class="chiprow" style="margin:0 0 8px;align-items:center"><span class="muted" style="margin-right:8px;font-size:12px">Сессий на графике:</span>'+[["20","20"],["40","40"],["80","80"],["0","Все"]].map(function(m){
     return '<button type="button" class="chip'+(String(SESS_N)===m[0]?" on":"")+'" data-sw="'+m[0]+'">'+m[1]+'</button>';}).join("")+
-    '<span style="flex:1"></span><button type="button" class="chip" data-sw-pan="1" style="white-space:nowrap;'+(SESS_OFF>=maxOff?'opacity:.4':'')+'"'+(SESS_OFF>=maxOff?' disabled':'')+'>◀ раньше</button>'+
-    '<button type="button" class="chip" data-sw-pan="-1" style="white-space:nowrap;'+(SESS_OFF<=0?'opacity:.4':'')+'"'+(SESS_OFF<=0?' disabled':'')+'>позже ▶</button></div>';
+    '<span style="flex:1"></span><button type="button" class="chip" data-sw-pan="1" style="white-space:nowrap;'+(SESS_OFF>=maxOff?'opacity:.4':'')+'"'+(SESS_OFF>=maxOff?' disabled':'')+'>раньше</button>'+
+    '<button type="button" class="chip" data-sw-pan="-1" style="white-space:nowrap;'+(SESS_OFF<=0?'opacity:.4':'')+'"'+(SESS_OFF<=0?' disabled':'')+'>позже</button></div>';
   return '<div class="card"><h3>По сессиям'+(nvis<total?' ('+nvis+' из '+total+')':'')+'</h3>'+ctl+legend+'<div class="sess-svg">'+svg+'</div>'+
     (total>8?sessBrushHtml(allRows,W,total,nvis):'')+'</div>';
 }
