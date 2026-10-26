@@ -1,0 +1,207 @@
+// Settings section «Что собирать»: which data the mod records (docs/DATA_CATALOG.md).
+// The page decides, the mod obeys: the result is a list of item ids written to the page's store under `sc_collect_eff`
+// (ui_prefs.json; collect.py reads it when a battle loads). The list = what the dashboards in use need (the shown tabs and the shown parts of
+// the battle page), plus the items the user ticked by hand, minus the ones switched off. Mode «Всё» = every item.
+// The ids of ITEMS are the same as in collect.py (tools/test_collect.py compares them).
+// ES5, one IIFE; the pure part is exposed as window.__tab_collect_calc for the node test.
+(function(){
+  var KEY="sc_collect",TABS_KEY="sc_tabs_off",CARDS_KEY="sc_cards_off",EFF_KEY="sc_collect_eff";
+
+  // kb = what the item adds to one battle file (gz, from a real 281 s battle; 0 = not a per-battle item)
+  var ITEMS=[
+    {id:"route",group:"battle",title:"Мой маршрут",kb:1.9,desc:"Где был мой танк каждую секунду (время, x, z, доля HP)."},
+    {id:"ally_routes",group:"battle",title:"Маршруты союзников",kb:13.2,desc:"Где был каждый союзник каждую секунду. Самый тяжёлый пункт: 44 % файла боя."},
+    {id:"enemy_spots",group:"battle",title:"Где был виден противник",kb:6.6,desc:"Положения противников, пока они засвечены. 22 % файла боя."},
+    {id:"kills",group:"battle",title:"Лента убийств с позициями",kb:0.7,desc:"Кто кого уничтожил, когда и где; из неё берётся время гибели каждого игрока."},
+    {id:"shots",group:"battle",title:"Мои выстрелы на карте",kb:0.2,desc:"Где я стрелял."},
+    {id:"observed",group:"battle",title:"Когда противник видел мой танк",kb:0.05,desc:"Промежутки времени, когда меня видел противник."},
+    {id:"dmg_events",group:"battle",title:"События урона",kb:0.4,desc:"Нанесённый, полученный и заблокированный урон, ассисты, критические попадания, результат каждого моего попадания, с временем."},
+    {id:"hp_series",group:"battle",title:"HP всех танков",kb:0.8,desc:"Здоровье каждого видимого танка раз в 5 секунд."},
+    {id:"shells",group:"battle",title:"Снаряды",kb:0.35,desc:"Типы снарядов, боезапас в начале и в конце, какой снаряд в каком выстреле."},
+    {id:"equipment",group:"battle",title:"Расходники и оборудование",kb:0.1,desc:"Что установлено и когда использовано."},
+    {id:"perf_5s",group:"battle",title:"FPS и пинг по 5 секунд",kb:0.6,desc:"Сводка FPS и пинга по окнам в 5 секунд."},
+    {id:"perf_1s",group:"battle",title:"FPS, пинг и угол обзора каждую секунду",kb:0.9,desc:"Для поиска просадок: значения раз в секунду и промежутки красного индикатора пинга."},
+    {id:"team_cmds",group:"battle",title:"Команды своей команды",kb:0.2,desc:"Чат-команды и метки на миникарте своей команды (без текста и голоса)."},
+    {id:"players_seen",group:"between",title:"Кого встречал",kb:0,desc:"Справочник игроков: с кем в одной команде, против кого, сколько раз, на каких танках."},
+    {id:"heatmaps",group:"between",title:"Тепловые карты",kb:0,deps:["route","kills"],desc:"Сводные карты по картам из маршрутов, смертей и убийств: пока включены, маршрут и лента убийств тоже записываются."},
+    {id:"kttc_stats",group:"between",title:"Статистика других игроков (kttc.ru)",kb:0,desc:"Запрос на сторонний сайт, примерно раз в 10 секунд; даёт % побед и WN8 игроков."},
+    {id:"snapshots",group:"between",title:"Ежедневный снимок статистики аккаунта",kb:0,desc:"Нужен для «Аккаунт целиком» и разницы за 30 дней."},
+    {id:"moe",group:"between",title:"Отметки на орудии по танкам",kb:0,desc:"Процент отметки каждого танка из гаража."},
+    {id:"missions",group:"between",title:"Личные боевые задачи",kb:0,desc:"Состояние ЛБЗ аккаунта для вкладки «ЛБЗ»."}
+  ];
+  var GROUPS=[{id:"battle",title:"Во время боя"},{id:"between",title:"Между боями и справочники"}];
+  var ALWAYS_KB=2.8;       // the results of the battle (always collected)
+
+  // what each part of the dashboards needs. kind "tab" = a whole tab; kind "part" = a part of the battle page (shown when the Бои tab is)
+  var CARDS=[
+    {id:"tab:home",kind:"tab",tab:"home",title:"Главная",needs:["snapshots"]},
+    {id:"tab:summary",kind:"tab",tab:"summary",title:"Сводка",needs:["snapshots"]},
+    {id:"tab:battles",kind:"tab",tab:"battles",title:"Бои (список)",needs:[]},
+    {id:"tab:maps",kind:"tab",tab:"maps",title:"Карты (тепловая карта)",needs:["heatmaps","route","kills","ally_routes","enemy_spots","dmg_events"]},
+    {id:"tab:tanks",kind:"tab",tab:"tanks",title:"Танки",needs:["moe"]},
+    {id:"tab:players",kind:"tab",tab:"players",title:"Игроки",needs:["players_seen","kttc_stats"]},
+    {id:"tab:meta",kind:"tab",tab:"meta",title:"Окружение",needs:["kills"]},
+    {id:"tab:perf",kind:"tab",tab:"perf",title:"Производительность",needs:["perf_1s","perf_5s","dmg_events","shots","kills"]},
+    {id:"tab:spawn",kind:"tab",tab:"spawn",title:"Респы",needs:["route","ally_routes","kills"]},
+    {id:"tab:form",kind:"tab",tab:"form",title:"Вклад",needs:[]},
+    {id:"tab:timing",kind:"tab",tab:"timing",title:"Время боя",needs:["dmg_events","hp_series","kills"]},
+    {id:"tab:lbz",kind:"tab",tab:"lbz",title:"ЛБЗ",needs:["missions"]},
+    {id:"bp:route",kind:"part",title:"Страница боя: маршрут, выстрелы, убийства",needs:["route","shots","kills"]},
+    {id:"bp:allies",kind:"part",title:"Страница боя: маршруты союзников",needs:["ally_routes"]},
+    {id:"bp:spots",kind:"part",title:"Страница боя: где был виден противник",needs:["enemy_spots"]},
+    {id:"bp:observed",kind:"part",title:"Страница боя: кольцо «меня видят»",needs:["observed"]},
+    {id:"bp:hp",kind:"part",title:"Страница боя: график HP",needs:["hp_series","dmg_events"]},
+    {id:"bp:dmg",kind:"part",title:"Страница боя: события урона",needs:["dmg_events"]},
+    {id:"bp:shells",kind:"part",title:"Страница боя: снаряды и боезапас",needs:["shells"]},
+    {id:"bp:equip",kind:"part",title:"Страница боя: расходники",needs:["equipment"]},
+    {id:"bp:perf",kind:"part",title:"Страница боя: FPS, пинг, угол обзора",needs:["perf_1s"]},
+    {id:"bp:cmds",kind:"part",title:"Страница боя: команды команды",needs:["team_cmds"]}
+  ];
+
+  function arr(x){return Object.prototype.toString.call(x)==="[object Array]"?x:[];}
+  function E(s){return typeof esc==="function"?esc(s):String(s==null?"":s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
+  function ls(k){try{return localStorage.getItem(k);}catch(e){return null;}}
+  function lsSet(k,v){try{localStorage.setItem(k,v);}catch(e){}}
+  function readList(k){try{var a=JSON.parse(ls(k)||"[]");return arr(a).map(String);}catch(e){return [];}}
+  function toSet(a){var o={};arr(a).forEach(function(x){o[x]=true;});return o;}
+
+  // ---- pure part --------------------------------------------------------------------------------------------------------------
+  function itemIds(){return ITEMS.map(function(i){return i.id;});}
+  function defaultState(){return {mode:"auto",on:[],off:[]};}
+  function normState(s){
+    var d=defaultState();
+    if(!s||typeof s!=="object")return d;
+    d.mode=s.mode==="all"?"all":"auto";
+    var known=toSet(itemIds());
+    d.on=arr(s.on).filter(function(x){return known[x];});
+    d.off=arr(s.off).filter(function(x){return known[x];});
+    return d;
+  }
+  // tabsOff / cardsOff: sets of ids that are not shown; extraNeeds: items needed by other parts of the page (e.g. a visible block)
+  function shownCards(tabsOff,cardsOff){
+    var battlesOff=!!tabsOff["battles"];
+    return CARDS.filter(function(c){
+      if(c.kind==="tab")return !tabsOff[c.tab];
+      return !battlesOff&&!cardsOff[c.id];
+    });
+  }
+  function needed(tabsOff,cardsOff){
+    var out={};
+    shownCards(tabsOff,cardsOff).forEach(function(c){c.needs.forEach(function(n){out[n]=true;});});
+    return out;
+  }
+  // which shown cards need an item (for the "нужно для" caption)
+  function neededBy(item,tabsOff,cardsOff){
+    return shownCards(tabsOff,cardsOff).filter(function(c){return c.needs.indexOf(item)>=0;}).map(function(c){return c.title;});
+  }
+  function effective(state,tabsOff,cardsOff){
+    var ids=itemIds();
+    if(state.mode==="all")return ids;
+    var need=needed(tabsOff,cardsOff),on=toSet(state.on),off=toSet(state.off),got={};
+    ids.forEach(function(id){if((need[id]||on[id])&&!off[id])got[id]=true;});
+    // an item that works from other items brings them along (the heat maps are built from the routes and the kills), unless switched off by hand
+    ITEMS.forEach(function(i){if(got[i.id]&&i.deps)i.deps.forEach(function(d){if(!off[d])got[d]=true;});});
+    return ids.filter(function(id){return got[id];});
+  }
+  // the user clicks an item: returns the new state (the item ends up collected = want)
+  function setItem(state,id,want,tabsOff,cardsOff){
+    var s=normState(state),need=needed(tabsOff,cardsOff)[id];
+    s.on=s.on.filter(function(x){return x!==id;});
+    s.off=s.off.filter(function(x){return x!==id;});
+    if(want&&!need)s.on.push(id);
+    if(!want&&need)s.off.push(id);
+    return s;
+  }
+  function perBattleKb(ids){
+    var set=toSet(ids),kb=ALWAYS_KB;
+    ITEMS.forEach(function(i){if(set[i.id])kb+=i.kb;});
+    return Math.round(kb*10)/10;
+  }
+
+  // ---- state in the page's store ---------------------------------------------------------------------------------------------
+  function loadState(){try{return normState(JSON.parse(ls(KEY)||"null"));}catch(e){return defaultState();}}
+  function saveState(s){lsSet(KEY,JSON.stringify(s));}
+  function tabsOff(){return toSet(readList(TABS_KEY));}
+  function cardsOff(){return toSet(readList(CARDS_KEY));}
+  // a visible «Аккаунт целиком» block (Сводка) is also what the daily snapshot is for: handled by the card of the tab already
+  function publish(){
+    var ids=effective(loadState(),tabsOff(),cardsOff());
+    lsSet(EFF_KEY,JSON.stringify(ids));
+    return ids;
+  }
+
+  // ---- the settings section ---------------------------------------------------------------------------------------------------
+  function chip(on,attrs,text,extra){
+    return '<button type="button" class="chip'+(on?' on':'')+'" '+attrs+(extra?' style="'+extra+'"':'')+'>'+E(text)+'</button>';
+  }
+  function html(){
+    var st=loadState(),to=tabsOff(),co=cardsOff(),eff=toSet(effective(st,to,co)),need=needed(to,co),all=st.mode==="all";
+    var h='<div class="muted" style="margin-bottom:8px">Мод записывает только то, что нужно показанным вкладкам, плюс то, что отмечено вручную. '+
+      'Итоги боя (результат, урон, опыт, составы команд) записываются всегда. Изменения действуют с ближайшего боя; уже записанное не удаляется.'+
+      (window.GF?'':' В обычном браузере настройка записывается в хранилище страницы и может не дойти до мода: меняй её в игре (F10).')+'</div>';
+    h+='<div style="margin-bottom:10px">'+chip(!all,'data-col-mode="auto"','Нужное дашбордам и мои галочки','margin:0 6px 6px 0')+chip(all,'data-col-mode="all"','Всё подряд','margin:0 6px 6px 0')+'</div>';
+    h+='<div style="font-weight:700;margin:8px 0 4px">Что показывается</div><div class="muted" style="margin-bottom:6px">Отметка убирает вкладку или часть страницы боя; то, что им нужно, перестаёт записываться (если больше ничему не нужно).</div>';
+    CARDS.forEach(function(c){
+      var shown=c.kind==="tab"?!to[c.tab]:!co[c.id];
+      h+='<div style="margin:0 0 4px 0">'+chip(shown,'data-col-card="'+E(c.id)+'"',c.title,'margin:0 8px 0 0')+
+        '<span class="muted" style="font-size:11px">'+(c.needs.length?'нужно: '+c.needs.map(function(n){return itemTitle(n);}).join(', '):'только итоги боя')+'</span></div>';
+    });
+    h+='<div style="font-weight:700;margin:12px 0 4px">Что записывается</div>';
+    GROUPS.forEach(function(g){
+      h+='<div style="margin:8px 0 4px;color:var(--muted)">'+E(g.title)+'</div>';
+      ITEMS.filter(function(i){return i.group===g.id;}).forEach(function(i){
+        var by=neededBy(i.id,to,co),on=!!eff[i.id],hand=on&&!need[i.id],offHand=!on&&need[i.id]&&!all;
+        var cap=all?'':by.length?(on?'нужно для: '+by.join(', '):'выключено вручную, а нужно для: '+by.join(', ')+' - там будет пусто'):(hand?'включено вручную':'не нужно ни одной вкладке');
+        h+='<div style="margin:0 0 6px 0">'+chip(on,'data-col-item="'+E(i.id)+'"'+(all?' disabled="disabled"':''),i.title+(i.kb?' · '+i.kb+' КБ':''),'margin:0 8px 0 0'+(all?';opacity:.6':''))+
+          '<span class="muted" style="font-size:11px'+(offHand?';color:var(--lose)':'')+'">'+E(cap)+'</span>'+
+          '<div class="muted" style="font-size:11px;margin:2px 0 0 4px">'+E(i.desc)+'</div></div>';
+      });
+    });
+    var ids=effective(st,to,co);
+    h+='<div style="margin-top:10px"><b>Сейчас:</b> записывается '+ids.length+' из '+ITEMS.length+' пунктов, один бой занимает примерно '+perBattleKb(ids)+' КБ (все пункты: '+perBattleKb(itemIds())+' КБ).</div>';
+    return h;
+  }
+  function itemTitle(id){for(var i=0;i<ITEMS.length;i++){if(ITEMS[i].id===id)return ITEMS[i].title.toLowerCase();}return id;}
+  function refresh(){
+    publish();
+    var bd=null,y=0;
+    try{if(typeof SETP!=="undefined"&&SETP&&SETP.body){bd=SETP.body;y=bd.scrollTop;}}catch(e0){}
+    if(typeof scSettingsRefresh==="function")scSettingsRefresh("collect");
+    try{if(bd)bd.scrollTop=y;}catch(e1){}     // the panel stays where it was
+  }
+  function bind(root){
+    if(!root||!root.addEventListener||root.__colBound)return;    // scSettingsRefresh binds the same element again after every redraw
+    root.__colBound=true;
+    root.addEventListener("click",function(e){
+      var t=e.target,b=null;
+      while(t&&t!==root){if(t.getAttribute&&(t.getAttribute("data-col-mode")||t.getAttribute("data-col-card")||t.getAttribute("data-col-item"))){b=t;break;}t=t.parentNode;}
+      if(!b)return;
+      var st=loadState(),to=tabsOff(),co=cardsOff(),mode=b.getAttribute("data-col-mode"),card=b.getAttribute("data-col-card"),item=b.getAttribute("data-col-item");
+      if(mode){st.mode=mode==="all"?"all":"auto";saveState(st);}
+      else if(card){
+        var c=null;CARDS.forEach(function(x){if(x.id===card)c=x;});
+        if(!c)return;
+        if(c.kind==="tab"){
+          if(to[c.tab])delete to[c.tab];else to[c.tab]=true;
+          lsSet(TABS_KEY,JSON.stringify(Object.keys(to)));
+          try{if(typeof navApplyOff==="function")navApplyOff();}catch(e1){}
+        }else{
+          if(co[c.id])delete co[c.id];else co[c.id]=true;
+          lsSet(CARDS_KEY,JSON.stringify(Object.keys(co)));
+        }
+      }
+      else if(item){
+        if(st.mode==="all")return;
+        var on=toSet(effective(st,to,co));
+        saveState(setItem(st,item,!on[item],to,co));
+      }
+      refresh();
+    },false);
+  }
+
+  window.__tab_collect_calc={ITEMS:ITEMS,CARDS:CARDS,GROUPS:GROUPS,normState:normState,shownCards:shownCards,needed:needed,neededBy:neededBy,effective:effective,setItem:setItem,perBattleKb:perBattleKb,itemIds:itemIds};
+  if(typeof scSettingsRegister==="function"){
+    scSettingsRegister({id:"collect",title:"Что собирать",html:html,bind:bind});
+    try{publish();}catch(e){}   // the list the mod reads is current after every page start (a hidden tab, a changed block)
+  }
+})();
