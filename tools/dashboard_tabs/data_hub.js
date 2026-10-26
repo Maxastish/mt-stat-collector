@@ -177,11 +177,78 @@
   function previewField(expr,name){
     var rows=battleRows().filter(function(r){return r&&!r.partial;}),sample=rows.slice(0,200),vals=[],bad=0,S=window.SC_SQL;
     var custom=loadFields().filter(function(f){return f.name!==name;});
-    sample.forEach(function(r){try{var v=S.evalExpr(expr,r,schemaForSql(),custom);if(typeof v==="number"&&isFinite(v))vals.push(v);}catch(e){bad++;}});
+    var whole=battleRows();
+    sample.forEach(function(r){try{var v=S.evalExpr(expr,r,schemaForSql(),custom,whole);if(typeof v==="number"&&isFinite(v))vals.push(v);}catch(e){bad++;}});
     var s={n:vals.length,sample:sample.length,bad:bad};
     if(vals.length){s.min=Math.min.apply(null,vals);s.max=Math.max.apply(null,vals);s.avg=vals.reduce(function(a,b){return a+b;},0)/vals.length;}
-    s.first=sample.slice(0,5).map(function(r){try{return S.evalExpr(expr,r,schemaForSql(),custom);}catch(e){return null;}});
+    s.first=sample.slice(0,5).map(function(r){try{return S.evalExpr(expr,r,schemaForSql(),custom,whole);}catch(e){return null;}});
     return s;
+  }
+
+  // ---- the reference: variables and functions in labelled blocks ---------------------------------------------------------------------
+  // A block per kind, each with a sentence about what it gives; a click on a row puts the name into the formula / the query.
+  var FUNC_GROUPS=[
+    ["Математика","Числа и округление: степени, логарифмы, остатки, округление."],
+    ["Тригонометрия","Углы и периодические величины. Углы в радианах: RADIANS и DEGREES переводят градусы."],
+    ["Логика","Выбор по условию и работа с пустыми значениями."],
+    ["Текст","Строки: названия танков, карт, склеивание и разбор."],
+    ["Дата","Из времени боя (ts) получить дату, час, день недели, месяц."],
+    ["Итоги по таблице","Одно число по всем боям (в запросе GROUP BY: по группе): сумма, среднее, медиана, разброс, тренд. В поле такое число считается по всей таблице, поэтому dmg / AVG(dmg) это урон относительно среднего."],
+    ["Условные итоги","Итоги только по боям, подходящим под условие. @поле внутри условия это значение в текущем бою: COUNTIF(map = @map) - сколько боёв на этой же карте."],
+    ["Ряд боёв по времени","Бои в порядке времени: предыдущий и следующий, накопление, скользящее среднее, производная и интеграл по времени, место среди всех."],
+    ["Анализ","Производная и интеграл выражения от переменной, которая существует только внутри него (t, k): NINTEGRAL(SIN(t), t, 0, PI())."]
+  ];
+  var OPERATORS=[
+    ["+ - * / %","арифметика: сложение, вычитание, умножение, деление, остаток"],
+    ["^","степень: 2 ^ 10; вложенные считаются справа налево"],
+    ["&","склеить строки: tankName & ' (' & tier & ')'"],
+    ["= != < <= > >=","сравнение; с пустым значением (NULL) результат не «да»"],
+    ["AND OR NOT","логика: и, или, не"],
+    ["IN (a, b)","значение из списка"],
+    ["BETWEEN a AND b","значение в промежутке"],
+    ["LIKE 'kar%'","строка по образцу: % любые знаки, _ один знак"],
+    ["IS NULL / IS NOT NULL","пусто / не пусто"],
+    ["CASE WHEN … THEN … ELSE … END","ветвление в несколько условий"],
+    ["@поле","значение поля в текущем бою внутри условных итогов"],
+    ["\"имя с пробелами\"","имя, которое нельзя записать буквами и цифрами"]
+  ];
+  function refOpenState(){if(!STATE.refOpen){STATE.refOpen={};arr(readJson("sc_ref_open",["vars:Итоги боя"])).forEach(function(k){STATE.refOpen[String(k)]=true;});}return STATE.refOpen;}
+  function refRow(target,ins,label,desc,extra){
+    return '<div class="ref-row" data-hub="ref-ins" data-t="'+target+'" data-ins="'+E(ins)+'"><span class="ref-name">'+E(label)+'</span><span class="ref-desc muted">'+E(desc)+(extra?' <span style="opacity:.7">· '+E(extra)+'</span>':'')+'</span></div>';
+  }
+  function refBlock(key,title,caption,rowsHtml,count){
+    var open=!!refOpenState()[key];
+    return '<div class="ref-block"><div class="ref-head" data-hub="ref-sec" data-k="'+E(key)+'"><b>'+E(title)+'</b><span class="muted" style="margin-left:10px">'+(count!=null?count+' · ':'')+(open?'свернуть':'развернуть')+'</span></div>'+
+      '<div class="muted col-small" style="margin:0 0 4px 0">'+E(caption)+'</div>'+(open?rowsHtml:'')+'</div>';
+  }
+  function referenceHtml(target){
+    var S=window.SC_SQL,h='',groups={},order=[];
+    COLUMNS.forEach(function(c){if(!groups[c.group]){groups[c.group]=[];order.push(c.group);}groups[c.group].push(c);});
+    var caps={"Итоги боя":"Что за бой, когда и где он был.","Мой танк":"Какой танк играл.","Урон и действия":"Что я сделал в бою.","Награды":"Опыт и награды боя.","Экономика":"Серебро и боны.","Рейтинг":"Оценка и место в команде.","Респ":"Где команда начала бой."};
+    h+='<div class="card"><h3>Переменные: поля таблицы боёв</h3><div class="muted" style="margin-bottom:8px">Один бой это одна строка, у неё эти поля. Нажатие на строку вставляет имя в '+(target==="sql"?'запрос':'формулу')+'.</div>';
+    order.forEach(function(g){
+      h+=refBlock("vars:"+g,g,caps[g]||"",groups[g].map(function(c){return refRow(target,c.name,c.name,c.title,c.type==="num"?"число":"текст");}).join(""),groups[g].length);
+    });
+    var fs=loadFields();
+    h+=refBlock("vars:custom","Кастомные поля","Поля, которые ты собрал сам из других: работают как обычные столбцы.",fs.length?fs.map(function(f){return refRow(target,f.name,f.name,f.expr,"своё поле");}).join(""):'<div class="muted col-small">Своих полей пока нет: они появятся здесь после сохранения.</div>',fs.length)+'</div>';
+    h+='<div class="card"><h3>Функции</h3><div class="muted" style="margin-bottom:8px">Нажатие на строку вставляет функцию со скобками. Русские названия обычных функций Excel (СУММ, СРЗНАЧ, СЧЁТЕСЛИ, ЕСЛИ, ОКРУГЛ, КОРЕНЬ) тоже работают.</div>';
+    FUNC_GROUPS.forEach(function(g){
+      var list=S?S.HELP.filter(function(x){return x[1]===g[0];}):[];
+      h+=refBlock("fn:"+g[0],g[0],g[1],list.map(function(x){return refRow(target,x[0]==="PI"?"PI()":x[0]+"(",x[2],x[3]);}).join(""),list.length);
+    });
+    h+='</div><div class="card"><h3>Знаки и конструкции</h3><div class="muted" style="margin-bottom:6px">Как записывать выражения.</div>'+
+      OPERATORS.map(function(o){return '<div class="ref-row"><span class="ref-name">'+E(o[0])+'</span><span class="ref-desc muted">'+E(o[1])+'</span></div>';}).join("")+'</div>';
+    return h;
+  }
+  function insertInto(id,text){
+    var el=document.getElementById(id);
+    if(!el)return;
+    var v=String(el.value||""),pos=typeof el.selectionStart==="number"?el.selectionStart:v.length,end=typeof el.selectionEnd==="number"?el.selectionEnd:pos;
+    if(pos>v.length)pos=end=v.length;
+    var before=v.slice(0,pos),after=v.slice(end),sp=before&&!/[\s(,]$/.test(before)?" ":"";
+    el.value=before+sp+text+after;
+    try{var np=(before+sp+text).length;if(el.setSelectionRange){el.setSelectionRange(np,np);}el.focus();}catch(e){}
+    if(id==="hub-sql")lsSet(SQL_LAST,el.value);
   }
 
   // ---- SQL -----------------------------------------------------------------------------------------------------------------------------------
@@ -191,6 +258,24 @@
     ["Часы суток","SELECT HOUR(ts) AS час, COUNT(*) AS боёв, ROUND(AVG(win) * 100) AS процент_побед\nFROM battles\nGROUP BY HOUR(ts)\nORDER BY час"],
     ["Патчи","SELECT patch AS патч, COUNT(*) AS боёв, ROUND(AVG(win) * 100, 1) AS процент_побед, ROUND(AVG(dmg)) AS средний_урон\nFROM battles\nGROUP BY patch\nORDER BY MIN(ts)"],
     ["Лучшие бои","SELECT DATE(ts) AS дата, tankName AS танк, mapName AS карта, dmg AS урон, frags AS фраги\nFROM battles\nORDER BY dmg DESC\nLIMIT 10"],
+    ["Скользящее среднее урона","SELECT ROW_NUMBER() AS бой, DATE(ts) AS дата, dmg AS урон, ROUND(MOVAVG(dmg, 10)) AS среднее_за_10
+FROM battles
+WHERE partial = 0
+ORDER BY ts DESC
+LIMIT 30"],
+    ["Накопленные победы","SELECT ROW_NUMBER() AS бой, DATE(ts) AS дата, CUMSUM(win) AS побед_всего, ROUND(CUMAVG(win) * 100, 1) AS процент_с_начала
+FROM battles
+ORDER BY ts DESC
+LIMIT 20"],
+    ["Урон против среднего по своему танку","SELECT tankName AS танк, COUNT(*) AS боёв, ROUND(AVG(dmg / AVERAGEIF(tank = @tank, dmg)), 2) AS отношение_к_среднему
+FROM battles
+WHERE dmg IS NOT NULL
+GROUP BY tankName
+HAVING COUNT(*) >= 10
+ORDER BY отношение_к_среднему DESC"],
+    ["Тренд урона по времени","SELECT ROUND(SLOPE(dmg, ts) * 86400) AS урона_в_сутки, ROUND(CORREL(dmg, ts), 3) AS корреляция, ROUND(AVG(dmg)) AS средний_урон
+FROM battles
+WHERE partial = 0"],
     ["Уровни и классы","SELECT tier AS уровень, class AS класс, COUNT(*) AS боёв, ROUND(AVG(win) * 100) AS процент_побед\nFROM battles\nGROUP BY tier, class\nORDER BY tier, class"]
   ];
   function fmtCell(v){
@@ -217,7 +302,6 @@
   }
   function sqlTabHtml(){
     var last=ls(SQL_LAST)||SQL_EXAMPLES[0][1],hist=arr(readJson(SQL_HIST,[]));
-    var cols=COLUMNS.map(function(c){return c.name;}).concat(loadFields().map(function(f){return f.name;}));
     return '<div class="card"><h3>SQL</h3><div class="muted" style="margin-bottom:8px">Запрос SELECT к таблице battles: один бой это одна строка, строки текущего аккаунта (все типы боёв; ограничить можно условием WHERE). '+
       'Есть WHERE, GROUP BY, HAVING, ORDER BY, LIMIT, DISTINCT, CASE, IN, BETWEEN, LIKE; итоги COUNT, SUM, AVG, MIN, MAX, MEDIAN; функции ROUND, ABS, FLOOR, CEIL, SQRT, IF, COALESCE, DATE, HOUR, WEEKDAY, MONTH, YEAR и другие. Кастомные поля работают как обычные столбцы.</div>'+
       '<textarea class="notefield" id="hub-sql" rows="7" spellcheck="false" style="max-width:none;width:100%">'+E(last)+'</textarea>'+
@@ -227,8 +311,7 @@
       SQL_EXAMPLES.map(function(x,i){return '<button type="button" class="chip" data-hub="sql-ex" data-i="'+i+'" style="margin:0 6px 6px 0">'+E(x[0])+'</button>';}).join("")+'</div>'+
       (hist.length?'<div style="margin-top:6px"><b>Недавние</b></div><div style="display:flex;flex-wrap:wrap;margin-top:4px">'+hist.slice(0,6).map(function(q,i){return '<button type="button" class="chip" data-hub="sql-hist" data-i="'+i+'" style="margin:0 6px 6px 0" title="'+E(q)+'">'+E(q.replace(/\s+/g," ").slice(0,34))+'…</button>';}).join("")+'</div>':'')+
       '</div>'+sqlResultHtml()+
-      '<div class="card"><h3>Поля таблицы battles</h3><div class="muted" style="margin-bottom:6px">Нажатие на поле вставляет его в запрос.</div><div style="display:flex;flex-wrap:wrap">'+
-      cols.map(function(n){var c=COL_BY[n];return '<button type="button" class="chip" data-hub="sql-col" data-n="'+E(n)+'" style="margin:0 6px 6px 0" title="'+E(c?c.title:"кастомное поле")+'">'+E(n)+'</button>';}).join("")+'</div></div>';
+      referenceHtml("sql");
   }
 
   // ---- the editor of the data -----------------------------------------------------------------------------------------------------------------
@@ -386,20 +469,12 @@
       '<div style="display:flex;flex-wrap:wrap;margin-top:8px"><button type="button" class="btn" data-hub="fld-save" style="width:auto;margin-right:8px">Сохранить поле</button><button type="button" class="btn ghost" data-hub="fld-check" style="width:auto;margin-right:8px">Проверить</button>'+
       (STATE.editField?'<button type="button" class="btn ghost" data-hub="fld-cancel" style="width:auto">Отмена</button>':'')+'</div>'+
       '<div id="hub-fmsg" style="margin-top:6px;'+(STATE.fieldMsgBad?'color:var(--lose)':'')+'">'+E(STATE.fieldMsg||"")+'</div></div>';
-    h+='<div class="card"><h3>Из чего можно собирать</h3><div class="muted" style="margin-bottom:6px">Поля таблицы боёв (нажатие вставляет имя в формулу) и функции.</div><div style="display:flex;flex-wrap:wrap">'+
-      COLUMNS.map(function(c){return '<button type="button" class="chip" data-hub="fld-col" data-n="'+E(c.name)+'" title="'+E(c.title)+'" style="margin:0 6px 6px 0">'+E(c.name)+'</button>';}).join("")+
-      fs.map(function(f){return '<button type="button" class="chip" data-hub="fld-col" data-n="'+E(f.name)+'" title="кастомное поле" style="margin:0 6px 6px 0">'+E(f.name)+'</button>';}).join("")+'</div>'+
-      '<div class="muted" style="margin-top:6px">Функции: '+(window.SC_SQL?window.SC_SQL.FUNCTIONS.join(", "):"")+'. Знаки: + - * / %, сравнения, AND, OR, NOT, IN, BETWEEN, LIKE, IS NULL, CASE WHEN … THEN … ELSE … END. Итоги (COUNT, SUM…) в полях не нужны: они работают в SQL по группам.</div></div>';
+    h+=referenceHtml("field");
     return h;
   }
   function fieldAction(act,node){
     var nameEl=document.getElementById("hub-fn"),exprEl=document.getElementById("hub-fe");
     var name=nameEl?String(nameEl.value).replace(/^\s+|\s+$/g,""):"",expr=exprEl?String(exprEl.value).replace(/^\s+|\s+$/g,""):"";
-    if(act==="fld-col"){
-      var n=node.getAttribute("data-n");
-      if(exprEl){exprEl.value=(exprEl.value&&!/\s$/.test(exprEl.value)?exprEl.value+" ":exprEl.value)+n;}
-      return "keep";
-    }
     if(act==="fld-edit"){var nm=node.getAttribute("data-n"),f=loadFields().filter(function(x){return x.name===nm;})[0];if(f){STATE.editField={name:f.name,expr:f.expr};STATE.fieldMsg="";}return true;}
     if(act==="fld-cancel"){STATE.editField=null;STATE.fieldMsg="";return true;}
     if(act==="fld-del"){var dn=node.getAttribute("data-n");saveFields(loadFields().filter(function(x){return x.name!==dn;}));if(STATE.editField&&STATE.editField.name===dn)STATE.editField=null;return true;}
@@ -459,7 +534,8 @@
         if(q!=null){lsSet(SQL_LAST,q);STATE.sqlResult=null;STATE.sqlError=null;redraw();}
         return;
       }
-      if(act==="sql-col"){var ta3=document.getElementById("hub-sql");if(ta3){ta3.value+=(ta3.value&&!/\s$/.test(ta3.value)?" ":"")+node.getAttribute("data-n");lsSet(SQL_LAST,ta3.value);}return;}
+      if(act==="ref-ins"){insertInto(node.getAttribute("data-t")==="sql"?"hub-sql":"hub-fe",node.getAttribute("data-ins"));return;}
+      if(act==="ref-sec"){var rk=node.getAttribute("data-k"),ro=refOpenState();if(ro[rk])delete ro[rk];else ro[rk]=true;lsSet("sc_ref_open",JSON.stringify(Object.keys(ro)));redraw();return;}
       if(act==="dash-place"){STATE.dashPlace=node.getAttribute("data-id");redraw();return;}
       if(act==="dash-block"){
         var place=node.getAttribute("data-place"),bid=node.getAttribute("data-id"),v=ccView(place);
@@ -546,7 +622,7 @@
   }
 
   window.__tab_hub_calc={COLUMNS:COLUMNS,MODEL:MODEL,HUB_TABS:HUB_TABS,modelRows:modelRows,checkField:checkField,previewField:previewField,runSql:runSql,SQL_EXAMPLES:SQL_EXAMPLES,
-    dataEditorHtml:dataEditorHtml,pagesHtml:pagesHtml,dashHtml:dashHtml,fieldsHtml:fieldsHtml,sqlTabHtml:sqlTabHtml,STATE:STATE,schemaForSql:schemaForSql,loadFields:loadFields,saveFields:saveFields};
+    referenceHtml:referenceHtml,FUNC_GROUPS:FUNC_GROUPS,dataEditorHtml:dataEditorHtml,pagesHtml:pagesHtml,dashHtml:dashHtml,fieldsHtml:fieldsHtml,sqlTabHtml:sqlTabHtml,STATE:STATE,schemaForSql:schemaForSql,loadFields:loadFields,saveFields:saveFields};
   if(typeof registerTab==="function"){
     makeTab("d_pages",pagesHtml);
     makeTab("d_dash",dashHtml);

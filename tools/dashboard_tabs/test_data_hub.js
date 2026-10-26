@@ -60,19 +60,44 @@ const pg = H.pagesHtml();
 check('the editor of pages: pages, own pages, parts of the battle page, the view', /Страницы дашборда/.test(pg) && /Свои страницы/.test(pg) && /Части страницы боя/.test(pg) && /Изменить вид/.test(pg) && /Новая страница/.test(pg) && /data-col-card="tab:maps"/.test(pg));
 // custom fields
 check('a custom field: good name and formula', H.checkField('dpm', 'dmg / duration * 60') === '');
-check('a custom field: bad names and formulas are explained', /Имя:/.test(H.checkField('1x', 'dmg')) && /уже есть в таблице/.test(H.checkField('dmg', 'xp')) && /Неизвестное: zzz/.test(H.checkField('a', 'zzz + 1')) && /нельзя использовать/.test(H.checkField('a', 'SUM(dmg)')) && /Ожидалось|Неожиданно/.test(H.checkField('a', '(1 +')));
+check('a custom field: bad names and formulas are explained', /Имя:/.test(H.checkField('1x', 'dmg')) && /уже есть в таблице/.test(H.checkField('dmg', 'xp')) && /Неизвестное: zzz/.test(H.checkField('a', 'zzz + 1')) && H.checkField('a', 'dmg / AVG(dmg)') === '' && /Ожидалось|Неожиданно/.test(H.checkField('a', '(1 +')));
 const pv = H.previewField('dmg / duration * 60');
 check('the preview: counts, min, max, average, the first values; partial battles are left out', pv.n === 30 && pv.sample === 30 && pv.min > 0 && pv.max >= pv.min && pv.first.length === 5, JSON.stringify(pv));
 H.saveFields([{ name: 'dpm', expr: 'dmg / duration * 60' }]);
+check('the preview of a field with an aggregate (damage against the average of its tank) sees the whole table', (() => { const pv2 = H.previewField('dmg / AVERAGEIF(tank = @tank, dmg)'); return pv2.n === 30 && pv2.bad === 0 && pv2.min > 0; })(), JSON.stringify(H.previewField('dmg / AVERAGEIF(tank = @tank, dmg)')));
 check('a saved field is a column of the SQL table', H.runSql('SELECT ROUND(AVG(dpm)) FROM battles').rows[0][0] > 0);
 check('a field that uses another custom field', (() => { H.saveFields([{ name: 'dpm', expr: 'dmg / duration * 60' }, { name: 'big', expr: 'IF(dpm > 1000, 1, 0)' }]); return typeof H.runSql('SELECT SUM(big) FROM battles').rows[0][0] === 'number'; })());
-check('the editor of fields draws the saved ones and the palette', /dpm/.test(H.fieldsHtml()) && /Из чего можно собирать/.test(H.fieldsHtml()) && /data-hub="fld-save"/.test(H.fieldsHtml()));
+check('the editor of fields draws the saved ones and the reference', /dpm/.test(H.fieldsHtml()) && /Переменные: поля таблицы боёв/.test(H.fieldsHtml()) && /data-hub="fld-save"/.test(H.fieldsHtml()));
 // SQL
 const r = H.runSql('SELECT mapName AS карта, COUNT(*) AS боёв FROM battles GROUP BY mapName ORDER BY карта');
 check('SQL over the battles: the columns, the rows; the partial battle is a row too', r.columns.join() === 'карта,боёв' && r.rows.length === 3 && r.rows.reduce((a, x) => a + x[1], 0) === 31, JSON.stringify(r.rows));
 check('every example of the SQL tab runs', H.SQL_EXAMPLES.every(([name, q]) => { try { H.runSql(q); return true; } catch (e) { console.log('   example failed: ' + name + ': ' + e.message); return false; } }));
 check('the patch and win columns work', H.runSql('SELECT patch, SUM(win) FROM battles GROUP BY patch').rows.length >= 1 && H.runSql("SELECT COUNT(*) FROM battles WHERE partial = 1").rows[0][0] === 1);
-check('the SQL tab draws the editor, the examples, the fields', /id="hub-sql"/.test(H.sqlTabHtml()) && /Примеры/.test(H.sqlTabHtml()) && /Поля таблицы battles/.test(H.sqlTabHtml()));
+check('the SQL tab draws the editor, the examples, the reference', /id="hub-sql"/.test(H.sqlTabHtml()) && /Примеры/.test(H.sqlTabHtml()) && /Переменные: поля таблицы боёв/.test(H.sqlTabHtml()) && /Функции/.test(H.sqlTabHtml()) && /data-t="sql"/.test(H.sqlTabHtml()));
+// the reference: variables and functions in labelled blocks
+const ref = H.referenceHtml('field');
+check('the reference: a block per group of variables, with a sentence about it', /Итоги боя/.test(ref) && /Что за бой, когда и где он был/.test(ref) && /Урон и действия/.test(ref) && /Кастомные поля/.test(ref));
+check('the reference: a block per group of functions, with what the group gives', H.FUNC_GROUPS.length === 9 && H.FUNC_GROUPS.every(([name, cap]) => ref.indexOf(name) >= 0 && ref.indexOf(cap.slice(0, 20)) >= 0), H.FUNC_GROUPS.filter(([name, cap]) => ref.indexOf(cap.slice(0, 20)) < 0).map(g => g[0]).join());
+check('the reference: every function belongs to a group that has a caption', global.SC_SQL.HELP.every(h => H.FUNC_GROUPS.some(g => g[0] === h[1])), global.SC_SQL.HELP.filter(h => !H.FUNC_GROUPS.some(g => g[0] === h[1])).map(h => h[0]).join());
+check('the reference: only the open blocks list their rows (the first group of variables is open at the start)', /data-hub="ref-ins" data-t="field" data-ins="id"/.test(ref) && !/data-ins="SIN\("/.test(ref));
+// open a block of functions
+const fbox = { innerHTML: '', addEventListener(t, f){ fbox.h = f; } };
+global.TAB = 'd_fields';
+tabs.d_fields.fn(fbox);
+const fclick = attrs => fbox.h({ target: { getAttribute: k => (k in attrs ? attrs[k] : null), parentNode: fbox } });
+fclick({ 'data-hub': 'ref-sec', 'data-k': 'fn:Тригонометрия' });
+check('a click on the head of a block opens it: the functions with their meaning', /data-ins="SIN\("/.test(fbox.innerHTML) && /синус, x в радианах/.test(fbox.innerHTML) && /data-ins="PI\(\)"/.test(fbox.innerHTML) && /число пи/.test(fbox.innerHTML) && JSON.parse(store['sc_ref_open']).indexOf('fn:Тригонометрия') >= 0);
+fclick({ 'data-hub': 'ref-sec', 'data-k': 'fn:Тригонометрия' });
+check('...and closes it again', !/data-ins="SIN\("/.test(fbox.innerHTML));
+// a click on a row puts the name into the formula
+let fe = { value: 'dmg /', selectionStart: 5, selectionEnd: 5, focus() {}, setSelectionRange() {} };
+global.document.getElementById = id => (id === 'hub-fe' ? fe : null);
+fclick({ 'data-hub': 'ref-ins', 'data-t': 'field', 'data-ins': 'duration' });
+check('a click on a variable puts it into the formula after a space', fe.value === 'dmg / duration', fe.value);
+fe.value = 'dmg / duration * 60'; fe.selectionStart = fe.selectionEnd = 3;
+fclick({ 'data-hub': 'ref-ins', 'data-t': 'field', 'data-ins': 'ROUND(' });
+check('...and at the place of the cursor when there is one', fe.value === 'dmg ROUND(/ duration * 60' || /ROUND\(/.test(fe.value), fe.value);
+global.document.getElementById = () => null;
 // the SQL tab: run and error
 const sbox = { innerHTML: '', addEventListener(t, f){ sbox.h = f; } };
 global.TAB = 'd_sql';

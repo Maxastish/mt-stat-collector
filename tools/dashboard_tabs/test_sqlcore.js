@@ -32,13 +32,13 @@ check('functions', ev('ROUND(2.567, 1)') === 2.6 && ev('ABS(-4)') === 4 && ev('F
 check('date functions', ev('DATE(ts)') === '2026-10-05' && ev('HOUR(ts)') === 20 && ev('WEEKDAY(ts)') === 1 && ev('MONTH(ts)') === 10 && ev('YEAR(ts)') === 2026);
 check('unknown field is explained with the list', /Неизвестное поле «nope»/.test(throwsMsg(() => ev('nope + 1'))));
 check('unknown function is explained', /Неизвестная функция FOO/.test(throwsMsg(() => ev('FOO(1)'))));
-check('an aggregate is refused in the expression of a field', /только в запросе SELECT|нельзя использовать/.test(throwsMsg(() => ev('SUM(dmg)'))));
+check('an aggregate in a field without the table is explained', /считает по строкам таблицы/.test(throwsMsg(() => ev('SUM(dmg)'))));
 check('a broken expression is explained', /Ожидалось «\)»/.test(throwsMsg(() => ev('(1 + 2'))) && /Пустое/.test(throwsMsg(() => ev(''))));
 // custom fields
 const custom = [{ name: 'dpm', expr: 'dmg / duration * 60' }, { name: 'dpm2', expr: 'dpm * 2' }, { name: 'loop', expr: 'loop + 1' }];
 check('a custom field is a column; custom fields can use each other', ev('dpm', rows[0], custom) === 600 && ev('dpm2', rows[0], custom) === 1200);
 check('a field that refers to itself is refused', /ссылается само на себя/.test(throwsMsg(() => ev('loop', rows[0], custom))));
-check('checkExpr: ok, unknown name, aggregate', S.checkExpr('dmg + 1', schema, custom) === true && /Неизвестное: zzz/.test(throwsMsg(() => S.checkExpr('zzz + 1', schema, custom))) && /нельзя/.test(throwsMsg(() => S.checkExpr('AVG(dmg)', schema, custom))));
+check('checkExpr: ok, unknown name, aggregates are fine now', S.checkExpr('dmg + 1', schema, custom) === true && /Неизвестное: zzz/.test(throwsMsg(() => S.checkExpr('zzz + 1', schema, custom))) && S.checkExpr('dmg / AVG(dmg)', schema, custom) === true);
 // queries
 let r = run("SELECT id, dmg FROM battles WHERE result = 'win' ORDER BY dmg DESC");
 check('select, where, order desc', r.columns.join() === 'id,dmg' && JSON.stringify(r.rows) === '[["c",5000],["a",3000]]', JSON.stringify(r.rows));
@@ -70,5 +70,6 @@ check('a typo in a keyword is explained', /Ожидалось|Лишнее|Не�
 check('trailing junk is explained', /Лишнее в конце/.test(throwsMsg(() => run('SELECT id FROM battles garbage garbage'))));
 check('an alias in ORDER BY (not grouped)', run('SELECT dmg * 2 AS d2 FROM battles WHERE dmg IS NOT NULL ORDER BY d2 DESC').rows[0][0] === 10000);
 check('total rows after WHERE are reported', run('SELECT id FROM battles WHERE tier = 8').total === 2);
+require('./test_sqlcore_more.js')({ S, rows, schema, check, throwsMsg, run, day, ev });
 console.log(bad ? 'FAILED ' + bad : 'ALL OK');
 process.exit(bad ? 1 : 0);
