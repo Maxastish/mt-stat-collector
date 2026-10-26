@@ -220,7 +220,7 @@
     var cols=COLUMNS.map(function(c){return c.name;}).concat(loadFields().map(function(f){return f.name;}));
     return '<div class="card"><h3>SQL</h3><div class="muted" style="margin-bottom:8px">Запрос SELECT к таблице battles: один бой это одна строка, строки текущего аккаунта (все типы боёв; ограничить можно условием WHERE). '+
       'Есть WHERE, GROUP BY, HAVING, ORDER BY, LIMIT, DISTINCT, CASE, IN, BETWEEN, LIKE; итоги COUNT, SUM, AVG, MIN, MAX, MEDIAN; функции ROUND, ABS, FLOOR, CEIL, SQRT, IF, COALESCE, DATE, HOUR, WEEKDAY, MONTH, YEAR и другие. Кастомные поля работают как обычные столбцы.</div>'+
-      '<textarea class="notefield" id="hub-sql" rows="7" spellcheck="false" style="max-width:none">'+E(last)+'</textarea>'+
+      '<textarea class="notefield" id="hub-sql" rows="7" spellcheck="false" style="max-width:none;width:100%">'+E(last)+'</textarea>'+
       '<div style="margin-top:8px;display:flex;flex-wrap:wrap;align-items:center"><button type="button" class="btn" data-hub="sql-run" style="width:auto;margin-right:8px">Выполнить</button>'+
       '<button type="button" class="btn ghost" data-hub="sql-clear" style="width:auto">Очистить</button></div>'+
       '<div style="margin-top:10px"><b>Примеры</b></div><div style="display:flex;flex-wrap:wrap;margin-top:4px">'+
@@ -267,7 +267,7 @@
       var counts={core:0,item:0,possible:0,on:0};
       sec.subs.forEach(function(u){u.rows.forEach(function(r){counts[r[0]]++;if(r[0]==="item"&&eff[r[1]])counts.on++;});});
       var isOpen=!!open[sec.id];
-      h+='<div class="card"><h3 class="hub-sec" data-hub="sec" data-id="'+E(sec.id)+'" style="cursor:pointer">'+E(sec.title)+'<span class="hub-sec-n muted">  '+(isOpen?'свернуть':'развернуть')+'</span></h3>'+
+      h+='<div class="card"><h3 class="hub-sec" data-hub="sec" data-id="'+E(sec.id)+'" style="cursor:pointer">'+E(sec.title)+'<span class="hub-sec-n muted" style="margin-left:12px">'+(isOpen?'свернуть':'развернуть')+'</span></h3>'+
         '<div class="muted" style="margin-bottom:6px">'+counts.core+' всегда · '+counts.on+' из '+counts.item+' переключаемых записывается'+(counts.possible?' · '+counts.possible+' можно добавить':'')+'</div>';
       if(isOpen){
         sec.subs.forEach(function(u){
@@ -303,7 +303,7 @@
       h+='<div class="muted" style="margin:6px 0 4px">С какого набора блоков начать:</div><div style="display:flex;flex-wrap:wrap">'+CT_PRESETS.map(function(p){
         return '<button type="button" class="chip'+(p.id===(STATE.newPreset||"stat")?' on':'')+'" data-hub="pg-preset" data-id="'+E(p.id)+'" title="'+E(p.desc)+'" style="margin:0 6px 6px 0">'+E(p.name)+'</button>';}).join("")+'</div>';
     }
-    h+='<button type="button" class="btn" data-hub="pg-create" style="width:auto;margin-top:6px">Создать страницу</button><div class="muted" id="hub-pg-msg" style="margin-top:4px"></div></div>';
+    h+='<div style="display:flex;flex-wrap:wrap;margin-top:6px"><button type="button" class="btn" data-hub="pg-create" style="width:auto">Создать страницу</button></div><div class="muted" id="hub-pg-msg" style="margin-top:4px"></div></div>';
     if(K){
       h+='<div class="card"><h3>Части страницы боя</h3><div class="muted" style="margin-bottom:6px">Что рисуется на странице отдельного боя. Снятая отметка перестаёт записывать данные этой части.</div>';
       K.CARDS.forEach(function(c){
@@ -313,7 +313,7 @@
       h+='</div>';
     }
     h+='<div class="card"><h3>Вид страниц</h3><div class="muted" style="margin-bottom:8px">Порядок и набор блоков, колонки таблиц, показатели на плитках меняются руками: у блоков появляются полосы для перетаскивания и глаза. Закончить можно кнопкой «Готово» в шапке.</div>'+
-      '<button type="button" class="btn" data-col-edit="1" style="width:auto">Изменить вид</button></div>';
+      '<div style="display:flex;flex-wrap:wrap"><button type="button" class="btn" data-col-edit="1" style="width:auto">Изменить вид</button></div></div>';
     return h;
   }
   function pageAction(act,id){
@@ -377,13 +377,13 @@
       var pv=null;try{pv=previewField(f.expr,f.name);}catch(e){}
       h+='<div class="hub-field"><div><b>'+E(f.name)+'</b> = <span style="font-family:monospace">'+E(f.expr)+'</span></div>'+
         (pv?'<div class="muted col-small">'+(pv.n?'по '+pv.n+' боям: от '+fmtCell(pv.min)+' до '+fmtCell(pv.max)+', в среднем '+fmtCell(pv.avg):'числовых значений нет')+(pv.bad?' · ошибок: '+pv.bad:'')+'</div>':'')+
-        '<div style="margin-top:4px"><button type="button" class="btn ghost" data-hub="fld-edit" data-n="'+E(f.name)+'" style="width:auto;margin-right:6px">Изменить</button><button type="button" class="btn ghost" data-hub="fld-del" data-n="'+E(f.name)+'" style="width:auto">Удалить</button></div></div>';
+        '<div style="display:flex;flex-wrap:wrap;margin-top:4px"><button type="button" class="btn ghost" data-hub="fld-edit" data-n="'+E(f.name)+'" style="width:auto;margin-right:6px">Изменить</button><button type="button" class="btn ghost" data-hub="fld-del" data-n="'+E(f.name)+'" style="width:auto">Удалить</button></div></div>';
     });
     var ed=STATE.editField||{name:"",expr:""};
     h+='<div style="margin-top:10px"><b>'+(STATE.editField?'Изменить поле':'Новое поле')+'</b></div>'+
       '<div style="margin:6px 0"><input type="text" id="hub-fn" placeholder="Имя поля, например урон_в_минуту" maxlength="30" autocomplete="off" value="'+E(ed.name)+'" style="width:320px"></div>'+
-      '<textarea class="notefield" id="hub-fe" rows="3" spellcheck="false" placeholder="Формула, например dmg / duration * 60" style="max-width:none">'+E(ed.expr)+'</textarea>'+
-      '<div style="margin-top:8px"><button type="button" class="btn" data-hub="fld-save" style="width:auto;margin-right:8px">Сохранить поле</button><button type="button" class="btn ghost" data-hub="fld-check" style="width:auto;margin-right:8px">Проверить</button>'+
+      '<textarea class="notefield" id="hub-fe" rows="3" spellcheck="false" placeholder="Формула, например dmg / duration * 60" style="max-width:none;width:100%">'+E(ed.expr)+'</textarea>'+
+      '<div style="display:flex;flex-wrap:wrap;margin-top:8px"><button type="button" class="btn" data-hub="fld-save" style="width:auto;margin-right:8px">Сохранить поле</button><button type="button" class="btn ghost" data-hub="fld-check" style="width:auto;margin-right:8px">Проверить</button>'+
       (STATE.editField?'<button type="button" class="btn ghost" data-hub="fld-cancel" style="width:auto">Отмена</button>':'')+'</div>'+
       '<div id="hub-fmsg" style="margin-top:6px;'+(STATE.fieldMsgBad?'color:var(--lose)':'')+'">'+E(STATE.fieldMsg||"")+'</div></div>';
     h+='<div class="card"><h3>Из чего можно собирать</h3><div class="muted" style="margin-bottom:6px">Поля таблицы боёв (нажатие вставляет имя в формулу) и функции.</div><div style="display:flex;flex-wrap:wrap">'+
@@ -420,7 +420,18 @@
   function fmtCellText(v){return v===null||v===undefined?"NULL":typeof v==="number"?String(Math.round(v*100)/100):String(v);}
 
   // ---- the tabs and the switch ---------------------------------------------------------------------------------------------------------------
+  // the engine can leave the auto side margins of a bar unresolved (see #typebar): take the resolved ones of the main column
+  function hubAlign(){
+    try{
+      var m=getComputedStyle(document.getElementById("main")).marginLeft;
+      ["hub-nav","nav"].forEach(function(id){
+        var el=document.getElementById(id);
+        if(el&&m&&m!=="auto"&&parseFloat(m)>0){el.style.marginLeft=m;el.style.marginRight=m;}
+      });
+    }catch(e){}
+  }
   function sync(id){
+    hubAlign();setTimeout(hubAlign,150);
     var nav=document.getElementById("hub-nav");
     if(!nav)return;
     Array.prototype.forEach.call(nav.querySelectorAll("button[data-hub-tab]"),function(b){b.className=b.getAttribute("data-hub-tab")===id?"active":"";});
@@ -499,6 +510,7 @@
       var back=STATE.prevTab&&typeof tabValid==="function"&&tabValid(STATE.prevTab)?STATE.prevTab:"home";
       if(typeof navGo==="function")navGo(back);
     }
+    hubAlign();setTimeout(hubAlign,150);setTimeout(hubAlign,500);
     if(typeof barsResize==="function")barsResize();
   }
   function hubOpen(tab){
