@@ -368,14 +368,14 @@ check('class icon size is ONE variable used in longhands', /\.cls-icon\{[^}]*wid
   const M = sb.__m, J = JSON.stringify;
   M.ccRegister('maptiles', M.MT_DEFS);
   const ms = { wr: 66.7, avgWn8: 1178, avgDmg: 2345, spawnDot: [0.25, 0.9] }, ms2 = { wr: 33.3, avgWn8: null, avgDmg: null, spawnDot: null };
-  const rows = h => (h.match(/<div class="mt-row">[^<]*<b/g) || []).map(x => x.replace(/<div class="mt-row">|<b/g, ''));
+  const rows = h => (h.match(/<div class="mt-row"><span class="mt-lab">[^<]*<\/span><b/g) || []).map(x => x.replace(/<div class="mt-row"><span class="mt-lab">|<\/span><b/g, ''));
   check('map tile: default rows are exactly боёв / побед / WN8 (урон is off by default), the dot is on', J(M.ccVisible('maptiles')) === '["n","wr","wn8","spawn"]' && J(rows(M.mtStatsHtml(3, ms, M.ccView('maptiles'), 'm'))) === '["боёв","побед","WN8"]', J(M.ccVisible('maptiles')));
   check('map tile: default markup unchanged (values, colours, rounding, dash for no WN8)',
-    M.mtStatsHtml(3, ms, M.ccView('maptiles'), 'm') === '<div class="mt-row">боёв<b>3</b></div><div class="mt-row">побед<b style="color:#w">67%</b></div><div class="mt-row">WN8<b style="color:#n">1178</b></div>' &&
-    /WN8<b style="color:#n">—<\/b>/.test(M.mtStatsHtml(3, ms2, M.ccView('maptiles'), 'm')));
+    M.mtStatsHtml(3, ms, M.ccView('maptiles'), 'm') === '<div class="mt-row"><span class="mt-lab">боёв</span><b>3</b></div><div class="mt-row"><span class="mt-lab">побед</span><b style="color:#w">67%</b></div><div class="mt-row"><span class="mt-lab">WN8</span><b style="color:#n">1178</b></div>' &&
+    /WN8<\/span><b style="color:#n">—<\/b>/.test(M.mtStatsHtml(3, ms2, M.ccView('maptiles'), 'm')));
   check('map tile: without stats only the battle count; a map without battles has no rows', J(rows(M.mtStatsHtml(2, null, M.ccView('maptiles'), 'm'))) === '["боёв"]' && M.mtStatsHtml(0, null, M.ccView('maptiles'), 'm') === '' && M.mtStatsHtml(0, ms, M.ccView('maptiles'), 'm') === '');
   M.ccSetShown('maptiles', 'wr', false); M.ccSetShown('maptiles', 'dmg', true); M.ccMove('maptiles', 'dmg', -1); M.ccMove('maptiles', 'dmg', -1);
-  check('map tile: hide / show / reorder is followed by the rows (урон moved before WN8, побед hidden)', J(rows(M.mtStatsHtml(3, ms, M.ccView('maptiles'), 'm'))) === '["боёв","урон","WN8"]' && /урон<b>2345<\/b>/.test(M.mtStatsHtml(3, ms, M.ccView('maptiles'), 'm')) && /урон<b>—<\/b>/.test(M.mtStatsHtml(3, ms2, M.ccView('maptiles'), 'm')), J(M.ccVisible('maptiles')));
+  check('map tile: hide / show / reorder is followed by the rows (урон moved before WN8, побед hidden)', J(rows(M.mtStatsHtml(3, ms, M.ccView('maptiles'), 'm'))) === '["боёв","урон","WN8"]' && /урон<\/span><b>2345<\/b>/.test(M.mtStatsHtml(3, ms, M.ccView('maptiles'), 'm')) && /урон<\/span><b>—<\/b>/.test(M.mtStatsHtml(3, ms2, M.ccView('maptiles'), 'm')), J(M.ccVisible('maptiles')));
   M.ccSetShown('maptiles', 'n', false);
   check('map tile: the battle count (primary row) cannot be hidden', M.ccVisible('maptiles').indexOf('n') >= 0);
   M.ccSetShown('maptiles', 'spawn', false);
@@ -1024,7 +1024,7 @@ check('maps css: dot ring is a border (box-shadow is dropped), tooltip is a body
   })));
   const flat = allSheets.map(x => x[3].shape + x[3].frame + x[3].glow).join('\n');
   check('theme sheets: concrete values only (no var(), no data-style, no :not / pseudo / universal selector, no empty rule)', !/var\(|data-style|:not|::|\*|\{\s*\}/.test(flat) && flat.length > 500);
-  check('theme sheets: every selector is scoped to #sc-dash (an id beats the load order of the late styles)', flat.split('}').map(r => r.trim()).filter(Boolean).every(r => r.slice(0, r.indexOf('{')).split(',').every(s => /^#sc-dash /.test(s.trim()))));
+  check('theme sheets: every selector is scoped to #sc-dash, to the body-level filter dock #fdock or to the body-level pop-up (an id beats the load order of the late styles)', flat.split('}').map(r => r.trim()).filter(Boolean).every(r => r.slice(0, r.indexOf('{')).split(',').every(s => /^(#sc-dash |#fdock |body > \.dmg-suggest$)/.test(s.trim()))));
   check('theme sheets: the properties used are exactly the list of constructs (longhand radius / border colour, border-image, display:none on the brackets, box-shadow)',
     (() => { const props = new Set(); flat.split('}').forEach(r => { const b = r.slice(r.indexOf('{') + 1); b.split(';').forEach(d => { const c = d.indexOf(':'); if (c > 0) props.add(d.slice(0, c).trim()); }); });
       const ok = p => /^border-(top|right|bottom|left)-(left-|right-)?(radius|color)$/.test(p) || p === 'border-image' || p === 'display' || p === 'box-shadow';

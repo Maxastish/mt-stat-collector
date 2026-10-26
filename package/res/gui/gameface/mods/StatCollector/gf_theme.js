@@ -105,7 +105,17 @@
     return null;
   };
   var SHAPE_SEL = ['.card', '.kpi', '.maptile', '.medal', '.chip', '.btn', 'nav button', 'input', 'textarea', '.gf-select', '.dmg-suggest'];
-  function pre(list) { return list.map(function (s) { return '#sc-dash ' + s; }).join(','); }
+  // The filter dock (#fdock) and the pop-ups of the filters live directly in <body>, outside #sc-dash (see gfHoist / openFloatingPopup of
+  // dashboard.html): the same rules are given for them, or they would stay square and frameless beside the rounded page.
+  function pre(list) {
+    var out = [];
+    list.forEach(function (s) {
+      out.push('#sc-dash ' + s);
+      if (s !== 'nav button') { out.push('#fdock ' + s); }
+    });
+    if (list.indexOf('.dmg-suggest') >= 0) { out.push('body > .dmg-suggest'); }
+    return out.join(',');
+  }
   function sides(prefix, suffix, v) {
     return ['top', 'right', 'bottom', 'left'].map(function (s) { return prefix + s + suffix + ':' + v; }).join(';');
   }

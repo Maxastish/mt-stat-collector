@@ -233,6 +233,16 @@ def close():
     if not pid:
         print("game already closed")
         return
+    # the theme steps of the dashboard are applied one after another and guarded by a crash marker that is cleared ~3.5 s after the last
+    # step: a game closed inside that window is read as a crash and the steps (rounding, frames, glow) are switched off for good. So wait
+    # until the marker is gone (at most ~12 s; no dashboard / no debug port = nothing to wait for).
+    for _ in range(12):
+        try:
+            if game_cdp.evaluate("(window.GF&&GF.theme&&GF.theme.info&&GF.theme.info().pending)?'wait':'ok'") != "wait":
+                break
+        except Exception:
+            break
+        time.sleep(1)
     if hwnd:
         user32.PostMessageW(hwnd, WM_CLOSE, 0, 0)
     for _ in range(45):

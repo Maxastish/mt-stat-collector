@@ -351,6 +351,7 @@
   /* the hint laid over an empty input box in the game (gfPlaceholders) */
   .phw{position:relative;display:block;flex:1 1 0;min-width:0}
   .phint{position:absolute;left:10px;top:0;height:24px;display:none;align-items:center;font-size:12px;color:var(--muted);pointer-events:none;white-space:nowrap;overflow:hidden}
+  .phint-m{height:auto;white-space:normal;align-items:flex-start;line-height:17px}
   .fdock .rangepair{display:block}
   .fdock .rangefield{margin-bottom:6px}
   .fdock .session-filter-box{margin:0 0 6px 0}
@@ -5330,44 +5331,63 @@ function fdockRoom(){
   var main=document.getElementById("main");
   return main?main.getBoundingClientRect().left:0;
 }
-// the dock = a pinned head (the reset button and the count of the selection: always visible) + a body that scrolls (the bar)
-// The game's engine draws no placeholder text: an empty input box there showed nothing. Each input of a filter bar gets a hint laid over it (a plain
-// text, hidden while the box has focus or a value; a click on the hint focuses the box). Only in the game: a browser draws its own placeholder.
+// The game's engine draws no placeholder text: an empty input box there showed nothing. Every text / number input and every text area with a
+// `placeholder` gets a hint laid over it (a plain text, hidden while the box has focus or a value; a click on the hint focuses the box).
+// Only in the game: a browser draws its own placeholder.
+//  - the inputs of the filter bar / dock: the box moves into a wrapper (.phw) that carries the hint (checked in the game, the layout of the
+//    bar is built around it);
+//  - any other input (the session search, the limit of the battle list, a new tab's name, a note, the search of the Танки tab): the hint is
+//    a sibling in the same parent, placed by the box's offsets; the box itself is not moved or resized.
+function gfPhPlace(inp,h,multi){
+  var k=SK();
+  h.style.top=PX(inp.offsetTop/k+(multi?6:0));
+  h.style.left=PX((inp.offsetLeft||0)/k+10);
+  if(multi)h.style.width=PX(Math.max(40,inp.offsetWidth/k-20));
+  else h.style.height=PX(inp.offsetHeight/k);
+}
 function gfPlaceholders(){
   if(!window.GF)return;
-  var list=document.querySelectorAll("#f-bar input[placeholder],#fdock input[placeholder]"),i;
+  var list=document.querySelectorAll("input[placeholder],textarea[placeholder]"),i;
   for(i=0;i<list.length;i++){
     var inp=list[i];
     if(!inp.__phHint){
-      var txt=inp.getAttribute("placeholder");
+      var txt=inp.getAttribute("placeholder"),ty=(inp.getAttribute("type")||"text").toLowerCase();
       if(!txt||!inp.parentNode)continue;
+      if(inp.tagName==="INPUT"&&ty!=="text"&&ty!=="number"&&ty!=="search")continue;
+      var multi=inp.tagName==="TEXTAREA",inBar=!!(inp.closest&&inp.closest("#f-bar,#fdock"))&&!multi;
       inp.setAttribute("placeholder","");
-      var w=document.createElement("span");
-      w.className="phw";
-      inp.parentNode.insertBefore(w,inp);
-      w.appendChild(inp);
-      inp.style.width="100%";inp.style.boxSizing="border-box";
       var h=document.createElement("span");
-      h.className="phint";h.textContent=txt;
-      w.appendChild(h);
+      h.className=multi?"phint phint-m":"phint";h.textContent=txt;
+      if(inBar){
+        var w=document.createElement("span");
+        w.className="phw";
+        inp.parentNode.insertBefore(w,inp);
+        w.appendChild(inp);
+        inp.style.width="100%";inp.style.boxSizing="border-box";
+        w.appendChild(h);
+      }else{
+        var par=inp.parentNode;
+        try{if(getComputedStyle(par).position==="static")par.style.position="relative";}catch(ePos){}
+        par.insertBefore(h,inp.nextSibling);
+      }
       inp.__phHint=h;
-      (function(inp2,h2){
+      (function(inp2,h2,multi2){
         h2.onclick=function(){inp2.focus();};
         function sync(){
-          var show=inp2.value===""&&document.activeElement!==inp2;
+          var show=inp2.value===""&&document.activeElement!==inp2&&inp2.offsetWidth>0;
           // laid over the box by its own offsets (the wrapper's height is not the box's height when the box has margins)
-          // (offsets are real px, PX() wants design px: divided by the game's scale)
-          if(show){var k=SK();h2.style.top=PX(inp2.offsetTop/k);h2.style.height=PX(inp2.offsetHeight/k);h2.style.left=PX((inp2.offsetLeft||0)/k+10);}
-          h2.style.display=show?"flex":"none";
+          if(show)gfPhPlace(inp2,h2,multi2);
+          h2.style.display=show?(multi2?"block":"flex"):"none";
         }
         inp2.addEventListener("focus",function(){h2.style.display="none";});
         inp2.addEventListener("blur",sync);inp2.addEventListener("input",sync);
         inp2.__phSync=sync;
-      })(inp,h);
+      })(inp,h,multi);
     }
     if(inp.__phSync)inp.__phSync();
   }
 }
+if(window.GF)setInterval(function(){try{gfPlaceholders();}catch(ePhT){}},700);   // pop-ups and panels that open later
 function fdockScrollGet(){
   var dock=document.getElementById("fdock"),o={};
   if(!dock)return o;
@@ -5384,6 +5404,7 @@ function fdockScrollPut(o){
   }
   put();setTimeout(put,60);setTimeout(put,300);
 }
+// the dock = a pinned head (the reset button and the count of the selection: always visible) + a body that scrolls (the bar)
 function fdockParts(){
   var dock=document.getElementById("fdock"),head=document.getElementById("fdock-head"),body=document.getElementById("fdock-body");
   if(!head||!body||head.parentNode!==dock){

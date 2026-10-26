@@ -13,20 +13,13 @@
 //   * the frame of the heat map is `border:1px solid var(--line)` in a script-built cssText (a var() shorthand: dropped)
 //   * the yellow spawn dot lost its dark ring (box-shadow is dropped): a real border instead
 //   * `title` tooltips do not exist in the game: the heat-map markers carry the killer's name / the victim there and the
-//     page says "наведи на точку смерти" -> a small own tooltip on the Карты tab (mouseover / mousemove, body-level div)
+//     page says "наведи на точку смерти" -> a small own tooltip (mouseover / mousemove, body-level div); since 2026-10-26 on EVERY
+//     tab and for the filter dock (the map tiles, columns, icons and cards all carry their explanation in `title`)
 (function () {
   var GF = window.GF = window.GF || {};
   GF.areas = GF.areas || {};
 
   var tipEl = null, tipTarget = null, tipInstalled = false;
-
-  function mapsTabActive() {
-    try {
-      if (typeof window.TAB !== 'undefined') { return window.TAB === 'maps'; }
-    } catch (e) { /* fall through to the nav button */ }
-    var b = document.querySelector('nav button.active');
-    return !!b && b.getAttribute('data-tab') === 'maps';
-  }
 
   function titleOf(el) {
     var t = el.title || (el.getAttribute && el.getAttribute('title'));
@@ -65,8 +58,10 @@
     var vw = window.innerWidth || 0, vh = window.innerHeight || 0;
     if (vw && x + w > vw - 8) { x = Math.max(4, (e.clientX || 0) - w - 12); }
     if (vh && y + h > vh - 8) { y = Math.max(4, (e.clientY || 0) - h - 12); }
-    tipEl.style.left = x + 'px';
-    tipEl.style.top = y + 'px';
+    // x / y are real px (pointer, offsets); a length written to a style is a design length (rem in the scale mode)
+    var k = (GF.remMode && GF.k) || 1;
+    tipEl.style.left = GF.u ? GF.u(x / k) : x + 'px';
+    tipEl.style.top = GF.u ? GF.u(y / k) : y + 'px';
   }
 
   function showTip(el, e) {
@@ -90,7 +85,6 @@
     if (tipInstalled) { return; }
     tipInstalled = true;
     document.addEventListener('mouseover', function (e) {
-      if (!mapsTabActive()) { if (tipTarget) { hideTip(); } return; }
       var el = titled(e.target);
       if (!el) { if (tipTarget) { hideTip(); } return; }
       if (el !== tipTarget) { showTip(el, e); } else { placeTip(e); }
