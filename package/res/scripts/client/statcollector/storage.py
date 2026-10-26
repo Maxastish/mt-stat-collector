@@ -208,7 +208,9 @@ def _spawn_uv(record):
 def _index_entry(record, rel):
     e = _index_entry_base(record, rel)
     if record.get("partial"):
-        e["partial"] = True  # saved from the service-channel summary only (damage etc. unknown)
+        e["partial"] = True  # saved from the service-channel summary only (the player left before the end)
+        if record.get("partialLive"):
+            e["partialLive"] = True  # ... but damage, shots, duration etc. come from the live record of the battle
         e["assist"] = None   # unknown, not 0 - the dashboard keeps it out of averages
     mb = record.get("markBefore")
     if isinstance(mb, dict):

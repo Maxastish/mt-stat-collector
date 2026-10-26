@@ -470,6 +470,77 @@ _UNKNOWN_PERSONAL = ("damage", "assistRadio", "assistTrack", "assistStun", "bloc
 _UNKNOWN_PLAYER = ("damage", "assist", "blocked", "received", "spotted", "xp")
 
 
+_HIT_CODES_ANY = ("hit", "pen", "crit", "ctrk", "ptrk", "scr")     # my shot reached an enemy vehicle (a ricochet / a miss did not)
+_HIT_CODES_PEN = ("pen", "crit", "ptrk")                             # ... and went through the armour
+
+
+def live_stats(capture):
+    """What the live capture (or its last checkpoint on disk) knows about MY battle: for a battle saved from the service-channel summary
+    only (the player left before the end and the game does not send the numbers then). Only what the capture really holds is returned
+    (a missing key = unknown, never 0): damage dealt, damage my armour blocked, the three kinds of assist, vehicles I spotted, my shots and
+    hits / penetrations, how long I was in the battle, and whether I died."""
+    cap = capture or {}
+    ex = cap.get("extras") or {}
+    out = {}
+    feat = ex.get("feat") or {}
+    events = ex.get("dmg")
+    if feat.get("dmg") and isinstance(events, list):
+        dealt = blocked = radio = track = stun = spotted = hits = pens = 0
+        for ev in events:
+            try:
+                kind, val = ev[1], ev[3]
+                fl = ev[6] if len(ev) > 6 else 0
+            except Exception:
+                continue
+            if kind == "d" and isinstance(val, (int, float)) and not (fl & 2):
+                dealt += val                      # not friendly fire
+            elif kind == "b" and isinstance(val, (int, float)):
+                blocked += val
+            elif kind == "ra" and isinstance(val, (int, float)):
+                radio += val
+            elif kind == "ta" and isinstance(val, (int, float)):
+                track += val
+            elif kind == "sa" and isinstance(val, (int, float)):
+                stun += val
+            elif kind == "sp":
+                spotted += 1
+            elif kind == "h":
+                if val in _HIT_CODES_ANY:
+                    hits += 1
+                if val in _HIT_CODES_PEN:
+                    pens += 1
+        out.update({"damage": int(dealt), "blocked": int(blocked), "assistRadio": int(radio), "assistTrack": int(track),
+                    "assistStun": int(stun), "spotted": spotted, "hits": hits, "pens": pens})
+    shots = ex.get("shotShells") if isinstance(ex.get("shotShells"), list) else cap.get("shots")
+    if isinstance(shots, list) and (shots or feat.get("dmg")):
+        out["shots"] = len(shots)
+    # how long: the last time stamp any series reached (seconds since the avatar became a player)
+    ts = []
+    route = cap.get("route") or []
+    if route:
+        ts.append(route[-1][0])
+    perf = ex.get("perf") or []
+    if perf:
+        ts.append(perf[-1][0])
+    for key in ("fps1", "ping1"):
+        v = ex.get(key)
+        if isinstance(v, list) and len(v) > 1 and isinstance(v[1], list) and v[1]:
+            ts.append((v[0] or 0) + len(v[1]))
+    if events:
+        try:
+            ts.append(events[-1][0])
+        except Exception:
+            pass
+    if cap.get("elapsed"):
+        ts.append(cap["elapsed"])
+    ts = [t for t in ts if isinstance(t, (int, float))]
+    if ts:
+        out["duration"] = int(max(ts))
+    if cap.get("deathAt") is not None:
+        out["diedAt"] = cap["deathAt"]
+    return out
+
+
 def parse_service_channel(data, expected_values, capture=None, my_account_id=None):
     """Battle record from the service-channel summary only (see
     payload_from_service_channel); flagged ``partial`` so the dashboard says so."""
@@ -497,6 +568,17 @@ def parse_service_channel(data, expected_values, capture=None, my_account_id=Non
         for pl in team.get("players", []) or []:
             for k in _UNKNOWN_PLAYER:
                 pl[k] = None
+    live = live_stats(capture)
+    if live:
+        # the numbers the summary lacks, from the live record of the battle up to the moment the player left
+        for k in ("damage", "blocked", "assistRadio", "assistTrack", "assistStun", "spotted", "hits", "pens", "shots"):
+            if k in live:
+                p[k] = live[k]
+        if live.get("duration") and not record.get("duration"):
+            record["duration"] = live["duration"]
+        if live.get("diedAt") is not None:
+            p["survived"] = False
+        record["partialLive"] = True       # the numbers above are from the live record, not from the final results
     record["partial"] = True
     return record
 

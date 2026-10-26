@@ -3216,11 +3216,17 @@ function modeSuffixText(e){
 }
 // a battle left before the end only ever gets the game's short summary (xp, credits,
 // result, mark): damage / assist / WN8 stay empty and out of every average
+function partialText(e){
+  if(!e||!e.partial)return "";
+  return "Вышел из игры до конца боя: игра прислала только итог (результат, опыт, серебро, отметку)."+
+    (e.partialLive?" Урон, блок, ассист, выстрелы и длительность взяты из записи боя до выхода (приблизительно, WN8 не считается).":" Урон, ассист и WN8 для такого боя неизвестны.");
+}
 function partialMark(e){
-  return e&&e.partial?' <span class="muted" title="Вышли до конца боя: сохранены результат, опыт, серебро и отметка. Урон, ассист и WN8 игра для таких боёв не присылает.">≈</span>':'';
+  return e&&e.partial?' <span class="muted" title="'+esc(partialText(e))+'">≈</span>':'';
 }
 function battleTypeSuffix(e){
   var s=modeSuffixText(e);
+  if(e&&e.partial)s=(s?s+", ":"")+"вышел до конца боя";
   return s?' <span class="muted">('+esc(s)+')</span>':'';
 }
 // the "Тип боя" filter used to be split across two dropdowns ("Тип боя" +
@@ -6910,7 +6916,8 @@ function renderBattleView(id,highlightAid){
      '<div class="muted">'+fmtDate(rec.startedAt)+' · бой '+fmtDur(rec.duration)+' · '+esc(rec.battleType||"")+
      ' · респ: команда '+esc(rec.spawn&&rec.spawn.team||"?")+(rec.spawn&&rec.spawn.point?", точка "+rec.spawn.point:"")+
      (rec.spawn&&rec.spawn.pos?' <span class="muted">['+rec.spawn.pos.join(", ")+']</span>':"")+'</div>'+
-     (rec.partial?'<div class="muted" style="margin-top:6px">≈ Вышли до конца боя - игра прислала только итог: результат, опыт, серебро, отметку и награды. Урон, ассист, блок и WN8 для этого боя неизвестны (в средних не учитываются).</div>':'')+
+     (rec.partial?'<div class="muted" style="margin-top:6px"><b>≈ Вышел из игры до конца боя.</b> Игра прислала только итог: результат, опыт, серебро, отметку и награды. '+
+       (rec.stream&&rec.stream.extras?'Урон, блок, ассист, выстрелы и длительность взяты из записи боя до выхода: это приблизительные числа, они не учитываются в средних, WN8 не считается.':'Урон, ассист, блок и WN8 для этого боя неизвестны (в средних не учитываются).')+'</div>':'')+
      replayInfoHtml(id)+'</div>';
 
   // shared order everywhere a KPI row shows these stats together: combat

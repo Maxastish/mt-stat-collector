@@ -2853,6 +2853,19 @@ def main():
         ent = storage._index_entry(prec, "2026-10/4242.json.gz")
         check("early exit: index entry carries partial + empty dmg",
               ent.get("partial") is True and ent["dmg"] is None and ent["xp"] == 1500, ent)
+    # the live capture (or its last checkpoint on disk) fills in what the summary lacks (2026-10-26: "practically nothing was saved")
+    live_cap = dict(svc_cap, route=[[1.0, 1.0, 2.0, 1.0], [140.0, 3.0, 4.0, 0.9]], deathAt=None,
+                    extras={"feat": {"dmg": 1}, "dmg": [[10.0, "d", 7, 400], [50.0, "d", 9, 250], [60.0, "b", 8, 120], [70.0, "h", 7, "pen"]],
+                            "shotShells": [[5.0, 1], [20.0, 1]]})
+    plive = results_mod.parse_service_channel(svc, seed, capture=live_cap, my_account_id=100)
+    check("early exit with a live record: damage, blocked, shots, hits and duration come from it",
+          plive and plive["personal"]["damage"] == 650 and plive["personal"]["blocked"] == 120 and plive["personal"]["shots"] == 2
+          and plive["personal"]["hits"] == 1 and plive["duration"] == 140 and plive.get("partial") is True and plive.get("partialLive") is True,
+          plive and (plive["personal"].get("damage"), plive.get("duration")))
+    check("early exit with a live record: WN8 stays unknown, the index entry says partialLive with the damage",
+          plive and plive["personal"]["wn8"] is None and
+          storage._index_entry(plive, "2026-10/4243.json.gz").get("partialLive") is True and
+          storage._index_entry(plive, "2026-10/4243.json.gz")["dmg"] == 650)
     nocap = results_mod.parse_service_channel(svc, seed, capture=None, my_account_id=100)
     check("early exit: still saved when the capture is gone (client restarted)",
           nocap is not None and nocap["personal"]["xp"] == 1500 and nocap.get("partial") is True)

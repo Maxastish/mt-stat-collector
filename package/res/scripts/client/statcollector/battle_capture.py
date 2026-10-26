@@ -13,10 +13,13 @@ client internal differs the capture just ends up partially filled and
 ``results.parse`` / the dashboard cope with the missing keys.
 """
 
+import json
+import os
 import time
 
 from statcollector import config
 from statcollector import logs
+from statcollector import paths
 
 # arenaUniqueID -> capture dict
 _captures = {}
@@ -28,6 +31,9 @@ _battle_start_mono = 0.0
 def get(arena_unique_id):
     if arena_unique_id in _captures:
         return _captures[arena_unique_id]
+    cp = load_checkpoint(arena_unique_id) if arena_unique_id else None
+    if cp is not None:
+        return cp
     if _current_uid is not None:
         return _captures.get(_current_uid)
     return None
@@ -36,7 +42,10 @@ def get(arena_unique_id):
 def get_exact(arena_unique_id):
     """The capture of exactly this arena (``get`` falls back to the current
     battle's, which is wrong when the results of an older battle arrive)."""
-    return _captures.get(arena_unique_id)
+    cap = _captures.get(arena_unique_id)
+    if cap is None and arena_unique_id:
+        cap = load_checkpoint(arena_unique_id)   # the game was closed mid-battle: the last checkpoint on disk
+    return cap
 
 
 def latest():
@@ -57,9 +66,95 @@ def pending():
 
 def forget(arena_unique_id):
     _captures.pop(arena_unique_id, None)
+    drop_checkpoint(arena_unique_id)
+
+
+# ---------------------------------------------------------------------------
+# checkpoint of the live capture
+#
+# The capture lives in memory. A player who leaves the battle and closes the game loses it, and the battle was then saved from the
+# service-channel summary alone (no route, no shots, no damage: "practically nothing", 2026-10-26). So the capture is written to
+# data/live/<arenaUniqueID>.json every _CHECKPOINT_EVERY seconds and once more when the mod is removed; whoever asks for the capture
+# of an arena that is not in memory (get / get_exact) gets that file. It is deleted when the battle is saved (forget).
+# ---------------------------------------------------------------------------
+
+_CHECKPOINT_EVERY = 25.0
+_CHECKPOINT_MAX_AGE = 10 * 86400
+_cp_last = 0.0
+
+
+def _cp_path(uid):
+    return os.path.join(paths.sub("live"), "%s.json" % uid)
+
+
+def save_checkpoint(cap=None, force=False):
+    global _cp_last
+    try:
+        cap = cap if cap is not None else latest()
+        if cap is None or not cap.get("arenaUniqueID"):
+            return
+        now = time.time()
+        if not force and now - _cp_last < _CHECKPOINT_EVERY:
+            return
+        _cp_last = now
+        cap["elapsed"] = round(now - _battle_start_mono, 1) if _battle_start_mono else None
+        blob = json.dumps({"v": 1, "uid": str(cap["arenaUniqueID"]), "saved": int(now), "cap": cap},
+                          separators=(",", ":"), default=str)
+        if not isinstance(blob, bytes):
+            blob = blob.encode("utf-8")
+        p = _cp_path(cap["arenaUniqueID"])
+        tmp = p + ".tmp"
+        with open(tmp, "wb") as fh:
+            fh.write(blob)
+        if os.path.isfile(p):
+            os.remove(p)
+        os.rename(tmp, p)
+    except Exception:
+        logs.exception("battle_capture: save_checkpoint")
+
+
+def load_checkpoint(uid):
+    """The capture dict of an arena as it was at the last checkpoint, or None."""
+    try:
+        p = _cp_path(uid)
+        if not os.path.isfile(p):
+            return None
+        with open(p, "rb") as fh:
+            d = json.loads(fh.read().decode("utf-8"))
+        cap = d.get("cap")
+        if isinstance(cap, dict):
+            cap["fromCheckpoint"] = int(d.get("saved") or 0)
+            return cap
+    except Exception:
+        logs.exception("battle_capture: load_checkpoint")
+    return None
+
+
+def drop_checkpoint(uid):
+    try:
+        if uid:
+            p = _cp_path(uid)
+            if os.path.isfile(p):
+                os.remove(p)
+    except Exception:
+        pass
+
+
+def purge_checkpoints():
+    """At start: checkpoints nobody asked for in ten days are gone (a battle whose results never came)."""
+    try:
+        d = paths.sub("live")
+        now = time.time()
+        for name in os.listdir(d):
+            fp = os.path.join(d, name)
+            if now - os.path.getmtime(fp) > _CHECKPOINT_MAX_AGE:
+                os.remove(fp)
+    except Exception:
+        pass
 
 
 def install():
+    purge_checkpoints()
     try:
         from PlayerEvents import g_playerEvents
         g_playerEvents.onAvatarReady += _on_avatar_ready
@@ -73,6 +168,7 @@ def install():
 
 def remove():
     global _tick_gen
+    save_checkpoint(force=True)   # the game is closing: whatever battle is running keeps its last state
     _tick_gen += 1
     _unhook_observed()
     try:
@@ -483,6 +579,7 @@ def _sample(gen):
             capture_extras.tick(cap, round(time.time() - _battle_start_mono, 1))
         except Exception:
             logs.exception("battle_capture: capture_extras.tick")
+        save_checkpoint(cap)
         if len(cap["route"]) < maxp:
             BigWorld.callback(dt, _make_tick(gen))
     except Exception:
