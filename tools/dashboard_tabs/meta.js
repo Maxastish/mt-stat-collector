@@ -251,11 +251,10 @@
   }
 
   function html(c, total){
-    var h = '<div class="card"><h3>Мета выбранных боёв</h3><div class="kpis">' +
-      kpi("Боёв с полной записью", String(c.n), "из " + total + " в выборке") +
+    var h = '<div class="card"><h3>Обзор выбранных боёв</h3><div class="muted" style="margin-bottom:8px">Вкладка считается только по боям, записанным целиком (с составами команд и событиями боя).</div><div class="kpis">' +
+      kpi("Боёв записано целиком", String(c.n), "из " + total + " в выборке") +
       kpi("% побед выборки", pct(c.wr), c.w + " побед, " + c.l + " поражений" + (c.d ? ", " + c.d + " ничьих" : ""), wrColor(c.wr)) +
-      kpi("Разных танков у противника", String(c.enemyTanksSeen), "встретилось") +
-      kpi("Убийца известен", c.killerKnown + " " + ruBattlesWord(c.killerKnown), "из " + c.deaths + " боёв, где я погиб") +
+      kpi("Разных танков у противника", String(c.enemyTanksSeen), "встретилось в этих боях") +
       '</div>' +
       '</div>';
     h += '<div class="card"><h3>Танки: кто встречается чаще</h3>' +
@@ -264,6 +263,7 @@
     h += mapsCard(c);
     h += '<div class="grid2">' + killersCard(c) + tankKillersCard(c) + '</div>';
     var notes = [];
+    if(c.deaths) notes.push("убийца известен в " + c.killerKnown + " из " + c.deaths + " боёв, где я погиб");
     if(c.tkills) notes.push("убийств от своих (не учтены): " + c.tkills);
     if(c.unknownKiller) notes.push("убийца не найден в составе: " + c.unknownKiller);
     if(c.noStream) notes.push("боёв без потока событий: " + c.noStream);
