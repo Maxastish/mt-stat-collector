@@ -258,24 +258,10 @@
     ["Часы суток","SELECT HOUR(ts) AS час, COUNT(*) AS боёв, ROUND(AVG(win) * 100) AS процент_побед\nFROM battles\nGROUP BY HOUR(ts)\nORDER BY час"],
     ["Патчи","SELECT patch AS патч, COUNT(*) AS боёв, ROUND(AVG(win) * 100, 1) AS процент_побед, ROUND(AVG(dmg)) AS средний_урон\nFROM battles\nGROUP BY patch\nORDER BY MIN(ts)"],
     ["Лучшие бои","SELECT DATE(ts) AS дата, tankName AS танк, mapName AS карта, dmg AS урон, frags AS фраги\nFROM battles\nORDER BY dmg DESC\nLIMIT 10"],
-    ["Скользящее среднее урона","SELECT ROW_NUMBER() AS бой, DATE(ts) AS дата, dmg AS урон, ROUND(MOVAVG(dmg, 10)) AS среднее_за_10
-FROM battles
-WHERE partial = 0
-ORDER BY ts DESC
-LIMIT 30"],
-    ["Накопленные победы","SELECT ROW_NUMBER() AS бой, DATE(ts) AS дата, CUMSUM(win) AS побед_всего, ROUND(CUMAVG(win) * 100, 1) AS процент_с_начала
-FROM battles
-ORDER BY ts DESC
-LIMIT 20"],
-    ["Урон против среднего по своему танку","SELECT tankName AS танк, COUNT(*) AS боёв, ROUND(AVG(dmg / AVERAGEIF(tank = @tank, dmg)), 2) AS отношение_к_среднему
-FROM battles
-WHERE dmg IS NOT NULL
-GROUP BY tankName
-HAVING COUNT(*) >= 10
-ORDER BY отношение_к_среднему DESC"],
-    ["Тренд урона по времени","SELECT ROUND(SLOPE(dmg, ts) * 86400) AS урона_в_сутки, ROUND(CORREL(dmg, ts), 3) AS корреляция, ROUND(AVG(dmg)) AS средний_урон
-FROM battles
-WHERE partial = 0"],
+    ["Скользящее среднее урона","SELECT ROW_NUMBER() AS бой, DATE(ts) AS дата, dmg AS урон, ROUND(MOVAVG(dmg, 10)) AS среднее_за_10\nFROM battles\nWHERE partial = 0\nORDER BY ts DESC\nLIMIT 30"],
+    ["Накопленные победы","SELECT ROW_NUMBER() AS бой, DATE(ts) AS дата, CUMSUM(win) AS побед_всего, ROUND(CUMAVG(win) * 100, 1) AS процент_с_начала\nFROM battles\nORDER BY ts DESC\nLIMIT 20"],
+    ["Урон против среднего по своему танку","SELECT tankName AS танк, COUNT(*) AS боёв, ROUND(AVG(dmg / AVERAGEIF(tank = @tank, dmg)), 2) AS отношение_к_среднему\nFROM battles\nWHERE dmg IS NOT NULL\nGROUP BY tankName\nHAVING COUNT(*) >= 10\nORDER BY отношение_к_среднему DESC"],
+    ["Тренд урона по времени","SELECT ROUND(SLOPE(dmg, ts) * 86400) AS урона_в_сутки, ROUND(CORREL(dmg, ts), 3) AS корреляция, ROUND(AVG(dmg)) AS средний_урон\nFROM battles\nWHERE partial = 0"],
     ["Уровни и классы","SELECT tier AS уровень, class AS класс, COUNT(*) AS боёв, ROUND(AVG(win) * 100) AS процент_побед\nFROM battles\nGROUP BY tier, class\nORDER BY tier, class"]
   ];
   function fmtCell(v){
