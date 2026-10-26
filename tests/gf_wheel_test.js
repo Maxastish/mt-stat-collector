@@ -57,6 +57,30 @@ function fakeDash(top, engineSign) {
   }
   // the engine scrolls with an ANIMATION: the view moves only ~300 ms after the notch (real game: "Finished animation is now
   // removed" in python.log). The first version looked once after 90 ms and never learned the direction.
+  // a list inside a box (the dock's tank / map lists): a notch at its end goes on to the box, a notch in the middle stays in the list
+  { const l = {}, inner = { scrollTop: 0, scrollHeight: 1000, offsetHeight: 400, addEventListener(t, f) { l[t] = f; }, __gfWheel: false };
+    delete global.__scStore; GF.wheelInfo = { learned: 1, events: 0 };
+    GF.installWheel(inner, true);
+    const fire = dy => { const ev = { deltaY: dy, defaultPrevented: false, stopped: false, preventDefault() { this.defaultPrevented = true; }, stopPropagation() { this.stopped = true; } }; l.wheel(ev); return ev; };
+    let e1 = fire(100);                                 // learned = 1: dy > 0 goes DOWN
+    check('inner list in the middle of its range: the notch stays in the list (stopped, scrolls)', e1.stopped === true && e1.defaultPrevented === true, JSON.stringify(e1));
+    await sleep(700);
+    check('inner list: it moved down by a step', inner.scrollTop === 64, inner.scrollTop);
+    await sleep(40);
+    let e2 = fire(-100);                                 // up, still inside
+    check('inner list: a notch up inside the range is kept too', e2.stopped === true, JSON.stringify(e2));
+    await sleep(700);
+    check('inner list is back at the top', inner.scrollTop === 0, inner.scrollTop);
+    await sleep(40);
+    let e3 = fire(-100);                                 // up at the very top: the box around takes it
+    check('inner list at its top: a notch up is NOT stopped (bubbles to the box) but the own move of the engine is cancelled', e3.stopped === false && e3.defaultPrevented === true, JSON.stringify(e3));
+    inner.scrollTop = 600; await sleep(40);
+    let e4 = fire(100);                                  // down at the very bottom
+    check('inner list at its bottom: a notch down is not stopped', e4.stopped === false, JSON.stringify(e4));
+    const flat = { scrollTop: 0, scrollHeight: 400, offsetHeight: 400, addEventListener(t, f) { l.flat = f; }, __gfWheel: false };
+    GF.installWheel(flat, true);
+    const ev5 = { deltaY: 100, stopped: false, preventDefault() {}, stopPropagation() { this.stopped = true; } }; l.flat(ev5);
+    check('a list with nothing to scroll lets every notch through', ev5.stopped === false); }
   { const d = fakeDash(1000, -1); delete global.__scStore; GF.installWheel(d);
     const ev = { deltaY: 100, preventDefault() { this.defaultPrevented = true; } };
     d.addEventListener = d.addEventListener;

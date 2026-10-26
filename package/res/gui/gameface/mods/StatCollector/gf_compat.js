@@ -778,8 +778,14 @@
         return;
       }
       if (e.preventDefault) { e.preventDefault(); }
-      // a scroller inside another one (the tank / map lists of the filter dock) keeps the notch to itself: the box around it does not move too
-      if (inner && e.stopPropagation && dash.scrollHeight > dash.offsetHeight + 1) { e.stopPropagation(); }
+      // a scroller inside another one (the tank / map lists of the filter dock) keeps the notch to itself: the box around it does not move too -
+      // unless it is already at its end in that direction (or has nothing to scroll): then the notch goes on to the box around it, instead of
+      // dying there ("scrolling up / down does nothing until the pointer leaves the list")
+      if (inner) {
+        var max1 = Math.max(0, dash.scrollHeight - dash.offsetHeight), base1 = anim.target !== null ? anim.target : dash.scrollTop, dir1 = learned * sgn(dy);
+        if (max1 <= 1 || (dir1 < 0 && base1 <= 0) || (dir1 > 0 && base1 >= max1)) { return; }
+        if (e.stopPropagation) { e.stopPropagation(); }
+      }
       scrollBy(dy);
     }
     dash.addEventListener('wheel', onWheel, false);

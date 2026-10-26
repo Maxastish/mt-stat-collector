@@ -1,0 +1,88 @@
+// the area «Данные»: the model of the data, the five tabs, custom fields, SQL
+global.window = global;
+const store = {}; global.localStorage = { getItem(k){ return k in store ? store[k] : null; }, setItem(k, v){ store[k] = String(v); } };
+global.esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+global.scSettingsRegister = function(){};
+global.scSettingsRefresh = function(){};
+const tabs = {};
+global.registerTab = function(id, t, fn, o){ tabs[id] = { id, t, fn, o }; };
+global.navGo = function(t){ global.TAB = t; global.__went = t; };
+global.TAB = 'd_data';
+global.document = { getElementById: () => null, body: { className: '' }, querySelectorAll: () => [] };
+global.IDX = [];
+const day = (y, m, d, h) => Math.round(new Date(y, m - 1, d, h || 12, 0, 0).getTime() / 1000);
+for (let i = 0; i < 30; i++) global.IDX.push({ id: 'b' + i, ts: day(2026, 10, 1 + (i % 20), 10 + (i % 12)), map: i % 2 ? 'karelia' : 'redshire', mapName: i % 2 ? 'Карелия' : 'Редшир', result: i % 3 ? 'win' : 'lose', dmg: 1000 + i * 100, duration: 200 + i * 5, frags: i % 4, tank: i % 2 ? 't1' : 't2', tankName: i % 2 ? 'Tank1' : 'Tank2', tier: 8, class: 'heavyTank', server: 103 });
+global.IDX.push({ id: 'p1', ts: day(2026, 10, 25, 12), map: 'x', result: 'win', dmg: null, partial: true, duration: 0, tank: 't1', tier: 8 });
+global.patchOf = (r) => (r.ver ? r.ver.slice(0, 4) : 'версия не записана');
+global.patchLoad = () => [];
+global.CUSTOM_TABS = []; global.CT_PRESETS = [{ id: 'stat', name: 'Для статистов', desc: 'd', blocks: [] }];
+global.SUM_BLOCKS = []; global.CC = {};
+require('./sqlcore.js');
+require('./collect.js');
+require('./data_hub.js');
+const H = global.__tab_hub_calc, K = global.SC_COLLECT;
+let bad = 0;
+function check(name, ok, info){ if(!ok){ bad++; console.log('FAIL ' + name + (info !== undefined ? ' -> ' + info : '')); } else console.log('ok   ' + name); }
+
+check('five tabs, none in the bar, none with the battle filters', ['d_pages', 'd_dash', 'd_data', 'd_fields', 'd_sql'].every(id => tabs[id] && tabs[id].o.noNav === true && tabs[id].o.noFilters === true));
+check('the names of the tabs', H.HUB_TABS.map(t => t.title).join() === 'Редактор страниц,Редактор дашбордов,Редактор данных,Кастомные поля,SQL');
+// the model
+const rows = H.modelRows(), items = rows.filter(r => r[0] === 'item').map(r => r[1]), poss = rows.filter(r => r[0] === 'possible').map(r => r[1]);
+check('every switch of the catalog stands in the model exactly once', items.length === K.ITEMS.length && new Set(items).size === items.length && K.ITEMS.every(i => items.indexOf(i.id) >= 0), items.length);
+check('every thing that could be collected stands in the model exactly once', poss.length === K.POSSIBLE.length && new Set(poss).size === poss.length && K.POSSIBLE.every(p => poss.indexOf(p.id) >= 0), poss.length);
+check('sections and subsections: the battle has results, teams, performance, events, economy', (() => { const b = H.MODEL[0]; const ids = b.subs.map(u => u.id); return b.id === 'battle' && ['result', 'teams', 'perf', 'events', 'economy'].every(i => ids.indexOf(i) >= 0); })());
+check('the sections of the model', H.MODEL.map(s => s.id).join() === 'battle,players,garage,service');
+const sqlCols = new Set(H.COLUMNS.map(c => c.name));
+check('every SQL column named in the model is a real column', rows.filter(r => r[0] === 'core' && r[4]).every(r => r[4].split(',').every(n => sqlCols.has(n.trim()))), rows.filter(r => r[0] === 'core' && r[4]).filter(r => !r[4].split(',').every(n => sqlCols.has(n.trim()))).map(r => r[4]).join(' | '));
+check('every column of the table is named by some row of the model', H.COLUMNS.every(c => rows.some(r => r[0] === 'core' && r[4] && r[4].split(',').map(x => x.trim()).indexOf(c.name) >= 0)), H.COLUMNS.filter(c => !rows.some(r => r[0] === 'core' && r[4] && r[4].split(',').map(x => x.trim()).indexOf(c.name) >= 0)).map(c => c.name).join());
+// the data editor
+let html = H.dataEditorHtml();
+check('the editor of the data: the overview, the mode, every section (collapsed except the first)', /Что записывается|записывается \d+ из 19/.test(html) && /Бой/.test(html) && /Игроки/.test(html) && /Гараж и прогресс/.test(html) && /Итоги боя/.test(html) && !/Справочник игроков/.test(html));
+check('an open section lists its subsections and rows with sizes', /Маршруты союзников · 13.2 КБ/.test(html) && /всегда записывается/.test(html) && /Журнал выстрелов|Журнал каждого выстрела/.test(html) && /пока не собирается/.test(html));
+// a click on a section header opens it
+tabs.d_data.fn({ innerHTML: '', addEventListener(t, f){ tabs.d_data.h = f; } });
+const box = { innerHTML: '', addEventListener(t, f){ box.h = f; } };
+tabs.d_data.fn(box);
+check('the tab draws into its box and listens', /Редактор|Данные/.test(box.innerHTML) && typeof box.h === 'function');
+function click(attrs){ const el = { getAttribute: k => (k in attrs ? attrs[k] : null), parentNode: box }; box.h({ target: el }); }
+click({ 'data-hub': 'sec', 'data-id': 'players' });
+check('a section opens on a click and the state is kept', /Справочник игроков/.test(box.innerHTML) && JSON.parse(store['sc_data_open']).indexOf('players') >= 0);
+click({ 'data-hub': 'sec', 'data-id': 'players' });
+check('...and closes again', !/Справочник игроков/.test(box.innerHTML));
+click({ 'data-col-item': 'ally_routes' });
+check('a switch of the catalog works from the editor', JSON.parse(store['sc_collect']).off.indexOf('ally_routes') >= 0 && JSON.parse(store['sc_collect_eff']).indexOf('ally_routes') < 0);
+click({ 'data-col-item': 'ally_routes' });
+check('...and back', JSON.parse(store['sc_collect']).off.length === 0);
+click({ 'data-col-wish': 'crew' });
+check('a wish from the editor', JSON.parse(store['sc_collect_wish']).indexOf('crew') >= 0);
+// the pages and the dashboards
+const pg = H.pagesHtml();
+check('the editor of pages: pages, own pages, parts of the battle page, the view', /Страницы дашборда/.test(pg) && /Свои страницы/.test(pg) && /Части страницы боя/.test(pg) && /Изменить вид/.test(pg) && /Новая страница/.test(pg) && /data-col-card="tab:maps"/.test(pg));
+// custom fields
+check('a custom field: good name and formula', H.checkField('dpm', 'dmg / duration * 60') === '');
+check('a custom field: bad names and formulas are explained', /Имя:/.test(H.checkField('1x', 'dmg')) && /уже есть в таблице/.test(H.checkField('dmg', 'xp')) && /Неизвестное: zzz/.test(H.checkField('a', 'zzz + 1')) && /нельзя использовать/.test(H.checkField('a', 'SUM(dmg)')) && /Ожидалось|Неожиданно/.test(H.checkField('a', '(1 +')));
+const pv = H.previewField('dmg / duration * 60');
+check('the preview: counts, min, max, average, the first values; partial battles are left out', pv.n === 30 && pv.sample === 30 && pv.min > 0 && pv.max >= pv.min && pv.first.length === 5, JSON.stringify(pv));
+H.saveFields([{ name: 'dpm', expr: 'dmg / duration * 60' }]);
+check('a saved field is a column of the SQL table', H.runSql('SELECT ROUND(AVG(dpm)) FROM battles').rows[0][0] > 0);
+check('a field that uses another custom field', (() => { H.saveFields([{ name: 'dpm', expr: 'dmg / duration * 60' }, { name: 'big', expr: 'IF(dpm > 1000, 1, 0)' }]); return typeof H.runSql('SELECT SUM(big) FROM battles').rows[0][0] === 'number'; })());
+check('the editor of fields draws the saved ones and the palette', /dpm/.test(H.fieldsHtml()) && /Из чего можно собирать/.test(H.fieldsHtml()) && /data-hub="fld-save"/.test(H.fieldsHtml()));
+// SQL
+const r = H.runSql('SELECT mapName AS карта, COUNT(*) AS боёв FROM battles GROUP BY mapName ORDER BY карта');
+check('SQL over the battles: the columns, the rows; the partial battle is a row too', r.columns.join() === 'карта,боёв' && r.rows.length === 3 && r.rows.reduce((a, x) => a + x[1], 0) === 31, JSON.stringify(r.rows));
+check('every example of the SQL tab runs', H.SQL_EXAMPLES.every(([name, q]) => { try { H.runSql(q); return true; } catch (e) { console.log('   example failed: ' + name + ': ' + e.message); return false; } }));
+check('the patch and win columns work', H.runSql('SELECT patch, SUM(win) FROM battles GROUP BY patch').rows.length >= 1 && H.runSql("SELECT COUNT(*) FROM battles WHERE partial = 1").rows[0][0] === 1);
+check('the SQL tab draws the editor, the examples, the fields', /id="hub-sql"/.test(H.sqlTabHtml()) && /Примеры/.test(H.sqlTabHtml()) && /Поля таблицы battles/.test(H.sqlTabHtml()));
+// the SQL tab: run and error
+const sbox = { innerHTML: '', addEventListener(t, f){ sbox.h = f; } };
+global.TAB = 'd_sql';
+tabs.d_sql.fn(sbox);
+global.document.getElementById = id => (id === 'hub-sql' ? { value: 'SELECT COUNT(*) AS n FROM battles' } : null);
+sbox.h({ target: { getAttribute: k => (k === 'data-hub' ? 'sql-run' : null), parentNode: sbox } });
+check('the run button shows the result', /Результат/.test(sbox.innerHTML) && /<td>31<\/td>/.test(sbox.innerHTML), sbox.innerHTML.slice(0, 200));
+global.document.getElementById = id => (id === 'hub-sql' ? { value: 'SELEKT 1' } : null);
+sbox.h({ target: { getAttribute: k => (k === 'data-hub' ? 'sql-run' : null), parentNode: sbox } });
+check('a broken query shows the explanation in red, not a crash', /var\(--lose\)/.test(sbox.innerHTML) && /Ожидалось|Лишнее|Неожиданно/.test(sbox.innerHTML));
+check('the last query is remembered', store['sc_sql_last'] === 'SELEKT 1' && JSON.parse(store['sc_sql_hist']).length >= 1);
+console.log(bad ? 'FAILED ' + bad : 'ALL OK');
+process.exit(bad ? 1 : 0);

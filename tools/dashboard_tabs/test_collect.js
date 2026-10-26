@@ -1,7 +1,7 @@
 // the settings section «Что собирать»: what the dashboards need, what the user ticks, what is written for the mod
 global.scSettingsRegister = function(sec){ global.__sec = sec; };
-global.registerTab = function(id, t, fn, o){ global.__tab = { id, t, fn, o }; };
 global.navGo = function(t){ global.__went = t; };
+global.hubOpen = function(t){ global.__opened = t; };
 global.ccGlobalEdit = function(on){ global.__edit = on; };
 global.scSettingsClose = function(){};
 global.scSettingsRefresh = function(){};
@@ -35,17 +35,11 @@ check('mode "всё" collects every item whatever is shown', C.effective({ mode:
 check('a broken saved state is the default', JSON.stringify(C.normState({ mode: 'x', on: 'a', off: [1, 'route', 'zzz'] })) === JSON.stringify({ mode: 'auto', on: [], off: ['route'] }));
 check('without the Бои tab no part of the battle page counts', C.shownCards({ battles: true }, {}).every(c => c.kind === 'tab'));
 check('size per battle: only the results = 2.8 KB; everything is about 29 KB', C.perBattleKb([]) === 2.8 && C.perBattleKb(C.itemIds()) > 28 && C.perBattleKb(C.itemIds()) < 31, C.perBattleKb(C.itemIds()));
-const pg = C.pageHtml();
-check('the settings section points to the page', /Открыть страницу «Данные»/.test(global.__sec.html()) && /из 19 пунктов/.test(global.__sec.html()));
-check('the page «Данные»: what is recorded, what could be, what is shown, the view', /Что записывается/.test(pg) && /Что можно собирать, но пока не собирается/.test(pg) && /Что показывается/.test(pg) && /Вид дашборда/.test(pg) && /Маршруты союзников · 13.2 КБ/.test(pg) && /Все танки гаража/.test(pg));
-check('the page is a tab without a button in the bar', global.__tab && global.__tab.id === 'data' && global.__tab.o.noNav === true && global.__tab.o.noFilters === true);
+check('the settings section points to the area', /Открыть «Данные»/.test(global.__sec.html()) && /из 19 пунктов/.test(global.__sec.html()));
 check('twelve things that could be collected are listed, with ids that are not the collected ones', C.POSSIBLE.length === 12 && C.POSSIBLE.every(p => !ids.has(p.id)) && new Set(C.POSSIBLE.map(p => p.id)).size === 12);
 check('the list for the mod was written at start', JSON.parse(store['sc_collect_eff']).length >= 18);
 // a click on an item in the section
 let handler = null; const root = { addEventListener(t, f){ handler = f; } };
-const box = { innerHTML: '', addEventListener(t, f){ box.h = f; } };
-global.TAB = 'data'; global.__tab.fn(box);
-check('the page renders into its box', /Данные/.test(box.innerHTML) && typeof box.h === 'function');
 global.__sec.bind(root); global.__sec.bind(root); global.__sec.bind(root);   // the section binds the same element after each redraw: one listener only
 let binds = 0; const root2 = { addEventListener(){ binds++; } }; global.__sec.bind(root2); global.__sec.bind(root2);
 check('binding the same element twice adds one listener', binds === 1);
@@ -54,13 +48,10 @@ fakeClick('data-col-item', 'route');
 check('a click on a needed item switches it off and rewrites the list', JSON.parse(store['sc_collect_eff']).indexOf('route') < 0 && JSON.parse(store['sc_collect']).off.indexOf('route') >= 0);
 fakeClick('data-col-card', 'tab:spawn');
 check('a click on a tab hides it (the list of off tabs is written)', JSON.parse(store['sc_tabs_off']).indexOf('spawn') >= 0);
-function boxClick(attr, val){ const el = { getAttribute: k => (k === attr ? val : null), parentNode: box }; box.h({ target: el }); }
-boxClick('data-col-wish', 'crew');
-check('a wish is remembered and shown ticked', JSON.parse(store['sc_collect_wish']).indexOf('crew') >= 0 && /col-box on"><\/span><div class="col-txt"><div>Экипаж и перки/.test(box.innerHTML));
-boxClick('data-col-edit', '1');
-check('the page starts the edit mode of the view', global.__edit === true);
 fakeClick('data-col-open', '1');
-check('the settings section opens the page', global.__went === 'data');
+check('the settings section opens the area', global.__opened === 'd_data');
+fakeClick('data-col-wish', 'crew');
+check('a wish is remembered', JSON.parse(store['sc_collect_wish']).indexOf('crew') >= 0 && global.SC_COLLECT.wishLoad()['crew'] === true);
 fakeClick('data-col-mode', 'all');
 check('mode all', JSON.parse(store['sc_collect_eff']).length === 19);
 const only = C.effective({ mode: 'auto', on: ['heatmaps'], off: [] }, { home: true, summary: true, battles: true, maps: true, tanks: true, players: true, meta: true, perf: true, spawn: true, form: true, timing: true, lbz: true }, {});
