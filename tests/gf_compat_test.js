@@ -320,7 +320,7 @@ check('class icon size is ONE variable used in longhands', /\.cls-icon\{[^}]*wid
   const tt = () => R.teamTable('Моя команда', team, 1, {}, null, null, '1');
   const heads = h => (h.match(/<th[^>]*>[\s\S]*?<\/th>/g) || []).map(x => x.replace(/<[^>]+>/g, '').replace(/\[i:\w+\]/g, '').replace(/&nbsp;/g, ' '));
   const cellsOf = h => (h.match(/<tr class="clickable[\s\S]*?<\/tr>/g) || []).map(r => (r.match(/<td[\s>]/g) || []).length);
-  const DEF = ['Игрок', 'Танк', 'Урон', 'Фр', 'WN8', '% побед', 'Награды', 'Смерть', 'Оценка', ''];
+  const DEF = ['Игрок', 'Танк', 'Урон', 'Фраги', 'WN8', '% побед', 'Награды', 'Смерть', 'Оценка', ''];
   check('roster: default header = the 10 columns of the old table, in the old order', J(heads(tt())) === J(DEF), J(heads(tt())));
   check('roster: default ids / pinned columns are not in the gear list', J(R.ccVisible('roster')) === '["tank","damage","frags","wn8","winrate","awards","death","rating"]');
   check('roster: heading line carries the gear button (visible, labelled), no hover needed', /class="roster-head"><h3>Моя команда<\/h3><div class="roster-gear"><span class="cc-tools" data-cc-tools="roster"><button[^>]*cc-gear[^>]*data-cc-gear="roster"/.test(tt()) && /Править вид/.test(tt()));
