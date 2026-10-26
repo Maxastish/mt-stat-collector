@@ -915,9 +915,8 @@
   <span class="title"><img class="logo" id="hdr-logo" alt="" style="display:none">Stat Collector</span>
   <span class="meta" id="meta"></span>
   <div class="hdr-right">
-    <button type="button" class="btn ghost" id="sync-btn" style="display:none" onclick="syncReport()">Обновить данные</button>
     <div class="donate-links soc-mono" id="donate-links"></div>
-    <button type="button" class="gear-btn edit-btn" id="edit-btn" title="Изменить вид дашборда руками: порядок и набор блоков, колонки таблиц, показатели на плитках"><svg viewBox="0 0 24 24" width="16" height="16"><path fill="currentColor" d="M3 17.25V21h3.75L17.8 9.94l-3.75-3.75L3 17.25zM20.7 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg><span id="edit-btn-t">Изменить вид</span></button>
+    <button type="button" class="gear-btn edit-btn" id="edit-btn" title="Данные: что мод записывает и что можно записывать. Во время изменения вида кнопка называется «Готово»"><svg viewBox="0 0 24 24" width="16" height="16"><path fill="currentColor" d="M4 20h16v-2H4v2zM5 16h3v-6H5v6zm5 0h3V4h-3v12zm5 0h3v-9h-3v9z"/></svg><span id="edit-btn-t">Данные</span></button>
     <button type="button" class="gear-btn" id="theme-gear" title="Настройки и оформление"><svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" fill-rule="evenodd" d="M8.48 5.60 L8.66 1.73 L15.34 1.73 L15.52 5.60 L17.00 6.68 L20.74 5.65 L22.80 12.00 L19.17 13.37 L18.61 15.11 L20.74 18.35 L15.34 22.27 L12.91 19.24 L11.09 19.24 L8.66 22.27 L3.26 18.35 L5.39 15.11 L4.83 13.37 L1.20 12.00 L3.26 5.65 L7.00 6.68 Z M8.80 12.00 a3.20 3.20 0 1 0 6.40 0 a3.20 3.20 0 1 0 -6.40 0 Z"/></svg></button>
   </div>
 </header>
@@ -2633,14 +2632,15 @@ function ccGlobalEdit(on){
   CC_EDITS=Object.keys(CC_EDIT).length;
   var b=document.getElementById("edit-btn"),t=document.getElementById("edit-btn-t");
   if(b)b.className="gear-btn edit-btn"+(CC_GLOBAL?" on":"");
-  if(t)t.textContent=CC_GLOBAL?"Готово":"Изменить вид";
+  if(t)t.textContent=CC_GLOBAL?"Готово":"Данные";
   Object.keys(CC).forEach(function(pid){ccSyncTools(pid);});
   FB_SIG="";
   try{render();}catch(e){}
 }
 (function(){
   var b=document.getElementById("edit-btn");
-  if(b)b.addEventListener("click",function(){ccGlobalEdit(!CC_GLOBAL);});
+  // the slot: "Данные" opens the page of the data; while the view is being edited the same button is "Готово"
+  if(b)b.addEventListener("click",function(){if(CC_GLOBAL)ccGlobalEdit(false);else navGo("data");});
 })();
 function ccResetClick(placeId){ccReset(placeId);}
 function ccEyeClick(placeId,id,e){
@@ -4698,7 +4698,7 @@ function navGo(tab){
 })();
 
 // How old the data of this page is. The report file is rewritten by the mod ~12 s after every saved battle and flushed when
-// the game exits, so a page opened in a browser after playing is current; "Обновить данные" re-reads the files.
+// the game exits, so a page opened in a browser after playing is current (a reload of the page re-reads the files).
 function ageText(ts){
   if(!ts)return "";
   var s=Math.max(0,Math.round(Date.now()/1000-ts));
@@ -4708,15 +4708,7 @@ function ageText(ts){
   return Math.round(s/86400)+" дн назад";
 }
 var SYNC_NOTE="";
-function syncReport(){
-  // a plain browser cannot rebuild the report itself (only the mod, running inside the game, can): reload the files, keep
-  // the tab, and remember which version we had to say whether anything new arrived
-  try{sessionStorage.setItem("sc_reload",JSON.stringify({tab:TAB,gen:D.generatedAt||0}));}catch(e){}
-  location.reload();
-}
 (function(){
-  var btn=document.getElementById("sync-btn");
-  if(btn&&!window.__SC_FETCH)btn.style.display="";   // inside the game F10 closes / reopens = a fresh report
   var raw=null;
   try{raw=sessionStorage.getItem("sc_reload");sessionStorage.removeItem("sc_reload");}catch(e){}
   if(raw){
@@ -4922,7 +4914,7 @@ function registerTab(id,title,renderFn,opts){
   opts=opts||{};
   EXT_TABS[id]={id:id,title:title,render:renderFn,noFilters:!!opts.noFilters};
   var nav=document.getElementById("nav");
-  if(nav&&!nav.querySelector('button[data-tab="'+id+'"]')){
+  if(nav&&!opts.noNav&&!nav.querySelector('button[data-tab="'+id+'"]')){
     var b=document.createElement("button");
     b.setAttribute("data-tab",id);b.textContent=title;
     var sp=nav.querySelector(".nav-sp");
@@ -11290,14 +11282,14 @@ function openPlayer(aid,fromHistory){
 
 /* ===EXT_TABS_BEGIN=== (tools/inline_tabs.py fills this; edit tools/dashboard_tabs/*.js, not this block) */
 /* ---- collect.js ---- */
-// Settings section «Что собирать»: which data the mod records (docs/DATA_CATALOG.md).
+// The page «Данные» (opened by the button in the header) and the settings section «Что собирать»: which data the mod records (docs/DATA_CATALOG.md).
 // The page decides, the mod obeys: the result is a list of item ids written to the page's store under `sc_collect_eff`
 // (ui_prefs.json; collect.py reads it when a battle loads). The list = what the dashboards in use need (the shown tabs and the shown parts of
 // the battle page), plus the items the user ticked by hand, minus the ones switched off. Mode «Всё» = every item.
 // The ids of ITEMS are the same as in collect.py (tools/test_collect.py compares them).
 // ES5, one IIFE; the pure part is exposed as window.__tab_collect_calc for the node test.
 (function(){
-  var KEY="sc_collect",TABS_KEY="sc_tabs_off",CARDS_KEY="sc_cards_off",EFF_KEY="sc_collect_eff";
+  var KEY="sc_collect",TABS_KEY="sc_tabs_off",CARDS_KEY="sc_cards_off",EFF_KEY="sc_collect_eff",WISH_KEY="sc_collect_wish";
 
   // kb = what the item adds to one battle file (gz, from a real 281 s battle; 0 = not a per-battle item)
   var ITEMS=[
@@ -11422,7 +11414,30 @@ function openPlayer(aid,fromHistory){
     return ids;
   }
 
-  // ---- the settings section ---------------------------------------------------------------------------------------------------
+  // ---- what could be collected but is not yet --------------------------------------------------------------------------------------
+  // Not written by the mod. Listed so that the user sees the whole field; a tick is a wish (kept in `sc_collect_wish`), not a switch.
+  var POSSIBLE=[
+    {id:"garage_tanks",title:"Все танки гаража",desc:"Уровень, нация, экипаж, оборудование, боёв и побед на каждом танке из статистики игры.",why:"Танки, которых ещё нет в боях; прогресс исследований."},
+    {id:"crew",title:"Экипаж и перки",desc:"Состав экипажа и навыки танка в бою.",why:"Зависимость результата от экипажа."},
+    {id:"shot_log",title:"Журнал каждого выстрела",desc:"Снаряд, дистанция, куда попал, пробил ли, какой урон.",why:"Меткость по дистанциям и по снарядам."},
+    {id:"damage_received_detail",title:"Откуда и чем получен урон",desc:"Снаряд, угол попадания, зона брони.",why:"Где танк чаще получает урон."},
+    {id:"economy",title:"Экономика боя",desc:"Награда, расходы на снаряды и расходники, ремонт по боям.",why:"Какие танки приносят серебро, а какие тратят."},
+    {id:"platoon",title:"Взводы",desc:"Кто был во взводе и как взводы играют (признак взвода уже есть в составах команд).",why:"Взвод против одиночки."},
+    {id:"battle_events_time",title:"Ход боя по времени",desc:"Захват базы, пожар, таймаут, начало и конец отсчёта.",why:"Подробный ход боя."},
+    {id:"minimap_ping",title:"Метки всех игроков на миникарте",desc:"Кто и куда ставил метки.",why:"Командная игра."},
+    {id:"ping_per_server",title:"Пинг до серверов",desc:"Пинг по серверам в разное время.",why:"Где и когда игра идёт лучше."},
+    {id:"crashes",title:"Падения клиента",desc:"Когда и после чего закрывалась игра.",why:"Диагностика, связь с оформлением и модами."},
+    {id:"patch_dates",title:"Даты выхода патчей",desc:"Справочник дат патчей из внешнего источника.",why:"Границы патчей для старых боёв без ручной настройки."},
+    {id:"chat",title:"Сообщения чата боя",desc:"Общий и командный чат (личные данные других игроков: по умолчанию не собирать).",why:"Анализ командной игры; требует осторожности."}
+  ];
+  function wishLoad(){return toSet(readList(WISH_KEY));}
+  function wishToggle(id){
+    var w=wishLoad();
+    if(w[id])delete w[id];else w[id]=true;
+    lsSet(WISH_KEY,JSON.stringify(Object.keys(w)));
+  }
+
+  // ---- the page «Данные» and the settings section ---------------------------------------------------------------------------------
   function chip(on,attrs,text,extra){
     return '<button type="button" class="chip'+(on?' on':'')+'" '+attrs+(extra?' style="'+extra+'"':'')+'>'+E(text)+'</button>';
   }
@@ -11431,18 +11446,19 @@ function openPlayer(aid,fromHistory){
     return '<div class="col-row" '+attr+'="'+E(id)+'"><span class="col-box'+(on?' on':'')+'"></span><div class="col-txt"><div>'+E(title)+'</div>'+
       (small?'<div class="muted col-small'+(warn?' col-warn':'')+'">'+E(small)+'</div>':'')+(desc?'<div class="muted col-small">'+E(desc)+'</div>':'')+'</div></div>';
   }
-  function html(){
+  function itemTitle(id){for(var i=0;i<ITEMS.length;i++){if(ITEMS[i].id===id)return ITEMS[i].title.toLowerCase();}return id;}
+  function overviewHtml(){
+    var st=loadState(),ids=effective(st,tabsOff(),cardsOff()),n=(typeof IDX!=="undefined"&&IDX&&IDX.length)||0;
+    var h='<div>Мод записывает итоги каждого боя и, по выбору, подробности боя и справочники. Итоги боя (результат, урон, опыт, составы команд) записываются всегда, остальное зависит от списка ниже.</div>'+
+      '<div style="margin-top:8px"><b>Сейчас:</b> записывается '+ids.length+' из '+ITEMS.length+' пунктов, один бой занимает примерно '+perBattleKb(ids)+' КБ (все пункты: '+perBattleKb(itemIds())+' КБ).';
+    if(n)h+=' Боёв в списке: '+n+', их файлы занимают примерно '+Math.round(n*perBattleKb(ids)/102.4)/10+' МБ.';
+    return h+'</div>'+
+      (window.GF?'':'<div class="muted" style="margin-top:6px">В обычном браузере настройка записывается в хранилище страницы и может не дойти до мода: меняй её в игре (F10).</div>');
+  }
+  function collectingHtml(){
     var st=loadState(),to=tabsOff(),co=cardsOff(),eff=toSet(effective(st,to,co)),need=needed(to,co),all=st.mode==="all";
-    var h='<div class="muted" style="margin-bottom:8px">Мод записывает только то, что нужно показанным вкладкам, плюс то, что отмечено вручную. '+
-      'Итоги боя (результат, урон, опыт, составы команд) записываются всегда. Изменения действуют с ближайшего боя; уже записанное не удаляется.'+
-      (window.GF?'':' В обычном браузере настройка записывается в хранилище страницы и может не дойти до мода: меняй её в игре (F10).')+'</div>';
+    var h='<div class="muted" style="margin-bottom:8px">Мод записывает только то, что нужно показанным вкладкам, плюс то, что отмечено вручную. Изменения действуют с ближайшего боя; уже записанное не удаляется.</div>';
     h+='<div style="display:flex;flex-wrap:wrap;margin-bottom:10px">'+chip(!all,'data-col-mode="auto"','Нужное дашбордам и мои галочки','margin:0 8px 6px 0')+chip(all,'data-col-mode="all"','Всё подряд','margin:0 8px 6px 0')+'</div>';
-    h+='<div style="font-weight:700;margin:8px 0 4px">Что показывается</div><div class="muted" style="margin-bottom:6px">Снятая отметка убирает вкладку или часть страницы боя; то, что ей нужно, перестаёт записываться (если больше ничему не нужно).</div>';
-    CARDS.forEach(function(c){
-      var shown=c.kind==="tab"?!to[c.tab]:!co[c.id];
-      h+=row(shown,'data-col-card',c.id,c.title,c.needs.length?'нужно: '+c.needs.map(function(n){return itemTitle(n);}).join(', '):'только итоги боя','',false);
-    });
-    h+='<div style="font-weight:700;margin:12px 0 4px">Что записывается</div>';
     GROUPS.forEach(function(g){
       h+='<div style="margin:8px 0 4px;color:var(--muted)">'+E(g.title)+'</div>';
       ITEMS.filter(function(i){return i.group===g.id;}).forEach(function(i){
@@ -11451,53 +11467,116 @@ function openPlayer(aid,fromHistory){
         h+=row(on,'data-col-item',i.id,i.title+(i.kb?' · '+i.kb+' КБ':''),cap,i.desc,offHand);
       });
     });
-    var ids=effective(st,to,co);
-    h+='<div style="margin-top:10px"><b>Сейчас:</b> записывается '+ids.length+' из '+ITEMS.length+' пунктов, один бой занимает примерно '+perBattleKb(ids)+' КБ (все пункты: '+perBattleKb(itemIds())+' КБ).</div>';
     return h;
   }
-  function itemTitle(id){for(var i=0;i<ITEMS.length;i++){if(ITEMS[i].id===id)return ITEMS[i].title.toLowerCase();}return id;}
+  function possibleHtml(){
+    var w=wishLoad();
+    var h='<div class="muted" style="margin-bottom:8px">Это можно собирать, но мод пока этого не делает. Отметка значит «нужно мне»: она только запоминается, чтобы было видно, что добавлять в первую очередь.</div>';
+    POSSIBLE.forEach(function(p){h+=row(!!w[p.id],'data-col-wish',p.id,p.title,'зачем: '+p.why,p.desc,false);});
+    return h;
+  }
+  function shownHtml(){
+    var to=tabsOff(),co=cardsOff();
+    var h='<div class="muted" style="margin-bottom:6px">Снятая отметка убирает вкладку или часть страницы боя; то, что ей нужно, перестаёт записываться (если больше ничему не нужно).</div>';
+    CARDS.forEach(function(c){
+      var shown=c.kind==="tab"?!to[c.tab]:!co[c.id];
+      h+=row(shown,'data-col-card',c.id,c.title,c.needs.length?'нужно: '+c.needs.map(function(n){return itemTitle(n);}).join(', '):'только итоги боя','',false);
+    });
+    return h;
+  }
+  function viewHtml(){
+    return '<div class="muted" style="margin-bottom:8px">Порядок и набор блоков, колонки таблиц, показатели на плитках меняются руками: у блоков появятся полосы для перетаскивания и глаза.</div>'+
+      '<button type="button" class="btn" data-col-edit="1">Изменить вид</button>';
+  }
+  function pageHtml(){
+    return '<div class="card"><h3>Данные</h3>'+overviewHtml()+'</div>'+
+      '<div class="card"><h3>Что записывается</h3>'+collectingHtml()+'</div>'+
+      '<div class="card"><h3>Что можно собирать, но пока не собирается</h3>'+possibleHtml()+'</div>'+
+      '<div class="card"><h3>Что показывается</h3>'+shownHtml()+'</div>'+
+      '<div class="card"><h3>Вид дашборда</h3>'+viewHtml()+'</div>';
+  }
+  function settingsHtml(){
+    var ids=effective(loadState(),tabsOff(),cardsOff());
+    return '<div>Сбор данных настраивается на странице «Данные»: список того, что записывается, что можно добавить и что показывается.</div>'+
+      '<div class="muted" style="margin:6px 0 8px">Сейчас записывается '+ids.length+' из '+ITEMS.length+' пунктов, один бой занимает примерно '+perBattleKb(ids)+' КБ.</div>'+
+      '<button type="button" class="btn" data-col-open="1">Открыть страницу «Данные»</button>';
+  }
+  var PAGE_BOX=null;
+  function redrawPage(){
+    publish();
+    if(!PAGE_BOX||typeof TAB==="undefined"||TAB!=="data")return;
+    var y=0;try{y=typeof getScrollY==="function"?getScrollY():0;}catch(e0){}
+    PAGE_BOX.innerHTML=pageHtml();
+    try{if(typeof setScrollY==="function")setScrollY(y);}catch(e1){}
+  }
   function refresh(){
     publish();
     var bd=null,y=0;
     try{if(typeof SETP!=="undefined"&&SETP&&SETP.body){bd=SETP.body;y=bd.scrollTop;}}catch(e0){}
     if(typeof scSettingsRefresh==="function")scSettingsRefresh("collect");
     try{if(bd)bd.scrollTop=y;}catch(e1){}     // the panel stays where it was
+    redrawPage();
+  }
+  function onClick(e,root){
+    var t=e.target,b=null,names=["data-col-mode","data-col-card","data-col-item","data-col-wish","data-col-edit","data-col-open"];
+    while(t&&t!==root){
+      if(t.getAttribute){
+        for(var k=0;k<names.length;k++){if(t.getAttribute(names[k])){b=t;break;}}
+        if(b)break;
+      }
+      t=t.parentNode;
+    }
+    if(!b)return;
+    var st=loadState(),to=tabsOff(),co=cardsOff(),mode=b.getAttribute("data-col-mode"),card=b.getAttribute("data-col-card"),item=b.getAttribute("data-col-item"),
+        wish=b.getAttribute("data-col-wish");
+    if(b.getAttribute("data-col-open")){
+      try{if(typeof scSettingsClose==="function")scSettingsClose();}catch(e2){}
+      if(typeof navGo==="function")navGo("data");
+      return;
+    }
+    if(b.getAttribute("data-col-edit")){
+      if(typeof ccGlobalEdit==="function")ccGlobalEdit(true);
+      return;
+    }
+    if(mode){st.mode=mode==="all"?"all":"auto";saveState(st);}
+    else if(wish){wishToggle(wish);}
+    else if(card){
+      var c=null;CARDS.forEach(function(x){if(x.id===card)c=x;});
+      if(!c)return;
+      if(c.kind==="tab"){
+        if(to[c.tab])delete to[c.tab];else to[c.tab]=true;
+        lsSet(TABS_KEY,JSON.stringify(Object.keys(to)));
+        try{if(typeof navApplyOff==="function")navApplyOff();}catch(e1){}
+      }else{
+        if(co[c.id])delete co[c.id];else co[c.id]=true;
+        lsSet(CARDS_KEY,JSON.stringify(Object.keys(co)));
+      }
+    }
+    else if(item){
+      if(st.mode==="all")return;
+      var on=toSet(effective(st,to,co));
+      saveState(setItem(st,item,!on[item],to,co));
+    }
+    refresh();
   }
   function bind(root){
     if(!root||!root.addEventListener||root.__colBound)return;    // scSettingsRefresh binds the same element again after every redraw
     root.__colBound=true;
-    root.addEventListener("click",function(e){
-      var t=e.target,b=null;
-      while(t&&t!==root){if(t.getAttribute&&(t.getAttribute("data-col-mode")||t.getAttribute("data-col-card")||t.getAttribute("data-col-item"))){b=t;break;}t=t.parentNode;}
-      if(!b)return;
-      var st=loadState(),to=tabsOff(),co=cardsOff(),mode=b.getAttribute("data-col-mode"),card=b.getAttribute("data-col-card"),item=b.getAttribute("data-col-item");
-      if(mode){st.mode=mode==="all"?"all":"auto";saveState(st);}
-      else if(card){
-        var c=null;CARDS.forEach(function(x){if(x.id===card)c=x;});
-        if(!c)return;
-        if(c.kind==="tab"){
-          if(to[c.tab])delete to[c.tab];else to[c.tab]=true;
-          lsSet(TABS_KEY,JSON.stringify(Object.keys(to)));
-          try{if(typeof navApplyOff==="function")navApplyOff();}catch(e1){}
-        }else{
-          if(co[c.id])delete co[c.id];else co[c.id]=true;
-          lsSet(CARDS_KEY,JSON.stringify(Object.keys(co)));
-        }
-      }
-      else if(item){
-        if(st.mode==="all")return;
-        var on=toSet(effective(st,to,co));
-        saveState(setItem(st,item,!on[item],to,co));
-      }
-      refresh();
-    },false);
+    root.addEventListener("click",function(e){onClick(e,root);},false);
   }
 
-  window.__tab_collect_calc={ITEMS:ITEMS,CARDS:CARDS,GROUPS:GROUPS,normState:normState,shownCards:shownCards,needed:needed,neededBy:neededBy,effective:effective,setItem:setItem,perBattleKb:perBattleKb,itemIds:itemIds};
+  window.__tab_collect_calc={ITEMS:ITEMS,CARDS:CARDS,GROUPS:GROUPS,POSSIBLE:POSSIBLE,normState:normState,shownCards:shownCards,needed:needed,neededBy:neededBy,effective:effective,setItem:setItem,perBattleKb:perBattleKb,itemIds:itemIds,pageHtml:pageHtml,settingsHtml:settingsHtml};
   if(typeof scSettingsRegister==="function"){
-    scSettingsRegister({id:"collect",title:"Что собирать",html:html,bind:bind});
+    scSettingsRegister({id:"collect",title:"Что собирать",html:settingsHtml,bind:bind});
     try{publish();}catch(e){}   // the list the mod reads is current after every page start (a hidden tab, a changed block)
     setTimeout(function(){try{publish();}catch(e){}},4000);     // ... and again once the game's store has been read (the page starts before it)
+  }
+  if(typeof registerTab==="function"){
+    registerTab("data","Данные",function(box){
+      PAGE_BOX=box;
+      box.innerHTML=pageHtml();
+      bind(box);
+    },{noFilters:true,noNav:true});
   }
 })();
 /* ---- form.js ---- */
