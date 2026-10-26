@@ -369,6 +369,10 @@
   .fdock .mt-stats{flex:none;display:flex;align-items:baseline}
   .fdock .mt-row{display:flex;margin-left:10px;font-size:11px}
   .fdock .mt-lab{display:none}
+  /* the edit mode of the tile rows (eyes, labels): the rows go under the name, one per line - beside it they squeezed the name out of the row */
+  .fdock .mappicker.mt-edit .maptile{flex-wrap:wrap}
+  .fdock .mappicker.mt-edit .mt-stats{flex:none;width:100%;display:flex;flex-direction:column;margin-top:4px}
+  .fdock .mappicker.mt-edit .mt-row{margin-left:0;justify-content:space-between;font-size:12px}
   .fdock .maptile.sel{background-color:rgba(var(--accent-rgb),.22)}
   .fdock .mappicker.noimg .mt-img{display:none}
   .fdock .mappicker.noimg .maptile{width:100%;min-width:0;padding:5px 8px}
@@ -3653,7 +3657,7 @@ function mapTiles(maps,mapNames,selected,counts){
   var urlFn=MAP_ART_MODE?loadingArtURL:minimapURL;
   var stats=mapStats();
   var v=ccView("maptiles"),dotOn=mtDotOn(v);
-  return '<div class="maps-hint" id="maps-hint">'+esc(mapsHintText())+'</div><div class="mappicker'+(MAP_ART_MODE?' art':'')+(MAP_NO_IMG?' noimg':'')+'" id="f-maps-picker">'+maps.map(function(m){
+  return '<div class="maps-hint" id="maps-hint">'+esc(mapsHintText())+'</div><div class="mappicker'+(MAP_ART_MODE?' art':'')+(MAP_NO_IMG?' noimg':'')+(v.edit?' mt-edit':'')+'" id="f-maps-picker">'+maps.map(function(m){
     var sel=selected.indexOf(m)>=0;
     var c=counts[m]||0, ms=stats[m];
     var nm=mapNames[m]||m;
