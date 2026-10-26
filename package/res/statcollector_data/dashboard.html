@@ -533,13 +533,16 @@
   .mt-row.cc-ed{border-bottom:1px solid var(--line)}
   .mt-row-l{display:flex;align-items:center}
   .mt-row .sp-ed{position:static;display:block;margin:0 2px 0 0}
-  .cc-bar{display:flex;align-items:center;padding:6px 10px;margin-bottom:6px;background-color:var(--panel2);color:var(--fg);
-    border:1px solid var(--accent);cursor:move;font-size:12px}
-  .cc-bar-t{font-weight:700;font-family:var(--font-head);text-transform:uppercase;letter-spacing:.04em;font-size:11px}
-  .cc-bar-h{margin-left:12px;color:var(--muted);font-size:11px}
-  .cc-blk.cc-dim .cc-bar{margin-bottom:16px}
-  .cc-blk{margin-bottom:10px}
-  .cc-blk-body{max-height:110px;overflow:hidden}
+  /* the edit mode shows every block as ONE strip (a clipped preview of its top was cut off mid-line and looked like information lost
+     behind the next block); the whole strip is the drag handle, a grip on its left says so */
+  .cc-bar{display:flex;align-items:center;padding:11px 12px;margin-bottom:0;background-color:var(--panel2);color:var(--fg);
+    border:1px solid var(--accent);cursor:move;font-size:13px}
+  .cc-bar:hover{border-color:var(--fg)}
+  .cc-grip{flex:none;display:block;width:14px;height:7px;margin:0 10px 0 0;border-top:2px solid var(--muted);border-bottom:2px solid var(--muted)}
+  .cc-bar-t{font-weight:700;font-family:var(--font-head);text-transform:uppercase;letter-spacing:.04em;font-size:13px}
+  .cc-bar-h{margin-left:12px;color:var(--muted);font-size:12px}
+  .cc-blk{margin-bottom:6px}
+  .cc-blk-body{display:none}
   .cc-ghost{display:none;position:fixed;z-index:70;height:24px;line-height:24px;padding:0 10px;white-space:nowrap;
     background-color:var(--accent);border:1px solid var(--accent);color:var(--accent-ink);font-size:12px;font-weight:600}
   .cc-mark{display:none;position:fixed;z-index:69;background-color:var(--accent)}
@@ -2579,14 +2582,14 @@ function ccCellHtml(v,id,html){
   return (v.edit&&v.off[id])?ccInject(html," cc-dim","",""):html;
 }
 // a whole block (a card, the filter bar) in the edit mode: a strip on top (eye, title, hint) that is the drag handle, then the
-// top of the block (a clipped preview, so the whole page of blocks fits a few screens); a hidden block is only its strip.
+// block (kept in the page but not shown: the page of blocks then fits a screen or two); a hidden block is only its strip.
 // Outside the edit mode the html is returned unchanged.
 function ccBlockHtml(v,id,title,html){
   if(!v.edit)return html;
   var off=!!v.off[id];
   return '<div class="cc-blk'+(off?' cc-dim':'')+'" data-cc-item="'+esc(id)+'" data-cc-place="'+esc(v.place)+'">'+
-    '<div class="cc-bar">'+ccEyeHtml(v,id)+'<span class="cc-bar-t">'+esc(title)+'</span>'+
-    '<span class="cc-bar-h">'+(off?'скрыт':(v.noHide[id]?'всегда показан · порядок меняется перетаскиванием':'порядок меняется перетаскиванием полосы'))+'</span></div>'+
+    '<div class="cc-bar"><span class="cc-grip"></span>'+ccEyeHtml(v,id)+'<span class="cc-bar-t">'+esc(title)+'</span>'+
+    '<span class="cc-bar-h">'+(off?'скрыт · глаз возвращает блок':(v.noHide[id]?'всегда показан · перетащи, чтобы поменять место':'перетащи, чтобы поменять место'))+'</span></div>'+
     (off?'':'<div class="cc-blk-body">'+html+'</div>')+'</div>';
 }
 // the edit button (+ the reset button while editing); every copy of it on the page is kept in step by ccSyncTools()
@@ -3226,7 +3229,7 @@ function partialMark(e){
 }
 function battleTypeSuffix(e){
   var s=modeSuffixText(e);
-  if(e&&e.partial)s=(s?s+", ":"")+"вышел до конца боя";
+  if(e&&e.partial)s=(s?s+", ":"")+"вышел раньше";
   return s?' <span class="muted">('+esc(s)+')</span>':'';
 }
 // the "Тип боя" filter used to be split across two dropdowns ("Тип боя" +
