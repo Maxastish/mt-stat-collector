@@ -37,8 +37,12 @@ check('every SQL column named in the model is a real column', rows.filter(r => r
 check('every column of the table is named by some row of the model', H.COLUMNS.every(c => rows.some(r => r[0] === 'core' && r[4] && r[4].split(',').map(x => x.trim()).indexOf(c.name) >= 0)), H.COLUMNS.filter(c => !rows.some(r => r[0] === 'core' && r[4] && r[4].split(',').map(x => x.trim()).indexOf(c.name) >= 0)).map(c => c.name).join());
 // the data editor
 let html = H.dataEditorHtml();
-check('the editor of the data: the overview, the mode, every section (collapsed except the first)', /Что записывается|записывается \d+ из 19/.test(html) && /Бой/.test(html) && /Игроки/.test(html) && /Гараж и прогресс/.test(html) && /Итоги боя/.test(html) && !/Справочник игроков/.test(html));
-check('an open section lists its subsections and rows with sizes', /Маршруты союзников · 13.2 КБ/.test(html) && /всегда записывается/.test(html) && /Журнал выстрелов|Журнал каждого выстрела/.test(html) && /пока не собирается/.test(html));
+check('the editor of the data: the overview, the mode, the block recorded-always, every section (collapsed except the battle)', /Что записывается|записывается \d+ из 19/.test(html) && /Записывается всегда/.test(html) && /Итоги боя/.test(html) && /Бой/.test(html) && /Игроки/.test(html) && /Ангар и прогресс/.test(html) && !/Гараж/.test(html) && !/Справочник игроков/.test(html));
+check('the always-recorded rows are one big block with blocks and subblocks (tables), and the switchable sections do not repeat them', /<div class="hub-blk">Бой<\/div>/.test(html) && /<div class="hub-sub">Итоги боя<\/div>/.test(html) && (html.match(/class="hub-tr hub-core"/g) || []).length >= 20 && !/hub-sub">Итоги боя<\/div><table class="hub-tbl"><thead><tr><th class="nosort"><\/th>/.test(html));
+check('an open section is a table: number, name, uses in dashboards, size, state; the row carries its explanation in the title', /Маршруты союзников<\/td><td>\d+<\/td><td>13.2 КБ<\/td><td>записывается/.test(html) && /Журнал каждого выстрела<\/td>/.test(html) && /пока не собирается/.test(html) && /title="[^"]*Записывается всегда/.test(html));
+check('the numbers go from zero and are the place in the model', /<td class="hub-c0">0<\/td><td>Номер боя/.test(html) && /<td>Маршруты союзников<\/td>/.test(html));
+check('no grey "нужно для / зачем / всегда записывается" lines are left in the rows', !/col-small/.test(html) && !/>нужно для:|>зачем:|>всегда записывается</.test(html));
+check('the heading of a card holds the title alone (the contents list takes the h3)', /<h3>Записывается всегда<\/h3>/.test(html) && !/<h3>[^<]*(свернуть|развернуть)/.test(html));
 // a click on a section header opens it
 tabs.d_data.fn({ innerHTML: '', addEventListener(t, f){ tabs.d_data.h = f; } });
 const box = { innerHTML: '', addEventListener(t, f){ box.h = f; } };
@@ -57,7 +61,8 @@ click({ 'data-col-wish': 'crew' });
 check('a wish from the editor', JSON.parse(store['sc_collect_wish']).indexOf('crew') >= 0);
 // the pages and the dashboards
 const pg = H.pagesHtml();
-check('the editor of pages: pages, own pages, parts of the battle page, the view', /Страницы дашборда/.test(pg) && /Свои страницы/.test(pg) && /Части страницы боя/.test(pg) && /Изменить вид/.test(pg) && /Новая страница/.test(pg) && /data-col-card="tab:maps"/.test(pg));
+check('the editor of pages: pages, own pages, the view; no question about a set of blocks; no "нужно:" lines', /Страницы дашборда/.test(pg) && /Свои страницы/.test(pg) && !/Части страницы боя/.test(pg) && !/С какого набора|data-hub="pg-preset"/.test(pg) && !/нужно:/.test(pg) && /title="Нужно для работы/.test(pg) && /Изменить вид/.test(pg) && /Новая страница/.test(pg) && /data-col-card="tab:maps"/.test(pg));
+check('the editor of dashboards holds the parts of the battle page, with the explanation on hover', /Части страницы боя/.test(H.dashHtml()) && /data-col-card="bp:route"/.test(H.dashHtml()) && !/>нужно:/.test(H.dashHtml()));
 // custom fields
 check('a custom field: good name and formula', H.checkField('dpm', 'dmg / duration * 60') === '');
 check('a custom field: bad names and formulas are explained', /Имя:/.test(H.checkField('1x', 'dmg')) && /уже есть в таблице/.test(H.checkField('dmg', 'xp')) && /Неизвестное: zzz/.test(H.checkField('a', 'zzz + 1')) && H.checkField('a', 'dmg / AVG(dmg)') === '' && /Ожидалось|Неожиданно/.test(H.checkField('a', '(1 +')));
@@ -80,6 +85,10 @@ check('the reference: a block per group of variables, with a sentence about it',
 check('the reference: a block per group of functions, with what the group gives', H.FUNC_GROUPS.length === 9 && H.FUNC_GROUPS.every(([name, cap]) => ref.indexOf(name) >= 0 && ref.indexOf(cap.slice(0, 20)) >= 0), H.FUNC_GROUPS.filter(([name, cap]) => ref.indexOf(cap.slice(0, 20)) < 0).map(g => g[0]).join());
 check('the reference: every function belongs to a group that has a caption', global.SC_SQL.HELP.every(h => H.FUNC_GROUPS.some(g => g[0] === h[1])), global.SC_SQL.HELP.filter(h => !H.FUNC_GROUPS.some(g => g[0] === h[1])).map(h => h[0]).join());
 check('the reference: only the open blocks list their rows (the first group of variables is open at the start)', /data-hub="ref-ins" data-t="field" data-ins="id"/.test(ref) && !/data-ins="SIN\("/.test(ref));
+check('the variables are a table: number from zero, name, type, an example from the newest battle; the meaning is on hover', /<th class="nosort">Пример<\/th>/.test(ref) && /<td class="hub-c0">0<\/td><td>id<\/td><td>текст<\/td>/.test(ref) && /title="Номер боя"/.test(ref));
+check('a block caption is on hover, not a grey line', /class="ref-head"[^>]*title="Что за бой, когда и где он был\./.test(ref) && !/col-small" style="margin:0 0 4px 0"/.test(ref));
+check('own fields are a table in the tab (number, name, formula, values)', /<th class="nosort">Значения по боям<\/th>/.test(H.fieldsHtml()) && /data-hub="fld-edit"/.test(H.fieldsHtml()) && !/class="hub-field"/.test(H.fieldsHtml()));
+check('the examples and the recent queries of the SQL tab are tables', /<th class="nosort">Пример<\/th><th class="nosort">Запрос<\/th>/.test(H.sqlTabHtml()) && /data-hub="sql-ex" data-i="0"/.test(H.sqlTabHtml()) && !/class="chip" data-hub="sql-ex"/.test(H.sqlTabHtml()));
 // open a block of functions
 const fbox = { innerHTML: '', addEventListener(t, f){ fbox.h = f; } };
 global.TAB = 'd_fields';

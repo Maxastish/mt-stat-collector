@@ -26,7 +26,7 @@
     {id:"heatmaps",group:"between",title:"Тепловые карты",kb:0,deps:["route","kills"],desc:"Сводные карты по картам из маршрутов, смертей и убийств: пока включены, маршрут и лента убийств тоже записываются."},
     {id:"kttc_stats",group:"between",title:"Статистика других игроков (kttc.ru)",kb:0,desc:"Запрос на сторонний сайт, примерно раз в 10 секунд; даёт % побед и WN8 игроков."},
     {id:"snapshots",group:"between",title:"Ежедневный снимок статистики аккаунта",kb:0,desc:"Нужен для «Аккаунт целиком» и разницы за 30 дней."},
-    {id:"moe",group:"between",title:"Отметки на орудии по танкам",kb:0,desc:"Процент отметки каждого танка из гаража."},
+    {id:"moe",group:"between",title:"Отметки на орудии по танкам",kb:0,desc:"Процент отметки каждого танка из ангара."},
     {id:"missions",group:"between",title:"Личные боевые задачи",kb:0,desc:"Состояние ЛБЗ аккаунта для вкладки «ЛБЗ»."}
   ];
   var GROUPS=[{id:"battle",title:"Во время боя"},{id:"between",title:"Между боями и справочники"}];
@@ -133,7 +133,7 @@
   // ---- what could be collected but is not yet --------------------------------------------------------------------------------------
   // Not written by the mod. Listed so that the user sees the whole field; a tick is a wish (kept in `sc_collect_wish`), not a switch.
   var POSSIBLE=[
-    {id:"garage_tanks",title:"Все танки гаража",desc:"Уровень, нация, экипаж, оборудование, боёв и побед на каждом танке из статистики игры.",why:"Танки, которых ещё нет в боях; прогресс исследований."},
+    {id:"garage_tanks",title:"Все танки ангара",desc:"Уровень, нация, экипаж, оборудование, боёв и побед на каждом танке из статистики игры.",why:"Танки, которых ещё нет в боях; прогресс исследований."},
     {id:"crew",title:"Экипаж и перки",desc:"Состав экипажа и навыки танка в бою.",why:"Зависимость результата от экипажа."},
     {id:"shot_log",title:"Журнал каждого выстрела",desc:"Снаряд, дистанция, куда попал, пробил ли, какой урон.",why:"Меткость по дистанциям и по снарядам."},
     {id:"damage_received_detail",title:"Откуда и чем получен урон",desc:"Снаряд, угол попадания, зона брони.",why:"Где танк чаще получает урон."},
@@ -158,8 +158,9 @@
     return '<button type="button" class="chip'+(on?' on':'')+'" '+attrs+(extra?' style="'+extra+'"':'')+'>'+E(text)+'</button>';
   }
   // a row with a check box on the left (a filled square = on); the whole row is the button. The look is in dashboard.html (.col-row / .col-box)
-  function row(on,attr,id,title,small,desc,warn){
-    return '<div class="col-row" '+attr+'="'+E(id)+'"><span class="col-box'+(on?' on':'')+'"></span><div class="col-txt"><div>'+E(title)+'</div>'+
+  // tip = the grey explanation: shown on hover (the title attribute; the game has its own tooltip for it), not in the row
+  function row(on,attr,id,title,small,desc,warn,tip){
+    return '<div class="col-row" '+attr+'="'+E(id)+'"'+(tip?' title="'+E(tip)+'"':'')+'><span class="col-box'+(on?' on':'')+'"></span><div class="col-txt"><div>'+E(title)+'</div>'+
       (small?'<div class="muted col-small'+(warn?' col-warn':'')+'">'+E(small)+'</div>':'')+(desc?'<div class="muted col-small">'+E(desc)+'</div>':'')+'</div></div>';
   }
   function itemTitle(id){for(var i=0;i<ITEMS.length;i++){if(ITEMS[i].id===id)return ITEMS[i].title.toLowerCase();}return id;}

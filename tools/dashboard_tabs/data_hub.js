@@ -134,7 +134,7 @@
     {id:"players",title:"Игроки",subs:[
       {id:"seen",title:"Справочник игроков",rows:[["item","players_seen"],["item","kttc_stats"]]}
     ]},
-    {id:"garage",title:"Гараж и прогресс",subs:[
+    {id:"garage",title:"Ангар и прогресс",subs:[
       {id:"account",title:"Аккаунт",rows:[["item","snapshots"],["core","playtime","Время в игре и в бою","По дням.",""]]},
       {id:"tanks",title:"Танки",rows:[["item","moe"],["possible","garage_tanks"]]},
       {id:"missions",title:"ЛБЗ",rows:[["item","missions"]]}
@@ -155,7 +155,7 @@
 
   // ---- the state of the area ---------------------------------------------------------------------------------------------------------------
   var STATE={open:null,last:"d_data",prevTab:null,mode:"dash",sqlResult:null,sqlError:null,fieldMsg:"",fieldPreview:null};
-  function loadOpen(){if(STATE.open)return STATE.open;STATE.open={};arr(readJson(OPEN_KEY,["battle"])).forEach(function(id){STATE.open[String(id)]=true;});return STATE.open;}
+  function loadOpen(){if(STATE.open)return STATE.open;STATE.open={};arr(readJson(OPEN_KEY,["always","battle"])).forEach(function(id){STATE.open[String(id)]=true;});return STATE.open;}
   function saveOpen(){lsSet(OPEN_KEY,JSON.stringify(Object.keys(loadOpen())));}
 
   // ---- custom fields -------------------------------------------------------------------------------------------------------------------------
@@ -213,31 +213,56 @@
     ["\"имя с пробелами\"","имя, которое нельзя записать буквами и цифрами"]
   ];
   function refOpenState(){if(!STATE.refOpen){STATE.refOpen={};arr(readJson("sc_ref_open",["vars:Итоги боя"])).forEach(function(k){STATE.refOpen[String(k)]=true;});}return STATE.refOpen;}
-  function refRow(target,ins,label,desc,extra){
-    return '<div class="ref-row" data-hub="ref-ins" data-t="'+target+'" data-ins="'+E(ins)+'"><span class="ref-name">'+E(label)+'</span><span class="ref-desc muted">'+E(desc)+(extra?' <span style="opacity:.7">· '+E(extra)+'</span>':'')+'</span></div>';
+  // a row of a table of the reference: a click puts `ins` into the formula / the query; the explanation is on hover
+  function refTr(target,ins,tip,cells){
+    return tr('data-hub="ref-ins" data-t="'+target+'" data-ins="'+E(ins)+'"',tip,cells);
   }
-  function refBlock(key,title,caption,rowsHtml,count){
+  function refBlock(key,title,caption,tableHtml,count){
     var open=!!refOpenState()[key];
-    return '<div class="ref-block"><div class="ref-head" data-hub="ref-sec" data-k="'+E(key)+'"><b>'+E(title)+'</b><span class="muted" style="margin-left:10px">'+(count!=null?count+' · ':'')+(open?'свернуть':'развернуть')+'</span></div>'+
-      '<div class="muted col-small" style="margin:0 0 4px 0">'+E(caption)+'</div>'+(open?rowsHtml:'')+'</div>';
+    return '<div class="ref-block"><div class="ref-head" data-hub="ref-sec" data-k="'+E(key)+'"'+(caption?' title="'+E(caption)+'"':'')+'><b>'+E(title)+'</b><span class="muted" style="margin-left:10px">'+(count!=null?count+' · ':'')+(open?'свернуть':'развернуть')+'</span></div>'+
+      (open?tableHtml:'')+'</div>';
+  }
+  // the newest battle with a value: the example column of the variables
+  function exampleOf(getter){
+    var rows=battleRows(),best=null,i,v;
+    for(i=0;i<rows.length;i++){
+      if(rows[i].partial)continue;
+      try{v=getter(rows[i]);}catch(e){v=null;}
+      if(v===null||v===undefined||v==="")continue;
+      if(!best||(rows[i].ts||0)>(best.ts||0)){best={ts:rows[i].ts||0,v:v};}
+    }
+    if(!best)return '—';
+    var x=best.v;
+    if(typeof x==="number")x=isFinite(x)?String(Math.round(x*100)/100):"—";
+    x=String(x);
+    return E(x.length>28?x.slice(0,27)+'…':x);
   }
   function referenceHtml(target){
     var S=window.SC_SQL,h='',groups={},order=[];
-    COLUMNS.forEach(function(c){if(!groups[c.group]){groups[c.group]=[];order.push(c.group);}groups[c.group].push(c);});
+    COLUMNS.forEach(function(c,i){c.no=i;if(!groups[c.group]){groups[c.group]=[];order.push(c.group);}groups[c.group].push(c);});
     var caps={"Итоги боя":"Что за бой, когда и где он был.","Мой танк":"Какой танк играл.","Урон и действия":"Что я сделал в бою.","Награды":"Опыт и награды боя.","Экономика":"Серебро и боны.","Рейтинг":"Оценка и место в команде.","Респ":"Где команда начала бой."};
-    h+='<div class="card"><h3>Переменные: поля таблицы боёв</h3><div class="muted" style="margin-bottom:8px">Один бой это одна строка, у неё эти поля. Нажатие на строку вставляет имя в '+(target==="sql"?'запрос':'формулу')+'.</div>';
+    var where=target==="sql"?'запрос':'формулу';
+    h+='<div class="card"><h3>Переменные: поля таблицы боёв</h3><div class="muted" style="margin-bottom:8px">Один бой это одна строка, у неё эти поля. Нажатие на строку вставляет имя в '+where+'; что значит поле, видно при наведении.</div>';
     order.forEach(function(g){
-      h+=refBlock("vars:"+g,g,caps[g]||"",groups[g].map(function(c){return refRow(target,c.name,c.name,c.title,c.type==="num"?"число":"текст");}).join(""),groups[g].length);
+      h+=refBlock("vars:"+g,g,caps[g]||"",tbl(['№','Название','Тип','Пример'],groups[g].map(function(c){
+        return refTr(target,c.name,c.title,[String(c.no),E(c.name),c.type==="num"?"число":"текст",exampleOf(function(r){return c.get?c.get(r):r[c.name];})]);
+      })),groups[g].length);
     });
-    var fs=loadFields();
-    h+=refBlock("vars:custom","Кастомные поля","Поля, которые ты собрал сам из других: работают как обычные столбцы.",fs.length?fs.map(function(f){return refRow(target,f.name,f.name,f.expr,"своё поле");}).join(""):'<div class="muted col-small">Своих полей пока нет: они появятся здесь после сохранения.</div>',fs.length)+'</div>';
+    var fs=loadFields(),S2=window.SC_SQL;
+    h+=refBlock("vars:custom","Кастомные поля","Поля, которые ты собрал сам из других: работают как обычные столбцы.",
+      fs.length?tbl(['№','Название','Формула','Пример'],fs.map(function(f,i){
+        return refTr(target,f.name,'Своё поле: '+f.expr,[String(COLUMNS.length+i),E(f.name),'<span style="font-family:monospace">'+E(f.expr)+'</span>',
+          exampleOf(function(r){return S2?S2.evalExpr(f.expr,r,schemaForSql(),fs):null;})]);
+      })):'<div class="muted col-small">Своих полей пока нет: они появятся здесь после сохранения.</div>',fs.length)+'</div>';
     h+='<div class="card"><h3>Функции</h3><div class="muted" style="margin-bottom:8px">Нажатие на строку вставляет функцию со скобками. Русские названия обычных функций Excel (СУММ, СРЗНАЧ, СЧЁТЕСЛИ, ЕСЛИ, ОКРУГЛ, КОРЕНЬ) тоже работают.</div>';
     FUNC_GROUPS.forEach(function(g){
       var list=S?S.HELP.filter(function(x){return x[1]===g[0];}):[];
-      h+=refBlock("fn:"+g[0],g[0],g[1],list.map(function(x){return refRow(target,x[0]==="PI"?"PI()":x[0]+"(",x[2],x[3]);}).join(""),list.length);
+      h+=refBlock("fn:"+g[0],g[0],g[1],tbl(['Название','Как пишется','Что даёт'],list.map(function(x){
+        return refTr(target,x[0]==="PI"?"PI()":x[0]+"(",x[3],[E(x[0]),E(x[2]),E(x[3])]);
+      })),list.length);
     });
     h+='</div><div class="card"><h3>Знаки и конструкции</h3><div class="muted" style="margin-bottom:6px">Как записывать выражения.</div>'+
-      OPERATORS.map(function(o){return '<div class="ref-row"><span class="ref-name">'+E(o[0])+'</span><span class="ref-desc muted">'+E(o[1])+'</span></div>';}).join("")+'</div>';
+      tbl(['Запись','Что значит'],OPERATORS.map(function(o){return tr('',o[1],[E(o[0]),E(o[1])]);}))+'</div>';
     return h;
   }
   function insertInto(id,text){
@@ -293,33 +318,76 @@
       '<textarea class="notefield" id="hub-sql" rows="7" spellcheck="false" style="max-width:none;width:100%">'+E(last)+'</textarea>'+
       '<div style="margin-top:8px;display:flex;flex-wrap:wrap;align-items:center"><button type="button" class="btn" data-hub="sql-run" style="width:auto;margin-right:8px">Выполнить</button>'+
       '<button type="button" class="btn ghost" data-hub="sql-clear" style="width:auto">Очистить</button></div>'+
-      '<div style="margin-top:10px"><b>Примеры</b></div><div style="display:flex;flex-wrap:wrap;margin-top:4px">'+
-      SQL_EXAMPLES.map(function(x,i){return '<button type="button" class="chip" data-hub="sql-ex" data-i="'+i+'" style="margin:0 6px 6px 0">'+E(x[0])+'</button>';}).join("")+'</div>'+
-      (hist.length?'<div style="margin-top:6px"><b>Недавние</b></div><div style="display:flex;flex-wrap:wrap;margin-top:4px">'+hist.slice(0,6).map(function(q,i){return '<button type="button" class="chip" data-hub="sql-hist" data-i="'+i+'" style="margin:0 6px 6px 0" title="'+E(q)+'">'+E(q.replace(/\s+/g," ").slice(0,34))+'…</button>';}).join("")+'</div>':'')+
+      '<div style="margin-top:10px"><b>Примеры</b></div>'+
+      tbl(['№','Пример','Запрос'],SQL_EXAMPLES.map(function(x,i){return tr('data-hub="sql-ex" data-i="'+i+'"',x[1],[String(i),E(x[0]),'<span style="font-family:monospace">'+E(x[1].replace(/\s+/g," ").slice(0,70))+'…</span>']);}))+
+      (hist.length?'<div style="margin-top:10px"><b>Недавние</b></div>'+tbl(['№','Запрос'],hist.slice(0,6).map(function(q,i){return tr('data-hub="sql-hist" data-i="'+i+'"',q,[String(i),'<span style="font-family:monospace">'+E(q.replace(/\s+/g," ").slice(0,90))+(q.length>90?'…':'')+'</span>']);})):'')+
       '</div>'+sqlResultHtml()+
       referenceHtml("sql");
   }
 
   // ---- the editor of the data -----------------------------------------------------------------------------------------------------------------
+  // a table of the editors: the head cells do not sort; a row carries its explanation in the title (hover), not as a grey line
+  function tbl(heads,rows){
+    // the same widths for the same heads: the tables of one page keep their columns under each other
+    var W={"":30,"№":44,"Тип":80,"В дашбордах":110,"Размер на бой":120,"Состояние":190};
+    return '<table class="hub-tbl"><thead><tr>'+heads.map(function(h){return '<th class="nosort"'+(W[h]?' style="width:'+W[h]+'px"':'')+'>'+E(h)+'</th>';}).join("")+'</tr></thead><tbody>'+rows.join("")+'</tbody></table>';
+  }
+  function tr(attrs,tip,cells,cls){
+    return '<tr class="hub-tr'+(cls?' '+cls:'')+'" '+attrs+(tip?' title="'+E(tip)+'"':'')+'>'+cells.map(function(c,i){return '<td'+(i===0?' class="hub-c0"':'')+'>'+c+'</td>';}).join("")+'</tr>';
+  }
+  function boxSpan(on){return '<span class="col-box'+(on?' on':'')+'"></span>';}
+  var ROW_NO=null;
+  // the number of a row = its place in the whole model, counted from zero (the same number in every table of the editor)
+  function rowNo(r){
+    if(!ROW_NO){ROW_NO=[];modelRows().forEach(function(x){ROW_NO.push(x);});}
+    return ROW_NO.indexOf(r);
+  }
   function itemById(id){var K=C();if(!K)return null;for(var i=0;i<K.ITEMS.length;i++)if(K.ITEMS[i].id===id)return K.ITEMS[i];return null;}
   function possibleById(id){var K=C();if(!K)return null;for(var i=0;i<K.POSSIBLE.length;i++)if(K.POSSIBLE[i].id===id)return K.POSSIBLE[i];return null;}
-  function dataRowHtml(r,ctx){
-    var K=C(),kind=r[0],id=r[1];
-    if(kind==="core"){
-      return '<div class="col-row col-core"><span class="col-lock"></span><div class="col-txt"><div>'+E(r[2])+'</div><div class="muted col-small">всегда записывается'+(r[4]?' · поле SQL: '+E(r[4]):'')+'</div>'+
-        (r[3]?'<div class="muted col-small">'+E(r[3])+'</div>':'')+'</div></div>';
-    }
+  // the recorded-always rows (kind "core"): number, name, the fields of the table of battles
+  function coreRowTr(r){
+    var tip=[r[3],"Записывается всегда."+(r[4]?" Поля таблицы боёв: "+r[4]+".":"")].filter(Boolean).join("\n");
+    return tr('',tip,[String(rowNo(r)),E(r[2]),r[4]?E(r[4]):'—'],'hub-core');
+  }
+  // the switchable rows (kind "item" / "possible"): a check box, number, name, in how many shown dashboards it is used, size, state
+  function switchRowTr(r,ctx){
+    var K=C(),kind=r[0],id=r[1],no=String(rowNo(r));
     if(kind==="item"){
       var i=itemById(id);if(!i)return "";
       var by=K.neededBy(i.id,ctx.to,ctx.co),on=!!ctx.eff[i.id],hand=on&&!ctx.need[i.id],offHand=!on&&ctx.need[i.id]&&!ctx.all;
-      var cap=ctx.all?'':by.length?(on?'нужно для: '+by.join(', '):'выключено вручную, а нужно для: '+by.join(', ')+' - там будет пусто'):(hand?'включено вручную':'не нужно ни одной вкладке');
-      return K.row(on,'data-col-item',i.id,i.title+(i.kb?' · '+i.kb+' КБ':''),cap,i.desc,offHand);
+      var state=on?(hand?'записывается (включено вручную)':'записывается'):(offHand?'выключено вручную, а нужно':'выключено');
+      var tip=[i.desc];
+      if(by.length)tip.push((on||ctx.all?'Нужно для: ':'Выключено вручную, а нужно для: ')+by.join(', ')+(on||ctx.all?'':' - там будет пусто')+'.');
+      else tip.push(hand?'Включено вручную.':'Ни одной показанной вкладке не нужно.');
+      if(i.deps&&i.deps.length)tip.push('Тянет за собой: '+i.deps.map(K.itemTitle).join(', ')+'.');
+      return tr('data-col-item="'+E(i.id)+'"',tip.join("\n"),[boxSpan(on),no,E(i.title),String(by.length),i.kb?i.kb+' КБ':'вне боя',state],offHand?'hub-warn':'');
     }
     if(kind==="possible"){
-      var p=possibleById(id);if(!p)return "";
-      return K.row(!!ctx.wish[p.id],'data-col-wish',p.id,p.title+' (пока не собирается)','зачем: '+p.why,p.desc,false);
+      var pp=possibleById(id);if(!pp)return "";
+      var wish=!!ctx.wish[pp.id];
+      return tr('data-col-wish="'+E(pp.id)+'"',pp.desc+'\nЗачем: '+pp.why+'\nПока не записывается; отметка это пожелание.',[boxSpan(wish),no,E(pp.title),'0','—',wish?'хочу':'пока не собирается']);
     }
     return "";
+  }
+  // the head of a card in the editor: the title (alone in the h3: the contents list takes it) and the counters at the right
+  function secHead(id,title,tail,isOpen){
+    return '<div class="hub-sec" data-hub="sec" data-id="'+E(id)+'"><h3>'+E(title)+'</h3><span class="hub-sec-n muted">'+E(tail)+(tail?' · ':'')+(isOpen?'свернуть':'развернуть')+'</span></div>';
+  }
+  function alwaysHtml(open){
+    var isOpen=!!open.always,K=C(),n=0,h='';
+    MODEL.forEach(function(sec){sec.subs.forEach(function(u){u.rows.forEach(function(r){if(r[0]==="core")n++;});});});
+    h+=secHead("always","Записывается всегда",'строк: '+n+', около '+(K?K.perBattleKb([]):'')+' КБ на бой',isOpen);
+    if(isOpen){
+      MODEL.forEach(function(sec){
+        var subs=sec.subs.map(function(u){return {u:u,rows:u.rows.filter(function(r){return r[0]==="core";})};}).filter(function(x){return x.rows.length;});
+        if(!subs.length)return;
+        h+='<div class="hub-blk">'+E(sec.title)+'</div>';
+        subs.forEach(function(x){
+          h+='<div class="hub-sub">'+E(x.u.title)+'</div>'+tbl(['№','Название','Поля таблицы боёв'],x.rows.map(coreRowTr));
+        });
+      });
+    }
+    return '<div class="card">'+h+'</div>';
   }
   function dataEditorHtml(){
     var K=C();
@@ -327,20 +395,22 @@
     var st=K.loadState(),to=K.tabsOff(),co=K.cardsOff(),effL=K.effective(st,to,co),eff=K.toSet(effL),need=K.needed(to,co),all=st.mode==="all",wish=K.wishLoad(),open=loadOpen();
     var ctx={to:to,co:co,eff:eff,need:need,all:all,wish:wish};
     var n=battleRows().length;
-    var h='<div class="card"><h3>Данные</h3><div>Всё, что мод записывает и мог бы записывать, по разделам. Итоги боя (результат, урон, опыт, составы команд) записываются всегда, остальное включается галочками.</div>'+
+    var h='<div class="card"><h3>Данные</h3><div>Всё, что мод записывает и мог бы записывать, по разделам. Итоги боя записываются всегда, остальное включается галочками. Пояснение к строке видно при наведении.</div>'+
       '<div style="margin-top:8px"><b>Сейчас:</b> записывается '+effL.length+' из '+K.ITEMS.length+' пунктов, один бой занимает примерно '+K.perBattleKb(effL)+' КБ (все пункты: '+K.perBattleKb(K.itemIds())+' КБ).'+
       (n?' Боёв в списке: '+n+', их файлы занимают примерно '+Math.round(n*K.perBattleKb(effL)/102.4)/10+' МБ.':'')+'</div>'+
       '<div style="margin-top:8px;display:flex;flex-wrap:wrap">'+K.chip(!all,'data-col-mode="auto"','Нужное дашбордам и мои галочки','margin:0 8px 6px 0')+K.chip(all,'data-col-mode="all"','Всё подряд','margin:0 8px 6px 0')+'</div>'+
       '<div class="muted" style="margin-top:4px">Изменения действуют с ближайшего боя; уже записанное не удаляется.'+(window.GF?'':' В обычном браузере настройка записывается в хранилище страницы и может не дойти до мода: меняй её в игре (F10).')+'</div></div>';
+    h+=alwaysHtml(open);
     MODEL.forEach(function(sec){
-      var counts={core:0,item:0,possible:0,on:0};
-      sec.subs.forEach(function(u){u.rows.forEach(function(r){counts[r[0]]++;if(r[0]==="item"&&eff[r[1]])counts.on++;});});
+      var counts={item:0,possible:0,on:0};
+      var subs=sec.subs.map(function(u){return {u:u,rows:u.rows.filter(function(r){return r[0]!=="core";})};}).filter(function(x){return x.rows.length;});
+      if(!subs.length)return;
+      subs.forEach(function(x){x.rows.forEach(function(r){counts[r[0]]++;if(r[0]==="item"&&eff[r[1]])counts.on++;});});
       var isOpen=!!open[sec.id];
-      h+='<div class="card"><h3 class="hub-sec" data-hub="sec" data-id="'+E(sec.id)+'" style="cursor:pointer">'+E(sec.title)+'<span class="hub-sec-n muted" style="margin-left:12px">'+(isOpen?'свернуть':'развернуть')+'</span></h3>'+
-        '<div class="muted" style="margin-bottom:6px">'+counts.core+' всегда · '+counts.on+' из '+counts.item+' переключаемых записывается'+(counts.possible?' · '+counts.possible+' можно добавить':'')+'</div>';
+      h+='<div class="card">'+secHead(sec.id,sec.title,(counts.item?counts.on+' из '+counts.item+' записывается':'')+(counts.possible?(counts.item?' · ':'')+counts.possible+' можно добавить':''),isOpen);
       if(isOpen){
-        sec.subs.forEach(function(u){
-          h+='<div class="hub-sub">'+E(u.title)+'</div>'+u.rows.map(function(r){return dataRowHtml(r,ctx);}).join("");
+        subs.forEach(function(x){
+          h+='<div class="hub-sub">'+E(x.u.title)+'</div>'+tbl(['','№','Название','В дашбордах','Размер на бой','Состояние'],x.rows.map(function(r){return switchRowTr(r,ctx);}));
         });
       }
       h+='</div>';
@@ -354,7 +424,7 @@
     var h='<div class="card"><h3>Страницы дашборда</h3><div class="muted" style="margin-bottom:6px">Страница это вкладка дашборда. Снятая отметка скрывает вкладку (то, что нужно только ей, перестаёт записываться).</div>';
     if(K){K.CARDS.forEach(function(c){
       if(c.kind!=="tab")return;
-      h+=K.row(!to[c.tab],'data-col-card',c.id,c.title,c.needs.length?'нужно: '+c.needs.map(K.itemTitle).join(', '):'только итоги боя','',false);
+      h+=K.row(!to[c.tab],'data-col-card',c.id,c.title,'','',false,c.needs.length?'Нужно для работы: '+c.needs.map(K.itemTitle).join(', '):'Только итоги боя');
     });}
     h+='</div>';
     var tabs=(typeof CUSTOM_TABS!=="undefined"&&CUSTOM_TABS)?CUSTOM_TABS:[];
@@ -368,19 +438,7 @@
         (STATE.confirmDel===t.id?'<button type="button" class="btn" data-hub="pg-del-yes" data-id="'+E(t.id)+'" style="width:auto;margin-right:6px">Да, удалить</button><button type="button" class="btn ghost" data-hub="pg-del-no" style="width:auto">Нет</button>':'<button type="button" class="btn ghost" data-hub="pg-del" data-id="'+E(t.id)+'" style="width:auto">Удалить</button>')+'</div>';
     });
     h+='<div style="margin-top:8px"><b>Новая страница</b></div><div style="display:flex;flex-wrap:wrap;align-items:center;margin-top:4px"><input type="text" id="hub-pn-new" placeholder="Название страницы" maxlength="30" autocomplete="off" style="width:220px;margin-right:6px"></div>';
-    if(typeof CT_PRESETS!=="undefined"){
-      h+='<div class="muted" style="margin:6px 0 4px">С какого набора блоков начать:</div><div style="display:flex;flex-wrap:wrap">'+CT_PRESETS.map(function(p){
-        return '<button type="button" class="chip'+(p.id===(STATE.newPreset||"stat")?' on':'')+'" data-hub="pg-preset" data-id="'+E(p.id)+'" title="'+E(p.desc)+'" style="margin:0 6px 6px 0">'+E(p.name)+'</button>';}).join("")+'</div>';
-    }
     h+='<div style="display:flex;flex-wrap:wrap;margin-top:6px"><button type="button" class="btn" data-hub="pg-create" style="width:auto">Создать страницу</button></div><div class="muted" id="hub-pg-msg" style="margin-top:4px"></div></div>';
-    if(K){
-      h+='<div class="card"><h3>Части страницы боя</h3><div class="muted" style="margin-bottom:6px">Что рисуется на странице отдельного боя. Снятая отметка перестаёт записывать данные этой части.</div>';
-      K.CARDS.forEach(function(c){
-        if(c.kind!=="part")return;
-        h+=K.row(!co[c.id],'data-col-card',c.id,c.title.replace("Страница боя: ",""),'нужно: '+c.needs.map(K.itemTitle).join(', '),'',false);
-      });
-      h+='</div>';
-    }
     h+='<div class="card"><h3>Вид страниц</h3><div class="muted" style="margin-bottom:8px">Порядок и набор блоков, колонки таблиц, показатели на плитках меняются руками: у блоков появляются полосы для перетаскивания и глаза. Закончить можно кнопкой «Готово» в шапке.</div>'+
       '<div style="display:flex;flex-wrap:wrap"><button type="button" class="btn" data-col-edit="1" style="width:auto">Изменить вид</button></div></div>';
     return h;
@@ -402,12 +460,11 @@
       STATE.confirmDel=null;ctNavRender();
       return true;
     }
-    if(act==="pg-preset"){STATE.newPreset=id;return true;}
     if(act==="pg-create"){
       var ne=document.getElementById("hub-pn-new"),name=ne?ctTrim(ne.value):"";
       if(!name)name="Страница "+(tabs.length+1);
       var nid="c"+Date.now().toString(36),nt={id:nid,name:name};
-      tabs.push(nt);ctSave();ctRegister(nt);ctApplyPreset(nid,STATE.newPreset||"stat");ctNavRender();
+      tabs.push(nt);ctSave();ctRegister(nt);ctApplyPreset(nid,"blank");ctNavRender();
       return true;
     }
     return false;
@@ -435,6 +492,15 @@
       });
     }else h+='<div class="empty">Блоки не загружены.</div>';
     h+='</div>';
+    if(K){
+      // what the page of one battle draws; a part that is switched off stops recording its data (the explanation is on hover)
+      h+='<div class="card"><h3>Части страницы боя</h3>';
+      K.CARDS.forEach(function(c){
+        if(c.kind!=="part")return;
+        h+=K.row(!K.cardsOff()[c.id],'data-col-card',c.id,c.title.replace("Страница боя: ",""),'','',false,'Нужно для работы: '+c.needs.map(K.itemTitle).join(', ')+'. Снятая отметка перестаёт записывать данные этой части.');
+      });
+      h+='</div>';
+    }
     return h;
   }
 
@@ -442,12 +508,14 @@
   function fieldsHtml(){
     var fs=loadFields(),h='<div class="card"><h3>Кастомные поля</h3><div class="muted" style="margin-bottom:8px">Новое поле собирается из других полей по формуле, например <b>урон за минуту = dmg / duration * 60</b> или <b>результативность = IF(frags &gt; 2, 1, 0)</b>. Поле появляется столбцом в таблице battles: его можно использовать в запросах во вкладке «SQL».</div>';
     if(!fs.length)h+='<div class="muted" style="margin-bottom:8px">Своих полей пока нет.</div>';
-    fs.forEach(function(f){
-      var pv=null;try{pv=previewField(f.expr,f.name);}catch(e){}
-      h+='<div class="hub-field"><div><b>'+E(f.name)+'</b> = <span style="font-family:monospace">'+E(f.expr)+'</span></div>'+
-        (pv?'<div class="muted col-small">'+(pv.n?'по '+pv.n+' боям: от '+fmtCell(pv.min)+' до '+fmtCell(pv.max)+', в среднем '+fmtCell(pv.avg):'числовых значений нет')+(pv.bad?' · ошибок: '+pv.bad:'')+'</div>':'')+
-        '<div style="display:flex;flex-wrap:wrap;margin-top:4px"><button type="button" class="btn ghost" data-hub="fld-edit" data-n="'+E(f.name)+'" style="width:auto;margin-right:6px">Изменить</button><button type="button" class="btn ghost" data-hub="fld-del" data-n="'+E(f.name)+'" style="width:auto">Удалить</button></div></div>';
-    });
+    if(fs.length){
+      h+=tbl(['№','Название','Формула','Значения по боям',''],fs.map(function(f,i){
+        var pv=null;try{pv=previewField(f.expr,f.name);}catch(e){}
+        var vals=pv?(pv.n?'по '+pv.n+' боям: '+fmtCell(pv.min)+' - '+fmtCell(pv.max)+', в среднем '+fmtCell(pv.avg)+(pv.bad?', ошибок: '+pv.bad:''):'числовых значений нет'):'—';
+        return tr('',f.name+' = '+f.expr,[String(i),'<b>'+E(f.name)+'</b>','<span style="font-family:monospace">'+E(f.expr)+'</span>',vals,
+          '<button type="button" class="btn ghost" data-hub="fld-edit" data-n="'+E(f.name)+'" style="width:auto;margin-right:6px">Изменить</button><button type="button" class="btn ghost" data-hub="fld-del" data-n="'+E(f.name)+'" style="width:auto">Удалить</button>']);
+      }));
+    }
     var ed=STATE.editField||{name:"",expr:""};
     h+='<div style="margin-top:10px"><b>'+(STATE.editField?'Изменить поле':'Новое поле')+'</b></div>'+
       '<div style="margin:6px 0"><input type="text" id="hub-fn" placeholder="Имя поля, например урон_в_минуту" maxlength="30" autocomplete="off" value="'+E(ed.name)+'" style="width:320px"></div>'+
@@ -540,12 +608,14 @@
       if(!BOX)return;
       var y=0;try{y=typeof getScrollY==="function"?getScrollY():0;}catch(e0){}
       BOX.innerHTML=htmlFn();
+      try{if(typeof hintify==="function")hintify(BOX);}catch(eH){}     // the grey lines go into the "i" at once, not 30-400 ms later
       try{if(typeof setScrollY==="function")setScrollY(y);}catch(e1){}
     }
     function redraw(){var K=C();if(K)K.publish();if(typeof TAB!=="undefined"&&TAB===id)draw();}
     registerTab(id,(HUB_TABS.filter(function(t){return t.id===id;})[0]||{}).title||id,function(box){
       BOX=box;STATE.last=id;lsSet(LAST_KEY,id);
       box.innerHTML=htmlFn();
+      try{if(typeof hintify==="function")hintify(box);}catch(eH){}
       sync(id);
       if(!box.__hubBound){box.__hubBound=true;boxHandler(box,redraw);}
     },{noFilters:true,noNav:true});
