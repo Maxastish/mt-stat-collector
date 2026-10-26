@@ -573,7 +573,7 @@
       function c(key){var a=collect(g.P,key);return a.length?mmss(med(a))+' <span class="muted">('+a.length+')</span>':"—";}
       rowsHtml.push(row([E(g.name)+(mapSel&&sd?' <span class="muted">· '+E(sd)+'</span>':'')+tag(n),String(n),c("firstSpot"),c("firstBlood"),c("peak"),c("myDeath")],dimStyle(n)));
     });
-    h+='<div style="margin-top:12px"><b>'+(mapSel?'По респам этой карты':'По картам')+'</b> <span class="muted">— типичные значения, в скобках число боёв, где событие было. На карту нужно около 15-30 боёв.</span></div>'+
+    h+='<div style="margin-top:12px"><b>'+(mapSel?'По респам этой карты':'По картам')+'</b> <span class="muted">— время типичное (середина по всем боям); число в скобках - в скольких боях это событие вообще случилось: чем оно меньше, тем меньше верить времени. На карту нужно около 15-30 боёв.</span></div>'+
       table(head,rowsHtml);
     if(gs.length>shown.length)h+='<div class="muted">ещё '+(gs.length-shown.length)+' карт с меньшим числом боёв</div>';
     // my first shot by class of my tank: only classes with enough battles, a plain table with a bar

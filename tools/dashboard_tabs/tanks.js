@@ -652,7 +652,11 @@
     if(!rows.length){box.innerHTML='<div class="card"><div class="muted">В выборке нет боёв.</div></div>';return;}
     var has=false;rows.forEach(function(r){if(r.tank===selTank)has=true;});
     if(!has)selTank=rows[0].tank;
-    box.innerHTML=
+    var formCard="";
+    try{   // one conclusion for the tab: on which tank the recent form differs from the earlier one (insights block of dashboard.html)
+      if(typeof insTankForm==="function")formCard='<div class="card"><h3>Форма на танках</h3><div>'+fesc(insTankFormText(insTankForm(list)))+'</div></div>';
+    }catch(errF){}
+    box.innerHTML=formCard+
       '<div style="display:flex;flex-wrap:wrap;align-items:flex-start">'+
         '<div style="width:300px;flex:none;margin-right:16px;margin-bottom:16px">'+
           '<div class="card" style="margin-bottom:0">'+

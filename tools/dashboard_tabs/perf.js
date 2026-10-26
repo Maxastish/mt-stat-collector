@@ -191,7 +191,13 @@
     var A=aggregate(items);
     var ok=items.filter(function(x){return x.ok;});
     if(A.battles<MIN_BATTLES){
-      return '<div class="card"><h3>Просадки FPS и пинга</h3><div class="muted">Пока мало боёв с записанным FPS: '+A.battles+' из '+items.length+' (нужно хотя бы '+MIN_BATTLES+'). FPS пишется каждую секунду боя в версии мода 0.3.132 и новее, старые бои его не содержат.</div></div>';
+      return '<div class="card"><h3>Просадки FPS и пинга</h3><div class="muted">Пока мало боёв с записанным FPS: '+A.battles+' из '+items.length+' (нужно хотя бы '+MIN_BATTLES+'). FPS пишется каждую секунду боя в версии мода 0.3.132 и новее, старые бои его не содержат.</div>'+
+        '<div style="margin-top:10px"><b>Что здесь появится, когда боёв хватит:</b></div>'+
+        '<ul class="muted" style="margin:6px 0 0 18px">'+
+        '<li>обычный FPS и пинг и доля времени, когда FPS был ниже 30;</li>'+
+        '<li>после каких событий боя FPS падает чаще всего (выстрелы, попадания, гибели);</li>'+
+        '<li>сколько раз и на сколько секунд загорался красный индикатор пинга;</li>'+
+        '<li>график FPS одного боя с отметками событий, и как FPS зависит от угла обзора (если ты его меняешь).</li></ul></div>';
     }
     var h='<div class="card"><h3>Просадки FPS и пинга</h3><div style="display:flex;flex-wrap:wrap;margin-right:-8px">'+
       tile("Боёв с FPS",String(A.battles),"из "+A.all+" в выборке")+

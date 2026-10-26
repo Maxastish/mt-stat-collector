@@ -5769,6 +5769,150 @@ function heatFastBucket(hm,geo){
   return parts.length?heatMerge(parts,g):heatBlank(g);
 }
 
+// ---- insights: one conclusion per tab, drawn from what only that tab sees (G12) ----
+// Бои: how the win rate moves through a session and after losses; Игроки: who it is good / bad to play with; Танки: on which tank the
+// recent form differs from the earlier one. Every conclusion is a plain sentence and says how many battles it stands on; a difference that a
+// coin could produce is reported as "no difference" (z-test against the overall win rate, |z| >= TI_Z).
+var TI_MIN=20;       // battles in a group before it is judged
+var TI_Z=2.4;        // strict on purpose: several groups are compared at once (buckets, players, tanks), a plain 1.64 would flag chance
+function insZ(w,n,p0){   // how far w wins of n battles are from the rate p0, in standard errors
+  if(!(n>0)||!(p0>0)||!(p0<1))return 0;
+  return (w/n-p0)/Math.sqrt(p0*(1-p0)/n);
+}
+function insPct(x){return Math.round(x*100)+" %";}
+function insDecided(e){return !!e&&!e.partial&&(e.result==="win"||e.result==="lose");}
+// the battles cut into sessions: a pause of more than an hour starts a new one
+function insSessions(all){
+  var s=all.filter(function(e){return e&&e.ts;}).slice().sort(function(a,b){return a.ts-b.ts;}),out=[],cur=[],last=0;
+  s.forEach(function(e){
+    if(cur.length&&e.ts-last>3600){out.push(cur);cur=[];}
+    cur.push(e);last=e.ts+(e.duration||0);
+  });
+  if(cur.length)out.push(cur);
+  return out;
+}
+// all = every battle of the account (the sessions are cut from it), inSel(e) = does this battle count (the filters)
+function insFatigue(all,inSel){
+  var B=[{l:"1-3",a:1,b:3},{l:"4-6",a:4,b:6},{l:"7-9",a:7,b:9},{l:"10 и дальше",a:10,b:999}];
+  var rows=B.map(function(x){return {l:x.l,a:x.a,b:x.b,n:0,w:0};});
+  var after={win:{n:0,w:0},loss:{n:0,w:0},loss2:{n:0,w:0}},tot={n:0,w:0};
+  insSessions(all).forEach(function(sess){
+    var streakLoss=0,prev=null;
+    sess.forEach(function(e,i){
+      if(!insDecided(e)){streakLoss=0;prev=null;return;}
+      if(inSel(e)){
+        var pos=i+1;
+        rows.forEach(function(r){if(pos>=r.a&&pos<=r.b){r.n++;if(e.result==="win")r.w++;}});
+        tot.n++;if(e.result==="win")tot.w++;
+        var g=prev==="win"?after.win:prev==="lose"?after.loss:null;
+        if(g){g.n++;if(e.result==="win")g.w++;}
+        if(streakLoss>=2){after.loss2.n++;if(e.result==="win")after.loss2.w++;}
+      }
+      streakLoss=e.result==="lose"?streakLoss+1:0;
+      prev=e.result;
+    });
+  });
+  return {rows:rows,after:after,tot:tot};
+}
+function insFatigueText(r){
+  if(r.tot.n<TI_MIN*2)return {text:"Боёв пока мало ("+r.tot.n+"), чтобы судить об усталости и сериях: нужно хотя бы "+TI_MIN*2+".",kind:"muted"};
+  var p0=r.tot.w/r.tot.n,parts=[],kind="ok",worst=null;
+  r.rows.forEach(function(x){
+    if(x.n<TI_MIN)return;
+    var z=insZ(x.w,x.n,p0);
+    if(z<=-TI_Z&&(!worst||z<worst.z))worst={x:x,z:z};
+  });
+  if(worst){
+    parts.push("В боях сессии "+worst.x.l+" процент побед "+insPct(worst.x.w/worst.x.n)+" против "+insPct(p0)+" в среднем ("+worst.x.n+" боёв): после этого места лучше сделать перерыв.");
+    kind="bad";
+  }else{
+    var late=r.rows.filter(function(x){return x.a>=7;}).reduce(function(a,x){return {n:a.n+x.n,w:a.w+x.w};},{n:0,w:0});
+    var early=r.rows[0];
+    parts.push("Усталость не видна: "+(early.n?insPct(early.w/early.n):"-")+" побед в первых боях сессии"+(late.n>=TI_MIN?" и "+insPct(late.w/late.n)+" с 7-го боя":"")+" - разница в пределах случайного.");
+  }
+  var l2=r.after.loss2;
+  if(l2.n>=TI_MIN&&insZ(l2.w,l2.n,p0)<=-TI_Z){
+    parts.push("После двух поражений подряд победа в следующем бою - "+insPct(l2.w/l2.n)+" ("+l2.n+" боёв): серия поражений тянет вниз, стоит остановиться.");
+    kind="bad";
+  }else if(r.after.loss.n>=TI_MIN&&r.after.win.n>=TI_MIN){
+    parts.push("После поражения побеждаешь в "+insPct(r.after.loss.w/r.after.loss.n)+" боёв, после победы - в "+insPct(r.after.win.w/r.after.win.n)+": серии на результат не влияют.");
+  }
+  return {text:parts.join(" "),kind:kind};
+}
+function insFatigueHtml(all,inSel){
+  var r=insFatigue(all,inSel),t=insFatigueText(r);
+  var rows=r.rows.filter(function(x){return x.n>0;}).map(function(x){
+    return '<tr><td>'+esc(x.l)+'</td><td>'+x.n+'</td><td>'+insPct(x.w/x.n)+'</td></tr>';
+  }).join("");
+  return '<div class="card"><h3>Усталость и серии</h3>'+
+    '<div style="margin-bottom:8px'+(t.kind==="bad"?';color:var(--lose)':'')+'">'+esc(t.text)+'</div>'+
+    (rows?'<div class="scroll"><table><thead><tr><th>Бой по счёту в сессии</th><th>Боёв</th><th>% побед</th></tr></thead><tbody>'+rows+'</tbody></table></div>':'')+
+    '<div class="muted" style="margin-top:6px">Сессия - игра без перерывов длиннее часа. Считаются бои под фильтрами слева; бои, из которых вышел раньше конца, не считаются.</div></div>';
+}
+// players: seen = {id: {name, met, ally, enemy, wins, losses, draws}}, base = my overall win rate (0..1)
+function insPartners(seen,base){
+  var good=[],bad=[];
+  Object.keys(seen||{}).forEach(function(id){
+    var s=seen[id],n=(s.wins||0)+(s.losses||0)+(s.draws||0);
+    if(n<15||!s.met||(s.ally||0)<0.7*s.met)return;      // mostly in my team
+    var z=insZ(s.wins||0,n,base),row={name:s.name||id,n:n,wr:(s.wins||0)/n,z:z};
+    if(z>=TI_Z)good.push(row);else if(z<=-TI_Z)bad.push(row);
+  });
+  good.sort(function(a,b){return b.z-a.z;});bad.sort(function(a,b){return a.z-b.z;});
+  return {good:good.slice(0,3),bad:bad.slice(0,3),base:base};
+}
+function insPartnersText(r){
+  function lst(a){return a.map(function(x){return x.name+" ("+x.n+" боёв вместе, "+insPct(x.wr)+")";}).join(", ");}
+  var t=[];
+  if(r.good.length)t.push("Лучше всего идёт с "+lst(r.good)+".");
+  if(r.bad.length)t.push("Хуже обычного идёт с "+lst(r.bad)+".");
+  if(!t.length)return "Ни с кем из тех, с кем сыграно 15 и больше боёв, в основном в одной команде, результат не отличается от обычного заметнее, чем могло бы выйти случайно.";
+  return t.join(" ")+" Твой обычный процент побед - "+insPct(r.base)+"; игроки, с которыми меньше 15 боёв, не оцениваются.";
+}
+// tanks: rows = battles of the selection; the last 10 decided battles on a tank against the earlier ones
+function insTankForm(rows){
+  var by={};
+  rows.filter(insDecided).slice().sort(function(a,b){return (a.ts||0)-(b.ts||0);}).forEach(function(e){
+    var k=e.tank;if(!k)return;
+    (by[k]=by[k]||{name:e.tankName||k,res:[]}).res.push(e.result==="win"?1:0);
+  });
+  var up=[],down=[];
+  Object.keys(by).forEach(function(k){
+    var r=by[k].res;
+    if(r.length<25)return;
+    var rec=r.slice(-10),old=r.slice(0,-10);
+    var p0=old.reduce(function(a,b){return a+b;},0)/old.length;
+    if(!(p0>0.05)||!(p0<0.95))return;
+    var rw=rec.reduce(function(a,b){return a+b;},0),z=insZ(rw,rec.length,p0);
+    var row={name:by[k].name,rec:rw/rec.length,old:p0,z:z};
+    if(z>=TI_Z)up.push(row);else if(z<=-TI_Z)down.push(row);
+  });
+  up.sort(function(a,b){return b.z-a.z;});down.sort(function(a,b){return a.z-b.z;});
+  return {up:up.slice(0,3),down:down.slice(0,3)};
+}
+function insTankFormText(r){
+  function lst(a){return a.map(function(x){return x.name+" (последние 10: "+insPct(x.rec)+", раньше "+insPct(x.old)+")";}).join(", ");}
+  var t=[];
+  if(r.down.length)t.push("Стало хуже: "+lst(r.down)+".");
+  if(r.up.length)t.push("Стало лучше: "+lst(r.up)+".");
+  if(!t.length)return "Форма на танках ровная: ни на одном танке (25 и больше боёв) последние 10 боёв не отличаются от прежних заметнее, чем могло бы выйти случайно.";
+  return t.join(" ");
+}
+function battlesInsightHtml(list){
+  try{
+    var ids={};list.forEach(function(e){ids[e.id]=1;});
+    return insFatigueHtml(IDX,function(e){return !!ids[e.id];});
+  }catch(e){return "";}
+}
+// the Игроки tab: who it is good / bad to play with (all my battles, not the filters of the list)
+function playersInsightHtml(){
+  try{
+    var seen=(PLAYERS&&PLAYERS.seen)||{},dec=IDX.filter(insDecided),w=dec.filter(function(e){return e.result==="win";}).length;
+    if(dec.length<TI_MIN)return "";
+    return '<div class="card"><h3>С кем играется лучше</h3><div>'+esc(insPartnersText(insPartners(seen,w/dec.length)))+'</div></div>';
+  }catch(e){return "";}
+}
+// ---- end insights ----
 // ---- map pool: is the set of maps the same on every server / at every time of day / in every week? ----
 // The share of every map is compared between the groups with a permutation test (the maps are many and the battles few, so the
 // usual chi-square table is useless: its expected counts per map are far below 5): the group labels are shuffled and the chi-square
@@ -6450,9 +6594,10 @@ function renderBattles(root){
     filtersBarSync();
     battlesLimitSync(list.length,shown.length);
     viewPart("bt-kpis",battlesSummaryKpis(list));
+    viewPart("bt-insight",battlesInsightHtml(list));
     renderBattlesTable(shown);
   }else{
-    root.innerHTML=filtersBar()+'<div id="bt-kpis">'+battlesSummaryKpis(list)+'</div>'+battlesListHtml(list,shown);
+    root.innerHTML=filtersBar()+'<div id="bt-kpis">'+battlesSummaryKpis(list)+'</div><div id="bt-insight">'+battlesInsightHtml(list)+'</div>'+battlesListHtml(list,shown);
     viewMark("battles");
     bindFilters(render);
     bindBattlesList(shown);
@@ -10696,6 +10841,7 @@ function renderPlayers(root){
   if(viewMounted("players",psig)){
     playersBarSync();
     viewPart("pl-count",countHtml);
+    viewPart("pl-insight",playersInsightHtml());
     plRenderTable();
     return;
   }
@@ -10732,7 +10878,7 @@ function renderPlayers(root){
       '<button class="btn ghost" id="p-reset">Сбросить</button>'+
     '</div>'+
     '<div style="display:flex;align-items:center;margin-top:6px"><div class="muted" id="pl-count" style="flex:1 1 0">'+countHtml+'</div>'+ccGearHtml("players","Колонки")+'</div>'+
-    '</div><div id="ptbl">'+plTableHtml()+'</div>';
+    '</div><div id="pl-insight">'+playersInsightHtml()+'</div><div id="ptbl">'+plTableHtml()+'</div>';
   h+='<div class="dmg-suggest" id="player-actions-pop" style="display:none"></div>';
   root.innerHTML=h;
   viewMark("players",psig,"pl-bar");
@@ -12860,7 +13006,13 @@ function openPlayer(aid,fromHistory){
     var A=aggregate(items);
     var ok=items.filter(function(x){return x.ok;});
     if(A.battles<MIN_BATTLES){
-      return '<div class="card"><h3>Просадки FPS и пинга</h3><div class="muted">Пока мало боёв с записанным FPS: '+A.battles+' из '+items.length+' (нужно хотя бы '+MIN_BATTLES+'). FPS пишется каждую секунду боя в версии мода 0.3.132 и новее, старые бои его не содержат.</div></div>';
+      return '<div class="card"><h3>Просадки FPS и пинга</h3><div class="muted">Пока мало боёв с записанным FPS: '+A.battles+' из '+items.length+' (нужно хотя бы '+MIN_BATTLES+'). FPS пишется каждую секунду боя в версии мода 0.3.132 и новее, старые бои его не содержат.</div>'+
+        '<div style="margin-top:10px"><b>Что здесь появится, когда боёв хватит:</b></div>'+
+        '<ul class="muted" style="margin:6px 0 0 18px">'+
+        '<li>обычный FPS и пинг и доля времени, когда FPS был ниже 30;</li>'+
+        '<li>после каких событий боя FPS падает чаще всего (выстрелы, попадания, гибели);</li>'+
+        '<li>сколько раз и на сколько секунд загорался красный индикатор пинга;</li>'+
+        '<li>график FPS одного боя с отметками событий, и как FPS зависит от угла обзора (если ты его меняешь).</li></ul></div>';
     }
     var h='<div class="card"><h3>Просадки FPS и пинга</h3><div style="display:flex;flex-wrap:wrap;margin-right:-8px">'+
       tile("Боёв с FPS",String(A.battles),"из "+A.all+" в выборке")+
@@ -13538,7 +13690,7 @@ function openPlayer(aid,fromHistory){
       function c(key){var a=collect(g.P,key);return a.length?mmss(med(a))+' <span class="muted">('+a.length+')</span>':"—";}
       rowsHtml.push(row([E(g.name)+(mapSel&&sd?' <span class="muted">· '+E(sd)+'</span>':'')+tag(n),String(n),c("firstSpot"),c("firstBlood"),c("peak"),c("myDeath")],dimStyle(n)));
     });
-    h+='<div style="margin-top:12px"><b>'+(mapSel?'По респам этой карты':'По картам')+'</b> <span class="muted">— типичные значения, в скобках число боёв, где событие было. На карту нужно около 15-30 боёв.</span></div>'+
+    h+='<div style="margin-top:12px"><b>'+(mapSel?'По респам этой карты':'По картам')+'</b> <span class="muted">— время типичное (середина по всем боям); число в скобках - в скольких боях это событие вообще случилось: чем оно меньше, тем меньше верить времени. На карту нужно около 15-30 боёв.</span></div>'+
       table(head,rowsHtml);
     if(gs.length>shown.length)h+='<div class="muted">ещё '+(gs.length-shown.length)+' карт с меньшим числом боёв</div>';
     // my first shot by class of my tank: only classes with enough battles, a plain table with a bar
@@ -14653,7 +14805,11 @@ function openPlayer(aid,fromHistory){
     if(!rows.length){box.innerHTML='<div class="card"><div class="muted">В выборке нет боёв.</div></div>';return;}
     var has=false;rows.forEach(function(r){if(r.tank===selTank)has=true;});
     if(!has)selTank=rows[0].tank;
-    box.innerHTML=
+    var formCard="";
+    try{   // one conclusion for the tab: on which tank the recent form differs from the earlier one (insights block of dashboard.html)
+      if(typeof insTankForm==="function")formCard='<div class="card"><h3>Форма на танках</h3><div>'+fesc(insTankFormText(insTankForm(list)))+'</div></div>';
+    }catch(errF){}
+    box.innerHTML=formCard+
       '<div style="display:flex;flex-wrap:wrap;align-items:flex-start">'+
         '<div style="width:300px;flex:none;margin-right:16px;margin-bottom:16px">'+
           '<div class="card" style="margin-bottom:0">'+
