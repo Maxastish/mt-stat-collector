@@ -2866,6 +2866,10 @@ def main():
           plive and plive["personal"]["wn8"] is None and
           storage._index_entry(plive, "2026-10/4243.json.gz").get("partialLive") is True and
           storage._index_entry(plive, "2026-10/4243.json.gz")["dmg"] == 650)
+    # statistics by patch: the game's version goes into the record and the index entry (the capture's own value wins over the client's)
+    pver = results_mod.parse_service_channel(svc, seed, capture=dict(svc_cap, gameVersion="1.46.0.0"), my_account_id=100)
+    check("game version: in the record and in the index entry", pver and pver.get("gameVersion") == "1.46.0.0" and
+          storage._index_entry(pver, "2026-10/4244.json.gz").get("ver") == "1.46.0.0", pver and pver.get("gameVersion"))
     nocap = results_mod.parse_service_channel(svc, seed, capture=None, my_account_id=100)
     check("early exit: still saved when the capture is gone (client restarted)",
           nocap is not None and nocap["personal"]["xp"] == 1500 and nocap.get("partial") is True)

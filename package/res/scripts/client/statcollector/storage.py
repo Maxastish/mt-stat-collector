@@ -312,6 +312,7 @@ def _index_entry_base(record, rel):
         "mode": m.get("mode"),
         "modeName": m.get("modeName"),
         "battleType": record.get("battleType"),
+        "ver": record.get("gameVersion"),     # the game's version when it was played ("1.46.0.0"): statistics by patch
         "result": record.get("result"),
         "tier": veh.get("tier"),
         "tank": veh.get("name"),

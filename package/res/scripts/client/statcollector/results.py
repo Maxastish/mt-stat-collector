@@ -374,6 +374,9 @@ def parse(payload, expected_values, capture=None, my_account_id=None):
         "teams": teams,
         "stream": _oriented_stream(geometry, capture),
         "peripheryID": _periphery_id(),
+        # the game's version at the time of the battle ("1.46.0.0"): statistics by patch. A capture written by a version of the mod that
+        # did not know it has none: the version of the client that parses the results is the best guess then (same session in practice).
+        "gameVersion": capture.get("gameVersion") or _client_version(),
         "collectedAt": int(time.time()),
         "schema": 2,
     }
@@ -581,6 +584,22 @@ def parse_service_channel(data, expected_values, capture=None, my_account_id=Non
         record["partialLive"] = True       # the numbers above are from the live record, not from the final results
     record["partial"] = True
     return record
+
+
+_client_version_cache = []
+
+
+def _client_version():
+    """The game's version text ("1.46.0.0"), read once per run; None when the client does not say."""
+    if not _client_version_cache:
+        v = None
+        try:
+            from statcollector import backup
+            v = backup.game_version()
+        except Exception:
+            v = None
+        _client_version_cache.append(v)
+    return _client_version_cache[0]
 
 
 def _periphery_id():

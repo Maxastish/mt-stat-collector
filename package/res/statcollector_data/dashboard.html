@@ -5000,6 +5000,7 @@ var CARD_HINTS=[
   ["Цена смерти","Сколько урона в среднем успевает нанести танк в зависимости от времени гибели. Ранняя гибель стоит потерянного урона; «дожил до конца» чаще встречается в победах, потому что победившая команда дольше остаётся в живых."],
   ["Цена победы","Чем выигранные бои отличаются от проигранных по урону, WN8, опыту и серебру. Это сравнение, а не причина: победа сама увеличивает награду и опыт."],
   ["По уровням","Бои, победы, средний урон и WN8 по уровням техники."],
+  ["По патчам","Бои, победы, средний урон и WN8 по версиям игры (патчам). Версия записывается в каждый бой с версии мода 0.3.132; для старых боёв границы патчей задаются вручную под таблицей."],
   ["По типам техники","Бои, победы, средний урон и WN8 по классам техники: ТТ, СТ, ЛТ, ПТ, САУ."],
   ["По серверам","Бои и победы по игровым серверам."],
   ["По дням недели","Доля боёв по дням недели. Наведение на день показывает справа подробности: лучший час, танк, карту и средние значения."],
@@ -5776,6 +5777,76 @@ function heatFastBucket(hm,geo){
   return parts.length?heatMerge(parts,g):heatBlank(g);
 }
 
+// ---- patches: statistics by game patch ----
+// Every battle recorded since the mod knows the game's version carries it (index entry `ver`, "1.46.0.0"); the patch is its first two numbers.
+// Battles older than that have no version: the user can draw the borders of the patches by hand (a name and the date it started), and a
+// battle without a version belongs to the last border before it. Without a border such a battle is "версия не записана".
+var PATCHES_KEY="sc_patches";
+var PATCH_NONE="версия не записана";
+function patchVerLabel(v){var m=/^(\d+)\.(\d+)/.exec(String(v||""));return m?m[1]+"."+m[2]:null;}
+// "26.10.2026", "26.10.26" or "2026-10-26" -> the unix time of that local midnight, or null
+function patchParseDate(text){
+  var t=String(text||"").replace(/^\s+|\s+$/g,""),m,d,mo,y;
+  if((m=/^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(t))){y=+m[1];mo=+m[2];d=+m[3];}
+  else if((m=/^(\d{1,2})\.(\d{1,2})\.(\d{2}|\d{4})$/.exec(t))){d=+m[1];mo=+m[2];y=+m[3];if(y<100)y+=2000;}
+  else return null;
+  if(mo<1||mo>12||d<1||d>31)return null;
+  var dt=new Date(y,mo-1,d,0,0,0);
+  return dt.getMonth()===mo-1?Math.round(dt.getTime()/1000):null;
+}
+function patchLoad(){
+  try{
+    var a=JSON.parse(localStorage.getItem(PATCHES_KEY)||"[]");
+    if(Object.prototype.toString.call(a)!=="[object Array]")return [];
+    return a.filter(function(b){return b&&b.name&&typeof b.ts==="number";}).map(function(b){return {name:String(b.name).slice(0,20),ts:b.ts};}).sort(function(x,y){return x.ts-y.ts;});
+  }catch(e){return [];}
+}
+function patchSave(list){try{localStorage.setItem(PATCHES_KEY,JSON.stringify(list));}catch(e){}}
+// the patch of one battle: its recorded version, else the last border before it
+function patchOf(e,bounds){
+  var l=patchVerLabel(e&&e.ver);
+  if(l)return l;
+  var best=null;
+  (bounds||[]).forEach(function(b){if(e&&e.ts&&e.ts>=b.ts)best=b;});
+  return best?best.name:PATCH_NONE;
+}
+// the patches of the battles in time order (by the first battle of each)
+function patchOrder(rows,bounds){
+  var first={};
+  rows.forEach(function(e){var k=patchOf(e,bounds);if(e.ts&&(first[k]==null||e.ts<first[k]))first[k]=e.ts;});
+  return Object.keys(first).sort(function(a,b){return first[a]-first[b];});
+}
+function patchAdd(){
+  var nm=document.getElementById("patch-name"),dt=document.getElementById("patch-date"),msg=document.getElementById("patch-msg");
+  var name=nm?String(nm.value).replace(/^\s+|\s+$/g,"").slice(0,20):"",ts=dt?patchParseDate(dt.value):null;
+  if(!name||ts==null){if(msg)msg.textContent="Нужны название и дата вида 26.10.2026.";return;}
+  var list=patchLoad().filter(function(b){return b.name!==name;});
+  list.push({name:name,ts:ts});
+  patchSave(list);
+  render();
+}
+function patchDel(i){
+  var list=patchLoad();
+  list.splice(i,1);
+  patchSave(list);
+  render();
+}
+function patchBoundsHtml(){
+  var list=patchLoad();
+  var items=list.map(function(b,i){
+    var d=new Date(b.ts*1000);
+    return '<span class="chip" style="margin:0 6px 6px 0">'+esc(b.name)+' · с '+pad2(d.getDate())+"."+pad2(d.getMonth()+1)+"."+d.getFullYear()+
+      ' <span class="muted" style="cursor:pointer;margin-left:6px" title="Убрать границу" onclick="patchDel('+i+')">убрать</span></span>';
+  }).join("");
+  return '<div style="margin-top:12px"><b>Границы патчей для старых боёв</b>'+
+    '<div class="muted" style="margin:4px 0 6px">Версия игры записывается в каждый бой только с версии мода 0.3.132. Для более старых боёв укажи вручную, когда начался патч: бой без записанной версии относится к последней границе перед ним.</div>'+
+    (items?'<div>'+items+'</div>':'')+
+    '<div class="rangefield-inputs" style="margin-top:4px"><input type="text" id="patch-name" placeholder="Название, например 1.45" maxlength="20" autocomplete="off" style="width:190px"> '+
+    '<input type="text" id="patch-date" placeholder="Начало: 26.10.2026" autocomplete="off" style="width:170px"> '+
+    '<button type="button" class="btn ghost" onclick="patchAdd()">Добавить границу</button></div>'+
+    '<div class="muted" id="patch-msg" style="margin-top:4px"></div></div>';
+}
+// ---- end patches ----
 // ---- insights: one conclusion per tab, drawn from what only that tab sees (G12) ----
 // Бои: how the win rate moves through a session and after losses; Игроки: who it is good / bad to play with; Танки: on which tank the
 // recent form differs from the earlier one. Every conclusion is a plain sentence and says how many battles it stands on; a difference that a
@@ -8375,6 +8446,7 @@ var SUM_BLOCKS=[
   {id:"byServer",title:"По серверам",half:true},
   {id:"byWeekday",title:"По дням недели",half:true},
   {id:"byMode",title:"По режимам"},
+  {id:"byPatch",title:"По патчам"},
   {id:"byTank",title:"По танкам"},
   {id:"iKilled",title:"Кого я убивал чаще всего",half:true},
   {id:"killedMe",title:"Кто меня убивал чаще всего",half:true},
@@ -8403,7 +8475,7 @@ function sumChangedFor(only){
 }
 ccRegister("sum_blocks",sumDefs(SUM_BLOCKS),sumChanged);
 ccRegister("sum_acct",sumDefs(SUM_ACCT_TILES),sumChangedFor(["account"]));
-ccRegister("sum_bucket",sumDefs(SUM_BUCKET_COLS),sumChangedFor(["byTier","byClass","byMode","byTank"]));
+ccRegister("sum_bucket",sumDefs(SUM_BUCKET_COLS),sumChangedFor(["byTier","byClass","byMode","byTank","byPatch"]));
 
 // ---- CD1 / CD2 / CD3: the user's own tabs. A custom tab is the summary page with its OWN set and order of blocks (the pool =
 // SUM_BLOCKS, the same gear "Блоки сводки" shows / hides / moves them), a name, and optionally started from a preset. Stored in
@@ -8705,12 +8777,13 @@ function renderSummary(root,opts){
   var vb=ccView(PLACE),order=vb.ids,want={};   // edit mode: ALL blocks in their order (a hidden one is only its strip)
   order.forEach(function(id){want[id]=true;});
 
-  var byTier={},byClass={},byMode={},byTank={},byServer={},byWeekday={};
+  var byTier={},byClass={},byMode={},byTank={},byServer={},byWeekday={},byPatch={},PB=patchLoad();
   list.forEach(function(e){
     // the per-group tables are only built for the blocks that are shown
     if(want.byTier)bucket(byTier,roman(e.tier),e);
     if(want.byClass)bucket(byClass,classRu(e["class"]),e);
     if(want.byMode)bucket(byMode,e.modeName||e.mode,e);
+    if(want.byPatch)bucket(byPatch,patchOf(e,PB),e);
     if(want.byTank)bucket(byTank,e.tankName||e.tank,e);
     if(want.byServer)bucket(byServer,e.server!=null?"Сервер "+e.server:"?",e);
     if(want.byWeekday)bucket(byWeekday,weekdayRu(e.ts),e);
@@ -8770,6 +8843,7 @@ function renderSummary(root,opts){
     byClass:function(){return bucketTable("По типам техники",byClass,CLASS_ORDER.map(classRu).filter(function(k){return byClass[k];}).concat(Object.keys(byClass).filter(function(k){return CLASS_ORDER.map(classRu).indexOf(k)<0;})),"Тип");},
     byMode:function(){return Object.keys(byMode).length<2?"":bucketTable("По режимам",byMode,undefined,"Режим");},   // one mode = one row = nothing to compare
     byTank:function(){return bucketTable("По танкам",byTank,undefined,"Танк");},
+    byPatch:function(){return bucketTable("По патчам",byPatch,patchOrder(list,PB),"Патч")+'<div class="card">'+patchBoundsHtml()+'</div>';},
     byServer:function(){return serverBarsHtml(byServer);},
     byWeekday:function(){return weekdayDonutHtml(byWeekday,list);},
     hours:function(){return hourStripHtml(list,Math.max(320,Math.round((root.clientWidth||1100)/SK())-64));},

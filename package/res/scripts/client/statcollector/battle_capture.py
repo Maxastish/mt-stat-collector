@@ -231,6 +231,11 @@ def _on_become_player():
         import BigWorld
         player = BigWorld.player()
         cap = _new_capture()
+        try:
+            from statcollector import results as _results
+            cap["gameVersion"] = _results._client_version()
+        except Exception:
+            pass
         cap["playerVehicleID"] = getattr(player, "playerVehicleID", None)
         arena = getattr(player, "arena", None)
         if arena is not None:
