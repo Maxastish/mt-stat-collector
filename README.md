@@ -1,6 +1,6 @@
 # Stat Collector - мод статистики боёв для «Мир танков»
 
-[![CI](https://github.com/Maxastish/wot-stat-collector/actions/workflows/ci.yml/badge.svg)](https://github.com/Maxastish/wot-stat-collector/actions/workflows/ci.yml)
+[![CI](https://github.com/Maxastish/mt-stat-collector/actions/workflows/ci.yml/badge.svg)](https://github.com/Maxastish/mt-stat-collector/actions/workflows/ci.yml)
 ![python](https://img.shields.io/badge/python-2.7-3776AB?logo=python&logoColor=white)
 ![game](https://img.shields.io/badge/Мир%20танков-.wotmod-F58220)
 ![platform](https://img.shields.io/badge/platform-Windows-0078D6?logo=windows&logoColor=white)
