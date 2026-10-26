@@ -8,6 +8,7 @@ from statcollector import VERSION
 from statcollector import accounts
 from statcollector import backup
 from statcollector import battle_capture
+from statcollector import collect
 from statcollector import config
 from statcollector import debug
 from statcollector import expected
@@ -448,7 +449,7 @@ def _on_account_show_gui(*args):
         if _my_account_id and _my_account_id != _greeted_account_id:
             _greeted_account_id = _my_account_id
             _greet()
-        if config.get("snapshot_daily", True) and _my_account_id:
+        if config.get("snapshot_daily", True) and collect.enabled("snapshots") and _my_account_id:
             snapshot.ensure_baseline(_my_account_id)   # per account: one KTTC pull each, ever
         backup.maybe_backup()
         _check_update_soon()

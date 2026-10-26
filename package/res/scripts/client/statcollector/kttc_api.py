@@ -47,6 +47,7 @@ except ImportError:  # py3 self-test
     import queue as _queue
 
 from statcollector import cache
+from statcollector import collect
 from statcollector import config
 from statcollector import logs
 
@@ -98,7 +99,7 @@ def enrich_accounts(account_ids):
     for the same roster would each queue their own copy of every
     not-yet-cached id, needing twice as many sequential fetch slots to
     cover one battle's roster as actually necessary."""
-    if not config.get("kttc_enabled", True):
+    if not config.get("kttc_enabled", True) or not collect.enabled("kttc_stats"):
         return
     ids = set(int(a) for a in account_ids if a)
     if not ids:

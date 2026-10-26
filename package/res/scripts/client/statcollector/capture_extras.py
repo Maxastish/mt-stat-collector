@@ -244,8 +244,17 @@ def _fps_of(raw):
 # lifecycle
 # ---------------------------------------------------------------------------
 
-def _enabled(key):
-    return bool(config.get("capture_extras", True)) and bool(config.get(key, True))
+def _enabled(key, item=None):
+    """The old config.json switches AND the battle's own list of what to record (battle_capture.want, collect.py)."""
+    if not (bool(config.get("capture_extras", True)) and bool(config.get(key, True))):
+        return False
+    if item is None or _cap is None:
+        return True
+    try:
+        from statcollector import battle_capture
+        return battle_capture.want(_cap, item)
+    except Exception:
+        return True
 
 
 def _t():
@@ -274,6 +283,8 @@ def _reset_state():
     _my_team = None
     _next_hp_t = 0.0
     _flags["start_broken"] = False
+    _flags["perf5"] = True
+    _flags["perf1"] = True
     _perf["t0"] = None
     _perf["fps"] = []
     _perf["ping"] = []
@@ -300,10 +311,12 @@ def start(cap):
         ex.update({"v": 1, "feat": {}, "dmg": [], "hp": {}, "hpMax": {}, "shells": {}, "ammo0": {}, "ammo1": {},
                    "shotShells": [], "equip": [], "optDev": [], "equipUse": [], "perf": [], "cmds": [],
                    "fps1": [None, []], "ping1": [None, []], "fov1": [None, []], "lagAt": []})
-        if _enabled("capture_hp_series"):
+        if _enabled("capture_hp_series", "hp_series"):
             ex["feat"]["hp"] = 1
-        if _enabled("capture_ping_fps"):
-            ex["feat"]["perf"] = 1
+        p5, p1 = _enabled("capture_ping_fps", "perf_5s"), _enabled("capture_ping_fps", "perf_1s")
+        if p5 or p1:
+            ex["feat"]["perf"] = 1          # the sampler runs; what it stores follows the two flags below
+        _flags["perf5"], _flags["perf1"] = bool(p5), bool(p1)
         _attach(cap, _gen, 0)
         logs.note("capture_extras: started, features {0}", sorted(ex["feat"].keys()))
     except Exception:
@@ -320,9 +333,10 @@ def stop():
                 row = perf_flush(_perf, _t())
                 ex = cap.get("extras")
                 if ex is not None and _perf["lag_open"] is not None and len(ex["lagAt"]) < _LAG_MAX:
-                    ex["lagAt"].append([_perf["lag_open"], _t()])
+                    if _flags.get("perf1", True):
+                        ex["lagAt"].append([_perf["lag_open"], _t()])
                     _perf["lag_open"] = None
-                if row is not None and ex is not None and len(ex["perf"]) < _PERF_MAX:
+                if row is not None and ex is not None and _flags.get("perf5", True) and len(ex["perf"]) < _PERF_MAX:
                     ex["perf"].append(row)
             except Exception:
                 pass
@@ -394,10 +408,10 @@ def _on_command(cmd, *args):
         logs.exception("capture_extras: _on_command")
 
 
-_ATTACHERS = (("dmg", "capture_damage_events", "_attach_dmg"),
-              ("cmds", "capture_commands", "_attach_cmds"),
-              ("shells", "capture_shells", "_attach_shells"),
-              ("equip", "capture_equipment", "_attach_equip"))
+_ATTACHERS = (("dmg", "capture_damage_events", "_attach_dmg", "dmg_events"),
+              ("cmds", "capture_commands", "_attach_cmds", "team_cmds"),
+              ("shells", "capture_shells", "_attach_shells", "shells"),
+              ("equip", "capture_equipment", "_attach_equip", "equipment"))
 
 
 def _attach(cap, gen, attempt):
@@ -405,8 +419,8 @@ def _attach(cap, gen, attempt):
         return
     feat = cap["extras"]["feat"]
     pending = []
-    for name, cfg_key, fn_name in _ATTACHERS:
-        if name in feat or not _enabled(cfg_key):
+    for name, cfg_key, fn_name, item in _ATTACHERS:
+        if name in feat or not _enabled(cfg_key, item):
             continue
         try:
             done = globals()[fn_name](cap)
@@ -531,13 +545,17 @@ def _tick_perf(ex, t):
     import BigWorld
     fps = ping = None
     lag = False
+    p1 = _flags.get("perf1", True)       # per-second series (fps1 / ping1 / fov1 / lagAt): item perf_1s
+    p5 = _flags.get("perf5", True)       # the 5 s rows: item perf_5s
     try:
         fps = _fps_of(BigWorld.getFPS())
     except Exception as e:
         if "perfErr" not in ex:
             ex["perfErr"] = "fps: {0}".format(e)[:80]
     try:
-        _put_second(ex["fov1"], t, _fov_now())
+        fov = _fov_now() if p1 else None
+        if p1:
+            _put_second(ex["fov1"], t, fov)
     except Exception as e:
         if "perfErr" not in ex:
             ex["perfErr"] = "fov: {0}".format(e)[:80]
@@ -553,19 +571,20 @@ def _tick_perf(ex, t):
     if _perf["t0"] is None:
         _perf["t0"] = t
     perf_add(_perf, fps, ping, lag)
-    _put_second(ex["fps1"], t, fps)
-    _put_second(ex["ping1"], t, ping)
+    if p1:
+        _put_second(ex["fps1"], t, fps)
+        _put_second(ex["ping1"], t, ping)
     # the intervals of the lag indicator
     if lag and _perf["lag_open"] is None:
         _perf["lag_open"] = t
     elif not lag and _perf["lag_open"] is not None:
-        if len(ex["lagAt"]) < _LAG_MAX:
+        if p1 and len(ex["lagAt"]) < _LAG_MAX:
             ex["lagAt"].append([_perf["lag_open"], t])
         _perf["lag_open"] = None
     if t - _perf["t0"] >= _PERF_WINDOW:
         _perf["t0"] = t
         row = perf_flush(_perf, t)
-        if row is not None and len(ex["perf"]) < _PERF_MAX:
+        if p5 and row is not None and len(ex["perf"]) < _PERF_MAX:
             ex["perf"].append(row)
 
 

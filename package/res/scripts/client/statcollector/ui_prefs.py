@@ -64,6 +64,13 @@ def dump():
         return json.dumps(_load_locked(), ensure_ascii=False, separators=(",", ":"))
 
 
+def get_value(key, default=None):
+    """The text stored under ``key`` (what the page wrote), or ``default``."""
+    with _lock:
+        v = _load_locked().get(key)
+    return default if v is None else v
+
+
 def set_value(key, value):
     """Store ``value`` (text) under ``key``; None deletes it. False when refused or the write failed."""
     if not valid_key(key):

@@ -137,6 +137,11 @@ def capture_current():
         logs.exception("moe_snapshot: capture_current failed")
 
 
+def _collecting():
+    from statcollector import collect
+    return collect.enabled("moe")
+
+
 def capture_current_soon():
     """Real bug (2026-09, "отметка отображается не в процентах"): called
     from onAccountShowGUI, capture_current() almost never actually captured
@@ -210,6 +215,8 @@ def _capture_tank(tcd):
 
 
 def _capture_from_dossier(name, dossier):
+    if not _collecting():
+        return
     from dossiers2.ui.achievements import ACHIEVEMENT_BLOCK
     rating = dossier.getRecordValue(ACHIEVEMENT_BLOCK.TOTAL, "damageRating")
     avg_damage = dossier.getRecordValue(ACHIEVEMENT_BLOCK.TOTAL, "movingAvgDamage")

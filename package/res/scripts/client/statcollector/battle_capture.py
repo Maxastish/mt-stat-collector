@@ -17,6 +17,7 @@ import json
 import os
 import time
 
+from statcollector import collect
 from statcollector import config
 from statcollector import logs
 from statcollector import paths
@@ -26,6 +27,11 @@ _captures = {}
 _current_uid = None
 _tick_gen = 0          # invalidates stale BigWorld.callback ticks
 _battle_start_mono = 0.0
+
+
+def want(cap, item):
+    """Does this battle record the item (collect.py)? A capture without the snapshot (an old checkpoint) records everything."""
+    return bool((cap or {}).get("collect", {}).get(item, True))
 
 
 def get(arena_unique_id):
@@ -218,6 +224,7 @@ def _new_capture():
         "markBefore": None,         # {"marks","pct","avg","style","src","at"} of my tank when the battle loaded (mark_state.py)
         "myMaxHealth": None,
         "lastPos": {},              # vehicleID(str) -> [x, z], refreshed each tick
+        "collect": {},              # item id -> bool: what this battle records (collect.py, decided when the battle loads)
     }
 
 
@@ -231,6 +238,10 @@ def _on_become_player():
         import BigWorld
         player = BigWorld.player()
         cap = _new_capture()
+        try:
+            cap["collect"] = collect.battle_snapshot()
+        except Exception:
+            logs.exception("battle_capture: collect snapshot")
         try:
             from statcollector import results as _results
             cap["gameVersion"] = _results._client_version()
@@ -480,7 +491,7 @@ _obs_open = None
 def _hook_observed(cap, attempt=0):
     global _obs_ctrl, _obs_open
     try:
-        if _obs_ctrl is not None:
+        if _obs_ctrl is not None or not want(cap, "observed"):
             return
         from helpers import dependency
         from skeletons.gui.battle_session import IBattleSessionProvider
@@ -573,7 +584,7 @@ def _sample(gen):
         # the client's post-mortem spectator camera is currently following
         # to leak in as a false continuation of "my" route (see the vid
         # freeze in _own_pos/_own_hp_ratio below for the other half of this).
-        if pos is not None and len(cap["route"]) < maxp and cap.get("deathAt") is None:
+        if pos is not None and want(cap, "route") and len(cap["route"]) < maxp and cap.get("deathAt") is None:
             t = round(time.time() - _battle_start_mono, 1)
             cap["route"].append([t, round(pos[0], 1), round(pos[2], 1),
                                  round(hp, 3) if hp is not None else None])
@@ -634,6 +645,8 @@ def _refresh_last_positions(cap):
         if vid_str == my_vid:
             continue  # already tracked via cap["route"]
         bucket_name = "allyRoutes" if (my_team is not None and i2t.get(vid_str) == my_team) else "enemySpots"
+        if not want(cap, "ally_routes" if bucket_name == "allyRoutes" else "enemy_spots"):
+            continue
         bucket = cap[bucket_name].setdefault(acc, [])
         if len(bucket) < maxp:
             bucket.append([t, xz[0], xz[1]])
@@ -677,7 +690,8 @@ def _on_vehicle_killed(victim_id, attacker_id, *rest):
             "mine": (str(attacker_id) == str(my_vid)),
             "iDied": (str(victim_id) == str(my_vid)),
         }
-        cap["kills"].append(rec)
+        if want(cap, "kills"):
+            cap["kills"].append(rec)
         if rec["iDied"]:
             cap["deathAt"] = t
             _obs_set(False)   # the event may not arrive after my death (the camera leaves my car): close the open interval
@@ -721,7 +735,7 @@ def _on_show_shooter_tracer(shooter, gunIndex):
         if pos is None:
             return
         maxp = int(config.get("shots_max_points", 200) or 200)
-        if len(cap["shots"]) >= maxp:
+        if not want(cap, "shots") or len(cap["shots"]) >= maxp:
             return
         t = round(time.time() - _battle_start_mono, 1)
         cap["shots"].append([t, round(pos[0], 1), round(pos[2], 1)])

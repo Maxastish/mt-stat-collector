@@ -9,6 +9,7 @@ import os
 import time
 
 from statcollector import accounts
+from statcollector import collect
 from statcollector import paths
 from statcollector import logs
 
@@ -160,8 +161,10 @@ def save_battle(record):
         return None
     indexed = _append_index(record, rel)
     _update_aggregate(record, acc)
-    _update_players_seen(record, acc)
-    _update_heatmap(record, acc)
+    if collect.enabled("players_seen"):
+        _update_players_seen(record, acc)
+    if collect.enabled("heatmaps"):
+        _update_heatmap(record, acc)
     accounts.note_battle(acc, record.get("accName"), partial=bool(record.get("partial")))
     _prune_full_battles()
     logs.note("storage: saved battle {0} ({1}){2}", bid, record.get("map", {}).get("name"),

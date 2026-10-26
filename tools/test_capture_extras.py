@@ -31,6 +31,7 @@ logs.exception = lambda *a, **k: sys.stderr.write("logs.exception: %r\n" % (a,))
 # battle_capture stub (only the time base is used)
 bc = types.ModuleType("statcollector.battle_capture")
 bc._battle_start_mono = 1000.0
+bc.want = lambda cap, item: bool((cap or {}).get("collect", {}).get(item, True))   # the real one is in battle_capture.py (tested in test_collect.py)
 sys.modules["statcollector.battle_capture"] = bc
 pkg.battle_capture = bc
 
@@ -514,6 +515,26 @@ class LifecycleTests(unittest.TestCase):
         self.assertEqual(cap["extras"]["feat"], {"hp": 1, "shells": 1, "equip": 1, "cmds": 1})
         self.assertEqual(shared.feedback.onPlayerFeedbackReceived.h, [])
         ce.tick(cap, 1.0)
+        self.assertEqual(cap["extras"]["perf"], [])
+
+    def test_battle_snapshot_of_collect_items(self):
+        """the dashboard's list of what to collect (cap["collect"], collect.py) turns single features off for this battle"""
+        cap = new_cap()
+        cap["collect"] = {"dmg_events": False, "hp_series": False, "shells": False, "equipment": False, "team_cmds": False,
+                          "perf_5s": True, "perf_1s": False}
+        ce.start(cap)
+        self.assertEqual(cap["extras"]["feat"], {"perf": 1})          # the sampler runs (5 s rows), nothing else attached
+        self.assertEqual(shared.feedback.onPlayerFeedbackReceived.h, [])
+        for t in range(1, 8):
+            ce.tick(cap, float(t))
+        self.assertEqual(cap["extras"]["fps1"][1], [])                 # no per-second series
+        self.assertTrue(len(cap["extras"]["perf"]) >= 1)               # but the 5 s rows are there
+        cap = new_cap()
+        cap["collect"] = {"perf_5s": False, "perf_1s": True}
+        ce.start(cap)
+        for t in range(1, 8):
+            ce.tick(cap, float(t))
+        self.assertTrue(len(cap["extras"]["fps1"][1]) >= 1)            # per-second series only
         self.assertEqual(cap["extras"]["perf"], [])
 
     def test_missing_controller_retries_then_gives_up(self):

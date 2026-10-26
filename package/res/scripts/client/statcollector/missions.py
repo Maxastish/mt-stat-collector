@@ -21,6 +21,7 @@ import json
 import os
 import time
 
+from statcollector import collect
 from statcollector import config
 from statcollector import logs
 from statcollector import paths
@@ -196,7 +197,7 @@ def save(acc, rows, ops=None):
 
 def run():
     """Hangar hook: read the quests of the logged-in account and store them. Never raises."""
-    if not config.get("missions_export", True):
+    if not config.get("missions_export", True) or not collect.enabled("missions"):
         return
     try:
         from statcollector import accounts
