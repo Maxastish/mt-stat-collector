@@ -547,6 +547,14 @@
   .cc-bar-h{margin-left:12px;color:var(--muted);font-size:12px}
   .cc-blk{margin-bottom:6px}
   .cc-blk-body{display:none}
+  /* the settings section «Что собирать»: rows with a check box (a filled square = on) */
+  .col-row{display:flex;align-items:flex-start;margin:0 0 7px 0;cursor:pointer}
+  .col-box{flex:none;display:block;width:16px;height:16px;margin:2px 10px 0 0;background-color:var(--panel2);
+    border-top:1px solid var(--muted);border-right:1px solid var(--muted);border-bottom:1px solid var(--muted);border-left:1px solid var(--muted)}
+  .col-box.on{background-color:var(--accent);border-top-color:var(--accent);border-right-color:var(--accent);border-bottom-color:var(--accent);border-left-color:var(--accent)}
+  .col-txt{flex:1 1 0;min-width:0}
+  .col-small{font-size:11px;margin-top:1px}
+  .col-warn{color:var(--lose)}
   .cc-ghost{display:none;position:fixed;z-index:70;height:24px;line-height:24px;padding:0 10px;white-space:nowrap;
     background-color:var(--accent);border:1px solid var(--accent);color:var(--accent-ink);font-size:12px;font-weight:600}
   .cc-mark{display:none;position:fixed;z-index:69;background-color:var(--accent)}
@@ -11418,17 +11426,21 @@ function openPlayer(aid,fromHistory){
   function chip(on,attrs,text,extra){
     return '<button type="button" class="chip'+(on?' on':'')+'" '+attrs+(extra?' style="'+extra+'"':'')+'>'+E(text)+'</button>';
   }
+  // a row with a check box on the left (a filled square = on); the whole row is the button. The look is in dashboard.html (.col-row / .col-box)
+  function row(on,attr,id,title,small,desc,warn){
+    return '<div class="col-row" '+attr+'="'+E(id)+'"><span class="col-box'+(on?' on':'')+'"></span><div class="col-txt"><div>'+E(title)+'</div>'+
+      (small?'<div class="muted col-small'+(warn?' col-warn':'')+'">'+E(small)+'</div>':'')+(desc?'<div class="muted col-small">'+E(desc)+'</div>':'')+'</div></div>';
+  }
   function html(){
     var st=loadState(),to=tabsOff(),co=cardsOff(),eff=toSet(effective(st,to,co)),need=needed(to,co),all=st.mode==="all";
     var h='<div class="muted" style="margin-bottom:8px">Мод записывает только то, что нужно показанным вкладкам, плюс то, что отмечено вручную. '+
       'Итоги боя (результат, урон, опыт, составы команд) записываются всегда. Изменения действуют с ближайшего боя; уже записанное не удаляется.'+
       (window.GF?'':' В обычном браузере настройка записывается в хранилище страницы и может не дойти до мода: меняй её в игре (F10).')+'</div>';
-    h+='<div style="margin-bottom:10px">'+chip(!all,'data-col-mode="auto"','Нужное дашбордам и мои галочки','margin:0 6px 6px 0')+chip(all,'data-col-mode="all"','Всё подряд','margin:0 6px 6px 0')+'</div>';
-    h+='<div style="font-weight:700;margin:8px 0 4px">Что показывается</div><div class="muted" style="margin-bottom:6px">Отметка убирает вкладку или часть страницы боя; то, что им нужно, перестаёт записываться (если больше ничему не нужно).</div>';
+    h+='<div style="display:flex;flex-wrap:wrap;margin-bottom:10px">'+chip(!all,'data-col-mode="auto"','Нужное дашбордам и мои галочки','margin:0 8px 6px 0')+chip(all,'data-col-mode="all"','Всё подряд','margin:0 8px 6px 0')+'</div>';
+    h+='<div style="font-weight:700;margin:8px 0 4px">Что показывается</div><div class="muted" style="margin-bottom:6px">Снятая отметка убирает вкладку или часть страницы боя; то, что ей нужно, перестаёт записываться (если больше ничему не нужно).</div>';
     CARDS.forEach(function(c){
       var shown=c.kind==="tab"?!to[c.tab]:!co[c.id];
-      h+='<div style="margin:0 0 4px 0">'+chip(shown,'data-col-card="'+E(c.id)+'"',c.title,'margin:0 8px 0 0')+
-        '<span class="muted" style="font-size:11px">'+(c.needs.length?'нужно: '+c.needs.map(function(n){return itemTitle(n);}).join(', '):'только итоги боя')+'</span></div>';
+      h+=row(shown,'data-col-card',c.id,c.title,c.needs.length?'нужно: '+c.needs.map(function(n){return itemTitle(n);}).join(', '):'только итоги боя','',false);
     });
     h+='<div style="font-weight:700;margin:12px 0 4px">Что записывается</div>';
     GROUPS.forEach(function(g){
@@ -11436,9 +11448,7 @@ function openPlayer(aid,fromHistory){
       ITEMS.filter(function(i){return i.group===g.id;}).forEach(function(i){
         var by=neededBy(i.id,to,co),on=!!eff[i.id],hand=on&&!need[i.id],offHand=!on&&need[i.id]&&!all;
         var cap=all?'':by.length?(on?'нужно для: '+by.join(', '):'выключено вручную, а нужно для: '+by.join(', ')+' - там будет пусто'):(hand?'включено вручную':'не нужно ни одной вкладке');
-        h+='<div style="margin:0 0 6px 0">'+chip(on,'data-col-item="'+E(i.id)+'"'+(all?' disabled="disabled"':''),i.title+(i.kb?' · '+i.kb+' КБ':''),'margin:0 8px 0 0'+(all?';opacity:.6':''))+
-          '<span class="muted" style="font-size:11px'+(offHand?';color:var(--lose)':'')+'">'+E(cap)+'</span>'+
-          '<div class="muted" style="font-size:11px;margin:2px 0 0 4px">'+E(i.desc)+'</div></div>';
+        h+=row(on,'data-col-item',i.id,i.title+(i.kb?' · '+i.kb+' КБ':''),cap,i.desc,offHand);
       });
     });
     var ids=effective(st,to,co);
@@ -11487,6 +11497,7 @@ function openPlayer(aid,fromHistory){
   if(typeof scSettingsRegister==="function"){
     scSettingsRegister({id:"collect",title:"Что собирать",html:html,bind:bind});
     try{publish();}catch(e){}   // the list the mod reads is current after every page start (a hidden tab, a changed block)
+    setTimeout(function(){try{publish();}catch(e){}},4000);     // ... and again once the game's store has been read (the page starts before it)
   }
 })();
 /* ---- form.js ---- */
