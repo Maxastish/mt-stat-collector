@@ -288,8 +288,11 @@
           if(ev.button!=null&&ev.button!==0)return;
           var sv=brush.querySelector("svg"),rc=(sv||brush).getBoundingClientRect();
           if(!(rc.width>0))return;
-          var k=rc.width/bg.W,span=w.max-w.min,unit=span/(bg.pw*k);       // domain units per screen pixel
-          var x0=ev.clientX-rc.left,r0=w.range(),xl=bx(r0.lo)*k,xr=bx(r0.hi)*k,mode="pan",edge=7;
+          // the svg is drawn "meet" (the viewBox keeps its proportions, 46 px high): in a block wider than the drawing it is smaller than
+          // the box and centred, exactly like the chart above it. The old k=rc.width/W stretched the maths over the whole block, so the
+          // grips were hit 100+ px away from where they are drawn (2026-10-29: "не получается попасть по ушкам").
+          var k=Math.min(rc.width/bg.W,(rc.height||BH)/BH),off=(rc.width-bg.W*k)/2,span=w.max-w.min,unit=span/(bg.pw*k);   // domain units per screen pixel
+          var x0=ev.clientX-rc.left-off,r0=w.range(),xl=bx(r0.lo)*k,xr=bx(r0.hi)*k,mode="pan",edge=7;
           if(Math.abs(x0-xl)<=edge)mode="l";
           else if(Math.abs(x0-xr)<=edge)mode="r";
           else if(x0<xl||x0>xr){
@@ -300,7 +303,7 @@
           }
           function mv(m){
             if(m.buttons===0){up();return;}
-            var d=((m.clientX-rc.left)-x0)*unit,lo=r0.lo,hi=r0.hi;
+            var d=(m.clientX-ev.clientX)*unit,lo=r0.lo,hi=r0.hi;
             if(mode==="pan"){lo+=d;hi+=d;var S=hi-lo;if(lo<w.min){lo=w.min;hi=lo+S;}if(hi>w.max){hi=w.max;lo=hi-S;}}
             else if(mode==="l")lo=Math.min(lo+d,hi-1e-6);
             else hi=Math.max(hi+d,lo+1e-6);
