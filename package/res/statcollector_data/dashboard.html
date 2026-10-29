@@ -5009,6 +5009,7 @@ function renderAcctStrip(){
 function renderTypeBar(){
   var box=document.getElementById("typebar");
   if(!box)return;
+  if(TAB==="lbz"){box.innerHTML="";return;}      // the missions do not depend on the type of battle: no tabs that would do nothing there
   var cnt={};IDX.forEach(function(e){var t=e.battleType||"";cnt[t]=(cnt[t]||0)+1;});
   var bases=Object.keys(cnt).sort(function(a,b){return cnt[b]-cnt[a]||a.localeCompare(b,"ru");});
   if(bases.length<2&&!TYPE_TAB){box.innerHTML="";return;}
@@ -6035,7 +6036,8 @@ function battlesInsightHtml(list){
 // the Игроки tab: who it is good / bad to play with (all my battles, not the filters of the list)
 function playersInsightHtml(){
   try{
-    var seen=(PLAYERS&&PLAYERS.seen)||{},dec=IDX.filter(insDecided),w=dec.filter(function(e){return e.result==="win";}).length;
+    var sel=plTypeSel(),seen=plScopedSeen((PLAYERS&&PLAYERS.seen)||{},sel),
+      dec=IDX.filter(insDecided).filter(function(e){return !sel.length||sel.indexOf(combinedType(e))>=0;}),w=dec.filter(function(e){return e.result==="win";}).length;
     if(dec.length<TI_MIN)return "";
     return '<div class="card"><h3>С кем играется лучше</h3><div>'+esc(insPartnersText(insPartners(seen,w/dec.length)))+'</div></div>';
   }catch(e){return "";}
@@ -8839,7 +8841,10 @@ function renderSummary(root,opts){
   // history the lightweight index doesn't carry) - when exactly one battle
   // type is selected, use that type's own bucket so a bad Onslaught session
   // doesn't get mixed into random-battle nemesis/medal history and vice versa.
-  var TAGG=(TYPE_TAB&&AGG.byType&&AGG.byType[TYPE_TAB]&&F.types.length===typeVariantsOf(TYPE_TAB).length)?AGG.byType[TYPE_TAB]:AGG;
+  // (the aggregate is kept per base type only: with one mode of the type chosen - Штурм, Встречный бой - it is still the type as a whole,
+// not the blend of every type it used to fall back to)
+var TAGG=(TYPE_TAB&&AGG.byType&&AGG.byType[TYPE_TAB])?AGG.byType[TYPE_TAB]:AGG;
+var TAGG_NARROW=!!(TYPE_TAB&&TAGG!==AGG&&F.types.length!==typeVariantsOf(TYPE_TAB).length);
   // blended "all modes" view: show every award, noise list is random-battle only
   setNoiseFor(TYPE_TAB&&F.types.length===typeVariantsOf(TYPE_TAB).length?TYPE_TAB:"");
 
@@ -8906,7 +8911,7 @@ function renderSummary(root,opts){
         var ic=medalIconsAll[k]||achMeta(k).icon;
         return !isNoisyAchievement({id:k,icon:ic})&&ic!=="marksOnGun"&&!!(achMeta(k).name||ACH[k]);
       }).sort(function(a,b){return medalsAll[b]-medalsAll[a];});
-      return '<div class="card"><h3>Награды за всё время'+(TAGG!==AGG?", "+esc(TYPE_TAB):"")+' ('+mk.length+' видов)</h3><div class="medals">'+
+      return '<div class="card"><h3>Награды за всё время'+(TAGG!==AGG?", "+esc(TYPE_TAB)+(TAGG_NARROW?", все режимы типа":""):"")+' ('+mk.length+' видов)</h3><div class="medals">'+
          (mk.length?mk.map(function(k){
            var meta=achMeta(k);
            return medalCountTile(meta.name||achName(k),medalsAll[k],meta.icon||medalIconsAll[k]);
@@ -10905,6 +10910,33 @@ function playersBarSync(){
   var tg=document.getElementById("ptoggle-hidden");
   if(tg)tg.textContent=PSHOW_HIDDEN?"Показать всех":"Показать скрытых";
 }
+// the type tabs (and the type filter) of the page apply to the players too. A player's counters per battle type are `byType`
+// (players_seen, since 0.3.133). A file without them (not rebuilt yet) keeps the lifetime numbers and the type only selects the
+// players who were met in it.
+function plTypeSel(){return (typeof F!=="undefined"&&F&&F.types&&F.types.length)?F.types:[];}
+function plScoped(s,sel){
+  if(!sel.length)return s;
+  var bt=s.byType,o,k;
+  if(!bt){
+    var any=false;sel.forEach(function(ty){if((s.types||{})[ty])any=true;});
+    return any?s:null;
+  }
+  var m=0,al=0,en=0,w=0,l=0,d=0,ty2={};
+  sel.forEach(function(ty){
+    var c=bt[ty];if(!c)return;
+    m+=c.met||0;al+=c.ally||0;en+=c.enemy||0;w+=c.wins||0;l+=c.losses||0;d+=c.draws||0;ty2[ty]=c.met||0;
+  });
+  if(!m)return null;
+  o={};for(k in s)o[k]=s[k];
+  o.met=m;o.ally=al;o.enemy=en;o.wins=w;o.losses=l;o.draws=d;o.types=ty2;
+  return o;
+}
+function plScopedSeen(seen,sel){
+  if(!sel.length)return seen;
+  var out={};
+  Object.keys(seen||{}).forEach(function(id){var s=plScoped(seen[id],sel);if(s)out[id]=s;});
+  return out;
+}
 function renderPlayers(root){
   // players_seen + the player stats cache are lazy (players.js)
   if(playersPending()){
@@ -10922,8 +10954,11 @@ function renderPlayers(root){
   var seen=(PLAYERS&&PLAYERS.seen)||{}, cache=(PLAYERS&&PLAYERS.cache)||{};
   var hidden=hiddenPlayersSet(), deleted=deletedPlayersSet();
   var allNations={}, allClasses={}, allTypes={}, allMaps={}, allServers={};
-  var rows=Object.keys(seen).filter(function(aid){return !deleted[aid];}).map(function(aid){
-    var s=seen[aid], c=cache[aid]||{};
+  var typeSel=plTypeSel(),scopeN=0,rows=[];
+  Object.keys(seen).filter(function(aid){return !deleted[aid];}).forEach(function(aid){
+    var s=plScoped(seen[aid],typeSel), c=cache[aid]||{};
+    if(!s)return;
+    scopeN++;
     Object.keys(s.nations||{}).forEach(function(n){allNations[n]=true;});
     Object.keys(s.classes||{}).forEach(function(cl){allClasses[cl]=true;});
     Object.keys(s.types||{}).forEach(function(t){allTypes[t]=true;});
@@ -10931,7 +10966,7 @@ function renderPlayers(root){
     Object.keys(s.servers||{}).forEach(function(v){allServers[v]=(allServers[v]||0)+(s.servers[v]||0);});
     var fav=topEntry(s.tanks);
     var metResults=(s.wins||0)+(s.losses||0)+(s.draws||0);
-    return {id:aid,name:s.name||aid,clan:s.clan||"",met:s.met||0,ally:s.ally||0,enemy:s.enemy||0,
+    rows.push({id:aid,name:s.name||aid,clan:s.clan||"",met:s.met||0,ally:s.ally||0,enemy:s.enemy||0,
       // battles/globalRating deliberately not carried through here (2026-10-01):
       // same dead-field cleanup as teamTable() below - kttc_api.py (the free
       // per-opponent stats fallback) never returns either for roster accounts,
@@ -10940,7 +10975,7 @@ function renderPlayers(root){
       favTank:fav&&fav.name,favTankCount:fav?fav.count:0,
       nations:s.nations||{},classes:s.classes||{},types:s.types||{},maps:normMapCounts(s.maps),servers:s.servers||{},
       myWr:metResults?(s.wins||0)/metResults*100:null,
-      hidden:!!hidden[aid]};
+      hidden:!!hidden[aid]});
   });
   if(PQ)rows=rows.filter(function(r){return String(r.name).toLowerCase().indexOf(PQ.toLowerCase())>=0;});
   rows=rows.filter(function(r){return PSHOW_HIDDEN?r.hidden:!r.hidden;});
@@ -10954,16 +10989,16 @@ function renderPlayers(root){
   if(PLAYER_FILTERS.wrMin!=="")rows=rows.filter(function(r){return r.myWr!=null&&r.myWr>=+PLAYER_FILTERS.wrMin;});
   if(PLAYER_FILTERS.wrMax!=="")rows=rows.filter(function(r){return r.myWr!=null&&r.myWr<=+PLAYER_FILTERS.wrMax;});
   PL_ROWS=rows;
-  var plKey=JSON.stringify([PQ,PSHOW_HIDDEN,PLAYER_FILTERS,plSort()]);
+  var plKey=JSON.stringify([PQ,PSHOW_HIDDEN,PLAYER_FILTERS,plSort(),typeSel]);
   if(plKey!==PL_KEY){PL_KEY=plKey;PL_SHOWN=0;}   // a new search / filter / sort starts at the first chunk again
   plSortRows();
 
-  var nationsList=Object.keys(allNations), classesList=classSorted(Object.keys(allClasses)), typesList=Object.keys(allTypes);
+  var nationsList=Object.keys(allNations), classesList=classSorted(Object.keys(allClasses)), typesList=Object.keys(allTypes).filter(function(ty){return !typeSel.length||typeSel.indexOf(ty)>=0;});
   var mapsList=Object.keys(allMaps).sort(function(a,b){return allMaps[b]-allMaps[a]||String(a).localeCompare(String(b),"ru");});
   var serversList=Object.keys(allServers).sort(function(a,b){return allServers[b]-allServers[a];});
   // the shell (search, chips, number inputs, buttons, gear, the popup) stays while the lists of chips are the same; the
   // counters and the table are the parts
-  var countHtml='Всего игроков встречено: '+Object.keys(seen).length+' · в выборке: '+rows.length+'<span id="pl-top-n">'+plTopCount()+'</span>';
+  var countHtml='Всего игроков встречено: '+scopeN+(typeSel.length?' (в выбранном типе боя; всего за всё время: '+Object.keys(seen).length+')':'')+' · в выборке: '+rows.length+'<span id="pl-top-n">'+plTopCount()+'</span>';
   var psig=[nationsList,classesList,typesList,mapsList,serversList].map(function(a){return a.join(",");}).join("|");
   if(viewMounted("players",psig)){
     playersBarSync();

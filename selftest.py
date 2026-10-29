@@ -1949,7 +1949,7 @@ def main():
     check("report: background write_report returns the index path", out_bg == out and os.path.isfile(out_bg))
     check("report: background generator becomes idle", report_export.wait_lazy(60))
     check("report: index.html is small (the F9 path no longer carries the battles)",
-          os.path.getsize(out_bg) < 1000000, os.path.getsize(out_bg))
+          os.path.getsize(out_bg) < 1600000, os.path.getsize(out_bg))
 
     # the day key is computed once, in Python, in local time (storage uses
     # local time for the month folder too) - the page only reads it

@@ -793,11 +793,49 @@ def maybe_rebuild():
         if agg is None or agg.get("schemaVersion") != AGGREGATE_SCHEMA_VERSION:
             stale.append((acc, agg.get("schemaVersion") if agg else None))
     if not stale:
+        _maybe_rebuild_players_seen(idx, have)
         return
     logs.note("storage: aggregate missing / outdated for {0} (need schema {1}) - "
               "rebuilding aggregate/players_seen/heatmaps from {2} battles",
               stale, AGGREGATE_SCHEMA_VERSION, len(idx))
     rebuild_all(idx)
+
+
+def _seen_needs_types(seen):
+    """True when some player of a saved players_seen has no per-type counters (the file predates them)."""
+    if not isinstance(seen, dict):
+        return False
+    for e in seen.values():
+        if isinstance(e, dict) and "byType" not in e:
+            return True
+    return False
+
+
+def _maybe_rebuild_players_seen(idx, accs):
+    """The per-type counters of players_seen (``byType``) exist only in files written since they were added: replay the
+    battles of the accounts whose file lacks them. Done in memory with ONE write per account (rebuild_all rewrites the whole
+    file after every battle), and only players_seen is touched."""
+    todo = [a for a in sorted(accs) if _seen_needs_types(_read_json(_players_seen_file(a), {}))]
+    if not todo:
+        return
+    logs.note("storage: players_seen without per-type counters for {0} - rebuilding it from the battles", todo)
+    fresh = dict((a, {}) for a in todo)
+    n = 0
+    for e in idx:
+        acc0 = accounts.norm(e.get("acc"))
+        if acc0 and acc0 not in fresh:
+            continue
+        record = read_battle(e.get("file") or e.get("id"), idx)
+        if not record:
+            continue
+        acc = accounts.norm(e.get("acc")) or accounts.record_owner(record) or accounts.UNKNOWN
+        if acc not in fresh:
+            continue
+        _apply_players_seen(fresh[acc], record, acc)
+        n += 1
+    for acc, seen in fresh.items():
+        _write_json(_players_seen_file(acc), seen)
+    logs.note("storage: players_seen rebuilt from {0} battles", n)
 
 
 def _remove_derived(acc_dir):
@@ -883,7 +921,13 @@ def _combined_battle_type(record):
 def _blank_seen_entry(name):
     return {"name": name, "clan": u"", "met": 0, "ally": 0, "enemy": 0, "lastTs": 0,
             "tanks": {}, "maps": {}, "nations": {}, "classes": {}, "servers": {},
-            "types": {}, "wins": 0, "losses": 0, "draws": 0}
+            "types": {}, "wins": 0, "losses": 0, "draws": 0,
+            # the same counters per battle type (the key is the combined type of "types"): the Игроки tab follows the type tabs of the page
+            "byType": {}}
+
+
+def _blank_type_counters():
+    return {"met": 0, "ally": 0, "enemy": 0, "wins": 0, "losses": 0, "draws": 0}
 
 
 def _bump_dict(d, key):
@@ -964,6 +1008,13 @@ def _apply_players_seen(seen, record, acc):
                 e["losses"] += 1
             elif pl_result == "draw":
                 e["draws"] += 1
+            btype = _combined_battle_type(record)
+            if btype:
+                tc = e["byType"].setdefault(btype, _blank_type_counters())
+                tc["met"] += 1
+                tc["ally" if is_ally else "enemy"] += 1
+                if pl_result in ("win", "lose", "draw"):
+                    tc[{"win": "wins", "lose": "losses", "draw": "draws"}[pl_result]] += 1
 
 
 def read_players_seen(acc=None):
