@@ -478,7 +478,7 @@ class LifecycleTests(unittest.TestCase):
         msg_events.channels.onCommandReceived(Cmd(9, 556, pos=(120.04, -33.96), cell=17))
         self.assertEqual(ex["cmds"], [[40.0, "ATTACK", 555, 2, None, None, None],
                                       [40.0, "SPG_AIM_AREA", 556, 0, 120.0, -34.0, 17]])
-        for _i in range(400):
+        for _i in range(ce._CMDS_MAX + 100):
             msg_events.channels.onCommandReceived(Cmd(7, 1))
         self.assertEqual(len(ex["cmds"]), ce._CMDS_MAX)
         # stop unsubscribes

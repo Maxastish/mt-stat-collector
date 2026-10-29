@@ -42,14 +42,14 @@ from statcollector import logs
 
 _HP_STEP = 5.0
 _PERF_WINDOW = 5.0
-_DMG_MAX = 400
-_HP_POINTS_MAX = 1500
-_HP_PER_VEHICLE_MAX = 120
-_SHOTS_MAX = 250
-_EQUIP_USE_MAX = 80
-_PERF_MAX = 240
-_FPS1_MAX = 900            # seconds of per-second FPS / ping kept (15 minutes)
-_LAG_MAX = 40
+_DMG_MAX = 1200
+_HP_POINTS_MAX = 3500
+_HP_PER_VEHICLE_MAX = 400
+_SHOTS_MAX = 700
+_EQUIP_USE_MAX = 160
+_PERF_MAX = 500
+_FPS1_MAX = 2400           # seconds of per-second FPS / ping kept (40 minutes: a Линия фронта battle is 20-26)
+_LAG_MAX = 80
 _ATTACH_RETRIES = 6
 
 _KIND_BY_BET_NAME = (
@@ -67,7 +67,7 @@ _HIT_CODES = (
 )
 
 _FEATURES = ("dmg", "hp", "shells", "equip", "perf", "cmds")
-_CMDS_MAX = 300
+_CMDS_MAX = 900
 
 # ---- module state (reset by stop(); guarded so that a double start() does not stack subscriptions) ----
 _cap = None

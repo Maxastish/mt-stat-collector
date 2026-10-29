@@ -86,6 +86,22 @@ def forget(arena_unique_id):
 
 _CHECKPOINT_EVERY = 25.0
 _CHECKPOINT_MAX_AGE = 10 * 86400
+
+# The caps of the series were sized for a 15-minute random battle. A Линия фронта battle runs 20-26 minutes (30 v 30, several lives, a
+# new vehicle at each respawn): at the old 900 the route, the allies, the enemy spots, the FPS / HP ticks all stopped at 15:00. The
+# floors apply even when config.json still carries the old default; a normal battle ends long before them, so it costs nothing there.
+_ROUTE_FLOOR = 2400        # seconds of route / positions sampled (the tick stops at this many points)
+_SHOTS_FLOOR = 600
+
+
+def _cap_setting(key, old_default, floor):
+    """The cap from config.json; a value equal to the old default (what the installer wrote into every config.json) means "not
+    chosen by hand" and gets the higher floor, any other value is the user's own and is kept."""
+    try:
+        v = int(config.get(key, old_default) or old_default)
+    except (TypeError, ValueError):
+        v = old_default
+    return floor if v == old_default else v
 _cp_last = 0.0
 
 
@@ -574,7 +590,7 @@ def _sample(gen):
         if cap is None:
             return
         dt = float(config.get("route_sample_seconds", 1.0) or 1.0)
-        maxp = int(config.get("route_max_points", 900) or 900)
+        maxp = _cap_setting("route_max_points", 900, _ROUTE_FLOOR)
 
         my_vid = cap.get("playerVehicleID")
         pos = _own_pos(player, my_vid)
@@ -625,7 +641,7 @@ def _refresh_last_positions(cap):
     # results.py my_team fix), so ally/enemy classification can't suffer the
     # same mismatch.
     t = round(time.time() - _battle_start_mono, 1)
-    maxp = int(config.get("route_max_points", 900) or 900)
+    maxp = _cap_setting("route_max_points", 900, _ROUTE_FLOOR)
     for vid_str, acc in i2a.items():
         try:
             vid = int(vid_str)
@@ -734,7 +750,7 @@ def _on_show_shooter_tracer(shooter, gunIndex):
         pos = getattr(shooter, "position", None)
         if pos is None:
             return
-        maxp = int(config.get("shots_max_points", 200) or 200)
+        maxp = _cap_setting("shots_max_points", 200, _SHOTS_FLOOR)
         if not want(cap, "shots") or len(cap["shots"]) >= maxp:
             return
         t = round(time.time() - _battle_start_mono, 1)

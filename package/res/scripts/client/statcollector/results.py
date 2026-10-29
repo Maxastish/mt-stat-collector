@@ -24,6 +24,7 @@ _BONUS_TYPE_RU = {
     20: u"Вылазка",  # gameplay=assault2, 7v7 - the RU client calls this "Вылазка", not "Натиск" (confirmed in game)
     22: u"Ранговый бой",
     23: u"Ранговый бой",
+    27: u"Линия фронта",  # gameplay=epic, confirmed in game (2026-10-27): "Бой #27" in the real data
     30: u"Линия фронта",
     41: u"Натиск",
     # gameplay=comp7 - user calls it "Натиск" too (2026-09), so both share

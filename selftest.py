@@ -1289,10 +1289,10 @@ def main():
     # storage-size guard: a shot happens far more often than a kill (hundreds
     # per battle across all players, dozens even for just one vehicle) - the
     # cap must actually stop growth, not just slow it.
-    bc._captures[shot_uid]["shots"] = [[0.0, 0.0, 0.0]] * 200
+    bc._captures[shot_uid]["shots"] = [[0.0, 0.0, 0.0]] * bc._cap_setting("shots_max_points", 200, bc._SHOTS_FLOOR)
     bc._on_show_shooter_tracer(_FakeShooter(100, (5.0, 0.0, 5.0)), 0)
     check("battle_capture: own-shot capture stops at the configured max (shots_max_points)",
-          len(bc._captures[shot_uid]["shots"]) == 200, len(bc._captures[shot_uid]["shots"]))
+          len(bc._captures[shot_uid]["shots"]) == bc._cap_setting("shots_max_points", 200, bc._SHOTS_FLOOR), len(bc._captures[shot_uid]["shots"]))
 
     del bc._captures[shot_uid]
     bc._current_uid = None
