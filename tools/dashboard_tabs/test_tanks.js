@@ -1,6 +1,7 @@
 // node test for tanks.js: stubs the page globals, loads the real index.json + moe_snapshots.json
 var fs=require("fs"),path=require("path"),assert=require("assert");
 var DIR="D:/games/Tanki/mods/configs/statcollector/data";
+if(!require("fs").existsSync(DIR+"/index.json")){console.log("skipped: this test reads a real data folder, which is not here");process.exit(0);}
 var idx=JSON.parse(fs.readFileSync(path.join(DIR,"index.json"),"utf8")).filter(function(e){return e.acc==="12002063";});
 var moe=JSON.parse(fs.readFileSync(path.join(DIR,"moe_snapshots.json"),"utf8")).filter(function(s){return String(s.acc)==="12002063";});
 global.window=global;

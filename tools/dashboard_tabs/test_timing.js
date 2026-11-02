@@ -1,6 +1,7 @@
 // node tools/dashboard_tabs/test_timing.js [dataDir]  - runs the "Время боя" tab on the real battle files.
 var fs=require("fs"),zlib=require("zlib"),path=require("path"),assert=require("assert");
 var D=process.argv[2]||"D:/games/Tanki/mods/configs/statcollector/data";
+if(!require("fs").existsSync(D+"/index.json")){console.log("skipped: this test reads a real data folder, which is not here");process.exit(0);}
 var registered=null;
 global.window={};
 global.registerTab=function(id,title,fn){registered={id:id,title:title,fn:fn};};

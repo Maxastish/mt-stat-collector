@@ -1,6 +1,7 @@
 // node tools/dashboard_tabs/test_form.js  - проверка вычислений вкладки «Форма» на реальных данных
 var fs=require("fs"),zlib=require("zlib"),path=require("path");
 var DATA="D:/games/Tanki/mods/configs/statcollector/data";
+if(!require("fs").existsSync(DATA+"/index.json")){console.log("skipped: this test reads a real data folder, which is not here");process.exit(0);}
 global.window={};
 var registered=null;
 global.registerTab=function(id,title,fn){registered={id:id,title:title,fn:fn};};

@@ -1,6 +1,7 @@
 // node tools/dashboard_tabs/test_spawn.js  - loads real data and runs the "Респ" tab computations + the whole render
 var fs=require("fs"),zlib=require("zlib"),path=require("path"),assert=require("assert");
 var BASE="D:/games/Tanki/mods/configs/statcollector/data";
+if(!require("fs").existsSync(BASE+"/index.json")){console.log("skipped: this test reads a real data folder, which is not here");process.exit(0);}
 global.window=global;
 var TAB=null;
 global.registerTab=function(id,title,fn){TAB={id:id,title:title,fn:fn};};

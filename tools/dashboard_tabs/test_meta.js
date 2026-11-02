@@ -1,6 +1,7 @@
 // node tools/dashboard_tabs/test_meta.js  - offline check of meta.js on real data
 var fs = require("fs"), zlib = require("zlib"), path = require("path"), vm = require("vm");
 var DATA = "D:/games/Tanki/mods/configs/statcollector/data";
+if(!require("fs").existsSync(DATA+"/index.json")){console.log("skipped: this test reads a real data folder, which is not here");process.exit(0);}
 var ACC = process.argv[2] || "12002063";
 
 var registered = null;

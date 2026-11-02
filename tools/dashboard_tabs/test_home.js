@@ -1,6 +1,7 @@
 // node test: the debrief rules and the goals on real data
 var fs=require("fs"),zlib=require("zlib"),path=require("path"),vm=require("vm");
 var D="D:/games/Tanki/mods/configs/statcollector/data/";
+if(!require("fs").existsSync(D+"index.json")){console.log("skipped: this test reads a real data folder, which is not here");process.exit(0);}
 var idx=JSON.parse(fs.readFileSync(D+"index.json","utf8")).filter(function(e){return String(e.acc)==="12002063";});
 var snaps=JSON.parse(fs.readFileSync(D+"moe_snapshots.json","utf8")).filter(function(s){return String(s.acc)==="12002063";});
 var tabs={};
