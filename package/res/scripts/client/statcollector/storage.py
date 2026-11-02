@@ -806,7 +806,7 @@ def _seen_needs_types(seen):
     if not isinstance(seen, dict):
         return False
     for e in seen.values():
-        if isinstance(e, dict) and "byType" not in e:
+        if isinstance(e, dict) and (e.get("tv") or 0) < 2:      # tv 2 = per-type counters under the current labels of the types
             return True
     return False
 
@@ -896,6 +896,25 @@ def _players_seen_file(acc=None):
 _OPPOSITE_RESULT = {"win": "lose", "lose": "win"}
 
 
+def _current_type_label(bt):
+    """The label of a battle type as the INDEX carries it (relabel_types): a record written by an older version still says "Бой #29" or
+    "Ваффентрагер. Резонанс", and the type tabs of the page (built from the index) know only the current name. Without this a player met in
+    such a battle never matched the tab of its type (found 2026-11-02, on the first live look at the per-type counters)."""
+    try:
+        from statcollector import results
+        pref = u"Бой #"
+        if isinstance(bt, type(u"")) and bt.startswith(pref):
+            try:
+                new = results._BONUS_TYPE_RU.get(int(bt[len(pref):]))
+            except ValueError:
+                new = None
+            if new:
+                return new
+        return results._LABEL_RENAMES.get(bt, bt)
+    except Exception:
+        return bt
+
+
 def _combined_battle_type(record):
     # Mirrors dashboard.html's combinedType()/modeSuffixText() exactly - the
     # "Тип боя" filter on Бои/Сводка treats "Случайный бой (Штурм)" and
@@ -907,7 +926,7 @@ def _combined_battle_type(record):
     # there silently also matched players only ever met in a plain standard
     # battle or an Encounter, since all three collapsed into one "Случайный
     # бой" bucket. Must stay byte-for-byte in sync with the JS version.
-    bt = record.get("battleType") or u""
+    bt = _current_type_label(record.get("battleType") or u"")
     m = record.get("map") or {}
     mode = m.get("mode")
     if mode in ("domination", "assault"):
@@ -923,7 +942,7 @@ def _blank_seen_entry(name):
             "tanks": {}, "maps": {}, "nations": {}, "classes": {}, "servers": {},
             "types": {}, "wins": 0, "losses": 0, "draws": 0,
             # the same counters per battle type (the key is the combined type of "types"): the Игроки tab follows the type tabs of the page
-            "byType": {}}
+            "byType": {}, "tv": 2}
 
 
 def _blank_type_counters():
@@ -1028,7 +1047,7 @@ def read_players_seen(acc=None):
 # A battle whose full record is already pruned cannot be subtracted: it only leaves the list (the totals keep it).
 # ---------------------------------------------------------------------------
 
-_NO_SUBTRACT = ("firstBattleTs", "lastBattleTs", "schemaVersion", "lastTs", "grid", "geometry", "bounds", "deathSpots", "killSpots", "medalIcons")
+_NO_SUBTRACT = ("firstBattleTs", "lastBattleTs", "schemaVersion", "lastTs", "tv", "grid", "geometry", "bounds", "deathSpots", "killSpots", "medalIcons")
 
 
 def _subtract(a, b):

@@ -79,9 +79,29 @@ class ByType(unittest.TestCase):
         self.assertEqual(seen["100"]["byType"]["A"]["met"], 1)
         self.assertEqual(seen["100"]["byType"].get("B", {}).get("met", 0), 0)
 
+    def test_old_labels_become_the_current_ones(self):
+        # a record written by an older version says "Бой #29" / "Ваффентрагер. Резонанс"; the index (and the type tabs) say the current name
+        seen = {}
+        storage._apply_players_seen(seen, battle("1", u"Бой #29", "win"), "1")
+        storage._apply_players_seen(seen, battle("2", u"Ваффентрагер. Резонанс", "win"), "1")
+        keys = sorted(seen["100"]["byType"].keys())
+        self.assertEqual(keys, [u"Ваффентрагер", u"Стальной охотник"])
+        self.assertEqual(sorted(seen["100"]["types"].keys()), keys)
+
+    def test_marker_survives_a_deleted_battle(self):
+        seen = {}
+        b1 = battle("1", u"A", "win")
+        storage._apply_players_seen(seen, b1, "1")
+        delta = {}
+        storage._apply_players_seen(delta, b1, "1")
+        for aid, d in delta.items():
+            storage._subtract(seen[aid], d)
+        self.assertEqual(seen["100"]["tv"], 2)
+
     def test_old_file_needs_a_rebuild(self):
         self.assertTrue(storage._seen_needs_types({"100": {"met": 1, "types": {"A": 1}}}))
-        self.assertFalse(storage._seen_needs_types({"100": {"met": 1, "byType": {}}}))
+        self.assertTrue(storage._seen_needs_types({"100": {"met": 1, "byType": {}}}))        # per-type counters under the raw labels (tv missing)
+        self.assertFalse(storage._seen_needs_types({"100": {"met": 1, "byType": {}, "tv": 2}}))
         self.assertFalse(storage._seen_needs_types({}))
         seen = {}
         storage._apply_players_seen(seen, battle("1", u"A", "win"), "1")
