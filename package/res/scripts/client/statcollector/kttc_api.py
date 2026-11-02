@@ -16,10 +16,9 @@ Deliberate scope (decided 2026-10-01):
 - only the "last 1000 battles" rolling window is used, not any of the
   other window sizes KTTC also returns, and not a lifetime total - simpler,
   one shape everywhere;
-- battle count isn't surfaced at all, since a fixed ~1000-battle window
-  isn't a meaningful "how experienced is this player" number the way a
-  real lifetime total would be - it's read only as an internal
-  BT != 0 validity guard (same guard TheRecentStatOfYou's own code uses).
+- the battle count is not shown as a headline number (a fixed ~1000-battle window isn't a "how experienced is this player" number
+  the way a real lifetime total would be); it is kept as `battles` only to leave the players with fewer than 50 battles out of the
+  average WN8 of a Вылазка side (2026-11-03), and as the BT != 0 validity guard (same guard TheRecentStatOfYou's own code uses).
 
 The "WG" field in the response reads like it might be WG/Lesta's own
 Personal Rating (same name as the stat this project already shows
@@ -208,7 +207,9 @@ def _extract(doc):
             "wn8": bucket.get("WN8"),
             "winRate": bucket.get("PW"),
             "avgDamage": bucket.get("DMG"),
-            "battles": None,  # deliberately not shown - see module docstring
+            # the number of battles of the window (<= 1000): used only to leave out the players with fewer than 50 battles from the
+            # average WN8 of a team in the Вылазка list (their WN8 says little); still not shown as a headline number
+            "battles": bucket.get("BT"),
             "globalRating": None,  # "WG" field not yet confirmed - see module docstring
             "source": "kttc",
         }
@@ -298,8 +299,10 @@ def _user_agent():
            "(KHTML, like Gecko) Chrome/{0}.0.0.0 Safari/537.36").format(ver)
 
 
-def _http_get(url, timeout=10):
+def _http_get(url, timeout=10, extra_headers=None):
     headers = {"User-Agent": _user_agent()}
+    if extra_headers:
+        headers.update(extra_headers)
     try:
         import urllib2
         import ssl

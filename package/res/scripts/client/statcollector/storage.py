@@ -166,6 +166,12 @@ def save_battle(record):
     if collect.enabled("heatmaps"):
         _update_heatmap(record, acc)
     accounts.note_battle(acc, record.get("accName"), partial=bool(record.get("partial")))
+    try:
+        if (record.get("map") or {}).get("mode") == _SKIRMISH_MODE:
+            from statcollector import clan_elo
+            clan_elo.enqueue(clan_elo.tags_of_record(record))     # Elo of both clans of a Вылазка battle (asked once a day at most)
+    except Exception:
+        logs.exception("storage: clan_elo.enqueue")
     _prune_full_battles()
     logs.note("storage: saved battle {0} ({1}){2}", bid, record.get("map", {}).get("name"),
               "" if indexed else " - NOT in index.json yet (re-indexed at the next start)")
@@ -208,8 +214,83 @@ def _spawn_uv(record):
         return None
 
 
+_SKIRMISH_MODE = "assault2"      # the gameplay of "Вылазка" (results._GAMEPLAY_RU)
+
+
+def _skirmish_fields(record):
+    """The sides of a Вылазка battle for the list: {"sk": {"c": [my clan tag, the other tag], "m": [account ids of my side], "e": [... of
+    the other side]}} - the page adds up the Elo of the clans, the WN8 and the damage of the players from these. {} for other modes."""
+    try:
+        if (record.get("map") or {}).get("mode") != _SKIRMISH_MODE:
+            return {}
+        my = str(record.get("myTeam"))
+        tags = {}
+        ids = {}
+        for tk, team in (record.get("teams") or {}).items():
+            side = "m" if str(tk) == my else "e"
+            cnt = {}
+            lst = []
+            for pl in team.get("players") or []:
+                if pl.get("accountId"):
+                    lst.append(str(pl.get("accountId")))
+                if pl.get("clan"):
+                    cnt[pl["clan"]] = cnt.get(pl["clan"], 0) + 1
+            ids[side] = lst
+            tags[side] = sorted(cnt.items(), key=lambda kv: (-kv[1], kv[0]))[0][0] if cnt else None
+        return {"sk": {"c": [tags.get("m"), tags.get("e")], "m": ids.get("m", []), "e": ids.get("e", [])}}
+    except Exception:
+        logs.exception("storage: _skirmish_fields")
+        return {}
+
+
+def skirmish_clan_tags():
+    """Every clan tag that stands in the Вылазка entries of the index (for the Elo worker at the start)."""
+    out = set()
+    for e in read_index():
+        c = (e.get("sk") or {}).get("c")
+        if isinstance(c, list):
+            out.update(t for t in c if t)
+    return sorted(out)
+
+
+def backfill_skirmish():
+    """The Вылазка entries that predate ``sk`` get it from their battle files. An entry whose file is gone or has no teams gets
+    ``sk: None`` so it is not read again. Only that key is touched; the index is rewritten only when something was filled."""
+    try:
+        idx = read_index()
+        todo = [e for e in idx if e.get("mode") == _SKIRMISH_MODE and "sk" not in e]
+        if not todo:
+            return 0
+        base = paths.sub("battles")
+        got = 0
+        for e in todo:
+            record = None
+            fp = battle_file(e.get("file") or e.get("id"), base)
+            if fp:
+                record = _read_battle_file(fp)
+            f = _skirmish_fields(record or {})
+            e["sk"] = f.get("sk")
+            if e["sk"]:
+                got += 1
+        ok, fresh = _read_json_retry(paths.index_file())
+        if not ok or not isinstance(fresh, list):
+            return 0
+        by_id = dict((str(e.get("id")), e) for e in todo)
+        for e in fresh:
+            t = by_id.get(str(e.get("id")))
+            if t is not None and "sk" not in e:
+                e["sk"] = t["sk"]
+        if _write_json(paths.index_file(), fresh):
+            logs.note("storage: Vylazka sides backfilled for {0} of {1} battles", got, len(todo))
+            return got
+    except Exception:
+        logs.exception("storage: backfill_skirmish failed")
+    return 0
+
+
 def _index_entry(record, rel):
     e = _index_entry_base(record, rel)
+    e.update(_skirmish_fields(record))
     if record.get("partial"):
         e["partial"] = True  # saved from the service-channel summary only (the player left before the end)
         if record.get("partialLive"):
@@ -405,6 +486,7 @@ def reindex_missing():
         backfill_points()   # older Натиск entries get their rating points (does not count as "added")
         backfill_died_at()  # older entries get the time of the owner's death
         backfill_mission_fields()   # ... and the numbers the personal missions count (spotted, hits, place by experience ...)
+        backfill_skirmish()         # ... and the two sides of the Вылазка battles (clan tags, account ids)
         relabel_types()     # "Бой #100" -> the name learned later (results._BONUS_TYPE_RU)
         added = 0
         for rel, bid in found:
@@ -806,7 +888,7 @@ def _seen_needs_types(seen):
     if not isinstance(seen, dict):
         return False
     for e in seen.values():
-        if isinstance(e, dict) and (e.get("tv") or 0) < 2:      # tv 2 = per-type counters under the current labels of the types
+        if isinstance(e, dict) and (e.get("tv") or 0) < 3:      # tv 2 = per-type counters under the current labels of the types; tv 3 = + the damage in Вылазка (sk)
             return True
     return False
 
@@ -942,7 +1024,7 @@ def _blank_seen_entry(name):
             "tanks": {}, "maps": {}, "nations": {}, "classes": {}, "servers": {},
             "types": {}, "wins": 0, "losses": 0, "draws": 0,
             # the same counters per battle type (the key is the combined type of "types"): the Игроки tab follows the type tabs of the page
-            "byType": {}, "tv": 2}
+            "byType": {}, "tv": 3}
 
 
 def _blank_type_counters():
@@ -1027,6 +1109,11 @@ def _apply_players_seen(seen, record, acc):
                 e["losses"] += 1
             elif pl_result == "draw":
                 e["draws"] += 1
+            if m.get("mode") == _SKIRMISH_MODE and pl.get("tier") == 10 and pl.get("class") not in ("lightTank", "SPG")                     and pl.get("damage") is not None:
+                # the damage of the player in Вылазка on tier X tanks without LT and SPG: the sum and the number of battles
+                sk = e.setdefault("sk", {"d": 0, "n": 0})
+                sk["d"] += pl.get("damage") or 0
+                sk["n"] += 1
             btype = _combined_battle_type(record)
             if btype:
                 tc = e["byType"].setdefault(btype, _blank_type_counters())

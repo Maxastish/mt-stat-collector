@@ -1251,7 +1251,7 @@ function lazyApply(id,payload){
     (HEAT_BY_ACC[hacc]||(HEAT_BY_ACC[hacc]={}))[rest.slice(bar+1)]=payload;
   }else if(id.indexOf("players:")===0){
     var pacc=id.slice(8);
-    PLAYERS_BY_ACC[pacc]={seen:(payload&&payload.seen)||{},cache:(payload&&payload.cache)||{}};
+    PLAYERS_BY_ACC[pacc]={seen:(payload&&payload.seen)||{},cache:(payload&&payload.cache)||{},clans:(payload&&payload.clans)||{}};
     if(pacc===ACC)PLAYERS=PLAYERS_BY_ACC[pacc];   // arrived after a switch to another account: kept for later, not shown now
   }
 }
@@ -6671,6 +6671,7 @@ function btSort(){
 }
 function battlesFilteredSorted(){
   var list=applyFilters(IDX.slice());
+  skPrepare(list);
   var s=btSort();
   list.sort(function(a,b){var x=btSortVal(a,s.k),y=btSortVal(b,s.k);if(x==null)x=-Infinity;if(y==null)y=-Infinity;return x>y?s.dir:x<y?-s.dir:0;});
   return list;
@@ -6691,6 +6692,20 @@ function battlesShownSlice(list){
   }
   return BATTLES_LIMIT?list.slice(0,BATTLES_LIMIT):list;
 }
+// the Вылазка part of the summary line: the Elo of the clans, the WN8 and the damage of the sides (mine / the other), the mean over the list
+function skSummaryHtml(list){
+  try{
+    if(!window.SC_SK||!SC_SK.allSk(list))return "";
+    var s=SC_SK.summary(list,PLAYERS,{idx:IDX,acc:ACC});
+    if(!s.n.elo&&!s.n.wn8&&!s.n.dmg)return "";
+    function one(label,k,tip){
+      return '<span class="sb-sep">·</span><span title="'+esc(tip)+'">'+label+' <b>'+SC_SK.pairText(s[k][0],s[k][1])+'</b></span>';
+    }
+    return one("Эло кланов","elo","Эло клана в Укрепрайоне (дивизион X): мой / соперника, среднее по боям списка; боёв с известным Эло: "+s.n.elo)+
+      one("WN8 составов","wn8","Средний WN8 игроков состава: мой / соперника; игроки с числом боёв меньше 50 не считаются; среднее по боям списка")+
+      one("Ср. урон","dmg","Средний урон состава в Вылазках на танках X уровня без ЛТ и арты (среднее средних урона игроков по записанным боям): мой / соперника; среднее по боям списка");
+  }catch(e){return "";}
+}
 // the selection strip: what the filters select - the count, the share of wins and the three most played tanks of the selection
 function selBarInner(list){
   var n=list.length,wins=0,by={},i,b,k;
@@ -6702,6 +6717,7 @@ function selBarInner(list){
   var top=Object.keys(by).map(function(x){return by[x];}).sort(function(a,b2){return b2.n-a.n||b2.w-a.w;}).slice(0,3);
   var h='В выборке: <b>'+n+'</b> '+ruBattlesWord(n);
   if(n)h+='<span class="sb-sep">·</span>побед <b>'+Math.round(wins*100/n)+'%</b>';
+  h+=skSummaryHtml(list);
   if(top.length){
     h+='<span class="sb-sep">·</span>Топ-3 танка: '+top.map(function(t){
       return '<b>'+esc(t.name)+'</b> '+t.n+' '+ruBattlesWord(t.n)+' ('+Math.round(t.w*100/t.n)+'%)';
@@ -6897,8 +6913,30 @@ var BT_COLS=[
   {id:"pts",k:"pts",title:"Очки Н.",name:"Натиск: очки за бой",w:54,cell:function(e){return isComp7Battle(e)?ptsCell(e.pts):'';}},
   {id:"credits",k:"credits",title:"Серебро",icon:"credits",w:70,cell:function(e){return num(e.credits);}},
   {id:"mastery",k:"mastery",title:"Знак",name:"Знак мастерства",w:40,cell:function(e){return isRandomBattle(e)?masteryBadge(e.mastery,true):'';}},
-  {id:"moe",k:"moe",title:"Отметка",name:"Отметка на орудии",w:120,cell:function(e){return isRandomBattle(e)?btMarkCell(e):'';}}
+  {id:"moe",k:"moe",title:"Отметка",name:"Отметка на орудии",w:120,cell:function(e){return isRandomBattle(e)?btMarkCell(e):'';}},
+  // the Вылазка columns (tools/dashboard_tabs/skirmish.js): mine / the other side; drawn only while the whole list is Вылазка
+  {id:"skelo",k:"skElo",title:"Эло кл.",name:"Вылазка: Эло клана - моего / соперника (Укрепрайон, дивизион X)",w:84,cell:function(e){return skCell(e,"elo");}},
+  {id:"skwn8",k:"skWn8",title:"WN8 сост.",name:"Вылазка: средний WN8 состава - моего / соперника (игроки с числом боёв меньше 50 не считаются)",w:96,cell:function(e){return skCell(e,"wn8");}},
+  {id:"skdmg",k:"skDmg",title:"Ср. урон",name:"Вылазка: средний урон состава в Вылазках на танках X уровня без ЛТ и арты - моего / соперника",w:96,cell:function(e){return skCell(e,"dmg");}}
 ];
+function skCell(e,kind){
+  var s=e.skSides;
+  if(!s||!window.SC_SK)return '';
+  if(kind==="elo")return SC_SK.pairHtml(s.elo[0],s.elo[1]);
+  return SC_SK.pairHtml(s[kind][0]?s[kind][0].v:null,s[kind][1]?s[kind][1].v:null);
+}
+// the data of the Вылазка columns / the summary line: needs the players file (lazy); a list of Вылазка battles asks for it once and is drawn again
+var SK_LOADING=false;
+function skPrepare(list){
+  try{
+    if(!window.SC_SK||!SC_SK.allSk(list))return;
+    if(typeof playersPending==="function"&&playersPending()&&!SK_LOADING){
+      SK_LOADING=true;
+      playersPromise().then(function(){SK_LOADING=false;if(TAB==="battles"||TAB==="maps")render();},function(){SK_LOADING=false;});
+    }
+    SC_SK.annotate(list,PLAYERS,{idx:IDX,acc:ACC});
+  }catch(e){}
+}
 // the gear (shared helper above): every column is configurable (the date too)
 ccRegister("battles",BT_COLS.map(function(c){return {id:c.id,title:c.title,name:c.name,def:c.id!=="pts"||BT_HAS_PTS};}),btColsChanged);
 // the columns the table draws NOW, in the user's order (saved order / hidden state on top of the BT_COLS defaults); while the
@@ -6910,9 +6948,11 @@ function btVisibleCols(rows){
   rows=rows||(typeof BT_SHOWN!=="undefined"?BT_SHOWN:null);
   if(!v.edit&&rows){
     var hasR=rows.some(isRandomBattle),hasC=rows.some(isComp7Battle);
+    var hasSk=!!(window.SC_SK&&SC_SK.allSk(rows));
     ids=ids.filter(function(id){
       if((id==="mastery"||id==="moe")&&!hasR)return false;
       if(id==="pts"&&!hasC)return false;
+      if(id.indexOf("sk")===0&&!hasSk)return false;
       return true;
     });
   }
@@ -11368,6 +11408,7 @@ function openPlayer(aid,fromHistory){
     {id:"players_seen",group:"between",title:"Кого встречал",kb:0,desc:"Справочник игроков: с кем в одной команде, против кого, сколько раз, на каких танках."},
     {id:"heatmaps",group:"between",title:"Тепловые карты",kb:0,deps:["route","kills"],desc:"Сводные карты по картам из маршрутов, смертей и убийств: пока включены, маршрут и лента убийств тоже записываются."},
     {id:"kttc_stats",group:"between",title:"Статистика других игроков (kttc.ru)",kb:0,desc:"Запрос на сторонний сайт, примерно раз в 10 секунд; даёт % побед и WN8 игроков."},
+    {id:"clan_elo",group:"between",title:"Эло кланов в Вылазке (портал Лесты)",kb:0,desc:"Запрос на публичный портал кланов Лесты, по одному клану раз в 3 секунды, каждый клан не чаще раза в сутки; даёт Эло клана в Укрепрайоне (дивизион X) для списка боёв Вылазки."},
     {id:"snapshots",group:"between",title:"Ежедневный снимок статистики аккаунта",kb:0,desc:"Нужен для «Аккаунт целиком» и разницы за 30 дней."},
     {id:"moe",group:"between",title:"Отметки на орудии по танкам",kb:0,desc:"Процент отметки каждого танка из ангара."},
     {id:"missions",group:"between",title:"Личные боевые задачи",kb:0,desc:"Состояние ЛБЗ аккаунта для вкладки «ЛБЗ»."}
@@ -11379,7 +11420,7 @@ function openPlayer(aid,fromHistory){
   var CARDS=[
     {id:"tab:home",kind:"tab",tab:"home",title:"Главная",needs:["snapshots"]},
     {id:"tab:summary",kind:"tab",tab:"summary",title:"Сводка",needs:["snapshots"]},
-    {id:"tab:battles",kind:"tab",tab:"battles",title:"Бои (список)",needs:[]},
+    {id:"tab:battles",kind:"tab",tab:"battles",title:"Бои (список)",needs:["clan_elo"]},
     {id:"tab:maps",kind:"tab",tab:"maps",title:"Карты (тепловая карта)",needs:["heatmaps","route","kills","ally_routes","enemy_spots","dmg_events"]},
     {id:"tab:tanks",kind:"tab",tab:"tanks",title:"Танки",needs:["moe"]},
     {id:"tab:players",kind:"tab",tab:"players",title:"Игроки",needs:["players_seen","kttc_stats"]},
@@ -11718,7 +11759,7 @@ function openPlayer(aid,fromHistory){
       {id:"perf",title:"Производительность",rows:[["item","perf_5s"],["item","perf_1s"],["possible","ping_per_server"],["possible","crashes"]]}
     ]},
     {id:"players",title:"Игроки",subs:[
-      {id:"seen",title:"Справочник игроков",rows:[["item","players_seen"],["item","kttc_stats"]]}
+      {id:"seen",title:"Справочник игроков",rows:[["item","players_seen"],["item","kttc_stats"],["item","clan_elo"]]}
     ]},
     {id:"garage",title:"Ангар и прогресс",subs:[
       {id:"account",title:"Аккаунт",rows:[["item","snapshots"],["core","playtime","Время в игре и в бою","По дням.",""]]},
@@ -14210,6 +14251,111 @@ function openPlayer(aid,fromHistory){
 
   if(typeof window!=="undefined")window.__tab_perf_calc={byFov:byFov,extract:extract,aggregate:aggregate,buildHtml:buildHtml,eventsOf:eventsOf,seriesOf:seriesOf};
   if(typeof registerTab==="function")registerTab("perf","Производительность",render,{});
+})();
+/* ---- skirmish.js ---- */
+// The Бои list under the filter «Вылазка» (gameplay assault2, 7 v 7, tier X): per battle and in the summary line
+//   - the Elo of the two clans (Stronghold, division X; lesta.ru clan portal, mod/clan_elo.py) - the clan tag of each side is in the index
+//     entry (e.sk.c), the Elo in PLAYERS.clans[tag].esh10;
+//   - the average WN8 of the players of each side (the number of battles of a player is KTTC's: a player known to have fewer than
+//     MIN_BATTLES battles is left out, a player whose number is not known yet stays in);
+//   - the average damage of each side: for every player the damage in Вылазки on tier X tanks WITHOUT light tanks and SPGs divided by
+//     the number of those battles, then the mean of these averages over the side. The numbers come from the battles this mod recorded
+//     (players_seen.sk for the others, the index for the owner) - the player's own history in Вылазки, not an official statistic.
+// Pure functions, the page gives them the data (ES5, one IIFE, exposed as window.SC_SK).
+(function(){
+  var MIN_BATTLES=50;
+  var MODE="assault2";
+  function isSk(e){return !!e&&e.mode===MODE;}
+  // every battle of a non-empty list is a Вылазка battle
+  function allSk(list){
+    if(!list||!list.length)return false;
+    for(var i=0;i<list.length;i++)if(!isSk(list[i]))return false;
+    return true;
+  }
+  function isNum(v){return typeof v==="number"&&isFinite(v);}
+  function mean(a){
+    var n=0,s=0,i;
+    for(i=0;i<a.length;i++)if(isNum(a[i])){n++;s+=a[i];}
+    return n?{v:s/n,n:n}:null;
+  }
+  function countsAsDamage(e){return isSk(e)&&e.tier===10&&e["class"]!=="lightTank"&&e["class"]!=="SPG"&&isNum(e.dmg);}
+  // the owner's own damage in Вылазки (tier X, no light tanks / SPGs): from the index of all the owner's battles
+  var myMemo={key:null,val:null};
+  function myDamage(idx){
+    var key=(idx&&idx.length)+"|"+(idx&&idx.length?idx[0].id:"");
+    if(myMemo.key===key)return myMemo.val;
+    var s=0,n=0,i;
+    for(i=0;idx&&i<idx.length;i++){if(countsAsDamage(idx[i])){s+=idx[i].dmg;n++;}}
+    myMemo={key:key,val:n?s/n:null};
+    return myMemo.val;
+  }
+  function wn8Of(P,id){
+    var c=P&&P.cache&&P.cache[id];
+    if(!c||!isNum(c.wn8))return null;
+    if(isNum(c.battles)&&c.battles<MIN_BATTLES)return null;
+    return c.wn8;
+  }
+  function damageOf(P,id,me,mine){
+    if(String(id)===String(me))return mine;
+    var s=P&&P.seen&&P.seen[id],k=s&&s.sk;
+    return k&&k.n?k.d/k.n:null;
+  }
+  function eloOf(P,tag){
+    var c=tag&&P&&P.clans&&P.clans[tag];
+    return c&&isNum(c.esh10)?c.esh10:null;
+  }
+  // one battle -> {elo:[mine,theirs], wn8:[{v,n},{v,n}], dmg:[{v,n},{v,n}]} (a missing value is null); null when the entry has no sides
+  function sides(e,P,ctx){
+    var sk=e&&e.sk;
+    if(!sk||!sk.m||!sk.e)return null;
+    var mine=myDamage(ctx&&ctx.idx),me=ctx&&ctx.acc,out={elo:[null,null],wn8:[null,null],dmg:[null,null]};
+    var lists=[sk.m,sk.e],i;
+    for(i=0;i<2;i++){
+      out.elo[i]=eloOf(P,sk.c&&sk.c[i]);
+      out.wn8[i]=mean(lists[i].map(function(id){return wn8Of(P,id);}));
+      out.dmg[i]=mean(lists[i].map(function(id){return damageOf(P,id,me,mine);}));
+    }
+    return out;
+  }
+  // sets e.skElo / e.skWn8 / e.skDmg (my side: the value to sort by) and e.skSides on every Вылазка entry of the list
+  function annotate(list,P,ctx){
+    list.forEach(function(e){
+      var s=isSk(e)?sides(e,P,ctx):null;
+      e.skSides=s;
+      e.skElo=s&&s.elo[0]!=null?s.elo[0]:null;
+      e.skWn8=s&&s.wn8[0]?s.wn8[0].v:null;
+      e.skDmg=s&&s.dmg[0]?s.dmg[0].v:null;
+    });
+  }
+  // the summary of a list: the mean over the battles of each side's value -> {elo:[a,b], wn8:[a,b], dmg:[a,b], n:{elo,wn8,dmg}} (a value or null)
+  function summary(list,P,ctx){
+    var cols={elo:[[],[]],wn8:[[],[]],dmg:[[],[]]};
+    list.forEach(function(e){
+      var s=e.skSides!==undefined?e.skSides:(isSk(e)?sides(e,P,ctx):null);
+      if(!s)return;
+      [0,1].forEach(function(i){
+        cols.elo[i].push(s.elo[i]);
+        cols.wn8[i].push(s.wn8[i]?s.wn8[i].v:null);
+        cols.dmg[i].push(s.dmg[i]?s.dmg[i].v:null);
+      });
+    });
+    var out={elo:[null,null],wn8:[null,null],dmg:[null,null],n:{elo:0,wn8:0,dmg:0}};
+    ["elo","wn8","dmg"].forEach(function(k){
+      var a=mean(cols[k][0]),b=mean(cols[k][1]);
+      out[k]=[a?a.v:null,b?b.v:null];
+      out.n[k]=Math.max(a?a.n:0,b?b.n:0);
+    });
+    return out;
+  }
+  function fmt(v){return isNum(v)?String(Math.round(v)):"—";}
+  // "mine / theirs" for a cell
+  function pairHtml(a,b){
+    if(!isNum(a)&&!isNum(b))return '<span class="muted">—</span>';
+    return '<b>'+fmt(a)+'</b><span class="muted"> / '+fmt(b)+'</span>';
+  }
+  function pairText(a,b){return fmt(a)+" / "+fmt(b);}
+  window.SC_SK={MIN_BATTLES:MIN_BATTLES,isSk:isSk,allSk:allSk,sides:sides,annotate:annotate,summary:summary,myDamage:myDamage,pairHtml:pairHtml,pairText:pairText,fmt:fmt,
+    countsAsDamage:countsAsDamage};
 })();
 /* ---- spawn.js ---- */
 /* DB4 «Респ» (docs/research/spawn.md): часы старта, инерция фланга, полоса смерти от респа до базы, строй по классам и честная

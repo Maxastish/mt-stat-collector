@@ -37,6 +37,7 @@ ITEMS = {
     "players_seen": None,
     "heatmaps": None,
     "kttc_stats": "kttc_enabled",
+    "clan_elo": "clan_elo_enabled",
     "snapshots": "snapshot_daily",
     "moe": None,
     "missions": "missions_export",

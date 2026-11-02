@@ -1936,8 +1936,8 @@ def main():
           heat_args[0] == geo and heat_args[1] == lz["heat"]["100"][geo]["sig"] and heat_args[3].get("geometry") == geo
           and len(heat_args[3]["route"]) == 64 * 64 and heat_args[4] == "100", heat_args[:2])
     pl_args = read_lazy_js(os.path.join(ldir, "players-100.js"))
-    check("lazy: players file = (signature, generated-at, {seen, cache}, account)",
-          pl_args[0] == lz["players"]["100"]["sig"] and set(pl_args[2]) == set(["seen", "cache"])
+    check("lazy: players file = (signature, generated-at, {seen, cache, clans}, account)",
+          pl_args[0] == lz["players"]["100"]["sig"] and set(pl_args[2]) == set(["seen", "cache", "clans"])
           and len(pl_args[2]["seen"]) == len(storage.read_players_seen("100")) > 0 and pl_args[3] == "100",
           [type(a).__name__ for a in pl_args])
 
@@ -1973,11 +1973,11 @@ def main():
     extracted = kttc_api._extract(doc)
     check("kttc_api: _extract reads WN8/winRate/avgDamage from the 1000-battle window",
           extracted == {"wn8": 3200.44, "winRate": 59.21, "avgDamage": 2170.77,
-                        "battles": None, "globalRating": None, "source": "kttc"},
+                        "battles": 1037, "globalRating": None, "source": "kttc"},
           extracted)
-    check("kttc_api: _extract deliberately does not surface battle count "
-          "(not meaningful at a fixed window size - user's own call, 2026-10-01)",
-          extracted["battles"] is None)
+    check("kttc_api: _extract keeps the number of battles of the window (BT) - only to leave out the players with fewer than 50 battles "
+          "from the average WN8 of a Вылазка side (it is not shown as a number)",
+          extracted["battles"] == 1037)
     check("kttc_api: _extract deliberately does not surface globalRating from "
           "the 'WG' field - looks like it matches WG Personal Rating by name, "
           "but that's unconfirmed against a real known-correct value",

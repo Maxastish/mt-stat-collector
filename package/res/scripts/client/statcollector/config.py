@@ -27,6 +27,9 @@ DEFAULTS = {
     # (gameface_widget.open_notice; needs update_check and enable_gameface_widget)
     "update_notice": True,
     "kttc_cache_ttl_hours": 6,
+    # Elo of the clans of a Вылазка battle (lesta.ru clan portal, see clan_elo.py): a clan is asked again after a day, one request per gap
+    "clan_elo_enabled": True,
+    "clan_elo_gap_seconds": 3,
     "kttc_min_gap_seconds": 10,
     "expected_values_url": "https://static.modxvm.com/wn8-data-exp/json/wn8exp.json",
     "expected_values_refresh_days": 7,

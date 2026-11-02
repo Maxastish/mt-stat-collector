@@ -218,9 +218,14 @@ def _make_plan():
     players = {}
     for acc in acc_ids:
         seen_ss = _stat_sig(storage._players_seen_file(acc)) or u""
+        try:
+            from statcollector import clan_elo
+            clans_ss = _stat_sig(clan_elo.cache_file()) or u""
+        except Exception:
+            clans_ss = u""
         players[acc] = {"f": "players-" + _SAFE_RE.sub("_", acc) + ".js", "stats_on": stats_on, "acc": acc,
                         "sig": _sig(["players", acc, seen_ss, dir_ss.split(":")[0], len(cnames), int(stats_on),
-                                     dir_fresh])}
+                                     dir_fresh, clans_ss])}
 
     return {"generatedAt": int(time.time()), "index": out_index, "days": days,
             "heat": heat, "players": players, "accounts": acc_list, "idx": idx}
@@ -551,6 +556,26 @@ def _build_player_cache(throttle):
     return out
 
 
+def _clans_for(seen, acc):
+    """The Elo cache of the clans (clan_elo.py) that stand in the Вылазка entries of this account's index: {tag: {id, esh10, rank, last,
+    history}} - the Бои list adds the Elo of the two clans of a battle."""
+    try:
+        from statcollector import clan_elo
+        tags = set()
+        want = accounts.norm(acc) or accounts.UNKNOWN
+        for e in storage.read_index():
+            if (accounts.norm(e.get("acc")) or accounts.UNKNOWN) != want:
+                continue
+            c = (e.get("sk") or {}).get("c")
+            if isinstance(c, list):
+                tags.update(t for t in c if t)
+        cache_ = clan_elo.read_cache()
+        return dict((t, cache_[t]) for t in tags if t in cache_)
+    except Exception:
+        logs.exception("report_export: clans for the players file")
+        return {}
+
+
 def _build_players(p, gen, throttle):
     """players-<acc>.js: that account's players_seen + the cached stats of exactly those players (and the
     account's own id) - the cache itself is shared by every account, but each file carries only what its page needs."""
@@ -559,8 +584,9 @@ def _build_players(p, gen, throttle):
     pcache = _build_player_cache(throttle) if p.get("stats_on") else {}
     pcache = dict((k, v) for k, v in pcache.items() if k in seen or k == acc)
     _pace(throttle)
-    text = u'window.__lazy&&window.__lazy.players({0},{1},{{"seen":{2},"cache":{3}}},{4});\n'.format(
-        _dumps(p["sig"]), gen, _dumps(seen), _dumps(pcache), _dumps(acc))
+    clans = _clans_for(seen, acc)
+    text = u'window.__lazy&&window.__lazy.players({0},{1},{{"seen":{2},"cache":{3},"clans":{4}}},{5});\n'.format(
+        _dumps(p["sig"]), gen, _dumps(seen), _dumps(pcache), _dumps(clans), _dumps(acc))
     _write_atomic(os.path.join(lazy_dir(), p["f"]), _js_safe(text).encode("utf-8"))
     return {"sig": p["sig"], "gen": gen, "f": p["f"]}
 

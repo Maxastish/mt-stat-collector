@@ -16,6 +16,7 @@ from statcollector import gameface_widget
 from statcollector import hotkey
 from statcollector import ingame_dashboard
 from statcollector import kttc_api
+from statcollector import clan_elo
 from statcollector import logs
 from statcollector import missing
 from statcollector import moe_snapshot
@@ -59,6 +60,11 @@ def start():
     expected.maybe_refresh_async()
 
     kttc_api.start()
+    try:
+        clan_elo.start()
+        clan_elo.enqueue(storage.skirmish_clan_tags())    # the clans of every Вылазка battle in the index (a day-old reading is not asked again)
+    except Exception:
+        logs.exception("main: clan_elo start")
     battle_capture.install()
     _subscribe_results()
     _subscribe_lobby()
@@ -112,6 +118,7 @@ def stop():
         moe_snapshot.remove()
         playtime.stop()
         kttc_api.stop()
+        clan_elo.stop()
         try:
             from gui.modsListApi import g_modsListApi
             g_modsListApi.removeModification(MOD_ID)
