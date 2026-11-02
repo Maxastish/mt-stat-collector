@@ -4185,11 +4185,12 @@ function dateRangeLabel(){return dateRangeLabelFor(F.from,F.to);}
 // edge cases (eg. Jan 31 minus one month) for a feature that's meant to be
 // a fast approximate shortcut, not a precise accounting period.
 var DATE_RANGE_PRESETS=[
-  {key:"day",label:"День"},{key:"week",label:"Неделя"},
+  {key:"day",label:"Сегодня"},{key:"yesterday",label:"Вчера"},{key:"week",label:"Неделя"},
   {key:"month",label:"Месяц"},{key:"year",label:"Год"}
 ];
 function dateRangePresetValue(key){
   var t=new Date();t.setHours(0,0,0,0);
+  if(key==="yesterday"){var y=toISODate(addDays(t,-1));return [y,y];}     // one calendar day, the one before today
   var days={day:0,week:6,month:29,year:364}[key]||0;
   return [toISODate(addDays(t,-days)),toISODate(t)];
 }
@@ -4230,7 +4231,7 @@ function dateRangeHint(){
 }
 function dateRangePopupHtml(){
   var hint=dateRangeHint();
-  return '<div class="dmg-suggest-label">Быстрый выбор</div><div class="dmg-suggest-grid quick-presets-4">'+
+  return '<div class="dmg-suggest-label">Быстрый выбор</div><div class="dmg-suggest-grid">'+
     DATE_RANGE_PRESETS.map(function(p){return '<button type="button" class="dmg-chip" data-preset="'+p.key+'">'+p.label+'</button>';}).join("")+
     '</div>'+
     (hint?'<div class="daterange-hint">'+esc(hint)+'</div>':'')+
