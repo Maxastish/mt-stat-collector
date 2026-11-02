@@ -219,7 +219,7 @@ _SKIRMISH_MODE = "assault2"      # the gameplay of "Вылазка" (results._GA
 
 def _skirmish_fields(record):
     """The sides of a Вылазка battle for the list: {"sk": {"c": [my clan tag, the other tag], "m": [account ids of my side], "e": [... of
-    the other side]}} - the page adds up the Elo of the clans, the WN8 and the damage of the players from these. {} for other modes."""
+    the other side]}} - the page takes the Elo of the clans and the WN8 of the players from these. {} for other modes."""
     try:
         if (record.get("map") or {}).get("mode") != _SKIRMISH_MODE:
             return {}
@@ -888,7 +888,7 @@ def _seen_needs_types(seen):
     if not isinstance(seen, dict):
         return False
     for e in seen.values():
-        if isinstance(e, dict) and (e.get("tv") or 0) < 3:      # tv 2 = per-type counters under the current labels of the types; tv 3 = + the damage in Вылазка (sk)
+        if isinstance(e, dict) and (e.get("tv") or 0) < 2:      # tv 2 = per-type counters under the current labels of the types
             return True
     return False
 
@@ -1024,7 +1024,7 @@ def _blank_seen_entry(name):
             "tanks": {}, "maps": {}, "nations": {}, "classes": {}, "servers": {},
             "types": {}, "wins": 0, "losses": 0, "draws": 0,
             # the same counters per battle type (the key is the combined type of "types"): the Игроки tab follows the type tabs of the page
-            "byType": {}, "tv": 3}
+            "byType": {}, "tv": 2}
 
 
 def _blank_type_counters():
@@ -1109,11 +1109,6 @@ def _apply_players_seen(seen, record, acc):
                 e["losses"] += 1
             elif pl_result == "draw":
                 e["draws"] += 1
-            if m.get("mode") == _SKIRMISH_MODE and pl.get("tier") == 10 and pl.get("class") not in ("lightTank", "SPG")                     and pl.get("damage") is not None:
-                # the damage of the player in Вылазка on tier X tanks without LT and SPG: the sum and the number of battles
-                sk = e.setdefault("sk", {"d": 0, "n": 0})
-                sk["d"] += pl.get("damage") or 0
-                sk["n"] += 1
             btype = _combined_battle_type(record)
             if btype:
                 tc = e["byType"].setdefault(btype, _blank_type_counters())

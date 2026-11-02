@@ -1,6 +1,5 @@
 # -*- coding: utf-8 -*-
-"""The Вылазка data of the Бои list: the two sides in the index entry (storage._skirmish_fields), the damage counters of players_seen (sk),
-the Elo of the clans (clan_elo.py: tag -> id -> Elo of division X, cache, queue). Python 2.7, no game and no network needed.
+"""The Вылазка data of the Бои list: the two sides in the index entry (storage._skirmish_fields), the Elo of the clans (clan_elo.py: tag -> id -> Elo of division X, cache, queue). Python 2.7, no game and no network needed.
 
 Run:  %LOCALAPPDATA%\\Python27\\python.exe tools\\test_skirmish_elo.py
 """
@@ -69,39 +68,6 @@ class Sides(unittest.TestCase):
         e = storage._index_entry(battle(), "2026-11/1.json.gz")
         self.assertEqual(e["sk"]["c"], ["AAA", "BBB"])
         self.assertNotIn("sk", storage._index_entry(battle(mode="ctf"), "2026-11/1.json.gz"))
-
-
-class Damage(unittest.TestCase):
-    def test_counters_of_players_seen(self):
-        seen = {}
-        storage._apply_players_seen(seen, battle(), "1")
-        # tier X, no light tanks, no SPGs: player 2 (2000) and player 5 (3000); not 3 (light), 4 (tier VIII), 6 (SPG)
-        self.assertEqual(seen["2"]["sk"], {"d": 2000, "n": 1})
-        self.assertEqual(seen["5"]["sk"], {"d": 3000, "n": 1})
-        for aid in ("3", "4", "6"):
-            self.assertNotIn("sk", seen[aid])
-        storage._apply_players_seen(seen, battle(), "1")
-        self.assertEqual(seen["2"]["sk"], {"d": 4000, "n": 2})
-
-    def test_other_modes_do_not_count(self):
-        seen = {}
-        storage._apply_players_seen(seen, battle(mode="ctf"), "1")
-        self.assertNotIn("sk", seen["2"])
-
-    def test_a_deleted_battle_takes_its_damage_out(self):
-        seen = {}
-        b = battle()
-        storage._apply_players_seen(seen, b, "1")
-        storage._apply_players_seen(seen, b, "1")
-        delta = {}
-        storage._apply_players_seen(delta, b, "1")
-        for aid, d in delta.items():
-            storage._subtract(seen[aid], d)
-        self.assertEqual(seen["2"]["sk"], {"d": 2000, "n": 1})
-
-    def test_an_older_file_is_rebuilt_once(self):
-        self.assertTrue(storage._seen_needs_types({"2": {"met": 1, "byType": {}, "tv": 2}}))
-        self.assertFalse(storage._seen_needs_types({"2": {"met": 1, "byType": {}, "tv": 3}}))
 
 
 class Elo(unittest.TestCase):

@@ -96,12 +96,12 @@ class ByType(unittest.TestCase):
         storage._apply_players_seen(delta, b1, "1")
         for aid, d in delta.items():
             storage._subtract(seen[aid], d)
-        self.assertEqual(seen["100"]["tv"], 3)
+        self.assertEqual(seen["100"]["tv"], 2)
 
     def test_old_file_needs_a_rebuild(self):
         self.assertTrue(storage._seen_needs_types({"100": {"met": 1, "types": {"A": 1}}}))
         self.assertTrue(storage._seen_needs_types({"100": {"met": 1, "byType": {}}}))        # per-type counters under the raw labels (tv missing)
-        self.assertFalse(storage._seen_needs_types({"100": {"met": 1, "byType": {}, "tv": 3}}))
+        self.assertFalse(storage._seen_needs_types({"100": {"met": 1, "byType": {}, "tv": 2}}))
         self.assertFalse(storage._seen_needs_types({}))
         seen = {}
         storage._apply_players_seen(seen, battle("1", u"A", "win"), "1")
