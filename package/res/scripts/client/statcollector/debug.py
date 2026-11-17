@@ -77,6 +77,23 @@ def dump_first_result(payload):
     _write(path, payload)
 
 
+_EPIC_KEEP = 5
+
+
+def dump_epic_results(arena_id, payload):
+    """Keep the raw results of the first few battles of the mode Линия фронта (gameplay epic) as data/debug/epic_results_<id>.json:
+    the ordinary dump is overwritten at every start of the game, and the all-tanks record of that mode is designed from these."""
+    try:
+        d = paths.debug_dir()
+        have = [f for f in os.listdir(d) if f.startswith("epic_results_")]
+        path = os.path.join(d, "epic_results_{0}.json".format(arena_id))
+        if len(have) >= _EPIC_KEEP or os.path.isfile(path):
+            return
+        _write(path, {"time": time.ctime(), "arena": arena_id, "payload": _safe(payload, 0)})
+    except Exception:
+        logs.exception("debug: epic dump")
+
+
 def dump_dict_once(tag, data):
     """Dump an entire dict once per tag, with every key's full value - for
     a payload shape dump_raw() doesn't know how to inspect selectively

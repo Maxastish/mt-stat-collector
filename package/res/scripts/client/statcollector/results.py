@@ -42,6 +42,8 @@ _BONUS_TYPE_RU = {
                       # back to the raw "Бой #53" label
     29: u"Стальной охотник",  # confirmed in game (2026-10-09): "Бой #29" in the real data
     100: u"Сценарии",         # confirmed in game (2026-10-09): "Бой #100" in the real data
+    42: u"Аркада",            # confirmed in game (2026-11-18): "Бой #42" in the real data (20.10 and 23.10)
+    61: u"Разлом",            # confirmed in game (2026-11-18): "Бой #61" in the real data (65 battles on Территория зла, event tanks)
 }
 
 # Labels written by earlier versions -> the current ones (storage.relabel_types applies this to the saved index entries)
@@ -272,6 +274,12 @@ def parse(payload, expected_values, capture=None, my_account_id=None):
     map_name = map_name or _map_name(geometry)
 
     me_id, me_veh, me_key = _find_personal(personal, my_account_id)
+    if gameplay == "epic":
+        try:
+            from statcollector import debug
+            debug.dump_epic_results(arena_unique_id, payload)     # raw answer of the game, for the design of the all-tanks record
+        except Exception:
+            logs.exception("results: epic dump")
 
     # ``vehicles`` is keyed by in-arena vehicleID, NOT accountDBID. Each entry is
     # a one-item list holding the full per-vehicle stats (incl. accountDBID).
@@ -348,6 +356,15 @@ def parse(payload, expected_values, capture=None, my_account_id=None):
         me_veh, me_id, my_vehicle_id, vehicles, players, id_to_account,
         result, expected_values, _capture_hint(capture, str(me_id)),
         me_key, capture, personal.get("avatar", {}))
+    try:
+        # every tank of the owner in this battle (Линия фронта: a new tank at every respawn) and the number of lives
+        mine = _my_vehicles(personal, vehicles, me_id, capture, expected_values, result)
+        if mine["vehicles"]:
+            personal_block["vehicles"] = mine["vehicles"]
+        if mine["lives"]:
+            personal_block["lives"] = mine["lives"]
+    except Exception:
+        logs.exception("results: _my_vehicles")
 
     owner = accounts.norm(me_id) or accounts.norm(my_account_id)
     record = {
@@ -844,6 +861,39 @@ def _personal_block(me_veh, me_id, my_vehicle_id, vehicles, players, id_to_accou
         "comp7": _comp7_block(avatar, me_veh),
     }
     return block, i_killed, killed_me_by
+
+
+def _my_vehicles(personal, vehicles, me_id, capture, expected_values, result):
+    """{"vehicles": [one dict per tank of the owner in the battle], "lives": number of in-arena vehicles of the owner}.
+
+    ``personal`` is keyed by the compact descriptor of the tank, so a battle in which the owner respawned on other tanks has several
+    entries; ``_find_personal`` keeps only one of them for the headline numbers. The list has every entry (name, class, tier and the
+    numbers of that tank); it is written only when there is more than one tank. ``lives`` counts the entries of ``vehicles`` (keyed by
+    the in-arena id) that belong to the owner: one per respawn."""
+    out = []
+    for key, v in (personal or {}).items():
+        if key in ("avatar", "totalAvatars") or not isinstance(v, dict):
+            continue
+        if not ("damageDealt" in v or "xp" in v or "kills" in v):
+            continue
+        tcd = v.get("typeCompDescr") or _int(key)
+        rv = roster.resolve(tcd, hints=_capture_hint(capture, str(me_id)))
+        out.append({
+            "typeCompDescr": tcd, "name": rv.get("name"), "userName": rv.get("userName"), "tier": rv.get("tier"),
+            "class": rv.get("class"), "nation": rv.get("nation"),
+            "damage": v.get("damageDealt", 0) or 0, "frags": v.get("kills", 0) or 0,
+            "assistRadio": v.get("damageAssistedRadio", 0) or 0, "assistTrack": v.get("damageAssistedTrack", 0) or 0,
+            "assistStun": v.get("damageAssistedStun", 0) or 0, "blocked": v.get("damageBlockedByArmor", 0) or 0,
+            "shots": v.get("shots", 0) or 0, "hits": v.get("directHits", 0) or 0, "pens": v.get("piercings", 0) or 0,
+            "spotted": v.get("spotted", 0) or 0, "xp": v.get("xp", 0) or 0, "originalXP": v.get("originalXP", 0) or 0,
+            "credits": _credits_net(v), "survived": _survived(v),
+        })
+    lives = 0
+    for vid, vlist in (vehicles or {}).items():
+        vd = _first(vlist)
+        if me_id is not None and vd.get("accountDBID") is not None and str(vd.get("accountDBID")) == str(me_id):
+            lives += 1
+    return {"vehicles": out if len(out) > 1 else [], "lives": lives if lives > 1 else 0}
 
 
 def _comp7_block(avatar, me_veh=None):

@@ -437,6 +437,14 @@ def _index_entry_base(record, rel):
     elif out["modeName"] == _NATISK:
         out["pts"] = None         # "looked, there is none" - backfill_points() does not re-read this file at every start
     out.update(_mission_fields(record))
+    mine = (p.get("vehicles") or []) if isinstance(p.get("vehicles"), list) else []
+    if len(mine) > 1:
+        # a battle in which the owner played several tanks (Линия фронта): the headline numbers above are one tank's, this is
+        # every tank of the battle in short (the dashboard counts them per tank once it knows the field)
+        out["tanks"] = [{"tank": v.get("name"), "tankName": v.get("userName"), "class": v.get("class"), "tier": v.get("tier"),
+                         "dmg": v.get("damage"), "frags": v.get("frags"), "xp": v.get("xp")} for v in mine]
+        if p.get("lives"):
+            out["lives"] = p.get("lives")
     died = _died_at(record)
     if died is not None:
         out["diedAt"] = died      # seconds from the start of the action to my death (the "price of death" block)

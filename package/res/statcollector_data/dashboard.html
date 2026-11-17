@@ -5020,7 +5020,7 @@ function renderTypeBar(){
     main.map(function(t){return '<button type="button" data-type="'+esc(t)+'"'+(TYPE_TAB===t?' class="active"':'')+'>'+esc(t)+' · '+cnt[t]+'</button>';}).join("");
   if(more.length){
     var inMore=more.indexOf(TYPE_TAB)>=0;
-    h+='<button type="button" data-more="1"'+(inMore?' class="active"':'')+'>'+(inMore?esc(TYPE_TAB)+' · '+cnt[TYPE_TAB]+' ':'Ещё ')+(TYPE_MORE?'▴':'▾')+'</button>';
+    h+='<button type="button" data-more="1"'+(inMore?' title="Выбрано: '+esc(TYPE_TAB)+' · '+cnt[TYPE_TAB]+'"':'')+(inMore?' class="active"':'')+'>Ещё '+(TYPE_MORE?'▴':'▾')+'</button>';
   }
   if(TYPE_MORE&&more.length){
     h+='<div class="tb-sub">'+more.map(function(t){return '<button type="button" data-type="'+esc(t)+'"'+(TYPE_TAB===t?' class="active"':'')+'>'+esc(t)+' · '+cnt[t]+'</button>';}).join("")+'</div>';
@@ -6948,7 +6948,7 @@ function btVisibleCols(rows){
     var hasR=rows.some(isRandomBattle),hasC=rows.some(isComp7Battle);
     var hasSk=!!(window.SC_SK&&SC_SK.allSk(rows));
     ids=ids.filter(function(id){
-      if((id==="mastery"||id==="moe")&&!hasR)return false;
+      if((id==="mastery"||id==="moe"||id==="wn8")&&!hasR)return false;       // the marks and the battle WN8 are random-battle things
       if(id==="pts"&&!hasC)return false;
       if(id.indexOf("sk")===0&&!hasSk)return false;
       return true;
