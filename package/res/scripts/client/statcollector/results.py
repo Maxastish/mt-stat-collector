@@ -240,6 +240,21 @@ def normalize_payload(*args):
     return None
 
 
+_unnamed_types_logged = set()
+
+
+def _battle_type_name(bonus_type):
+    """The display name of a bonusType; a type that is not in the table is "Бой #N" (it is named in _BONUS_TYPE_RU) and the log
+    says so once, so a new queue does not stay unnoticed."""
+    name = _BONUS_TYPE_RU.get(bonus_type)
+    if name:
+        return name
+    if bonus_type not in _unnamed_types_logged:
+        _unnamed_types_logged.add(bonus_type)
+        logs.note("results: battle type {0} has no name in _BONUS_TYPE_RU - saved as 'Бой #{0}'; please report it", bonus_type)
+    return u"Бой #{0}".format(bonus_type)
+
+
 def parse(payload, expected_values, capture=None, my_account_id=None):
     """``payload``   : raw results dict (see normalize_payload)
        ``expected_values`` : wn8.ExpectedValues
@@ -377,7 +392,7 @@ def parse(payload, expected_values, capture=None, my_account_id=None):
             "mode": gameplay,
             "modeName": _GAMEPLAY_RU.get(gameplay, gameplay),
         },
-        "battleType": _BONUS_TYPE_RU.get(bonus_type, u"Бой #{0}".format(bonus_type)),
+        "battleType": _battle_type_name(bonus_type),
         "battleTypeId": bonus_type,
         "result": result,
         "myTeam": _int(my_team),
