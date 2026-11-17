@@ -7977,13 +7977,15 @@ function drawBattleStream(box,rec,onMapSelect){
   // the complete route/HP curve like before this control existed; drag the
   // slider back - or hit play, which restarts from 0 - to replay it.
   var STREAM_SPEEDS=[1,2,4,8,10,15,20];
-  var playing=false,curT=maxAllT,speed=4,lastFrameTs=null,rafId=null,hoverId=null,dragging2=false;
+  var playing=false,curT=maxAllT,speed=4,lastFrameTs=null,rafId=null,hoverId=null,dragging2=false,scrubDragging=false;
   function mmss(s){var m=Math.floor(s/60),ss=s%60;return m+":"+(ss<10?"0":"")+ss;}
   function updateTimeUI(t){
     var timeLabel=document.getElementById("stream-time-label");
     if(timeLabel)timeLabel.textContent=mmss(Math.round(t))+" / "+mmss(Math.round(maxAllT));
     var scrubEl=document.getElementById("stream-scrub");
-    if(scrubEl&&document.activeElement!==scrubEl)scrubEl.value=t;
+    // the slider follows the playback / the other slider always; only a drag in progress is left alone (after a click the slider keeps the
+    // focus, and the old "not while focused" rule made it stand still during playback - 2026-11-18)
+    if(scrubEl&&!scrubDragging&&String(scrubEl.value)!==String(t))scrubEl.value=t;
   }
   function updateHpPlayhead(t){
     var line=document.getElementById("stream-hp-playhead");
@@ -8201,9 +8203,12 @@ function drawBattleStream(box,rec,onMapSelect){
     ddClose();
     infoBar.innerHTML=html;
     document.getElementById("stream-playpause").onclick=togglePlay;
-    document.getElementById("stream-scrub").oninput=function(){
+    var scrub=document.getElementById("stream-scrub");
+    scrub.oninput=function(){
       stopPlayback();curT=parseFloat(this.value);renderCurrent(curT);
     };
+    scrub.onmousedown=scrub.ontouchstart=function(){scrubDragging=true;};
+    scrub.onmouseup=scrub.ontouchend=scrub.onchange=scrub.onblur=function(){scrubDragging=false;};
     ddBind("stream-speed-dd",function(v){speed=parseFloat(v);});
     if(mode==="all"){
       ["me","ally","enemy"].forEach(function(k){
@@ -8341,6 +8346,10 @@ function buildHpHtml(rec,r,st,box,size){
   var hp=r.filter(function(p){return p[3]!=null;});
   if(!hp.length)return {html:'<div class="muted">HP по времени не собран (нужен трекинг боя, v0.2+).</div>',px:null,timeAtPx:null,maxT:0,W:W};
   var maxT=r[r.length-1][0]||1;
+  // the route and the HP stop at my death, the battle goes on (the other slider and the kill feed run to its end): the axis runs to the
+  // last event of the battle, so the chart does not end at my death while the playhead goes on (2026-11-18)
+  (st.kills||[]).forEach(function(k){if(k&&k.t>maxT)maxT=k.t;});
+  if(st.deathAt&&st.deathAt>maxT)maxT=st.deathAt;
   var padL=36,padB=22,padT=8,padR=6;
   var pw=W-padL-padR, ph=H-padT-padB;
   // Compress quiet stretches, expand action-dense ones: bucket the battle
