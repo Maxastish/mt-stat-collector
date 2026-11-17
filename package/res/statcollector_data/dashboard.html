@@ -488,6 +488,8 @@
      wrapper) without a horizontal scrollbar. Plain longhand-friendly rules only: this CSS also runs in the game. */
   .bt-table th,.bt-table td{padding:4px 5px}
   .bt-table th{font-size:10px;letter-spacing:.02em}
+  .bt-table.bt-edit{table-layout:fixed;width:100%}
+  .bt-table.bt-edit th,.bt-table.bt-edit td{white-space:normal;overflow:hidden;padding:4px 2px;word-wrap:break-word}
   .bt-table .bt-l{text-align:left}
   .bt-table .pill-win,.bt-table .pill-lose,.bt-table .pill-draw{padding:1px 6px;font-weight:700}
   .bt-table .nation-flag{width:30px;height:18px}
@@ -7028,7 +7030,11 @@ function renderBattlesTable(shown){
   var s=btSort();BT_SORT_K=s.k;
   var v=ccView("battles"),cols=btVisibleCols(),nc=cols.length;
   // edit mode: the header is the drag handle + eye (no sorting by a click then), hidden columns stay, dimmed
-  var html='<table class="bt-table"><thead><tr>'+cols.map(function(c){
+  // edit mode shows EVERY column (the hidden ones dimmed): they do not fit side by side at their natural widths, so the table gets a fixed
+  // layout and each column a share of the width in percent, by its weight w (2026-11-18)
+  var wsum=0;cols.forEach(function(c){wsum+=c.w||50;});
+  var colgroup=(v.edit&&!window.GF)?'<colgroup>'+cols.map(function(c){return '<col style="width:'+((c.w||50)*100/wsum).toFixed(2)+'%">';}).join("")+'</colgroup>':'';
+  var html='<table class="bt-table'+((v.edit&&!window.GF)?' bt-edit':'')+'">'+colgroup+'<thead><tr>'+cols.map(function(c){
     if(v.edit)return ccItemHtml(v,c.id,'<th'+(c.left?' class="bt-l"':'')+'>'+(c.icon?statIcon(c.icon):"")+c.title+'</th>');
     return '<th data-k="'+c.k+'"'+(c.left?' class="bt-l"':'')+'>'+(c.icon?statIcon(c.icon):"")+c.title+(s.k===c.k?(s.dir<0?" ▼":" ▲"):"")+'</th>';}).join("")+'</tr></thead><tbody>';
   if(!shown.length)html+='<tr><td colspan="'+nc+'" class="empty">'+(IDX.length?"Нет боёв под фильтр":"У аккаунта «"+esc(accName(ACC))+"» пока нет записанных боёв")+'</td></tr>';
