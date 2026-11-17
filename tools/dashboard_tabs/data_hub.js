@@ -553,14 +553,16 @@
   function hubAlign(){
     try{
       var m=getComputedStyle(document.getElementById("main")).marginLeft;
+      var copy=!!(m&&m!=="auto"&&parseFloat(m)>0);
       ["hub-nav","nav"].forEach(function(id){
         var el=document.getElementById(id);
-        if(el&&m&&m!=="auto"&&parseFloat(m)>0){el.style.marginLeft=m;el.style.marginRight=m;}
+        if(el){el.style.marginLeft=copy?m:"";el.style.marginRight=copy?m:"";}       // a narrow window: the copy made in a wider one goes
       });
     }catch(e){}
   }
   function sync(id){
     hubAlign();setTimeout(hubAlign,150);
+    if(!window.__hubResize&&typeof window.addEventListener==="function"){window.__hubResize=true;window.addEventListener("resize",function(){setTimeout(hubAlign,60);},false);}
     var nav=document.getElementById("hub-nav");
     if(!nav)return;
     Array.prototype.forEach.call(nav.querySelectorAll("button[data-hub-tab]"),function(b){b.className=b.getAttribute("data-hub-tab")===id?"active":"";});

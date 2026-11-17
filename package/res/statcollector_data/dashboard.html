@@ -5285,11 +5285,12 @@ function fixSvgText(root){
 // main column onto them; run after a layout pass (the first render happens before one) and on a resize
 function alignRows(){
   try{
-    var mm=getComputedStyle(document.getElementById("main")).marginLeft;
-    if(!(mm&&mm!=="auto"&&parseFloat(mm)>0))return;
+    var mm=getComputedStyle(document.getElementById("main")).marginLeft,copy=!!(mm&&mm!=="auto"&&parseFloat(mm)>0);
+    // no margin left on the column (a narrow window): the copy made in a wider window must go, or the rows stay squeezed to a narrow
+    // strip in the middle (2026-11-18: the site on half of a 2K screen after it had been laid out in the full width)
     ["typebar","upd-bar","ct-panel","acct-strip"].forEach(function(id){
       var el=document.getElementById(id);
-      if(el){el.style.marginLeft=mm;el.style.marginRight=mm;}
+      if(el){el.style.marginLeft=copy?mm:"";el.style.marginRight=copy?mm:"";}
     });
   }catch(err){}
 }
@@ -12236,14 +12237,16 @@ function openPlayer(aid,fromHistory){
   function hubAlign(){
     try{
       var m=getComputedStyle(document.getElementById("main")).marginLeft;
+      var copy=!!(m&&m!=="auto"&&parseFloat(m)>0);
       ["hub-nav","nav"].forEach(function(id){
         var el=document.getElementById(id);
-        if(el&&m&&m!=="auto"&&parseFloat(m)>0){el.style.marginLeft=m;el.style.marginRight=m;}
+        if(el){el.style.marginLeft=copy?m:"";el.style.marginRight=copy?m:"";}       // a narrow window: the copy made in a wider one goes
       });
     }catch(e){}
   }
   function sync(id){
     hubAlign();setTimeout(hubAlign,150);
+    if(!window.__hubResize&&typeof window.addEventListener==="function"){window.__hubResize=true;window.addEventListener("resize",function(){setTimeout(hubAlign,60);},false);}
     var nav=document.getElementById("hub-nav");
     if(!nav)return;
     Array.prototype.forEach.call(nav.querySelectorAll("button[data-hub-tab]"),function(b){b.className=b.getAttribute("data-hub-tab")===id?"active":"";});
