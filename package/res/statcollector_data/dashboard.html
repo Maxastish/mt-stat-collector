@@ -7036,7 +7036,7 @@ function renderBattlesTable(shown){
   var colgroup=(v.edit&&!window.GF)?'<colgroup>'+cols.map(function(c){return '<col style="width:'+((c.w||50)*100/wsum).toFixed(2)+'%">';}).join("")+'</colgroup>':'';
   var html='<table class="bt-table'+((v.edit&&!window.GF)?' bt-edit':'')+'">'+colgroup+'<thead><tr>'+cols.map(function(c){
     if(v.edit)return ccItemHtml(v,c.id,'<th'+(c.left?' class="bt-l"':'')+'>'+(c.icon?statIcon(c.icon):"")+c.title+'</th>');
-    return '<th data-k="'+c.k+'"'+(c.left?' class="bt-l"':'')+'>'+(c.icon?statIcon(c.icon):"")+c.title+(s.k===c.k?(s.dir<0?" ▼":" ▲"):"")+'</th>';}).join("")+'</tr></thead><tbody>';
+    return '<th data-k="'+c.k+'"'+(c.left?' class="bt-l"':'')+(c.name?' title="'+esc(c.name)+'"':'')+'>'+(c.icon?statIcon(c.icon):"")+c.title+(s.k===c.k?(s.dir<0?" ▼":" ▲"):"")+'</th>';}).join("")+'</tr></thead><tbody>';
   if(!shown.length)html+='<tr><td colspan="'+nc+'" class="empty">'+(IDX.length?"Нет боёв под фильтр":"У аккаунта «"+esc(accName(ACC))+"» пока нет записанных боёв")+'</td></tr>';
   var sd=s.k==="ts"?sessionData():null;
   shown.forEach(function(e,i){
