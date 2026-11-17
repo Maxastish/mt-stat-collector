@@ -4716,6 +4716,7 @@ function navGo(tab){
   Array.prototype.forEach.call(nav.children,function(x){x.classList.toggle("active",!!(x.dataset&&x.dataset.tab===tab));});
   rememberScroll();
   TAB=tab;OPEN_BATTLE_ID=null;OPEN_PLAYER_ID=null;
+  startRemember(tab);
   var y=SCROLL_POS[TAB]||0;
   render();pushNavState();restoreListScroll(y);
   navMoreClose();
@@ -5586,6 +5587,54 @@ var TYPE_MORE=false;
     setTypeTab(b.getAttribute("data-type"));
   });
 })();
+// ---- the tab the page opens on (the setting «Стартовая вкладка», like the start page of a browser): the home tab (default), the tab that was
+// open last time, or a tab chosen in the settings. Keys of the page store: sc_start_mode (home / last / fixed), sc_start_tab, sc_last_tab.
+var START_MODE_KEY="sc_start_mode",START_TAB_KEY="sc_start_tab",START_LAST_KEY="sc_last_tab";
+function startGet(k){try{return localStorage.getItem(k)||"";}catch(e){return "";}}
+function startSet(k,v){try{localStorage.setItem(k,v);}catch(e){}}
+function startRemember(tab){if(tab&&String(tab).indexOf("d_")!==0)startSet(START_LAST_KEY,tab);}      // the tabs of the area «Данные» are not a start page
+function startTabApply(){
+  var mode=startGet(START_MODE_KEY)||"home",want="";
+  if(mode==="last")want=startGet(START_LAST_KEY);
+  else if(mode==="fixed")want=startGet(START_TAB_KEY);
+  if(!want||String(want).indexOf("d_")===0||!tabValid(want))return;       // a missing / removed tab: the default one stays
+  TAB=want;
+  var nav=document.getElementById("nav");
+  if(nav)Array.prototype.forEach.call(nav.children,function(x){x.classList.toggle("active",!!(x.getAttribute&&x.getAttribute("data-tab")===want));});
+}
+function startTabList(){
+  var out=[],nav=document.getElementById("nav");
+  if(!nav)return out;
+  Array.prototype.forEach.call(nav.querySelectorAll("button[data-tab]"),function(b){out.push({id:b.getAttribute("data-tab"),title:String(b.textContent||"").replace(/^\s+|\s+$/g,"")});});
+  return out;
+}
+function startSecHtml(){
+  var mode=startGet(START_MODE_KEY)||"home",cur=startGet(START_TAB_KEY),h='<div class="set-row">';
+  [["home","Главная"],["last","Последняя открытая"],["fixed","Выбранная"]].forEach(function(m){
+    h+='<button type="button" class="chip'+(mode===m[0]?' on':'')+'" data-startmode="'+m[0]+'">'+m[1]+'</button>';
+  });
+  h+='</div>';
+  if(mode==="fixed"){
+    h+='<div class="set-note" style="margin:8px 0 4px">Вкладка, на которой откроется страница:</div><div class="set-row">';
+    startTabList().forEach(function(t){
+      h+='<button type="button" class="chip'+(cur===t.id?' on':'')+'" data-starttab="'+esc(t.id)+'">'+esc(t.title)+'</button>';
+    });
+    h+='</div>';
+  }
+  return h;
+}
+function startSecBind(root){
+  root.onclick=function(e){
+    var t=e.target&&e.target.closest?e.target.closest("button"):null;
+    if(!t)return;
+    var m=t.getAttribute("data-startmode"),k=t.getAttribute("data-starttab");
+    if(m){startSet(START_MODE_KEY,m);if(m==="fixed"&&!startGet(START_TAB_KEY))startSet(START_TAB_KEY,"summary");}
+    else if(k){startSet(START_TAB_KEY,k);}
+    else return;
+    scSettingsRefresh("start");
+  };
+}
+scSettingsRegister({id:"start",title:"Стартовая вкладка",html:startSecHtml,bind:startSecBind});
 function tabValid(id){return !!({battles:1,summary:1,maps:1,players:1}[id]||EXT_TABS[id]||ctFind(id));}
 // while a page is rebuilt the main column keeps its old height for a moment: the scroll offset is not clamped to a short, half-built
 // page (the view jumped to the top and back after every tab switch - a flash was visible)
@@ -17362,6 +17411,7 @@ bindThemeDrawer();
 try{socialLinksRender();}catch(e){}
 renderAccSwitch();
 try{ctNavRender();}catch(e){}
+try{startTabApply();}catch(eSt){}
 try{   // the logo of the social pages left of the title (the same file is the tab icon of a browser)
   var lg=document.getElementById("hdr-logo");
   if(lg){lg.onload=function(){lg.style.display="";};lg.onerror=function(){lg.style.display="none";};lg.src=(window.__SC_BASE||"")+"logo.png";}
