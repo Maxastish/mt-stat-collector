@@ -111,14 +111,19 @@ def enqueue(tags):
     """Queue clan tags for a fresh reading (deduped, cache-aware, a no-op when the item is switched off)."""
     if not enabled():
         return 0
-    tags = [t for t in set(tags or []) if t]
+    ordered, seen_t = [], set()
+    for t in tags or []:                 # the order of the caller stays (the newest battles first)
+        if t and t not in seen_t:
+            seen_t.add(t)
+            ordered.append(t)
+    tags = ordered
     if not tags:
         return 0
     cache = read_cache()
     now = int(time.time())
     need = []
     with _lock:
-        for t in sorted(tags):
+        for t in tags:
             if t in _pending:
                 continue
             e = cache.get(t)

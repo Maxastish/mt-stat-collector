@@ -244,13 +244,17 @@ def _skirmish_fields(record):
 
 
 def skirmish_clan_tags():
-    """Every clan tag that stands in the Вылазка entries of the index (for the Elo worker at the start)."""
-    out = set()
-    for e in read_index():
+    """Every clan tag that stands in the Вылазка entries of the index, the clans of the newest battles first (for the Elo worker at the
+    start: the battles the user looks at first get their Elo first)."""
+    out, seen = [], set()
+    for e in sorted(read_index(), key=lambda x: -(x.get("ts") or 0)):
         c = (e.get("sk") or {}).get("c")
         if isinstance(c, list):
-            out.update(t for t in c if t)
-    return sorted(out)
+            for t in c:
+                if t and t not in seen:
+                    seen.add(t)
+                    out.append(t)
+    return out
 
 
 def backfill_skirmish():

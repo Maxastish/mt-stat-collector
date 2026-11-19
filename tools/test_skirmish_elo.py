@@ -105,6 +105,21 @@ class Elo(unittest.TestCase):
         self.assertIsNone(clan_elo.find_clan_id("ZZZ"))
         self.assertIn("search=ABLII", self.calls[0])
 
+    def test_the_queue_keeps_the_order_of_the_caller(self):
+        self.docs["autocomplete"] = {"search_autocomplete_result": []}
+        clan_elo._pending.clear()
+        self.assertEqual(clan_elo.enqueue(["ZZZ", "AAA", "ZZZ", "MMM"]), 3)
+        self.assertEqual(clan_elo._q.get_nowait(), ["ZZZ", "AAA", "MMM"])
+        clan_elo._pending.clear()
+
+    def test_the_newest_battles_come_first(self):
+        old = storage.read_index
+        storage.read_index = lambda: [{"ts": 1, "sk": {"c": ["OLD", "X"]}}, {"ts": 9, "sk": {"c": ["NEW", "Y"]}}, {"ts": 5, "sk": {"c": ["MID", "X"]}}]
+        try:
+            self.assertEqual(storage.skirmish_clan_tags(), ["NEW", "Y", "MID", "X", "OLD"])
+        finally:
+            storage.read_index = old
+
     def test_a_failed_request_is_not_a_missing_clan(self):
         # no answer at all (a network error) must not mark the clan as unknown for a week
         clan_elo._process(["ABLII"])
