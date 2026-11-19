@@ -75,7 +75,7 @@
   // "mine / theirs" for a cell
   function pairHtml(a,b){
     if(!isNum(a)&&!isNum(b))return '<span class="muted">—</span>';
-    return '<b>'+fmt(a)+'</b><span class="muted"> / '+fmt(b)+'</span>';
+    return '<b>'+fmt(a)+'</b> <span class="muted">/ '+fmt(b)+'</span>';      // the space stays outside the span: the game's engine drops a leading space of an inline element
   }
   function pairText(a,b){return fmt(a)+" / "+fmt(b);}
   window.SC_SK={MIN_BATTLES:MIN_BATTLES,isSk:isSk,allSk:allSk,sides:sides,annotate:annotate,summary:summary,pairHtml:pairHtml,pairText:pairText,fmt:fmt};
