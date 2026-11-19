@@ -11140,9 +11140,9 @@ function renderPlayers(root){
       '</div></div>'+
     '</div>'+
     '<div class="rangepair">'+
-      '<label>Встреч от<input type="number" id="p-metmin" min="0" value="'+esc(PLAYER_FILTERS.metMin)+'"></label>'+
+      '<label title="Сколько боёв вы сыграли с этим игроком: в одной команде или против него">Встреч от<input type="number" id="p-metmin" min="0" value="'+esc(PLAYER_FILTERS.metMin)+'"></label>'+
       '<label>до<input type="number" id="p-metmax" min="0" value="'+esc(PLAYER_FILTERS.metMax)+'"></label>'+
-      '<label>% побед со мной от<input type="number" id="p-wrmin" min="0" max="100" value="'+esc(PLAYER_FILTERS.wrMin)+'"></label>'+
+      '<label title="Процент побед этого игрока в тех боях, где вы встретились (в одной команде или друг против друга)">% побед со мной от<input type="number" id="p-wrmin" min="0" max="100" value="'+esc(PLAYER_FILTERS.wrMin)+'"></label>'+
       '<label>до<input type="number" id="p-wrmax" min="0" max="100" value="'+esc(PLAYER_FILTERS.wrMax)+'"></label>'+
       '<button class="btn" id="p-apply">Применить</button>'+
       '<button class="btn ghost" id="p-reset">Сбросить</button>'+

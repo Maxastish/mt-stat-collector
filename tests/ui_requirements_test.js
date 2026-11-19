@@ -22,5 +22,6 @@ const user = html.split('\n').map(l => l.replace(/\s\/\/.*$/, '')).filter(l => /
 check('no word "шум" in the texts', user.length === 0, user.slice(0, 2).join(' | ').slice(0, 160));
 // requirement 13 (the game): a plain space at the start of a piece of text that goes into an inline element is dropped by the engine
 check('the count line of the players keeps its space before "показано" (non-breaking)', /return chunk>0\?'\u00a0· показано '/.test(html));
+check('the number fields of the players tab explain themselves on hover', /<label title="[^"]+">Встреч от/.test(html) && /<label title="[^"]+">% побед со мной от/.test(html));
 console.log(bad ? 'FAILED ' + bad : 'ALL OK');
 process.exit(bad ? 1 : 0);
