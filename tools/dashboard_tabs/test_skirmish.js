@@ -34,6 +34,6 @@ const sum = K.summary(list, P);
 check('summary: the mean over the battles of each side (Elo of the other side counted where it is known)', sum.elo[0] === 1376 && sum.elo[1] === 1200.4 && sum.n.elo === 2, JSON.stringify(sum.elo));
 check('summary of an empty list', K.summary([], P).elo[0] === null && K.summary([], P).n.wn8 === 0);
 check('there is no damage any more', K.summary(list, P).dmg === undefined && K.myDamage === undefined);
-check('numbers for the cells', K.fmt(1376.4) === '1376' && K.fmt(null) === '—' && K.pairText(1000, null) === '1000 / —' && /<b>1000<\/b>/.test(K.pairHtml(1000, 900)) && /—/.test(K.pairHtml(null, null)));
+check('numbers for the cells', K.fmt(1376.4) === '1376' && K.fmt(null) === '—' && K.pairText(1000, null) === '1000 / —' && /<b>1000<\/b>&nbsp;<span/.test(K.pairHtml(1000, 900)) && /—/.test(K.pairHtml(null, null)));
 console.log(bad ? 'FAILED ' + bad : 'ALL OK');
 process.exit(bad ? 1 : 0);
