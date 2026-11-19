@@ -885,7 +885,7 @@
   .wheel-wrap{position:relative;width:180px;height:180px;margin:4px auto 10px;
     border-radius:50%;cursor:crosshair;touch-action:none;
     background:radial-gradient(circle,#fff 0%,rgba(255,255,255,0) 100%),
-      conic-gradient(red,yellow,lime,cyan,blue,magenta,red)}
+      conic-gradient(from 90deg,red,yellow,lime,cyan,blue,magenta,red)}      /* red at the EAST edge and clockwise: the angle of the dot is measured from the east (atan2(dy,dx)); the default start (north) turned every colour by 90 degrees */
   .wheel-dot{position:absolute;width:12px;height:12px;border-radius:50%;
     border:2px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.5);
     transform:translate(-50%,-50%);pointer-events:none}
