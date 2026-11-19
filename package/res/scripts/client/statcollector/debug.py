@@ -108,7 +108,7 @@ def note_service_message(msg_type, data):
     a sprint, rewards ...) as data/debug/service_messages.json: type, time and a trimmed dump of the data. Bounded (the last 60, each cut
     to ~1.8 KB) so it stays small; the shape of these messages is not known yet."""
     try:
-        text = json.dumps(_safe(data, 2), ensure_ascii=False)
+        text = json.dumps(_safe(data, 0), ensure_ascii=False)
         if len(text) > 1800:
             text = text[:1800] + u"..."
         _service_log.append({"time": time.ctime(), "type": msg_type, "data": text})
