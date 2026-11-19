@@ -195,6 +195,8 @@ def _process(tags):
             done += 1
             if done % 10 == 0:
                 _write_cache(cache)
+            if done % 40 == 0:
+                _refresh_report()
             with _lock:
                 _pending.discard(tag)
     finally:
@@ -202,7 +204,19 @@ def _process(tags):
         with _lock:
             for t in tags:
                 _pending.discard(t)
+    if done:
+        _refresh_report()
     logs.note("clan_elo: {0} clans read", done)
+
+
+def _refresh_report():
+    """The Elo goes into the players file of the report: ask for a rebuild a little later (calls within that time collapse into one), so a
+    page opened afterwards, in the game or in a browser, already has the numbers (without this they came with the next battle)."""
+    try:
+        from statcollector import report_export
+        report_export.write_report_delayed(30.0)
+    except Exception:
+        pass
 
 
 def _remember(old, fresh):
