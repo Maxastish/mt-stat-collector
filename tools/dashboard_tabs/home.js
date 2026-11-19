@@ -399,7 +399,7 @@
 
   function renderHome(box,ctx){
     var all=ctx.all||[];
-    var scope=all.filter(function(e){return (typeof TYPE_TAB==="undefined"||!TYPE_TAB)||inTypeTab(e);});
+    var scope=all;     // the home page shows the whole account: the filter row is not drawn here (NO_FILTER_TABS), so no filter may act on it
     var snaps=(typeof MOE!=="undefined"&&MOE&&MOE.length!=null)?MOE:[];
     var last=null;
     all.forEach(function(e){if(e.day&&(!last||(e.ts||0)>(last.ts||0)))last=e;});

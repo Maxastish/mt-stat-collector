@@ -5010,10 +5010,14 @@ function renderAcctStrip(){
   try{box.innerHTML=acctStripHtml();}catch(e){box.innerHTML="";}
 }
 // FE1: the row of battle-type tabs ("Все бои" + the types this account has, the most played first)
+// the tabs on which no filter applies: the row of battle types is not drawn there (a control that does nothing is a lie) - the missions
+// do not depend on the type of battle, the home page and the help show the whole account. Every tab registered with {noFilters:true}
+// (and without noNav) must stand here: tests/no_filter_tabs_test.js
+var NO_FILTER_TABS={home:1,lbz:1,help:1};
 function renderTypeBar(){
   var box=document.getElementById("typebar");
   if(!box)return;
-  if(TAB==="lbz"){box.innerHTML="";return;}      // the missions do not depend on the type of battle: no tabs that would do nothing there
+  if(NO_FILTER_TABS[TAB]){box.innerHTML="";return;}
   var cnt={};IDX.forEach(function(e){var t=e.battleType||"";cnt[t]=(cnt[t]||0)+1;});
   var bases=Object.keys(cnt).sort(function(a,b){return cnt[b]-cnt[a]||a.localeCompare(b,"ru");});
   if(bases.length<2&&!TYPE_TAB){box.innerHTML="";return;}
@@ -13090,7 +13094,7 @@ function openPlayer(aid,fromHistory){
 
   function renderHome(box,ctx){
     var all=ctx.all||[];
-    var scope=all.filter(function(e){return (typeof TYPE_TAB==="undefined"||!TYPE_TAB)||inTypeTab(e);});
+    var scope=all;     // the home page shows the whole account: the filter row is not drawn here (NO_FILTER_TABS), so no filter may act on it
     var snaps=(typeof MOE!=="undefined"&&MOE&&MOE.length!=null)?MOE:[];
     var last=null;
     all.forEach(function(e){if(e.day&&(!last||(e.ts||0)>(last.ts||0)))last=e;});
