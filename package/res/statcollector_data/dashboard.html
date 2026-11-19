@@ -6964,7 +6964,7 @@ var BT_COLS=[
   {id:"assist",k:"assist",title:"Ассист",icon:"assist",w:54,cell:function(e){return num(e.assist);}},
   {id:"blocked",k:"blocked",title:"Заблок.",name:"Заблокировано",icon:"blocked",w:56,cell:function(e){return num(e.blocked);}},
   {id:"xp",k:"xp",title:"Опыт",icon:"xp",w:50,cell:function(e){return tankValCell(e.xp,e.wn8);}},
-  {id:"wn8",k:"wn8",title:"WN8",w:46,cell:function(e){return wn8Cell(e.wn8);}},
+  {id:"wn8",k:"wn8",title:"WN8",name:"WN8 боя: оценка игры по таблице ожидаемых значений (только случайные бои)",w:46,cell:function(e){return wn8Cell(e.wn8);}},
   {id:"pts",k:"pts",title:"Очки Н.",name:"Натиск: очки за бой",w:54,cell:function(e){return isComp7Battle(e)?ptsCell(e.pts):'';}},
   {id:"credits",k:"credits",title:"Серебро",icon:"credits",w:70,cell:function(e){return num(e.credits);}},
   {id:"mastery",k:"mastery",title:"Знак",name:"Знак мастерства",w:40,cell:function(e){return isRandomBattle(e)?masteryBadge(e.mastery,true):'';}},
