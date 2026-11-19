@@ -53,6 +53,17 @@ class Collect(unittest.TestCase):
         self.assertTrue(collect.enabled("players_seen"))
         self.assertFalse(collect.enabled("heatmaps"))
 
+    def test_an_item_the_page_does_not_know_yet_stays_on(self):
+        # an older page wrote its list without the new item and no list of known items: the new item is not "switched off"
+        PREFS[collect.PREF_KEY] = json.dumps([u"route"])
+        self.assertTrue(collect.enabled("clan_elo"))
+        self.assertFalse(collect.enabled("heatmaps"))
+        # a page that writes the list of known items: what it knows and left out is off, what it does not know is on
+        PREFS[collect.KNOWN_KEY] = json.dumps([u"route", u"heatmaps", u"clan_elo"])
+        self.assertFalse(collect.enabled("clan_elo"))
+        PREFS[collect.KNOWN_KEY] = json.dumps([u"route", u"heatmaps"])
+        self.assertTrue(collect.enabled("clan_elo"))
+
     def test_the_old_config_switch_wins(self):
         PREFS[collect.PREF_KEY] = json.dumps([u"dmg_events", u"kttc_stats"])
         config._cfg["capture_damage_events"] = False

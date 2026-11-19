@@ -16,6 +16,10 @@ from statcollector import logs
 from statcollector import ui_prefs
 
 PREF_KEY = "sc_collect_eff"
+KNOWN_KEY = "sc_collect_known"       # every item id the page's catalog knows (written with the list above)
+# items added after the page began to write KNOWN_KEY: an older page has no such list, so an item missing from its answer is "unknown", not
+# "switched off" - these stay on until a page that knows them decides (the first start after an update must not lose them)
+_NEW_ITEMS = ("clan_elo",)
 
 # item id -> the config.json switch that turns it off for good (None = no switch of its own)
 ITEMS = {
@@ -61,6 +65,20 @@ def effective_ids():
     return None
 
 
+def known_ids():
+    """The item ids the page's catalog knows, or None (an older page wrote no such list)."""
+    try:
+        raw = ui_prefs.get_value(KNOWN_KEY)
+        if raw is None:
+            return None
+        data = json.loads(raw)
+        if isinstance(data, list):
+            return set(x for x in data if isinstance(x, type(u"")) or isinstance(x, str))
+    except Exception:
+        logs.exception("collect: could not read {0}", KNOWN_KEY)
+    return None
+
+
 def enabled(item, ids="unset"):
     """Is this item collected now? ``ids`` = a set read before (a battle asks once for all of its items)."""
     if item not in ITEMS:
@@ -70,7 +88,12 @@ def enabled(item, ids="unset"):
         return False
     if ids == "unset":
         ids = effective_ids()
-    return ids is None or item in ids
+    if ids is None or item in ids:
+        return True
+    known = known_ids()
+    if known is not None:
+        return item not in known       # a page that knows the item has switched it off; one that does not know it has not decided yet
+    return item in _NEW_ITEMS
 
 
 def battle_snapshot():

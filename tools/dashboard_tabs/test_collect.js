@@ -54,6 +54,7 @@ fakeClick('data-col-wish', 'crew');
 check('a wish is remembered', JSON.parse(store['sc_collect_wish']).indexOf('crew') >= 0 && global.SC_COLLECT.wishLoad()['crew'] === true);
 fakeClick('data-col-mode', 'all');
 check('mode all', JSON.parse(store['sc_collect_eff']).length === 20);
+check('the page also writes the list of the items it knows (the mod keeps an item the page does not know yet)', JSON.parse(store['sc_collect_known']).length === 20 && JSON.parse(store['sc_collect_known']).indexOf('clan_elo') >= 0);
 const only = C.effective({ mode: 'auto', on: ['heatmaps'], off: [] }, { home: true, summary: true, battles: true, maps: true, tanks: true, players: true, meta: true, perf: true, spawn: true, form: true, timing: true, lbz: true }, {});
 check('the heat maps bring the route and the kills along', only.indexOf('heatmaps') >= 0 && only.indexOf('route') >= 0 && only.indexOf('kills') >= 0, only.join());
 const only2 = C.effective({ mode: 'auto', on: ['heatmaps'], off: ['route'] }, { home: true, summary: true, battles: true, maps: true, tanks: true, players: true, meta: true, perf: true, spawn: true, form: true, timing: true, lbz: true }, { 'bp:route': true });

@@ -5,7 +5,7 @@
 // The ids of ITEMS are the same as in collect.py (tools/test_collect.py compares them).
 // ES5, one IIFE; the pure part is exposed as window.__tab_collect_calc for the node test.
 (function(){
-  var KEY="sc_collect",TABS_KEY="sc_tabs_off",CARDS_KEY="sc_cards_off",EFF_KEY="sc_collect_eff",WISH_KEY="sc_collect_wish";
+  var KEY="sc_collect",TABS_KEY="sc_tabs_off",CARDS_KEY="sc_cards_off",EFF_KEY="sc_collect_eff",KNOWN_KEY="sc_collect_known",WISH_KEY="sc_collect_wish";
 
   // kb = what the item adds to one battle file (gz, from a real 281 s battle; 0 = not a per-battle item)
   var ITEMS=[
@@ -128,6 +128,7 @@
   function publish(){
     var ids=effective(loadState(),tabsOff(),cardsOff());
     lsSet(EFF_KEY,JSON.stringify(ids));
+    lsSet(KNOWN_KEY,JSON.stringify(itemIds()));     // the mod keeps an item the page does not know yet on (collect.py known_ids)
     return ids;
   }
 
