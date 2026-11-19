@@ -187,6 +187,8 @@ def _on_service_channel_message(messageId, message):
     try:
         from chat_shared import SYS_MESSAGE_TYPE
         if message.type != SYS_MESSAGE_TYPE.battleResults.index():
+            if config.get("dump_service_messages", True):
+                debug.note_service_message(message.type, getattr(message, "data", None))      # the notices after a battle: what they carry is not known yet
             return
         data = message.data or {}
         logs.note("main: service-channel battleResults message: arenaUniqueID={0}, keys={1}",

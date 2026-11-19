@@ -38,6 +38,8 @@ DEFAULTS = {
     # full battle records kept per account; 0 = all of them (default; they were cut at 300 before 0.3.132)
     "keep_full_battles_limit": 0,
     "dump_first_result": True,
+    # the last 60 service-channel messages that are not battle results (notices after a battle) into data/debug/service_messages.json
+    "dump_service_messages": True,
     "enable_battle_tracking": True,
     "route_sample_seconds": 1.0,
     # positions of vehicles outside the draw distance from the minimap data (arena.positions); BG5, needs a live battle to confirm

@@ -289,12 +289,13 @@ def parse(payload, expected_values, capture=None, my_account_id=None):
     map_name = map_name or _map_name(geometry)
 
     me_id, me_veh, me_key = _find_personal(personal, my_account_id)
-    if gameplay == "epic":
+    kind = "epic" if gameplay == "epic" else "skirmish" if gameplay == "assault2" else "advance" if bonus_type == 21 else None
+    if kind:
         try:
             from statcollector import debug
-            debug.dump_epic_results(arena_unique_id, payload)     # raw answer of the game, for the design of the all-tanks record
+            debug.dump_mode_results(kind, arena_unique_id, payload)     # raw answer of the game: the all-tanks record, sprint points, the industrial resource
         except Exception:
-            logs.exception("results: epic dump")
+            logs.exception("results: mode dump")
 
     # ``vehicles`` is keyed by in-arena vehicleID, NOT accountDBID. Each entry is
     # a one-item list holding the full per-vehicle stats (incl. accountDBID).

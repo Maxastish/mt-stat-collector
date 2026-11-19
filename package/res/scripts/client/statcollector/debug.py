@@ -77,21 +77,45 @@ def dump_first_result(payload):
     _write(path, payload)
 
 
-_EPIC_KEEP = 5
+_MODE_KEEP = 5
 
 
-def dump_epic_results(arena_id, payload):
-    """Keep the raw results of the first few battles of the mode Линия фронта (gameplay epic) as data/debug/epic_results_<id>.json:
-    the ordinary dump is overwritten at every start of the game, and the all-tanks record of that mode is designed from these."""
+def dump_mode_results(kind, arena_id, payload):
+    """Keep the raw results of the first few battles of a mode as data/debug/<kind>_results_<id>.json (kind: epic = Линия фронта,
+    skirmish = Вылазка, advance = Наступление): the ordinary dump is overwritten at every start of the game, and the records of
+    these modes (all tanks of a battle, the points of a sprint, the industrial resource) are designed from the real answer."""
     try:
         d = paths.debug_dir()
-        have = [f for f in os.listdir(d) if f.startswith("epic_results_")]
-        path = os.path.join(d, "epic_results_{0}.json".format(arena_id))
-        if len(have) >= _EPIC_KEEP or os.path.isfile(path):
+        have = [f for f in os.listdir(d) if f.startswith(kind + "_results_")]
+        path = os.path.join(d, "{0}_results_{1}.json".format(kind, arena_id))
+        if len(have) >= _MODE_KEEP or os.path.isfile(path):
             return
         _write(path, {"time": time.ctime(), "arena": arena_id, "payload": _safe(payload, 0)})
     except Exception:
-        logs.exception("debug: epic dump")
+        logs.exception("debug: mode dump")
+
+
+def dump_epic_results(arena_id, payload):
+    dump_mode_results("epic", arena_id, payload)
+
+
+_SERVICE_KEEP = 60
+_service_log = []
+
+
+def note_service_message(msg_type, data):
+    """The last few service-channel messages that are NOT battle results (the notices after a battle: the industrial resource, the points of
+    a sprint, rewards ...) as data/debug/service_messages.json: type, time and a trimmed dump of the data. Bounded (the last 60, each cut
+    to ~1.8 KB) so it stays small; the shape of these messages is not known yet."""
+    try:
+        text = json.dumps(_safe(data, 2), ensure_ascii=False)
+        if len(text) > 1800:
+            text = text[:1800] + u"..."
+        _service_log.append({"time": time.ctime(), "type": msg_type, "data": text})
+        del _service_log[:-_SERVICE_KEEP]
+        _write(os.path.join(paths.debug_dir(), "service_messages.json"), _service_log)
+    except Exception:
+        logs.exception("debug: service message note")
 
 
 def dump_dict_once(tag, data):
