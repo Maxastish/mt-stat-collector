@@ -10903,7 +10903,7 @@ function plSlice(total,shown,chunk,cap){
 // " · показано N" next to the selection size (chunked mode only)
 function plTopCount(){
   var chunk=plChunkSize();
-  return chunk>0?' · показано '+plSlice(PL_ROWS.length,PL_SHOWN,chunk,PL_CAP).n:'';
+  return chunk>0?' · показано '+plSlice(PL_ROWS.length,PL_SHOWN,chunk,PL_CAP).n:'';
 }
 function plTableHtml(){
   var v=ccView("players"),by={},s=plSort(),chunk=plChunkSize();

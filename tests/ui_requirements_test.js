@@ -20,5 +20,7 @@ check('every settings section has a title', secs.length >= 5 && secs.every(m => 
 // requirement 3: no "шум" in the text for the player
 const user = html.split('\n').map(l => l.replace(/\s\/\/.*$/, '')).filter(l => /(["'])[^"'\n]*шум[^"'\n]*\1/i.test(l) && !/^\s*(\/\/|\/\*)/.test(l));
 check('no word "шум" in the texts', user.length === 0, user.slice(0, 2).join(' | ').slice(0, 160));
+// requirement 13 (the game): a plain space at the start of a piece of text that goes into an inline element is dropped by the engine
+check('the count line of the players keeps its space before "показано" (non-breaking)', /return chunk>0\?'\u00a0· показано '/.test(html));
 console.log(bad ? 'FAILED ' + bad : 'ALL OK');
 process.exit(bad ? 1 : 0);
