@@ -823,6 +823,15 @@
   .rep-clear:hover{color:var(--lose)}
 
   /* ---------- theme drawer (Оформление) ---------- */
+  /* printing / PDF of the shown page (task 32): the interactive chrome is left out, the page keeps its own colours, a card is not cut across pages */
+  @media print{
+    html,body{background:var(--bg)!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    #fdock,#f-bar,#sel-bar,#upd-bar,#toc,#ct-panel,#nav,#typebar,#acct-strip,.hdr-right,#theme-drawer,#theme-backdrop,#bg-layer{display:none!important}
+    #topbar{position:static}
+    .card{break-inside:avoid;page-break-inside:avoid}
+    .scroll{overflow:visible!important}
+    main,#main{max-width:none!important}
+  }
   .gear-btn{margin-left:auto;background:transparent;color:var(--muted);border:1px solid var(--line);
     padding:6px 10px;cursor:pointer;font-size:14px;align-self:center}
   .gear-btn:hover{color:var(--fg);border-color:var(--accent)}
@@ -956,6 +965,7 @@
     <div class="donate-links soc-mono" id="donate-links"></div>
     <span class="mode-switch" id="mode-switch" title="Готовые дашборды или сырые данные: редакторы страниц и дашбордов, данные, кастомные поля, SQL"><button type="button" data-mode="dash" class="on">Дашборды</button><button type="button" data-mode="data">Данные</button></span>
     <button type="button" class="gear-btn edit-btn" id="edit-btn" style="display:none" title="Закончить изменение вида"><span id="edit-btn-t">Готово</span></button>
+    <button type="button" class="gear-btn" id="pdf-btn" title="Сохранить эту страницу в PDF: откроется окно печати, выбери «Сохранить как PDF» и папку (браузер запомнит её). В игровом окне недоступно: открой дашборд в браузере (F9)."><span>PDF</span></button>
     <button type="button" class="gear-btn" id="theme-gear" title="Настройки и оформление"><svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" fill-rule="evenodd" d="M8.48 5.60 L8.66 1.73 L15.34 1.73 L15.52 5.60 L17.00 6.68 L20.74 5.65 L22.80 12.00 L19.17 13.37 L18.61 15.11 L20.74 18.35 L15.34 22.27 L12.91 19.24 L11.09 19.24 L8.66 22.27 L3.26 18.35 L5.39 15.11 L4.83 13.37 L1.20 12.00 L3.26 5.65 L7.00 6.68 Z M8.80 12.00 a3.20 3.20 0 1 0 6.40 0 a3.20 3.20 0 1 0 -6.40 0 Z"/></svg></button>
   </div>
 </header>
@@ -1802,6 +1812,13 @@ function bgFilesLoad(force){
   x.send();
 }
 function bindThemeDrawer(){
+  // PDF of the page (browser only: the game's window has no print dialog)
+  (function(){
+    var pb=document.getElementById("pdf-btn");
+    if(!pb)return;
+    if(window.GF){pb.style.display="none";return;}
+    pb.onclick=function(){try{window.print();}catch(e){}};
+  })();
   var gear=document.getElementById("theme-gear"), drawer=document.getElementById("theme-drawer"),
       backdrop=document.getElementById("theme-backdrop"), closeBtn=document.getElementById("theme-close");
   function openDrawer(){drawer.classList.add("on"); backdrop.classList.add("on"); syncThemeUI();}
