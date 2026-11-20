@@ -134,7 +134,10 @@
     for(i=0;i<list.length;i++){
       var t=list[i];
       if(t.__tsDone)continue;
-      if(!eligible(t))continue;
+      // a table that was looked at and is not for sorting is looked at again only when its number of rows changes (the check runs once a second)
+      var bd=bodyOf(t),rc=bd?bd.children.length:-1;
+      if(t.__tsNo===rc)continue;
+      if(!eligible(t)){t.__tsNo=rc;continue;}
       t.__tsDone=true;
       var hc=headCells(t);
       (function(tb,cells){
