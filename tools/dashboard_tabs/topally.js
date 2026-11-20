@@ -94,7 +94,7 @@
   }
   function draw(box,ctx,res){
     var goal=goalById(ST.goal);
-    var chips=GOALS.map(function(g){return '<button type="button" class="chip'+(g.id===goal.id?' on':'')+'" data-ta-goal="'+g.id+'">'+fesc(g.title)+'</button>';}).join(" ");
+    var chips=GOALS.map(function(g){return '<button type="button" class="chip'+(g.id===goal.id?' on':'')+'" data-ta-goal="'+g.id+'" title="'+fesc(g.hint)+'">'+fesc(g.title)+'</button>';}).join(" ");
     var maps=res.maps.filter(function(m){return m.battles>=MIN_BATTLES;});
     var shown=ST.all?maps:maps.slice(0,SHOW_FIRST);
     var h='<div class="card"><h3>Где стоят лучшие союзники</h3>'+

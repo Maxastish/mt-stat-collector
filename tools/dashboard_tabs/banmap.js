@@ -106,7 +106,7 @@
     var goal=goalById(ST.goal);
     var r=rank(list,goal);
     var chips=GOALS.map(function(g){
-      return '<button type="button" class="chip'+(g.id===goal.id?' on':'')+'" data-bm-goal="'+g.id+'">'+fesc(g.title)+'</button>';
+      return '<button type="button" class="chip'+(g.id===goal.id?' on':'')+'" data-bm-goal="'+g.id+'" title="'+fesc(g.hint)+'">'+fesc(g.title)+'</button>';
     }).join(" ");
     var h='<div class="card"><h3>Какие карты банить</h3>'+
       '<div class="muted" style="margin-bottom:8px">Выбери, чего хочешь от боя: рейтинг строится по твоим же боям из выбранного набора (фильтры слева и тип боёв сверху действуют). Карта с малым числом боёв подтягивается к твоему среднему, чтобы три неудачных боя не решали всё.</div>'+
