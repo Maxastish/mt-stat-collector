@@ -3909,7 +3909,10 @@ function viewBarIn(bar,main){
 }
 // the shell was just written into #main: remember it (barId = the id of its first node, the marker)
 function viewMark(tab,sig,barId){
-  VIEW.tab=tab;VIEW.acc=ACC;VIEW.sig=String(sig||"");VIEW.bar=document.getElementById(barId||"f-bar");
+  // the bar of THIS page: the one in #main. The previous page's bar can still sit in the left dock with the same id and come first in the
+  // document, so a plain getElementById took the old one and the dock then dropped the bar on the first narrowing of the window (task 20)
+  var mn=document.getElementById("main"),id=barId||"f-bar";
+  VIEW.tab=tab;VIEW.acc=ACC;VIEW.sig=String(sig||"");VIEW.bar=(mn&&mn.querySelector("#"+id))||document.getElementById(id);
   VIEW.limMode=BATTLES_LIMIT_MODE;
   FB_SIG=filtersSig();
 }
