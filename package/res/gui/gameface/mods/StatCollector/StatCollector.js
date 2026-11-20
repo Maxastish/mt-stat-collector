@@ -312,7 +312,8 @@
     window.__SC_BASE = base;
     // the account the game is logged into (gameface_widget -> model.dashAcc): the dashboard opens on it
     window.__SC_ACC = String((window.model && window.model.dashAcc) || '');
-    window.__SC_OPEN_BATTLE = String((window.model && window.model.openBattle) || '');     // a click on a widget row: the dashboard opens that battle
+    window.__SC_OPEN_BATTLE = String((window.model && window.model.openBattle) || '');
+    window.__SC_OPEN_TAB = String((window.model && window.model.openTab) || '');       // the gear of a widget: the dashboard opens on that tab     // a click on a widget row: the dashboard opens that battle
     // every lazy data file goes through here: timed, so a stall shows up in python.log next to its cause
     window.__SC_FETCH = function (url, okCb, failCb) {
       if (window.__SC_DIAG && window.__SC_DIAG.nolazy) { L('DIAG nolazy: ' + url + ' not loaded'); if (failCb) { failCb('diag nolazy'); } return; }
@@ -519,19 +520,14 @@
     try { engine.on('clientResized', noticeLayout); engine.on('self.onScaleUpdated', noticeLayout); } catch (e) { /* the three timed layouts are enough */ }
   }
 
-  // ---- the per-mode hangar widgets (task 31): the same view, model.mode == 'widget', model.widgetJson = {modes:[{id, title, rows:[...]}]} ----
-  // One card per mode: the title line (drag it; the sign at its end folds the card) and the last 5 battles, one short row each (the background
-  // is the result, the class, the tank, the map, the data of the mode). A click on a row, or on the title, opens the dashboard (F10). Positions
-  // and folded cards are remembered (localStorage when the engine has it). Plain divs, sizes in px from the view height (no calc()).
+  // ---- the per-mode hangar widgets (task 31): the same view, model.mode == 'widget', model.widgetJson = {modes:[...], state:'{...}'} ----
+  // One card per mode: the title line (drag it), "настр." (opens the dashboard on the Виджеты tab, where the row fields are picked), the sign
+  // that folds the card, and the last 5 battles, one short row each (the background is the result, the class, the tank, the map, the data of the
+  // mode). The corner grip resizes the card. A click on a row opens that battle on the dashboard, a click on the title (without dragging) opens the
+  // dashboard. Positions, sizes and folded cards are kept by the mod (model.widgetSave -> ui_prefs.json) and come back in widgetJson.state.
+  // Plain divs, sizes in px from the view height (no calc()).
   var CLS_ABBR = { lightTank: 'ЛТ', mediumTank: 'СТ', heavyTank: 'ТТ', 'AT-SPG': 'ПТ', SPG: 'САУ' };
   var RES_BG = { win: 'rgba(110,190,100,0.38)', lose: 'rgba(210,80,70,0.38)', draw: 'rgba(205,190,90,0.34)' };
-  var WD_KEY = 'sc_wd_state_v1';
-
-  function wdState() {
-    try { var t = window.localStorage && window.localStorage.getItem(WD_KEY); if (t) { return JSON.parse(t) || {}; } } catch (e) { /* no storage */ }
-    return {};
-  }
-  function wdSave(st) { try { if (window.localStorage) { window.localStorage.setItem(WD_KEY, JSON.stringify(st)); } } catch (e) { /* no storage */ } }
 
   function showWidget() {
     var m = window.model;
@@ -539,71 +535,137 @@
       var e = el(id);
       if (e) { e.style.display = 'none'; }
     });
-    var data = { modes: [] };
+    try { document.documentElement.className += ' sc-wd-mode'; } catch (e) { /* the class only narrows what takes the mouse */ }
+    var data = { modes: [], state: '{}' };
     try { data = JSON.parse((m && m.widgetJson) || '{"modes":[]}') || { modes: [] }; } catch (e) { L('widget: bad json ' + e); }
+    var st = {};
+    try { st = JSON.parse(data.state || '{}') || {}; } catch (e) { st = {}; }
     var H = window.innerHeight || 1000, u = H / 1080;
-    var fs = Math.max(11, Math.round(13 * u)), rowH = Math.round(fs * 2.1), cardW = Math.round(300 * u), hdrH = Math.round(fs * 2.2);
-    var st = wdState(), drag = null, openDash = function (battleId) {
+    var fs = Math.max(11, Math.round(13 * u)), rowH = Math.round(fs * 2.1), hdrH = Math.round(fs * 2.2);
+    var minW = Math.round(230 * u), maxW = Math.round(760 * u), defW = Math.round(300 * u);
+    function save() {
       var mm = window.model;
-      if (mm && typeof mm.widgetOpen === 'function') { mm.widgetOpen(battleId ? { id: String(battleId) } : {}); } else { L('widget: model.widgetOpen is not a function'); }
-    };
+      if (mm && typeof mm.widgetSave === 'function') { try { mm.widgetSave({ state: JSON.stringify(st) }); } catch (e) { L('widget: save failed ' + e); } }
+    }
+    var drag = null, grip = null, grab = null, quietUntil = 0;     // quietUntil: the click that follows a drag / a resize is not a click on a row
+    // the view is transparent: outside the cards the mouse belongs to the garage, so while a card is dragged or resized a see-through layer over the whole
+    // screen takes the mouse (and gives it back on release)
+    function grabOn() {
+      if (grab) { return; }
+      grab = document.createElement('div');
+      grab.className = 'sc-wd-grab';
+      document.body.appendChild(grab);
+    }
+    function grabOff() {
+      if (grab && grab.parentNode) { grab.parentNode.removeChild(grab); }
+      grab = null;
+    }
+    function call(args) {
+      var mm = window.model;
+      if (mm && typeof mm.widgetOpen === 'function') { mm.widgetOpen(args || {}); } else { L('widget: model.widgetOpen is not a function'); }
+    }
     var y0 = Math.round(H * 0.13);
+    // a wulf window of its own (hangar_widget_layer != subview) is as big as its content: the cards go into one wrapper of a fixed size and are
+    // stacked there (no dragging); the rest of the screen is not ours and keeps its clicks
+    var pins = [];
+    var winMode = !!data.layer && data.layer !== 'subview';
+    var wrap = null;
+    if (winMode) {
+      wrap = document.createElement('div');
+      wrap.className = 'sc-wd-wrap';
+      var rowsN = 0;
+      data.modes.forEach(function (mm0) { rowsN += mm0.rows.length; });
+      wrap.style.width = defW + 'px';
+      wrap.style.height = (data.modes.length * (hdrH + Math.round(10 * u)) + rowsN * (rowH + 2) + Math.round(10 * u)) + 'px';
+      document.documentElement.style.margin = '0px'; document.body.style.margin = '0px';
+      document.body.appendChild(wrap);
+    }
     data.modes.forEach(function (mode) {
       var s0 = st[mode.id] || {}, folded = !!s0.folded;
       var card = document.createElement('div');
       card.className = 'sc-wd-card';
-      card.style.width = cardW + 'px';
+      card.style.width = (typeof s0.w === 'number' ? Math.max(minW, Math.min(maxW, s0.w)) : defW) + 'px';
       card.style.fontSize = fs + 'px';
-      card.style.left = (typeof s0.x === 'number' ? s0.x : Math.round(14 * u)) + 'px';
-      card.style.top = (typeof s0.y === 'number' ? s0.y : y0) + 'px';
+      if (winMode) {
+        card.style.position = 'relative'; card.style.width = defW + 'px'; card.style.marginBottom = Math.round(10 * u) + 'px';
+      } else {
+        card.style.left = (typeof s0.x === 'number' ? s0.x : Math.round(14 * u)) + 'px';
+        card.style.top = (typeof s0.y === 'number' ? s0.y : y0) + 'px';
+      }
       y0 += hdrH + (folded ? 0 : mode.rows.length * (rowH + 2)) + Math.round(10 * u);
       var hdr = document.createElement('div');
       hdr.className = 'sc-wd-hdr';
       hdr.style.height = hdrH + 'px'; hdr.style.lineHeight = hdrH + 'px';
       var ttl = document.createElement('span'); ttl.className = 'sc-wd-title'; ttl.textContent = mode.title;
+      var pin = document.createElement('span'); pin.className = 'sc-wd-cfg'; pin.textContent = data.pinned ? 'открепить' : 'закрепить'; pins.push(pin);
+      pin.style.display = data.always ? 'none' : 'inline';
+      var cfg = document.createElement('span'); cfg.className = 'sc-wd-cfg'; cfg.textContent = 'настр.';
       var fold = document.createElement('span'); fold.className = 'sc-wd-fold'; fold.textContent = folded ? '+' : '-';
       fold.style.width = hdrH + 'px';
-      hdr.appendChild(ttl); hdr.appendChild(fold);
+      hdr.appendChild(ttl); hdr.appendChild(pin); hdr.appendChild(cfg); hdr.appendChild(fold);
       var body = document.createElement('div'); body.className = 'sc-wd-body';
       body.style.display = folded ? 'none' : 'block';
       mode.rows.forEach(function (r) {
         var row = document.createElement('div'); row.className = 'sc-wd-row';
         row.style.height = rowH + 'px'; row.style.lineHeight = rowH + 'px';
         row.style.backgroundColor = RES_BG[r.result] || 'rgba(150,150,150,0.25)';
-        function cell(cls, text, w) { var c = document.createElement('span'); c.className = cls; c.textContent = text; if (w) { c.style.width = w + 'px'; } row.appendChild(c); return c; }
-        cell('sc-wd-cls', CLS_ABBR[r['class']] || '', Math.round(fs * 2.1));
-        cell('sc-wd-tank', r.tank || '?', Math.round(cardW * 0.30));
-        cell('sc-wd-map', r.map || '', Math.round(cardW * 0.26));
+        function cell(cls, text, w) { var c = document.createElement('span'); c.className = cls; c.textContent = text; if (w) { c.style.width = w; } row.appendChild(c); return c; }
+        cell('sc-wd-cls', CLS_ABBR[r['class']] || '', Math.round(fs * 2.1) + 'px');
+        cell('sc-wd-tank', r.tank || '?', '30%');
+        cell('sc-wd-map', r.map || '', '26%');
         var ex = (r.extra || []).map(function (e) { return e[1]; }).join('  ');
         cell('sc-wd-ex', ex, 0);
-        row.addEventListener('click', function () { openDash(r.id); });
+        row.addEventListener('click', function () { if (Date.now() < quietUntil) { return; } call({ id: r.id }); });
         body.appendChild(row);
       });
-      card.appendChild(hdr); card.appendChild(body);
-      document.body.appendChild(card);
+      var gr = document.createElement('div'); gr.className = 'sc-wd-grip'; gr.title = '';
+      card.appendChild(hdr); card.appendChild(body); card.appendChild(gr);
+      gr.style.display = folded ? 'none' : 'block';
+      (wrap || document.body).appendChild(card);
+      pin.addEventListener('click', function (ev) {
+        ev.stopPropagation();
+        if (Date.now() < quietUntil) { return; }
+        data.pinned = !data.pinned;
+        var mm = window.model;
+        if (mm && typeof mm.widgetPin === 'function') { mm.widgetPin({ on: data.pinned ? '1' : '0' }); }
+        pins.forEach(function (pp) { pp.textContent = data.pinned ? 'открепить' : 'закрепить'; });
+      });
+      cfg.addEventListener('click', function (ev) { ev.stopPropagation(); if (Date.now() < quietUntil) { return; } call({ tab: 'widgets' }); });
       fold.addEventListener('click', function (ev) {
         ev.stopPropagation();
-        var cur = wdState(), c = cur[mode.id] || {};
+        var c = st[mode.id] || {};
         c.folded = !(body.style.display === 'none');
         body.style.display = c.folded ? 'none' : 'block';
+        gr.style.display = c.folded ? 'none' : 'block';
         fold.textContent = c.folded ? '+' : '-';
-        cur[mode.id] = c; wdSave(cur);
+        st[mode.id] = c; save();
       });
-      ttl.addEventListener('mousedown', function (ev) { drag = { card: card, id: mode.id, dx: ev.clientX - card.offsetLeft, dy: ev.clientY - card.offsetTop, moved: false }; });
+      ttl.addEventListener('mousedown', function (ev) { drag = { card: card, id: mode.id, dx: ev.clientX - card.offsetLeft, dy: ev.clientY - card.offsetTop, moved: false }; grabOn(); });
+      gr.addEventListener('mousedown', function (ev) { ev.stopPropagation(); grip = { card: card, id: mode.id, x0: ev.clientX, w0: card.offsetWidth }; grabOn(); });
     });
     document.addEventListener('mousemove', function (ev) {
-      if (!drag) { return; }
-      drag.moved = true;
-      drag.card.style.left = Math.max(0, ev.clientX - drag.dx) + 'px';
-      drag.card.style.top = Math.max(0, ev.clientY - drag.dy) + 'px';
+      if (drag) {
+        drag.moved = true;
+        drag.card.style.left = Math.max(0, ev.clientX - drag.dx) + 'px';
+        drag.card.style.top = Math.max(0, ev.clientY - drag.dy) + 'px';
+      } else if (grip) {
+        grip.card.style.width = Math.max(minW, Math.min(maxW, grip.w0 + ev.clientX - grip.x0)) + 'px';
+      }
     });
     document.addEventListener('mouseup', function () {
+      grabOff();
+      if (grip || (drag && drag.moved)) { quietUntil = Date.now() + 500; }
+      if (grip) {
+        var g = grip; grip = null;
+        var c = st[g.id] || {}; c.w = g.card.offsetWidth; st[g.id] = c; save();
+        return;
+      }
       if (!drag) { return; }
       var d = drag; drag = null;
       if (d.moved) {
-        var cur = wdState(), c = cur[d.id] || {};
-        c.x = d.card.offsetLeft; c.y = d.card.offsetTop; cur[d.id] = c; wdSave(cur);
-      } else { openDash(''); }
+        var c2 = st[d.id] || {};
+        c2.x = d.card.offsetLeft; c2.y = d.card.offsetTop; st[d.id] = c2; save();
+      } else { call({}); }
     });
     setTimeout(function () { L('widget shown: ' + data.modes.length + ' mode card(s) in ' + (window.innerWidth || 0) + 'x' + H); }, 800);
   }

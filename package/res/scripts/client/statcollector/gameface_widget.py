@@ -25,6 +25,7 @@ _space_bound = False
 _in_lobby = True
 _dash_url = None   # loopback address of the report folder, handed to the page as model.dashUrl
 _window = None      # the full-screen wulf Window that holds the view in "window" layer mode
+_pending_tab = [None]      # the gear of a widget: the dashboard opens on this tab (model.openTab -> window.__SC_OPEN_TAB)
 _pending_battle = [None]   # the battle a widget row was clicked on: the dashboard opens on it (model.openBattle -> window.__SC_OPEN_BATTLE)
 _dash_acc = None   # text dbid of the logged-in account, handed to the page as model.dashAcc (-> window.__SC_ACC)
 _view_mode = "dash"   # what the next / current view shows: "dash" (the dashboard), "notice" (the new-version rectangle, FE2) or "widget" (the per-mode hangar widgets, task 31)
@@ -108,6 +109,10 @@ def remove():
     try:
         from gui import InputHandler
         InputHandler.g_instance.onKeyDown -= _on_key_down
+        try:
+            InputHandler.g_instance.onKeyUp -= _on_key_up
+        except Exception:
+            pass
     except Exception:
         pass
     try:
@@ -137,6 +142,10 @@ def _try_bind_inputhandler():
         if inst is None:
             raise RuntimeError("InputHandler.g_instance not ready")
         inst.onKeyDown += _on_key_down
+        try:
+            inst.onKeyUp += _on_key_up
+        except Exception:
+            logs.exception("gameface_widget: binding onKeyUp")
         _ih_bound = True
         logs.note("gameface_widget: bound to InputHandler.onKeyDown ({0})", config.get("gameface_widget_hotkey"))
         return
@@ -228,6 +237,10 @@ def _key_taken_by_dashboard():
 
 def _on_key_down(event):
     try:
+        if _ctrl_key(event):
+            if event.isKeyDown():
+                _ctrl_down()
+            return
         key = getattr(event, "key", None)
         if key is None or key != _target_key():
             return
@@ -296,7 +309,8 @@ def _widget_poll():
             _poll_on[0] = False
             return
         if not _is_open and _hangar_active():
-            open_hangar_widget()
+            if _widget_always():
+                open_hangar_widget()
         elif _is_open and _view_mode == "widget" and not _hangar_active():
             close_widget()                  # another page of the lobby (crew, shop, ...): the widget belongs to the garage only
     except Exception:
@@ -306,6 +320,68 @@ def _widget_poll():
         BigWorld.callback(2.5, _widget_poll)
     except Exception:
         _poll_on[0] = False
+
+
+def _open_widget_window(layout_id, layer_name):
+    """EXPERIMENT (task 31): the widget view in its own wulf window that is NOT full-screen and NOT modal, on the layer named in config
+    hangar_widget_layer (window / top_window / overlay / service_layout ...). A view over the whole garage takes the mouse of the garage's
+    own Gameface panels; a window of its own size should leave the rest alone. True when the window was created."""
+    global _window
+    try:
+        from frameworks.wulf import WindowFlags, WindowLayer
+        from gui.impl.pub.lobby_window import LobbyWindow
+        lay = getattr(WindowLayer, str(layer_name).upper(), None)
+        if lay is None:
+            logs.warn("gameface_widget: unknown window layer {0}", layer_name)
+            return False
+        view = StatCollectorView(layout_id, flags=ViewFlags.VIEW)
+        win = LobbyWindow(wndFlags=WindowFlags.WINDOW, content=view, layer=lay)
+        _window = win
+        win.load()
+        return True
+    except Exception:
+        logs.exception("gameface_widget: widget window failed, using the sub view")
+        _window = None
+        return False
+
+
+_pinned = [False]          # the widget stays after Ctrl is released (the pin on its card)
+_ctrl_held = [False]
+
+
+def _widget_always():
+    """hangar_widget_mode: "ctrl" (default) - the widget is up while Ctrl is held in the garage (a view over the whole garage takes the mouse of
+    the garage's own panels, so it must not stay open by itself) or pinned from its card; "always" - up all the time (the garage's panels do not
+    react to the mouse then)."""
+    return config.get("hangar_widget_mode", "ctrl") == "always"
+
+
+def _ctrl_key(event):
+    try:
+        import Keys
+        return getattr(event, "key", None) in (Keys.KEY_LCONTROL, Keys.KEY_RCONTROL)
+    except Exception:
+        return False
+
+
+def _on_key_up(event):
+    try:
+        if not _ctrl_key(event):
+            return
+        _ctrl_held[0] = False
+        if config.get("hangar_widget", False) and not _widget_always() and _is_open and _view_mode == "widget" and not _pinned[0]:
+            close_widget()
+    except Exception:
+        logs.exception("gameface_widget: key up handler")
+
+
+def _ctrl_down():
+    """Ctrl pressed: in the garage the widget comes up (and goes away with Ctrl, unless it is pinned)."""
+    if _ctrl_held[0]:
+        return
+    _ctrl_held[0] = True
+    if config.get("hangar_widget", False) and not _widget_always() and not _is_open and _in_lobby and _hangar_active():
+        open_hangar_widget()
 
 
 def _widget_to_dashboard():
@@ -339,6 +415,11 @@ def open_hangar_widget():
                 from gui.Scaleform.framework import ScopeTemplates
                 from gui.Scaleform.framework.managers.loaders import GuiImplViewLoadParams
                 _view_mode = "widget"
+                layer = config.get("hangar_widget_layer", "subview")
+                if layer != "subview" and _open_widget_window(layout_id, layer):
+                    _is_open = True
+                    logs.note("gameface_widget: hangar widget opened as a window on layer {0} (layoutID={1})", layer, layout_id)
+                    return
                 g_eventBus.handleEvent(
                     events.LoadGuiImplViewEvent(
                         GuiImplViewLoadParams(layout_id, StatCollectorView, ScopeTemplates.LOBBY_SUB_SCOPE)),
@@ -576,6 +657,8 @@ def _populate_notice(view_model):
         m.setNoticeSub(u"у вас {0}".format(s.get("current") or u""))
 
 
+WIDGET_STATE_KEY = "sc_wd_state_v2"      # positions, sizes, folded cards of the widget cards (the page writes it through widgetSave)
+WIDGET_FIELDS_KEY = "sc_widgets_v1"      # the row fields chosen in the dashboard's «Виджеты» tab (localStorage -> ui_prefs.json)
 _WIDGET_TITLES = (("random", u"Случайный бой"), ("comp7", u"Натиск"), ("skirmish", u"Вылазка"), ("frontline", u"Линия фронта"), ("other", u"Остальные режимы"))
 
 
@@ -592,7 +675,22 @@ def widget_payload():
     except Exception:
         clans = {}
     want = config.get("hangar_widget_modes", None) or [m for m, _t in _WIDGET_TITLES]
-    fields = config.get("hangar_widget_fields", None) or {}
+    fields = dict(config.get("hangar_widget_fields", None) or {})
+    state = u"{}"
+    try:
+        # the choice made on the dashboard (tab «Виджеты») wins over config.json
+        from statcollector import ui_prefs
+        raw = ui_prefs.get_value(WIDGET_FIELDS_KEY)
+        if raw:
+            saved = json.loads(raw) if not isinstance(raw, dict) else raw
+            for k, v in ((saved or {}).get("fields") or {}).items():
+                if isinstance(v, list):
+                    fields[k] = v
+        st = ui_prefs.get_value(WIDGET_STATE_KEY)
+        if st:
+            state = st if isinstance(st, type(u"")) else st.decode("utf-8")
+    except Exception:
+        logs.exception("gameface_widget: widget settings")
     out = []
     for mode, title in _WIDGET_TITLES:
         if mode not in want:
@@ -603,7 +701,8 @@ def widget_payload():
         out.append({"id": mode, "title": title, "rows": [
             {"id": r.get("id"), "result": r.get("result"), "class": r.get("class"), "tank": r.get("tank"), "map": r.get("map"),
              "extra": [[t, x] for t, x in r.get("extra") or []]} for r in rows]})
-    return json.dumps({"modes": out}, ensure_ascii=False)
+    return json.dumps({"modes": out, "state": state, "layer": config.get("hangar_widget_layer", "subview"), "pinned": bool(_pinned[0]),
+                       "always": _widget_always()}, ensure_ascii=False)
 
 
 def _populate_widget(view_model):
@@ -630,6 +729,8 @@ def _populate(view_model):
         m.setDashAcc(_dash_acc or u"")
         m.setOpenBattle(_pending_battle[0] or u"")
         _pending_battle[0] = None
+        m.setOpenTab(_pending_tab[0] or u"")
+        _pending_tab[0] = None
         m.setBattlesTotal(_fmt_int(battles))
         m.setAvgDamage(_fmt_int(avg_dmg))
         m.setWinrate(u"{0:.1f}%".format(winrate))
@@ -761,6 +862,12 @@ if _FRAMEWORK_AVAILABLE:
         def setNoticeSub(self, value):
             self._setString(16, value)
 
+        def getOpenTab(self):
+            return self._getString(19)
+
+        def setOpenTab(self, value):
+            self._setString(19, value)
+
         def getOpenBattle(self):
             return self._getString(18)
 
@@ -794,11 +901,14 @@ if _FRAMEWORK_AVAILABLE:
             self._addStringProperty("noticeSub", u"")
             self._addStringProperty("widgetJson", u"")
             self._addStringProperty("openBattle", u"")
+            self._addStringProperty("openTab", u"")
             self.close = self._addCommand("close")
             self.log = self._addCommand("log")
             self.modal = self._addCommand("modal")
             self.noticeUpdate = self._addCommand("noticeUpdate")
             self.widgetOpen = self._addCommand("widgetOpen")
+            self.widgetSave = self._addCommand("widgetSave")
+            self.widgetPin = self._addCommand("widgetPin")
             try:
                 gf_mod_inject = _openwg().gf_mod_inject
                 gf_mod_inject(
@@ -828,6 +938,8 @@ if _FRAMEWORK_AVAILABLE:
                 self.viewModel.modal += self._onModal
                 self.viewModel.noticeUpdate += self._onNoticeUpdate
                 self.viewModel.widgetOpen += self._onWidgetOpen
+                self.viewModel.widgetSave += self._onWidgetSave
+                self.viewModel.widgetPin += self._onWidgetPin
             except Exception:
                 logs.exception("gameface_widget: view _initialize")
             try:
@@ -849,6 +961,8 @@ if _FRAMEWORK_AVAILABLE:
                 self.viewModel.modal -= self._onModal
                 self.viewModel.noticeUpdate -= self._onNoticeUpdate
                 self.viewModel.widgetOpen -= self._onWidgetOpen
+                self.viewModel.widgetSave -= self._onWidgetSave
+                self.viewModel.widgetPin -= self._onWidgetPin
             except Exception:
                 pass
             _modal_state[0] = False
@@ -887,16 +1001,44 @@ if _FRAMEWORK_AVAILABLE:
         def _onWidgetOpen(self, *args, **kwargs):
             if _view_mode == "widget":
                 try:
-                    bid = None
+                    bid = tab = None
                     for a in list(args) + list(kwargs.values()):
                         if hasattr(a, "get"):
-                            bid = a.get("id")
-                        if bid:
-                            break
+                            bid = bid or a.get("id")
+                            tab = tab or a.get("tab")
                     _pending_battle[0] = (u"{0}".format(bid) if bid else None)
+                    _pending_tab[0] = (u"{0}".format(tab) if tab else None)
                 except Exception:
                     logs.exception("gameface_widget: widgetOpen arguments")
                 _widget_to_dashboard()
+
+        def _onWidgetPin(self, *args, **kwargs):
+            """The pin of the card: on - the widget stays after Ctrl is released; off - it goes away at once if Ctrl is not held."""
+            try:
+                on = None
+                for a in list(args) + list(kwargs.values()):
+                    if hasattr(a, "get"):
+                        v = a.get("on")
+                        if v is not None:
+                            on = str(v) in ("1", "true", "True")
+                _pinned[0] = bool(on)
+                if not _pinned[0] and not _ctrl_held[0] and not _widget_always():
+                    close_widget()
+            except Exception:
+                logs.exception("gameface_widget: widgetPin")
+
+        def _onWidgetSave(self, *args, **kwargs):
+            """The widget page keeps its positions, sizes and folded cards here (a JSON text under one ui_prefs key)."""
+            try:
+                text = None
+                for a in list(args) + list(kwargs.values()):
+                    if hasattr(a, "get"):
+                        text = text or a.get("state")
+                if text and len(text) < 20000:
+                    from statcollector import ui_prefs
+                    ui_prefs.set_value(WIDGET_STATE_KEY, u"{0}".format(text))
+            except Exception:
+                logs.exception("gameface_widget: widgetSave")
 
         def _onNoticeUpdate(self, *args, **kwargs):
             if _view_mode == "notice":

@@ -137,8 +137,12 @@ def drag(x1, y1, x2, y2, steps=12):
     user32.SetCursorPos(int(x1), int(y1))
     time.sleep(0.2)
     user32.mouse_event(2, 0, 0, 0, 0)
+
+    def _abs(x, y):      # an absolute MOVE event: the game's pages get mousemove from it (SetCursorPos alone moves the cursor but delivers none)
+        w, h = user32.GetSystemMetrics(0), user32.GetSystemMetrics(1)
+        user32.mouse_event(0x8001, int(x * 65535 / max(1, w - 1)), int(y * 65535 / max(1, h - 1)), 0, 0)
     for i in range(1, steps + 1):
-        user32.SetCursorPos(int(x1 + (x2 - x1) * i / steps), int(y1 + (y2 - y1) * i / steps))
+        _abs(x1 + (x2 - x1) * i / steps, y1 + (y2 - y1) * i / steps)
         time.sleep(0.05)
     time.sleep(0.15)
     user32.mouse_event(4, 0, 0, 0, 0)

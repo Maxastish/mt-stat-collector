@@ -18289,6 +18289,10 @@ try{ctNavRender();}catch(e){}
 try{startTabApply();}catch(eSt){}
 // a click on a row of the hangar widget (game): the dashboard opens on that battle (window.__SC_OPEN_BATTLE comes from the loader)
 try{
+  if(window.__SC_OPEN_TAB){
+    var wt=String(window.__SC_OPEN_TAB);window.__SC_OPEN_TAB="";
+    [1500,3500].forEach(function(ms){setTimeout(function(){try{if(typeof navGo==="function"&&TAB!==wt)navGo(wt);}catch(eNt){}},ms);});
+  }
   if(window.__SC_OPEN_BATTLE){
     var wb=String(window.__SC_OPEN_BATTLE);window.__SC_OPEN_BATTLE="";
     setTimeout(function(){try{if(typeof openBattle==="function")openBattle(wb);}catch(eOb){}},1200);
