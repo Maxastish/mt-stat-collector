@@ -129,6 +129,10 @@ def capture_current():
     garage. Safe to call speculatively (e.g. right after returning to the
     garage post-battle) - does nothing if there's no vehicle selected yet."""
     try:
+        sweep_garage()
+    except Exception:
+        pass
+    try:
         from CurrentVehicle import g_currentVehicle
         if not g_currentVehicle.item:
             return
@@ -214,9 +218,101 @@ def _capture_tank(tcd):
         logs.exception("moe_snapshot: _capture_tank failed")
 
 
+def _stats_file():
+    return os.path.join(paths.data_dir(), "tank_stats.json")
+
+
+def account_stats_of(dossier):
+    """(battles, damage dealt) of a vehicle's RANDOM battles over the whole life of the account, from its dossier (the garage's own numbers,
+    the Lesta API does not give them per tank any more). (None, None) when the dossier does not say."""
+    try:
+        rs = dossier.getRandomStats()
+        b = int(rs.getBattlesCount())
+        d = int(rs.getDamageDealt())
+        if b < 0 or d < 0:
+            return None, None
+        return b, d
+    except Exception:
+        return None, None
+
+
+def remember_account_stats(name, dossier, acc=None):
+    """Task 14: keep the account-wide battles and damage of this tank (data/tank_stats.json: {acc: {tank: {"b", "d", "ts"}}}), the dashboard shows
+    the average damage of the tank next to a battle. Only a changed reading is written."""
+    b, d = account_stats_of(dossier)
+    if b is None or not b:
+        return False
+    try:
+        from statcollector import accounts
+        owner = accounts.norm(acc or _same_account()) or accounts.default_id() or ""
+    except Exception:
+        owner = ""
+    path = _stats_file()
+    data = _read_json(path, {})
+    if not isinstance(data, dict):
+        data = {}
+    mine = data.setdefault(owner, {})
+    old = mine.get(name)
+    if old and old.get("b") == b and old.get("d") == d:
+        return False
+    mine[name] = {"b": b, "d": d, "ts": int(time.time())}
+    _write_json(path, data)
+    return True
+
+
+def read_account_stats(acc=None):
+    """{tank: {"b", "d", "ts"}} of one account (the default one when acc is None)."""
+    data = _read_json(_stats_file(), {})
+    if not isinstance(data, dict):
+        return {}
+    try:
+        from statcollector import accounts
+        owner = accounts.norm(acc) or accounts.default_id() or ""
+    except Exception:
+        owner = acc or ""
+    return data.get(owner) or {}
+
+
+def read_all_account_stats():
+    data = _read_json(_stats_file(), {})
+    return data if isinstance(data, dict) else {}
+
+
+_swept = [False]
+
+
+def sweep_garage():
+    """Once per session: the account-wide numbers of every tank in the garage (a cheap loop over the dossiers)."""
+    if _swept[0] or not _collecting():
+        return
+    _swept[0] = True
+    try:
+        from helpers import dependency
+        from skeletons.gui.shared import IItemsCache
+        from gui.shared.utils.requesters import REQ_CRITERIA
+        from statcollector import roster
+        items_cache = dependency.instance(IItemsCache)
+        n = 0
+        for v in items_cache.items.getVehicles(REQ_CRITERIA.INVENTORY).values():
+            try:
+                dossier = items_cache.items.getVehicleDossier(v.intCD)
+                name = roster.resolve(v.intCD).get("name") or str(v.intCD)
+                if dossier is not None and remember_account_stats(name, dossier):
+                    n += 1
+            except Exception:
+                continue
+        logs.note("moe_snapshot: account-wide stats of {0} tank(s) read from the garage", n)
+    except Exception:
+        logs.exception("moe_snapshot: sweep_garage failed")
+
+
 def _capture_from_dossier(name, dossier):
     if not _collecting():
         return
+    try:
+        remember_account_stats(name, dossier)
+    except Exception:
+        logs.exception("moe_snapshot: remember_account_stats failed")
     from dossiers2.ui.achievements import ACHIEVEMENT_BLOCK
     rating = dossier.getRecordValue(ACHIEVEMENT_BLOCK.TOTAL, "damageRating")
     avg_damage = dossier.getRecordValue(ACHIEVEMENT_BLOCK.TOTAL, "movingAvgDamage")

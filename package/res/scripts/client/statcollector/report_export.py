@@ -285,6 +285,8 @@ def build_data(plan=None):
         # _safe() isn't used here since it falls back to {} (a dict), but
         # this is a list - an empty dict would break the dashboard's .forEach.
         "moeSnapshots": _safe_list(moe_snapshot.read_snapshots),
+        # task 14: {acc: {tank: {b: battles, d: damage dealt}}} over the whole life of the account (the garage's dossiers, moe_snapshot.py)
+        "tankStats": _safe(moe_snapshot.read_all_account_stats),
         # T1: the client's running time with the mod, [[start, end, hangar_s, battle_s, account], ...] (playtime.py)
         "playtime": _safe_list(playtime.read),
         # the personal missions (ЛБЗ) per account id: {acc: {ts, quests: [...]}} (missions.py)

@@ -1224,6 +1224,19 @@ function moeFor(acc){
   return MOE_BY_ACC[acc]=(D.moeSnapshots||[]).filter(function(s){return s&&String(s.acc||"")===String(acc);});
 }
 var MOE = moeFor(ACC);
+// task 14: the average damage of a tank over the whole life of the account (the garage's dossiers: D.tankStats = {acc: {tank: {b, d}}}), or null
+function tankAvgDmg(tank){
+  var t=((D.tankStats||{})[ACC]||{})[tank];
+  return (t&&typeof t.b==="number"&&t.b>0&&typeof t.d==="number")?{avg:t.d/t.b,b:t.b}:null;
+}
+// "на танке в среднем 2 345 (по 1 200 боям)" and how this battle stands against it
+function tankAvgDmgText(tank,dmg){
+  var a=tankAvgDmg(tank);
+  if(!a)return "";
+  var t="на этом танке в среднем "+num(a.avg)+" (по "+num(a.b)+" "+ruBattlesWord(a.b)+" аккаунта)";
+  if(typeof dmg==="number"&&a.avg>0){var d=Math.round((dmg/a.avg-1)*100);t+=": этот бой "+(d>0?"+":(d<0?"\u2212":""))+Math.abs(d)+" % к среднему";}
+  return t;
+}
 var ACH = D.achievementsRu||{};
 
 /* ---------- lazy data (data/report/lazy/*.js, written by report_export.py) ---------- */
@@ -7386,7 +7399,7 @@ function renderBattleView(id,highlightAid){
   }
   // which tiles and in which order: the "battle_kpi" gear (the tiles are closures, only the shown ones are built)
   BV_KPI={
-    dmg:function(){return kpi("Мой урон",num(p.damage),null,tankValColor(p.wn8),"damage");},
+    dmg:function(){return kpi("Мой урон",num(p.damage),tankAvgDmgText(v.name,p.damage)||null,tankValColor(p.wn8),"damage");},
     frags:function(){return kpi("Фраги",num(p.frags),null,null,"frags");},
     assist:function(){return kpi("Ассист",num((p.assistRadio||0)+(p.assistTrack||0)+(p.assistStun||0)),null,null,"assist");},
     blocked:function(){return kpi("Заблокировано",num(p.blocked),null,null,"blocked");},
@@ -17548,6 +17561,7 @@ function openPlayer(aid,fromHistory){
         tile("Боёв",String(st.n),st.w+" побед",null)+
         tile("% побед",fpct(st.wr),"",wcolor(st.wr))+
         tile("Ср. урон за бой",fnum(st.dmg.avg),"по "+st.dmg.n+" "+fword(st.dmg.n),null)+
+        (typeof tankAvgDmg==="function"&&tankAvgDmg(tank)?tile("Ср. урон на танке за всё время",fnum(tankAvgDmg(tank).avg),"по "+tankAvgDmg(tank).b+" "+fword(tankAvgDmg(tank).b)+" аккаунта (по данным ангара)",null):"")+
         tile("Ср. помощь за бой",fnum(st.assist.avg),st.assist.n<st.n?st.assist.n+" из "+st.n+" боёв":"",null)+
         tile("Ср. заблокировано за бой",fnum(st.blocked.avg),st.blocked.n<st.n?st.blocked.n+" из "+st.n+" боёв":"",null)+
         tile("Ср. опыт за бой",fnum(st.xp.avg),"",null)+

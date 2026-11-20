@@ -588,6 +588,7 @@
         tile("Боёв",String(st.n),st.w+" побед",null)+
         tile("% побед",fpct(st.wr),"",wcolor(st.wr))+
         tile("Ср. урон за бой",fnum(st.dmg.avg),"по "+st.dmg.n+" "+fword(st.dmg.n),null)+
+        (typeof tankAvgDmg==="function"&&tankAvgDmg(tank)?tile("Ср. урон на танке за всё время",fnum(tankAvgDmg(tank).avg),"по "+tankAvgDmg(tank).b+" "+fword(tankAvgDmg(tank).b)+" аккаунта (по данным ангара)",null):"")+
         tile("Ср. помощь за бой",fnum(st.assist.avg),st.assist.n<st.n?st.assist.n+" из "+st.n+" боёв":"",null)+
         tile("Ср. заблокировано за бой",fnum(st.blocked.avg),st.blocked.n<st.n?st.blocked.n+" из "+st.n+" боёв":"",null)+
         tile("Ср. опыт за бой",fnum(st.xp.avg),"",null)+
