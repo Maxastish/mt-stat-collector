@@ -47,6 +47,8 @@
     {id:"tab:form",kind:"tab",tab:"form",title:"Вклад",needs:[]},
     {id:"tab:timing",kind:"tab",tab:"timing",title:"Время боя",needs:["dmg_events","hp_series","kills"]},
     {id:"tab:lbz",kind:"tab",tab:"lbz",title:"ЛБЗ",needs:["missions"]},
+    {id:"tab:banmap",kind:"tab",tab:"banmap",title:"Бан карт",needs:[]},
+    {id:"tab:topally",kind:"tab",tab:"topally",title:"Точки результата",needs:["ally_routes"]},
     {id:"bp:route",kind:"part",title:"Страница боя: маршрут, выстрелы, убийства",needs:["route","shots","kills"]},
     {id:"bp:allies",kind:"part",title:"Страница боя: маршруты союзников",needs:["ally_routes"]},
     {id:"bp:spots",kind:"part",title:"Страница боя: где был виден противник",needs:["enemy_spots"]},

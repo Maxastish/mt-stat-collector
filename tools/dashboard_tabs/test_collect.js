@@ -20,7 +20,7 @@ const none = {}, st0 = C.normState(null);
 const all = C.effective(st0, none, none);
 check('all tabs and parts shown: every item that something needs is on', C.needed(none, none) && all.length >= 18, all.length);
 // the user switches off the Respawn and the Performance tabs and the allies part of the battle page
-const tabs = { spawn: true, perf: true, maps: true }, parts = { 'bp:allies': true, 'bp:spots': true };
+const tabs = { spawn: true, perf: true, maps: true, topally: true }, parts = { 'bp:allies': true, 'bp:spots': true };
 const lean = C.effective(st0, tabs, parts);
 check('a part nobody shows does not collect: ally routes and enemy spots drop out when maps / respawns / allies part are off', lean.indexOf('ally_routes') < 0 && lean.indexOf('enemy_spots') < 0 && lean.indexOf('route') >= 0, lean.join());
 check('perf_1s stays while the battle page still shows FPS; goes when that part is off too', lean.indexOf('perf_1s') >= 0 && C.effective(st0, tabs, Object.assign({ 'bp:perf': true }, parts)).indexOf('perf_1s') < 0);

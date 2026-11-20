@@ -45,5 +45,8 @@ check("the page draws the goals, a top and the table of all goals", /data-bm-goa
 const empty = { innerHTML: "", querySelectorAll: () => [] };
 captured.fn(empty, { list: [], all: [] });
 check("an empty selection says what to do", /Нет карт/.test(empty.innerHTML) && !/NaN|undefined/.test(empty.innerHTML));
+const onlySk = { innerHTML: "", querySelectorAll: () => [] };
+captured.fn(onlySk, { list: mk("z", 5, i => ({ result: "win", mode: "assault2", dmg: 1 })), all: [] });
+check("a Вылазка-only selection explains why there is no ranking", /Вылазки в рейтинг не входят/.test(onlySk.innerHTML));
 console.log(bad ? "FAILED " + bad : "ALL OK");
 process.exit(bad ? 1 : 0);

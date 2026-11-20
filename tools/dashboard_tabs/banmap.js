@@ -39,9 +39,10 @@
   // (diff = how much the mean of the map is above (+) or below (-) the overall one: a fraction of it, for a share in points / 100);
   // a map with fewer than MIN_LIST counted battles is left out. Battles of the Вылазка (7 on 7, no usual maps meaning) are skipped.
   function rank(list,goal){
-    var by={},keys=[],sum=0,n=0;
+    var by={},keys=[],sum=0,n=0,skippedSk=0;
     (list||[]).forEach(function(e){
-      if(!e||e.mode==="assault2")return;
+      if(e&&e.mode==="assault2"){skippedSk++;return;}
+      if(!e)return;
       var v=goal.val(e);
       if(v==null)return;
       var k=String(e.map||e.mapName||"?");
@@ -49,7 +50,7 @@
       if(!m){m=by[k]={map:k,mapName:e.mapName||e.map||"?",n:0,s:0};keys.push(k);}
       m.n++;m.s+=v;sum+=v;n++;
     });
-    if(!n)return {overall:null,n:0,rows:[]};
+    if(!n)return {overall:null,n:0,rows:[],skippedSk:skippedSk};
     var overall=sum/n,rows=[];
     keys.forEach(function(k){
       var m=by[k];
@@ -59,7 +60,7 @@
       rows.push({map:m.map,mapName:m.mapName,n:m.n,mean:mean,shrunk:shrunk,diff:diff,rel:reliability(m.n)});
     });
     rows.sort(function(a,b){return a.shrunk-b.shrunk||b.n-a.n;});
-    return {overall:overall,n:n,rows:rows};
+    return {overall:overall,n:n,rows:rows,skippedSk:skippedSk};
   }
   // the colour of a map against the overall average: inside +-10 % - yellow, below - red, above - green
   function colorOf(row,overall,goal){
@@ -78,7 +79,7 @@
   function saveSt(){try{localStorage.setItem(LS_KEY,JSON.stringify(ST));}catch(e){}}
 
   function tableHtml(r,goal){
-    if(!r.rows.length)return '<div class="muted">Нет карт, на которых хватает боёв (нужно хотя бы '+MIN_LIST+'). Расширь выбор: сними часть фильтров.</div>';
+    if(!r.rows.length)return '<div class="muted">'+(r.skippedSk&&!r.n?'Бои Вылазки в рейтинг не входят (7 на 7, свой набор карт). Выбери сверху другой тип боёв, например «Случайный бой».':'Нет карт, на которых хватает боёв (нужно хотя бы '+MIN_LIST+'). Расширь выбор: сними часть фильтров.')+'</div>';
     var top=r.rows.slice(0,TOP);
     var h='<div class="scroll"><table class="bm-tab no-sort"><thead><tr><th class="bt-l">Банить</th><th class="bt-l">Карта</th><th>Боёв</th><th>Среднее на карте</th><th>К среднему по выбору</th><th class="bt-l">Надёжность</th></tr></thead><tbody>';
     top.forEach(function(x,i){
