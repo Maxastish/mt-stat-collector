@@ -169,7 +169,7 @@ def save_battle(record):
     try:
         if (record.get("map") or {}).get("mode") == _SKIRMISH_MODE:
             from statcollector import clan_elo
-            clan_elo.enqueue(clan_elo.tags_of_record(record))     # Elo of both clans of a Вылазка battle (asked once a day at most)
+            clan_elo.after_battle(clan_elo.tags_of_record(record))     # Elo of both clans of a Вылазка battle: now and again in 10 minutes (the change of the battle)
     except Exception:
         logs.exception("storage: clan_elo.enqueue")
     _prune_full_battles()

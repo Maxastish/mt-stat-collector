@@ -35,5 +35,17 @@ check('summary: the mean over the battles of each side (Elo of the other side co
 check('summary of an empty list', K.summary([], P).elo[0] === null && K.summary([], P).n.wn8 === 0);
 check('there is no damage any more', K.summary(list, P).dmg === undefined && K.myDamage === undefined);
 check('numbers for the cells', K.fmt(1376.4) === '1376' && K.fmt(null) === '—' && K.pairText(1000, null) === '1000 / —' && /<b>1000<\/b>&nbsp;<span/.test(K.pairHtml(1000, 900)) && /—/.test(K.pairHtml(null, null)));
+// the change of the Elo in a battle: readings around the battle (history of the clan)
+const T0 = 1000000;
+const PH = { clans: { AAA: { esh10: 1390, history: [[T0 - 5000, 1370], [T0 + 30, 1376], [T0 + 600, 1390]] }, BBB: { esh10: 1200, history: [[T0 + 20, 1210], [T0 + 610, 1198]] }, CCC: { esh10: 1, history: [[T0 - 90000, 1000], [T0 + 600, 1010]] } } };
+check('delta = the reading about 10 minutes after the battle minus the one at its save', K.eloDelta(PH, 'AAA', T0) === 14 && K.eloDelta(PH, 'BBB', T0) === -12);
+check('a reading from long before is not "the Elo before"', K.eloDelta(PH, 'CCC', T0) === null);
+check('no readings, no tag, no clan, a bad time: null', K.eloDelta(PH, 'ZZZ', T0) === null && K.eloDelta(null, 'AAA', T0) === null && K.eloDelta(PH, null, T0) === null && K.eloDelta(PH, 'AAA', null) === null);
+check('only the reading before the battle (no second one yet): null', K.eloDelta({ clans: { AAA: { history: [[T0 + 10, 1376]] } } }, 'AAA', T0) === null);
+const ev = { id: 'z', mode: 'assault2', ts: T0, sk: sk(['AAA', 'BBB'], ['me'], ['q1']) };
+const ss = K.sides(ev, PH);
+check('sides carry the changes of both clans', ss.ed[0] === 14 && ss.ed[1] === -12, JSON.stringify(ss.ed));
+check('the pair shows the change in colour after the number, the text form too', /\+14/.test(K.pairHtml(1390, 1198, 14, -12)) && /−12/.test(K.pairHtml(1390, 1198, 14, -12).replace('−', '\u2212')) && K.pairText(1390, 1198, 14, -12) === '1390 +14 / 1198 −12');
+check('without changes the pair stays as it was', K.pairText(1000, 900) === '1000 / 900' && !/span style/.test(K.pairHtml(1000, 900)));
 console.log(bad ? 'FAILED ' + bad : 'ALL OK');
 process.exit(bad ? 1 : 0);

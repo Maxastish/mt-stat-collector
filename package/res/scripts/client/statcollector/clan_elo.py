@@ -32,6 +32,8 @@ _HOST = "https://lesta.ru"
 _TTL = 24 * 3600
 _RETRY_NOT_FOUND = 7 * 86400
 _HISTORY_KEEP = 16
+_HISTORY_KEEP_FORCED = 80     # readings right after a battle are kept longer: the page measures the change of a battle from them
+_AFTER_BATTLE_DELAY = 600    # seconds: the portal updates the Elo some minutes after a battle, so the clans are read again then
 _HISTORY_MIN_GAP = 3 * 86400
 
 _q = _queue.Queue()
@@ -107,8 +109,9 @@ def tags_of_record(record):
     return out
 
 
-def enqueue(tags):
-    """Queue clan tags for a fresh reading (deduped, cache-aware, a no-op when the item is switched off)."""
+def enqueue(tags, force=False):
+    """Queue clan tags for a fresh reading (deduped, cache-aware, a no-op when the item is switched off). force = ask now, whatever the
+    age of the last reading (used around a battle)."""
     if not enabled():
         return 0
     ordered, seen_t = [], set()
@@ -127,7 +130,7 @@ def enqueue(tags):
             if t in _pending:
                 continue
             e = cache.get(t)
-            if e:
+            if e and not force:
                 age = now - int(e.get("fetchedAt") or 0)
                 if e.get("id") is None and age < _RETRY_NOT_FOUND:
                     continue
@@ -136,8 +139,25 @@ def enqueue(tags):
             need.append(t)
         _pending.update(need)
     if need:
-        _q.put(need)
+        _q.put((need, True) if force else need)
     return len(need)
+
+
+def after_battle(tags, delay=None):
+    """A Вылазка battle was saved: read both clans now (the Elo before the portal counts the battle) and once more after `delay` seconds
+    (the Elo after it). Both readings go into the history of the clan; the page takes the difference as the change of the battle."""
+    if not enabled():
+        return
+    tags = [t for t in (tags or []) if t]
+    if not tags:
+        return
+    enqueue(tags, force=True)
+    try:
+        t = threading.Timer(_AFTER_BATTLE_DELAY if delay is None else delay, enqueue, args=(tags, True))
+        t.setDaemon(True)
+        t.start()
+    except Exception:
+        logs.exception("clan_elo: after_battle timer")
 
 
 def _run():
@@ -150,7 +170,10 @@ def _run():
         if item is None:
             break
         try:
-            _process(item)
+            if isinstance(item, tuple):
+                _process(item[0], item[1])
+            else:
+                _process(item)
         except Exception:
             logs.exception("clan_elo: batch failed")
     logs.note("clan_elo: worker stopped")
@@ -160,7 +183,7 @@ class _NetError(Exception):
     """The request itself failed (no answer / not JSON): the clan is NOT marked as unknown, it is asked again next time."""
 
 
-def _process(tags):
+def _process(tags, force=False):
     gap = max(0.5, float(config.get("clan_elo_gap_seconds", 3) or 3))
     cache = read_cache()
     done = 0
@@ -181,7 +204,7 @@ def _process(tags):
                     if info is None:
                         raise _NetError("no stronghold data")
                     fresh.update(info)
-                    _remember(e, fresh)
+                    _remember(e, fresh, force)
                     fresh["history"] = e.get("history") or []
             except _NetError:
                 if cid is not None and e.get("id") is None:
@@ -219,18 +242,22 @@ def _refresh_report():
         pass
 
 
-def _remember(old, fresh):
+def _remember(old, fresh, force=False):
     try:
         now = int(time.time())
         hist = old.get("history")
         if not isinstance(hist, list):
             hist = []
         row = [now, fresh.get("esh10")]
+        if force:        # a reading around a battle is always kept, also when the value did not move
+            hist.append(row)
+            old["history"] = hist[-_HISTORY_KEEP_FORCED:]
+            return
         if hist and (now - hist[-1][0] < _HISTORY_MIN_GAP or hist[-1][1] == row[1]):
             old["history"] = hist
             return
         hist.append(row)
-        old["history"] = hist[-_HISTORY_KEEP:]
+        old["history"] = hist[-_HISTORY_KEEP_FORCED:]
     except Exception:
         logs.exception("clan_elo: history")
 

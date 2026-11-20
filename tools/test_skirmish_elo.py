@@ -144,6 +144,48 @@ class Elo(unittest.TestCase):
         self.assertEqual(clan_elo.enqueue(["ABLII"]), 0)       # a reading of today is not asked again
         self.assertEqual(len(self.calls), n)
 
+    def test_a_forced_reading_ignores_the_age_and_keeps_every_value(self):
+        self.docs["autocomplete"] = {"search_autocomplete_result": [{"type": "clan", "tag": "ABLII", "id": 538195}]}
+        self.docs["/538195/api/stronghold/"] = {"stronghold": {"esh_10": 1376, "esh_10_rank": 214, "esh_10_last_battle": None}}
+        clan_elo._pending.clear()
+        clan_elo._process(["ABLII"])
+        self.assertEqual(clan_elo.enqueue(["ABLII"]), 0)                      # not forced: a reading of today is not asked again
+        self.assertEqual(clan_elo.enqueue(["ABLII"], force=True), 1)          # forced: asked again at once
+        self.assertEqual(clan_elo._q.get_nowait(), (["ABLII"], True))
+        clan_elo._pending.clear()
+        clan_elo._process(["ABLII"], True)                                    # the same value again: still a row of the history
+        clan_elo._process(["ABLII"], True)
+        h = clan_elo.read_cache()["ABLII"]["history"]
+        self.assertEqual([r[1] for r in h], [1376, 1376, 1376])
+
+    def test_after_battle_reads_now_and_again_later(self):
+        self.docs["autocomplete"] = {"search_autocomplete_result": []}
+        clan_elo._pending.clear()
+        started = []
+        real = clan_elo.threading.Timer
+
+        class FakeTimer(object):
+            def __init__(self, delay, fn, args=()):
+                started.append((delay, fn, args))
+
+            def setDaemon(self, v):
+                pass
+
+            def start(self):
+                pass
+        clan_elo.threading.Timer = FakeTimer
+        try:
+            clan_elo.after_battle(["AAA", "BBB"])
+        finally:
+            clan_elo.threading.Timer = real
+        self.assertEqual(clan_elo._q.get_nowait(), (["AAA", "BBB"], True))     # now
+        self.assertEqual(len(started), 1)                                       # and a second reading later
+        self.assertEqual(started[0][0], clan_elo._AFTER_BATTLE_DELAY)
+        self.assertEqual(started[0][2], (["AAA", "BBB"], True))
+        clan_elo._pending.clear()
+        clan_elo.after_battle([])                                               # no clans: nothing
+        self.assertTrue(clan_elo._q.empty())
+
     def test_a_clan_that_is_not_found_is_kept_and_retried_after_a_week(self):
         self.docs["autocomplete"] = {"search_autocomplete_result": []}
         clan_elo._process(["NOPE"])

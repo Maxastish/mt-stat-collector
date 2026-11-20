@@ -32,13 +32,31 @@
     var c=tag&&P&&P.clans&&P.clans[tag];
     return c&&isNum(c.esh10)?c.esh10:null;
   }
-  // one battle -> {elo:[mine,theirs], wn8:[{v,n},{v,n}]} (a missing value is null); null when the entry has no sides
+  // the change of the Elo of a clan in a battle: the readings the mod takes around a battle (history of the clan: [[time, Elo], ...]) - the last one
+  // up to 2 minutes after the battle was saved and not older than 2 hours (the Elo before), the first one 7 minutes to an hour after it (the Elo
+  // after). null when the mod had no such pair (an old battle, the mod was not running, the portal was not reachable).
+  var BEFORE_MAX=7200,BEFORE_LATE=120,AFTER_MIN=420,AFTER_MAX=3600;
+  function eloDelta(P,tag,ts){
+    var c=tag&&P&&P.clans&&P.clans[tag],h=c&&c.history;
+    if(!h||!h.length||!isNum(ts))return null;
+    var before=null,after=null,i,r;
+    for(i=0;i<h.length;i++){
+      r=h[i];
+      if(!r||!isNum(r[0])||!isNum(r[1]))continue;
+      if(r[0]<=ts+BEFORE_LATE&&r[0]>=ts-BEFORE_MAX){before=r;}
+      else if(r[0]>=ts+AFTER_MIN&&r[0]<=ts+AFTER_MAX&&!after){after=r;}
+    }
+    if(!before||!after)return null;
+    return after[1]-before[1];
+  }
+  // one battle -> {elo:[mine,theirs], ed:[change mine, change theirs], wn8:[{v,n},{v,n}]} (a missing value is null); null when the entry has no sides
   function sides(e,P){
     var sk=e&&e.sk;
     if(!sk||!sk.m||!sk.e)return null;
-    var out={elo:[null,null],wn8:[null,null]},lists=[sk.m,sk.e],i;
+    var out={elo:[null,null],ed:[null,null],wn8:[null,null]},lists=[sk.m,sk.e],i;
     for(i=0;i<2;i++){
       out.elo[i]=eloOf(P,sk.c&&sk.c[i]);
+      out.ed[i]=eloDelta(P,sk.c&&sk.c[i],e.ts);
       out.wn8[i]=mean(lists[i].map(function(id){return wn8Of(P,id);}));
     }
     return out;
@@ -73,10 +91,16 @@
   }
   function fmt(v){return isNum(v)?String(Math.round(v)):"—";}
   // "mine / theirs" for a cell
-  function pairHtml(a,b){
-    if(!isNum(a)&&!isNum(b))return '<span class="muted">—</span>';
-    return '<b>'+fmt(a)+'</b>&nbsp;<span class="muted">/ '+fmt(b)+'</span>';      // a non-breaking space: the game's engine drops a plain space between inline elements
+  function dTxt(d){return isNum(d)?(d>0?"+":(d<0?"−":""))+Math.abs(Math.round(d)):"";}
+  function dHtml(d){
+    if(!isNum(d))return "";
+    var col=d>0?"#8fac66":(d<0?"#b9584a":"inherit");
+    return '&nbsp;<span style="color:'+col+'">'+dTxt(d)+'</span>';
   }
-  function pairText(a,b){return fmt(a)+" / "+fmt(b);}
-  window.SC_SK={MIN_BATTLES:MIN_BATTLES,isSk:isSk,allSk:allSk,sides:sides,annotate:annotate,summary:summary,pairHtml:pairHtml,pairText:pairText,fmt:fmt};
+  function pairHtml(a,b,da,db){
+    if(!isNum(a)&&!isNum(b))return '<span class="muted">—</span>';
+    return '<b>'+fmt(a)+'</b>'+dHtml(da)+'&nbsp;<span class="muted">/ '+fmt(b)+'</span>'+dHtml(db);      // a non-breaking space: the game's engine drops a plain space between inline elements
+  }
+  function pairText(a,b,da,db){return fmt(a)+(isNum(da)?" "+dTxt(da):"")+" / "+fmt(b)+(isNum(db)?" "+dTxt(db):"");}
+  window.SC_SK={eloDelta:eloDelta,MIN_BATTLES:MIN_BATTLES,isSk:isSk,allSk:allSk,sides:sides,annotate:annotate,summary:summary,pairHtml:pairHtml,pairText:pairText,fmt:fmt};
 })();
