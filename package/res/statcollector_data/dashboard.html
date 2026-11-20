@@ -16634,6 +16634,8 @@ function openPlayer(aid,fromHistory){
       });
       mo.observe(main,{childList:true,subtree:true});
     }
+    // the game's engine does not always deliver the mutation records: look again once a second (tables already done are skipped at once)
+    setInterval(function(){try{enhance(document.getElementById("main"));}catch(e){}},1000);
     schedule();
   }
   window.SC_TS={plain:plain,numOf:numOf,isEmpty:isEmpty,columnKind:columnKind,order:order,firstDir:firstDir,nextDir:nextDir,enhance:enhance,eligible:eligible,sortBy:sortBy,UP:UP,DOWN:DOWN};
