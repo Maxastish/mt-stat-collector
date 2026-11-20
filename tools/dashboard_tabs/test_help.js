@@ -12,6 +12,6 @@ assert(cap && cap.id === "help" && cap.t === "Справка" && cap.o.noFilters
 var box = { innerHTML: "" };
 cap.fn(box);
 assert(/WN8/.test(box.innerHTML) && /Отметки на орудии/.test(box.innerHTML) && /Типично/.test(box.innerHTML), "glossary");
-assert(window.__tab_help_calc.TABS.length === 12, "every tab is described");
+assert(window.__tab_help_calc.TABS.length === 16, "every tab is described");
 assert(!/NaN|undefined/.test(box.innerHTML), "bad text");
 console.log("ALL OK");
