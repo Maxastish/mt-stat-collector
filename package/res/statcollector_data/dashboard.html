@@ -380,6 +380,7 @@
   .fdock .mappicker.noimg .maptile{width:100%;min-width:0;padding:5px 8px}
   .fdock .map-legend{margin-top:4px;font-size:11px}
   /* the Карты tab keeps the maps and the respawns only; after the rules above on purpose (the later rule wins in the game's engine) */
+  .f-notank .tank-group,.f-notank .f-div-a{display:none}
   .f-mapsonly .rangepair,.f-mapsonly .session-filter-box,.f-mapsonly .chipgrid,.f-mapsonly .tank-group,.f-mapsonly .f-div-a{display:none}
   /* feedback (2026-09, "про дизайнерскую часть"): the filter card was
      one long undifferentiated stack (когда/урон, техника/бой/результат,
@@ -3472,7 +3473,7 @@ function applyFilters(list,opts){
       if(timeToMin!=null&&mins>timeToMin)return false;
     }
     if(!opts.skipMaps&&F.maps.length&&F.maps.indexOf(String(e.map))<0)return false;
-    if(!opts.skipTanks&&F.tanks.length&&F.tanks.indexOf(String(e.tank))<0)return false;
+    if(!opts.skipTanks&&TAB!=="tanks"&&F.tanks.length&&F.tanks.indexOf(String(e.tank))<0)return false;
     if(F.tiers.length&&F.tiers.indexOf(String(e.tier))<0)return false;
     if(F.types.length&&F.types.indexOf(combinedType(e))<0)return false;
     if(F.results.length&&F.results.indexOf(String(e.result))<0)return false;
@@ -4984,6 +4985,7 @@ function renderExtTab(root,t){
     root.innerHTML=filtersBar()+'<div id="ext-body"></div>';
     viewMark(t.id);
     bindFilters(render);
+    fdockMark(t.id);
     var c=document.getElementById("f-count");
     if(c)c.textContent="В выборке: "+list.length+" из "+IDX.length;
   }
@@ -6235,6 +6237,10 @@ function fdockMark(tab){
   var on=tab==="maps",has=/(^|\s)f-mapsonly(\s|$)/.test(bar.className);
   if(on&&!has)bar.className=bar.className+" f-mapsonly";
   else if(!on&&has)bar.className=bar.className.replace(/\s*f-mapsonly/g,"");
+  // the Танки tab has its own list of tanks: the tank list of the filter is not shown there and does not narrow it (task 22)
+  var no=tab==="tanks",hasNo=/(^|\s)f-notank(\s|$)/.test(bar.className);
+  if(no&&!hasNo)bar.className=bar.className+" f-notank";
+  else if(!no&&hasNo)bar.className=bar.className.replace(/\s*f-notank/g,"");
 }
 function renderMaps(root){
   var epoch=NAV_EPOCH;
