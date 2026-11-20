@@ -490,6 +490,8 @@
      wrapper) without a horizontal scrollbar. Plain longhand-friendly rules only: this CSS also runs in the game. */
   .bt-table th,.bt-table td{padding:4px 5px}
   .bt-table th{font-size:10px;letter-spacing:.02em}
+  .bt-table.bt-fit{table-layout:fixed;width:100%}
+  .bt-table.bt-fit td,.bt-table.bt-fit th{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .bt-table.bt-edit{table-layout:fixed;width:100%}
   .bt-table.bt-edit th,.bt-table.bt-edit td{white-space:normal;overflow:hidden;padding:4px 2px;word-wrap:break-word}
   .bt-table .bt-l{text-align:left}
@@ -6951,18 +6953,28 @@ function btSortVal(e,k){return k==="moe"?btMarkInfo(e).sortV:e[k];}
 // the Натиск points only in Натиск: other battles show nothing there, and a column nobody on the screen can use is not drawn
 function isRandomBattle(e){return !!e&&e.battleType==="Случайный бой";}
 function isComp7Battle(e){return !!e&&e.battleType==="Натиск";}
+// the fill of the tank cell of a battle row: the class colour at 50 % opacity (2026-11-20: the full colour shouted over the numbers);
+// literal rgba() as one longhand (see classFillStyle: the game's engine does not take var() or a gradient here)
+var BT_TANK_ALPHA=0.5;
+function btTankFill(cls){
+  var col=CLASS_COLOR[cls];
+  if(!col)return '';
+  var m=/^#([0-9a-fA-F]{2})([0-9a-fA-F]{2})([0-9a-fA-F]{2})$/.exec(String(col));
+  if(!m)return "background-color:"+col;
+  return "background-color:rgba("+parseInt(m[1],16)+","+parseInt(m[2],16)+","+parseInt(m[3],16)+","+BT_TANK_ALPHA+")";
+}
 var BT_COLS=[
   {id:"seq",k:"seq",title:"№",name:"Номер боя",w:34,left:true,cell:function(e){return '<span class="muted">'+num(e.seq)+'</span>';}},
   {id:"date",k:"ts",title:"Дата",name:"Дата и время",w:84,left:true,cell:function(e){return btDate(e.ts);}},
   {id:"map",k:"mapName",title:"Карта",w:128,left:true,cell:function(e){return esc(e.mapName||e.map||"?");}},
   {id:"spawn",k:"spawnSide",title:"Респ",name:"Сторона респауна",w:52,left:true,cell:function(e){return e.spawnSide?esc(e.spawnSide):'';}},
   {id:"type",k:"battleType",title:"Тип",name:"Тип боя",w:118,left:true,cell:function(e){return esc(e.battleType||"")+battleTypeSuffix(e);}},
-  {id:"result",k:"result",title:"Итог",w:42,cell:function(e){return btResult(e.result)+partialMark(e);}},
+  {id:"result",k:"result",title:"Итог",w:54,cell:function(e){return btResult(e.result)+partialMark(e);}},
   {id:"tier",k:"tier",title:"Ур",name:"Уровень танка",w:32,cell:function(e){return roman(e.tier);}},
   {id:"nation",k:"nation",title:"Нация",w:44,cell:function(e){return nationFlag(e.nation);}},
   {id:"class",k:"class",title:"Класс",name:"Класс танка",w:38,cell:function(e){return classBadge(e["class"]);}},
   {id:"tank",k:"tankName",title:"Танк",w:112,left:true,
-    style:function(e){return CLASS_COLOR[e["class"]]?classFillStyle(e["class"]):'';},
+    style:function(e){return btTankFill(e["class"]);},
     cell:function(e){return esc(e.tankName||e.tank||"?");}},
   {id:"dmg",k:"dmg",title:"Урон",icon:"damage",w:54,cell:function(e){return tankValCell(e.dmg,e.wn8);}},
   {id:"frags",k:"frags",title:"Фраги",icon:"frags",w:46,cell:function(e){return num(e.frags);}},
@@ -7042,8 +7054,11 @@ function renderBattlesTable(shown){
   // edit mode shows EVERY column (the hidden ones dimmed): they do not fit side by side at their natural widths, so the table gets a fixed
   // layout and each column a share of the width in percent, by its weight w (2026-11-18)
   var wsum=0;cols.forEach(function(c){wsum+=c.w||50;});
-  var colgroup=(v.edit&&!window.GF)?'<colgroup>'+cols.map(function(c){return '<col style="width:'+((c.w||50)*100/wsum).toFixed(2)+'%">';}).join("")+'</colgroup>':'';
-  var html='<table class="bt-table'+((v.edit&&!window.GF)?' bt-edit':'')+'">'+colgroup+'<thead><tr>'+cols.map(function(c){
+  // in the browser the table is ALWAYS laid out by the percent shares (fixed layout; a long text is cut with an ellipsis), with a minimum width
+  // under which it scrolls instead of squeezing (task 21); the game's engine has its own per-cell weights (gf_battles.js)
+  var fit=!window.GF;
+  var colgroup=fit?'<colgroup>'+cols.map(function(c){return '<col style="width:'+((c.w||50)*100/wsum).toFixed(2)+'%">';}).join("")+'</colgroup>':'';
+  var html='<table class="bt-table'+(fit?' bt-fit':'')+((v.edit&&!window.GF)?' bt-edit':'')+'"'+(fit&&!v.edit?' style="min-width:'+Math.round(wsum*0.92)+'px"':'')+'>'+colgroup+'<thead><tr>'+cols.map(function(c){
     if(v.edit)return ccItemHtml(v,c.id,'<th'+(c.left?' class="bt-l"':'')+'>'+(c.icon?statIcon(c.icon):"")+c.title+'</th>');
     return '<th data-k="'+c.k+'"'+(c.left?' class="bt-l"':'')+(c.name?' title="'+esc(c.name)+'"':'')+'>'+(c.icon?statIcon(c.icon):"")+c.title+(s.k===c.k?(s.dir<0?" ▼":" ▲"):"")+'</th>';}).join("")+'</tr></thead><tbody>';
   if(!shown.length)html+='<tr><td colspan="'+nc+'" class="empty">'+(IDX.length?"Под выбранные фильтры не подходит ни один бой. Сними часть условий или нажми «Сбросить».":"У аккаунта «"+esc(accName(ACC))+"» пока нет записанных боёв")+'</td></tr>';
