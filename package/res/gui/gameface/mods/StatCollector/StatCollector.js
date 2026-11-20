@@ -520,14 +520,15 @@
     try { engine.on('clientResized', noticeLayout); engine.on('self.onScaleUpdated', noticeLayout); } catch (e) { /* the three timed layouts are enough */ }
   }
 
-  // ---- the per-mode hangar widgets (task 31): the same view, model.mode == 'widget', model.widgetJson = {modes:[...], state:'{...}'} ----
-  // One card per mode: the title line (drag it), "настр." (opens the dashboard on the Виджеты tab, where the row fields are picked), the sign
-  // that folds the card, and the last 5 battles, one short row each (the background is the result, the class, the tank, the map, the data of the
-  // mode). The corner grip resizes the card. A click on a row opens that battle on the dashboard, a click on the title (without dragging) opens the
-  // dashboard. Positions, sizes and folded cards are kept by the mod (model.widgetSave -> ui_prefs.json) and come back in widgetJson.state.
-  // Plain divs, sizes in px from the view height (no calc()).
+  // ---- the per-mode hangar widgets (task 31): the same view, model.mode == 'widget', model.widgetJson = {modes:[...], state:'{...}', pinned, always} ----
+  // One card per mode: the title line (drag it), "закрепить" (keeps the widget up after Ctrl is released), "настр." (opens the dashboard on the Виджеты
+  // tab, where the row fields are picked), the sign that folds the card, and the last 5 battles, one short row each (the background is the result,
+  // the class, the tank, the map, the data of the mode). The card scales as a whole (text, rows, width) when it is pulled by any of its edges or corners.
+  // A click on a row opens that battle on the dashboard, a click on the title (without dragging) opens the dashboard. Positions, scales and folded cards
+  // are kept by the mod (model.widgetSave -> ui_prefs.json) and come back in widgetJson.state. Plain divs, sizes in px (no calc()).
   var CLS_ABBR = { lightTank: 'ЛТ', mediumTank: 'СТ', heavyTank: 'ТТ', 'AT-SPG': 'ПТ', SPG: 'САУ' };
   var RES_BG = { win: 'rgba(110,190,100,0.38)', lose: 'rgba(210,80,70,0.38)', draw: 'rgba(205,190,90,0.34)' };
+  var EDGES = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'];
 
   function showWidget() {
     var m = window.model;
@@ -541,16 +542,19 @@
     var st = {};
     try { st = JSON.parse(data.state || '{}') || {}; } catch (e) { st = {}; }
     var H = window.innerHeight || 1000, u = H / 1080;
-    var fs = Math.max(11, Math.round(13 * u)), rowH = Math.round(fs * 2.1), hdrH = Math.round(fs * 2.2);
-    var minW = Math.round(230 * u), maxW = Math.round(760 * u), defW = Math.round(300 * u);
+    var BASE_FS = 13 * u, BASE_W = 300 * u, K_MIN = 0.5, K_MAX = 3.2;
     function save() {
       var mm = window.model;
       if (mm && typeof mm.widgetSave === 'function') { try { mm.widgetSave({ state: JSON.stringify(st) }); } catch (e) { L('widget: save failed ' + e); } }
     }
-    var drag = null, grip = null, grab = null, quietUntil = 0;     // quietUntil: the click that follows a drag / a resize is not a click on a row
-    // the view is transparent: outside the cards the mouse belongs to the garage, so while a card is dragged or resized a see-through layer over the whole
-    // screen takes the mouse (and gives it back on release)
-    function grabOn() {
+    function call(args) {
+      var mm = window.model;
+      if (mm && typeof mm.widgetOpen === 'function') { mm.widgetOpen(args || {}); } else { L('widget: model.widgetOpen is not a function'); }
+    }
+    var cards = [], pins = [], drag = null, scl = null, grab = null, quietUntil = 0;
+    // the view is transparent: outside the cards the mouse belongs to the garage, so while a card is dragged or scaled a see-through layer over the
+    // whole screen takes the mouse (and gives it back on release)
+    function grabOn(cursor) {
       if (grab) { return; }
       grab = document.createElement('div');
       grab.className = 'sc-wd-grab';
@@ -560,68 +564,61 @@
       if (grab && grab.parentNode) { grab.parentNode.removeChild(grab); }
       grab = null;
     }
-    function call(args) {
-      var mm = window.model;
-      if (mm && typeof mm.widgetOpen === 'function') { mm.widgetOpen(args || {}); } else { L('widget: model.widgetOpen is not a function'); }
+    // one scale factor k drives everything of a card: the text, the rows, the header, the width
+    function layout(c) {
+      var k = c.k, fs = Math.max(7, BASE_FS * k), rowH = Math.round(fs * 2.1), hdrH = Math.round(fs * 2.2);
+      c.card.style.width = Math.round(BASE_W * k) + 'px';
+      c.card.style.fontSize = fs + 'px';
+      c.hdr.style.height = hdrH + 'px'; c.hdr.style.lineHeight = hdrH + 'px';
+      c.fold.style.width = hdrH + 'px';
+      c.rows.forEach(function (r) { r.style.height = rowH + 'px'; r.style.lineHeight = rowH + 'px'; r.firstChild.style.width = Math.round(fs * 2.1) + 'px'; });
     }
     var y0 = Math.round(H * 0.13);
-    // a wulf window of its own (hangar_widget_layer != subview) is as big as its content: the cards go into one wrapper of a fixed size and are
-    // stacked there (no dragging); the rest of the screen is not ours and keeps its clicks
-    var pins = [];
-    var winMode = !!data.layer && data.layer !== 'subview';
-    var wrap = null;
-    if (winMode) {
-      wrap = document.createElement('div');
-      wrap.className = 'sc-wd-wrap';
-      var rowsN = 0;
-      data.modes.forEach(function (mm0) { rowsN += mm0.rows.length; });
-      wrap.style.width = defW + 'px';
-      wrap.style.height = (data.modes.length * (hdrH + Math.round(10 * u)) + rowsN * (rowH + 2) + Math.round(10 * u)) + 'px';
-      document.documentElement.style.margin = '0px'; document.body.style.margin = '0px';
-      document.body.appendChild(wrap);
-    }
     data.modes.forEach(function (mode) {
       var s0 = st[mode.id] || {}, folded = !!s0.folded;
+      var k0 = typeof s0.k === 'number' ? s0.k : (typeof s0.w === 'number' ? s0.w / BASE_W : 1);
+      var c = { id: mode.id, k: Math.max(K_MIN, Math.min(K_MAX, k0)), rows: [] };
       var card = document.createElement('div');
       card.className = 'sc-wd-card';
-      card.style.width = (typeof s0.w === 'number' ? Math.max(minW, Math.min(maxW, s0.w)) : defW) + 'px';
-      card.style.fontSize = fs + 'px';
-      if (winMode) {
-        card.style.position = 'relative'; card.style.width = defW + 'px'; card.style.marginBottom = Math.round(10 * u) + 'px';
-      } else {
-        card.style.left = (typeof s0.x === 'number' ? s0.x : Math.round(14 * u)) + 'px';
-        card.style.top = (typeof s0.y === 'number' ? s0.y : y0) + 'px';
-      }
-      y0 += hdrH + (folded ? 0 : mode.rows.length * (rowH + 2)) + Math.round(10 * u);
+      card.style.left = (typeof s0.x === 'number' ? s0.x : Math.round(14 * u)) + 'px';
+      card.style.top = (typeof s0.y === 'number' ? s0.y : y0) + 'px';
+      y0 += Math.round(BASE_FS * 2.2 * c.k) + (folded ? 0 : mode.rows.length * (Math.round(BASE_FS * 2.1 * c.k) + 2)) + Math.round(10 * u);
       var hdr = document.createElement('div');
       hdr.className = 'sc-wd-hdr';
-      hdr.style.height = hdrH + 'px'; hdr.style.lineHeight = hdrH + 'px';
       var ttl = document.createElement('span'); ttl.className = 'sc-wd-title'; ttl.textContent = mode.title;
       var pin = document.createElement('span'); pin.className = 'sc-wd-cfg'; pin.textContent = data.pinned ? 'открепить' : 'закрепить'; pins.push(pin);
       pin.style.display = data.always ? 'none' : 'inline';
       var cfg = document.createElement('span'); cfg.className = 'sc-wd-cfg'; cfg.textContent = 'настр.';
       var fold = document.createElement('span'); fold.className = 'sc-wd-fold'; fold.textContent = folded ? '+' : '-';
-      fold.style.width = hdrH + 'px';
       hdr.appendChild(ttl); hdr.appendChild(pin); hdr.appendChild(cfg); hdr.appendChild(fold);
       var body = document.createElement('div'); body.className = 'sc-wd-body';
       body.style.display = folded ? 'none' : 'block';
       mode.rows.forEach(function (r) {
         var row = document.createElement('div'); row.className = 'sc-wd-row';
-        row.style.height = rowH + 'px'; row.style.lineHeight = rowH + 'px';
         row.style.backgroundColor = RES_BG[r.result] || 'rgba(150,150,150,0.25)';
-        function cell(cls, text, w) { var c = document.createElement('span'); c.className = cls; c.textContent = text; if (w) { c.style.width = w; } row.appendChild(c); return c; }
-        cell('sc-wd-cls', CLS_ABBR[r['class']] || '', Math.round(fs * 2.1) + 'px');
+        function cell(cls, text, w) { var x = document.createElement('span'); x.className = cls; x.textContent = text; if (w) { x.style.width = w; } row.appendChild(x); return x; }
+        cell('sc-wd-cls', CLS_ABBR[r['class']] || '', '');
         cell('sc-wd-tank', r.tank || '?', '30%');
         cell('sc-wd-map', r.map || '', '26%');
-        var ex = (r.extra || []).map(function (e) { return e[1]; }).join('  ');
-        cell('sc-wd-ex', ex, 0);
+        cell('sc-wd-ex', (r.extra || []).map(function (e) { return e[1]; }).join('  '), 0);
         row.addEventListener('click', function () { if (Date.now() < quietUntil) { return; } call({ id: r.id }); });
         body.appendChild(row);
+        c.rows.push(row);
       });
-      var gr = document.createElement('div'); gr.className = 'sc-wd-grip'; gr.title = '';
-      card.appendChild(hdr); card.appendChild(body); card.appendChild(gr);
-      gr.style.display = folded ? 'none' : 'block';
-      (wrap || document.body).appendChild(card);
+      card.appendChild(hdr); card.appendChild(body);
+      EDGES.forEach(function (ed) {
+        var h = document.createElement('div'); h.className = 'sc-wd-h sc-wd-h-' + ed; h.setAttribute('data-ed', ed);
+        h.addEventListener('mousedown', function (ev) {
+          ev.stopPropagation();
+          scl = { c: c, ed: ed, mx: ev.clientX, my: ev.clientY, k0: c.k, w0: card.offsetWidth, h0: card.offsetHeight, l0: card.offsetLeft, t0: card.offsetTop };
+          grabOn();
+        });
+        card.appendChild(h);
+      });
+      c.card = card; c.hdr = hdr; c.fold = fold; c.body = body;
+      document.body.appendChild(card);
+      layout(c);
+      cards.push(c);
       pin.addEventListener('click', function (ev) {
         ev.stopPropagation();
         if (Date.now() < quietUntil) { return; }
@@ -633,38 +630,44 @@
       cfg.addEventListener('click', function (ev) { ev.stopPropagation(); if (Date.now() < quietUntil) { return; } call({ tab: 'widgets' }); });
       fold.addEventListener('click', function (ev) {
         ev.stopPropagation();
-        var c = st[mode.id] || {};
-        c.folded = !(body.style.display === 'none');
-        body.style.display = c.folded ? 'none' : 'block';
-        gr.style.display = c.folded ? 'none' : 'block';
-        fold.textContent = c.folded ? '+' : '-';
-        st[mode.id] = c; save();
+        var s1 = st[mode.id] || {};
+        s1.folded = !(body.style.display === 'none');
+        body.style.display = s1.folded ? 'none' : 'block';
+        fold.textContent = s1.folded ? '+' : '-';
+        st[mode.id] = s1; save();
       });
       ttl.addEventListener('mousedown', function (ev) { drag = { card: card, id: mode.id, dx: ev.clientX - card.offsetLeft, dy: ev.clientY - card.offsetTop, moved: false }; grabOn(); });
-      gr.addEventListener('mousedown', function (ev) { ev.stopPropagation(); grip = { card: card, id: mode.id, x0: ev.clientX, w0: card.offsetWidth }; grabOn(); });
     });
     document.addEventListener('mousemove', function (ev) {
       if (drag) {
         drag.moved = true;
         drag.card.style.left = Math.max(0, ev.clientX - drag.dx) + 'px';
         drag.card.style.top = Math.max(0, ev.clientY - drag.dy) + 'px';
-      } else if (grip) {
-        grip.card.style.width = Math.max(minW, Math.min(maxW, grip.w0 + ev.clientX - grip.x0)) + 'px';
+      } else if (scl) {
+        var ed = scl.ed, dx = ev.clientX - scl.mx, dy = ev.clientY - scl.my, f = 1;
+        var fx = ed.indexOf('e') >= 0 ? (scl.w0 + dx) / scl.w0 : (ed.indexOf('w') >= 0 ? (scl.w0 - dx) / scl.w0 : null);
+        var fy = ed.indexOf('s') >= 0 ? (scl.h0 + dy) / scl.h0 : (ed.indexOf('n') >= 0 ? (scl.h0 - dy) / scl.h0 : null);
+        if (fx !== null && fy !== null) { f = Math.abs(fx - 1) >= Math.abs(fy - 1) ? fx : fy; } else { f = fx !== null ? fx : fy; }
+        scl.c.k = Math.max(K_MIN, Math.min(K_MAX, scl.k0 * f));
+        layout(scl.c);
+        // the opposite edge stays where it was
+        if (ed.indexOf('w') >= 0) { scl.c.card.style.left = Math.max(0, scl.l0 + scl.w0 - scl.c.card.offsetWidth) + 'px'; }
+        if (ed.indexOf('n') >= 0) { scl.c.card.style.top = Math.max(0, scl.t0 + scl.h0 - scl.c.card.offsetHeight) + 'px'; }
       }
     });
     document.addEventListener('mouseup', function () {
       grabOff();
-      if (grip || (drag && drag.moved)) { quietUntil = Date.now() + 500; }
-      if (grip) {
-        var g = grip; grip = null;
-        var c = st[g.id] || {}; c.w = g.card.offsetWidth; st[g.id] = c; save();
+      if (scl || (drag && drag.moved)) { quietUntil = Date.now() + 500; }
+      if (scl) {
+        var g = scl; scl = null;
+        var s2 = st[g.c.id] || {}; s2.k = g.c.k; s2.x = g.c.card.offsetLeft; s2.y = g.c.card.offsetTop; delete s2.w; st[g.c.id] = s2; save();
         return;
       }
       if (!drag) { return; }
       var d = drag; drag = null;
       if (d.moved) {
-        var c2 = st[d.id] || {};
-        c2.x = d.card.offsetLeft; c2.y = d.card.offsetTop; st[d.id] = c2; save();
+        var s3 = st[d.id] || {};
+        s3.x = d.card.offsetLeft; s3.y = d.card.offsetTop; st[d.id] = s3; save();
       } else { call({}); }
     });
     setTimeout(function () { L('widget shown: ' + data.modes.length + ' mode card(s) in ' + (window.innerWidth || 0) + 'x' + H); }, 800);

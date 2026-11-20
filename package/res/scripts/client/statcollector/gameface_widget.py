@@ -322,29 +322,6 @@ def _widget_poll():
         _poll_on[0] = False
 
 
-def _open_widget_window(layout_id, layer_name):
-    """EXPERIMENT (task 31): the widget view in its own wulf window that is NOT full-screen and NOT modal, on the layer named in config
-    hangar_widget_layer (window / top_window / overlay / service_layout ...). A view over the whole garage takes the mouse of the garage's
-    own Gameface panels; a window of its own size should leave the rest alone. True when the window was created."""
-    global _window
-    try:
-        from frameworks.wulf import WindowFlags, WindowLayer
-        from gui.impl.pub.lobby_window import LobbyWindow
-        lay = getattr(WindowLayer, str(layer_name).upper(), None)
-        if lay is None:
-            logs.warn("gameface_widget: unknown window layer {0}", layer_name)
-            return False
-        view = StatCollectorView(layout_id, flags=ViewFlags.VIEW)
-        win = LobbyWindow(wndFlags=WindowFlags.WINDOW, content=view, layer=lay)
-        _window = win
-        win.load()
-        return True
-    except Exception:
-        logs.exception("gameface_widget: widget window failed, using the sub view")
-        _window = None
-        return False
-
-
 _pinned = [False]          # the widget stays after Ctrl is released (the pin on its card)
 _ctrl_held = [False]
 
@@ -415,11 +392,6 @@ def open_hangar_widget():
                 from gui.Scaleform.framework import ScopeTemplates
                 from gui.Scaleform.framework.managers.loaders import GuiImplViewLoadParams
                 _view_mode = "widget"
-                layer = config.get("hangar_widget_layer", "subview")
-                if layer != "subview" and _open_widget_window(layout_id, layer):
-                    _is_open = True
-                    logs.note("gameface_widget: hangar widget opened as a window on layer {0} (layoutID={1})", layer, layout_id)
-                    return
                 g_eventBus.handleEvent(
                     events.LoadGuiImplViewEvent(
                         GuiImplViewLoadParams(layout_id, StatCollectorView, ScopeTemplates.LOBBY_SUB_SCOPE)),
@@ -701,7 +673,7 @@ def widget_payload():
         out.append({"id": mode, "title": title, "rows": [
             {"id": r.get("id"), "result": r.get("result"), "class": r.get("class"), "tank": r.get("tank"), "map": r.get("map"),
              "extra": [[t, x] for t, x in r.get("extra") or []]} for r in rows]})
-    return json.dumps({"modes": out, "state": state, "layer": config.get("hangar_widget_layer", "subview"), "pinned": bool(_pinned[0]),
+    return json.dumps({"modes": out, "state": state, "pinned": bool(_pinned[0]),
                        "always": _widget_always()}, ensure_ascii=False)
 
 

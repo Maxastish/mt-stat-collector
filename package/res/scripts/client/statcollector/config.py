@@ -104,9 +104,6 @@ DEFAULTS = {
     # the per-mode widgets in the garage (task 31, experimental; needs enable_gameface_widget): the last 5 battles of each mode;
     # hangar_widget_modes = which modes ("random", "comp7", "skirmish", "frontline", "other"), hangar_widget_fields = {mode: [row fields]} (widget_data.MODE_FIELDS)
     "hangar_widget": False,
-    # where the widget lives: "subview" (a view over the whole garage: it takes the mouse of the garage's own panels, measured 2026-11-20),
-    # or a wulf window of its own on a layer: "window", "top_window", "overlay" (experiment: try them one by one, see gameface_widget._open_widget_window)
-    "hangar_widget_layer": "subview",
     # "ctrl": the widget is up while Ctrl is held in the garage (or pinned from its card) - the garage's own panels react to the mouse the rest of the time;
     # "always": up all the time (it takes the mouse of the garage's panels, measured 2026-11-20)
     "hangar_widget_mode": "ctrl",

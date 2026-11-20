@@ -248,17 +248,19 @@ html.sc-wd-mode, html.sc-wd-mode body {
   color: #ffffff;
 }
 
-.sc-wd-grip {
+.sc-wd-h {
   position: absolute;
-  right: 0;
-  bottom: 0;
-  width: 14px;
-  height: 14px;
-  cursor: nwse-resize;
-  border-right: 3px solid rgba(255, 255, 255, 0.45);
-  border-bottom: 3px solid rgba(255, 255, 255, 0.45);
-  border-radius: 0 0 6px 0;
+  background-color: rgba(255, 255, 255, 0.001);
 }
+
+.sc-wd-h-n { left: 10px; right: 10px; top: -4px; height: 8px; cursor: ns-resize; }
+.sc-wd-h-s { left: 10px; right: 10px; bottom: -4px; height: 8px; cursor: ns-resize; }
+.sc-wd-h-e { top: 10px; bottom: 10px; right: -4px; width: 8px; cursor: ew-resize; }
+.sc-wd-h-w { top: 10px; bottom: 10px; left: -4px; width: 8px; cursor: ew-resize; }
+.sc-wd-h-ne { top: -5px; right: -5px; width: 14px; height: 14px; cursor: nesw-resize; }
+.sc-wd-h-nw { top: -5px; left: -5px; width: 14px; height: 14px; cursor: nwse-resize; }
+.sc-wd-h-se { bottom: -5px; right: -5px; width: 14px; height: 14px; cursor: nwse-resize; border-right: 3px solid rgba(255, 255, 255, 0.4); border-bottom: 3px solid rgba(255, 255, 255, 0.4); }
+.sc-wd-h-sw { bottom: -5px; left: -5px; width: 14px; height: 14px; cursor: nesw-resize; }
 
 .sc-wd-fold {
   flex: 0 0 auto;
