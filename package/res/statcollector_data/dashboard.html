@@ -18273,6 +18273,13 @@ try{socialLinksRender();}catch(e){}
 renderAccSwitch();
 try{ctNavRender();}catch(e){}
 try{startTabApply();}catch(eSt){}
+// a click on a row of the hangar widget (game): the dashboard opens on that battle (window.__SC_OPEN_BATTLE comes from the loader)
+try{
+  if(window.__SC_OPEN_BATTLE){
+    var wb=String(window.__SC_OPEN_BATTLE);window.__SC_OPEN_BATTLE="";
+    setTimeout(function(){try{if(typeof openBattle==="function")openBattle(wb);}catch(eOb){}},1200);
+  }
+}catch(eWb){}
 try{   // the logo of the social pages left of the title (the same file is the tab icon of a browser)
   var lg=document.getElementById("hdr-logo");
   if(lg){lg.onload=function(){lg.style.display="";};lg.onerror=function(){lg.style.display="none";};lg.src=(window.__SC_BASE||"")+"logo.png";}

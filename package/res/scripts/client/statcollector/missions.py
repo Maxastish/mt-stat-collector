@@ -161,7 +161,7 @@ def quest_row(q):
     return row
 
 
-def collect():
+def collect_quests():
     from helpers import dependency
     from skeletons.gui.game_control import IPersonalMissionsController
     ctrl = dependency.instance(IPersonalMissionsController)
@@ -202,7 +202,7 @@ def run():
     try:
         from statcollector import accounts
         acc = accounts.current_id()
-        rows, ops = collect()
+        rows, ops = collect_quests()
         if not rows:
             return
         save(acc, rows, ops)

@@ -312,6 +312,7 @@
     window.__SC_BASE = base;
     // the account the game is logged into (gameface_widget -> model.dashAcc): the dashboard opens on it
     window.__SC_ACC = String((window.model && window.model.dashAcc) || '');
+    window.__SC_OPEN_BATTLE = String((window.model && window.model.openBattle) || '');     // a click on a widget row: the dashboard opens that battle
     // every lazy data file goes through here: timed, so a stall shows up in python.log next to its cause
     window.__SC_FETCH = function (url, okCb, failCb) {
       if (window.__SC_DIAG && window.__SC_DIAG.nolazy) { L('DIAG nolazy: ' + url + ' not loaded'); if (failCb) { failCb('diag nolazy'); } return; }
@@ -542,9 +543,9 @@
     try { data = JSON.parse((m && m.widgetJson) || '{"modes":[]}') || { modes: [] }; } catch (e) { L('widget: bad json ' + e); }
     var H = window.innerHeight || 1000, u = H / 1080;
     var fs = Math.max(11, Math.round(13 * u)), rowH = Math.round(fs * 2.1), cardW = Math.round(300 * u), hdrH = Math.round(fs * 2.2);
-    var st = wdState(), drag = null, openDash = function () {
+    var st = wdState(), drag = null, openDash = function (battleId) {
       var mm = window.model;
-      if (mm && typeof mm.widgetOpen === 'function') { mm.widgetOpen(); } else { L('widget: model.widgetOpen is not a function'); }
+      if (mm && typeof mm.widgetOpen === 'function') { mm.widgetOpen(battleId ? { id: String(battleId) } : {}); } else { L('widget: model.widgetOpen is not a function'); }
     };
     var y0 = Math.round(H * 0.13);
     data.modes.forEach(function (mode) {
@@ -575,7 +576,7 @@
         cell('sc-wd-map', r.map || '', Math.round(cardW * 0.26));
         var ex = (r.extra || []).map(function (e) { return e[1]; }).join('  ');
         cell('sc-wd-ex', ex, 0);
-        row.addEventListener('click', openDash);
+        row.addEventListener('click', function () { openDash(r.id); });
         body.appendChild(row);
       });
       card.appendChild(hdr); card.appendChild(body);
@@ -602,7 +603,7 @@
       if (d.moved) {
         var cur = wdState(), c = cur[d.id] || {};
         c.x = d.card.offsetLeft; c.y = d.card.offsetTop; cur[d.id] = c; wdSave(cur);
-      } else { openDash(); }
+      } else { openDash(''); }
     });
     setTimeout(function () { L('widget shown: ' + data.modes.length + ' mode card(s) in ' + (window.innerWidth || 0) + 'x' + H); }, 800);
   }

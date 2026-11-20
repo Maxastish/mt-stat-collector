@@ -25,6 +25,7 @@ _space_bound = False
 _in_lobby = True
 _dash_url = None   # loopback address of the report folder, handed to the page as model.dashUrl
 _window = None      # the full-screen wulf Window that holds the view in "window" layer mode
+_pending_battle = [None]   # the battle a widget row was clicked on: the dashboard opens on it (model.openBattle -> window.__SC_OPEN_BATTLE)
 _dash_acc = None   # text dbid of the logged-in account, handed to the page as model.dashAcc (-> window.__SC_ACC)
 _view_mode = "dash"   # what the next / current view shows: "dash" (the dashboard), "notice" (the new-version rectangle, FE2) or "widget" (the per-mode hangar widgets, task 31)
 
@@ -627,6 +628,8 @@ def _populate(view_model):
     with view_model.transaction() as m:
         m.setDashUrl(_dash_url or u"")
         m.setDashAcc(_dash_acc or u"")
+        m.setOpenBattle(_pending_battle[0] or u"")
+        _pending_battle[0] = None
         m.setBattlesTotal(_fmt_int(battles))
         m.setAvgDamage(_fmt_int(avg_dmg))
         m.setWinrate(u"{0:.1f}%".format(winrate))
@@ -758,6 +761,12 @@ if _FRAMEWORK_AVAILABLE:
         def setNoticeSub(self, value):
             self._setString(16, value)
 
+        def getOpenBattle(self):
+            return self._getString(18)
+
+        def setOpenBattle(self, value):
+            self._setString(18, value)
+
         def getWidgetJson(self):
             return self._getString(17)
 
@@ -784,6 +793,7 @@ if _FRAMEWORK_AVAILABLE:
             self._addStringProperty("noticeTitle", u"")
             self._addStringProperty("noticeSub", u"")
             self._addStringProperty("widgetJson", u"")
+            self._addStringProperty("openBattle", u"")
             self.close = self._addCommand("close")
             self.log = self._addCommand("log")
             self.modal = self._addCommand("modal")
@@ -876,6 +886,16 @@ if _FRAMEWORK_AVAILABLE:
 
         def _onWidgetOpen(self, *args, **kwargs):
             if _view_mode == "widget":
+                try:
+                    bid = None
+                    for a in list(args) + list(kwargs.values()):
+                        if hasattr(a, "get"):
+                            bid = a.get("id")
+                        if bid:
+                            break
+                    _pending_battle[0] = (u"{0}".format(bid) if bid else None)
+                except Exception:
+                    logs.exception("gameface_widget: widgetOpen arguments")
                 _widget_to_dashboard()
 
         def _onNoticeUpdate(self, *args, **kwargs):
