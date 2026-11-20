@@ -37,5 +37,10 @@ check("pooled share of nothing is null", C.pooledShare([]) === null && C.pooledS
   check("the thumbnail uses basePlate for both bases", (body.match(/basePlate\(/g) || []).length === 2 && /#b3392f/.test(body) && /#3f8f4a/.test(body));
   check("the thumbnail has no plain base dots any more", !/<circle/.test(body));
 })();
+// "too few" is said only when there are some; when a mode has none at all, the block says it does not apply
+(function () {
+  const src = require("fs").readFileSync(__dirname + "/spawn.js", "utf8");
+  check("a block with no suitable battle at all says it does not apply, not 'мало'", (src.match(/Для этих боёв (блок не строится|респ не известен)/g) || []).length === 4);
+})();
 console.log(bad ? "FAILED " + bad : "ALL OK");
 process.exit(bad ? 1 : 0);

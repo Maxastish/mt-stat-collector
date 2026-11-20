@@ -15285,7 +15285,7 @@ function openPlayer(aid,fromHistory){
     var h='<div class="card"><h3>Когда в бою что происходит</h3>';
     var withEv=P.filter(function(p){return p.hasStream;});
     if(withEv.length<NOISE_N){
-      return h+noData("Мало боёв с записью хода боя: "+withEv.length+" из "+P.length+".")+'</div>';
+      return h+noData(withEv.length?"Мало боёв с записью хода боя: "+withEv.length+" из "+P.length+".":"В выбранных боях нет записи хода боя ("+P.length+" "+words(P.length)+").")+'</div>';
     }
     h+='<div class="muted" style="margin-bottom:6px">Время от «Вперёд» (~40 с после отсчёта). Бар - основная половина боёв (25-75 %), чёрта - типичное значение. Боёв с записью хода: '+withEv.length+' из '+P.length+'.</div>';
     h+=clockSvg(clockRows(withEv),W);
@@ -15468,7 +15468,7 @@ function openPlayer(aid,fromHistory){
     var withF=P.filter(function(p){return p.flank;});
     var m=flankMatrix(withF);
     if(withF.length<NOISE_N||m.tanks<30){
-      return h+noData("Мало боёв со строем команды и базой врага: "+withF.length+" из "+P.length+"."+NOBASE)+'</div>';
+      return h+noData((withF.length?"Мало боёв со строем команды и базой врага: "+withF.length+" из "+P.length+".":"Для этих боёв блок не строится: нужны строй команды и одна вражеская база, таких боёв нет (всего "+P.length+").")+NOBASE)+'</div>';
     }
     h+='<div class="muted" style="margin-bottom:8px">Позиция союзников на загрузке и через 90 с после «Вперёд»; лево / право - как видит игрок, смотрящий на базу врага. Танки, дожившие до 90 с. Боёв: '+m.battles+' из '+P.length+', танков: '+m.tanks+'.</div>';
     // matrix
@@ -15512,7 +15512,7 @@ function openPlayer(aid,fromHistory){
     var withL=P.filter(function(p){return p.line;});
     var ds=deathStats(withL);
     if(ds.deaths.length<NOISE_N){
-      return h+noData("Мало смертей с позицией и базой врага: "+ds.deaths.length+" (боёв с линией респ - база: "+withL.length+" из "+P.length+")."+NOBASE)+'</div>';
+      return h+noData((withL.length?"Мало смертей с позицией и базой врага: "+ds.deaths.length+" (боёв с линией респ - база: "+withL.length+" из "+P.length+").":"Для этих боёв блок не строится: нужна линия респ - база, таких боёв нет (всего "+P.length+").")+NOBASE)+'</div>';
     }
     h+='<div class="muted" style="margin-bottom:6px">Где на пути от своего респа (внизу) к базе врага (вверху) погибает мой танк; слева и справа - в стороне от этой линии. Погибнуть позади респа или за базой врага - обычное дело: так стоит артиллерия. Справа - сколько смертей пришлось на каждую десятую часть пути. Смертей: '+ds.deaths.length+' из '+withL.length+' боёв.</div>';
     h+=bandSvg(ds,W);
@@ -15609,7 +15609,7 @@ function openPlayer(aid,fromHistory){
     var bySlot=classMix(withF,function(p,s){return s.slot!=null?("slot"+s.slot):null;});
     var tanks=0;[0,1,2].forEach(function(i){if(bySlot["slot"+i])tanks+=bySlot["slot"+i].n;});
     if(withF.length<NOISE_N||tanks<30){
-      return h+noData("Мало боёв со строем команды: "+withF.length+" из "+P.length+"."+NOBASE)+'</div>';
+      return h+noData((withF.length?"Мало боёв со строем команды: "+withF.length+" из "+P.length+".":"Для этих боёв блок не строится: нет строя команды, таких боёв нет (всего "+P.length+").")+NOBASE)+'</div>';
     }
     h+='<div class="muted" style="margin-bottom:6px">Классы танков моей команды (включая меня) по позиции в строю на загрузке. Боёв: '+withF.length+' из '+P.length+', танков: '+tanks+'.</div>';
     function clsRow(name,r,sideNote){
@@ -15653,7 +15653,7 @@ function openPlayer(aid,fromHistory){
     var so=sideOutcome(L);
     var h='<div class="card"><h3>Влияет ли сторона респа на победу</h3>';
     if(so.all.t1[1]<NOISE_N||so.all.t2[1]<NOISE_N){
-      return h+noData("Мало боёв с известным респом: респ 1 - "+so.all.t1[1]+", респ 2 - "+so.all.t2[1]+".")+'</div>';
+      return h+noData((so.all.t1[1]+so.all.t2[1]?"Мало боёв с известным респом: респ 1 - "+so.all.t1[1]+", респ 2 - "+so.all.t2[1]+".":"Для этих боёв респ не известен (Вылазка и режимы без двух стартовых баз), блок не строится."))+'</div>';
     }
     var a1=so.all.t1,a2=so.all.t2,pl=so.pooled;
     if(mixed)h+='<div class="muted" style="margin-bottom:8px">В выборке смешаны разные типы боя: номер респа в них значит разное. Для честной проверки нужен один тип боя.</div>';
