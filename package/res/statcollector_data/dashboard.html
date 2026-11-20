@@ -15122,8 +15122,9 @@ function openPlayer(aid,fromHistory){
       s+='<rect x="'+f1((i%16)*CELL)+'" y="'+f1(Math.floor(i/16)*CELL)+'" width="'+f1(CELL)+'" height="'+f1(CELL)+'" fill="'+(q>0.6?"#ffe14d":"#ff9f1c")+'" fill-opacity="'+(0.2+0.65*Math.pow(q,0.7)).toFixed(2)+'"/>';
     }
     // the two bases: ours (white dot, at the respawn) and the enemy's (red) - the flanks are counted from one to the other
-    if(isNum(r.bu)&&isNum(r.bv))s+='<circle cx="'+f1(Math.max(0.03,Math.min(0.97,r.bu))*TH)+'" cy="'+f1(Math.max(0.03,Math.min(0.97,r.bv))*TH)+'" r="5" fill="#e2604f" stroke="#ffffff" stroke-width="1.5"/>';
-    s+='<circle cx="'+f1(r.cu*TH)+'" cy="'+f1(r.cv*TH)+'" r="4" fill="#ffffff" stroke="#000000" stroke-width="1.5"/>';
+    // the same base plates as in "Где погибает мой танк" (green = ours, red = the enemy's), smaller; the plate keeps off the very edge of the picture
+    if(isNum(r.bu)&&isNum(r.bv))s+=basePlate(Math.max(0.09,Math.min(0.91,r.bu))*TH,Math.max(0.09,Math.min(0.91,r.bv))*TH,9,"#b3392f","#ff8a80");
+    s+=basePlate(Math.max(0.09,Math.min(0.91,r.cu))*TH,Math.max(0.09,Math.min(0.91,r.cv))*TH,9,"#3f8f4a","#8fdc8f");
     s+='</svg>';
     var url=(typeof minimapURL==="function")?minimapURL(r.map):"";
     return '<div style="width:'+TH+'px;margin:0px 8px 10px 0px">'+
@@ -15137,7 +15138,7 @@ function openPlayer(aid,fromHistory){
     var groups=dirGroups(P),minB=mapSel?1:DIR_N,h='',hidden=0,any=false;
     h+='<div style="margin-top:12px"><b>Куда команда уходит с каждого респа</b></div>'+
       '<div class="muted" style="margin-bottom:4px">% - в скольких боях большая часть союзников к 90-й секунде была на этом фланге. Фланги считаются от своей базы к базе врага: налево - слева от этой линии, направо - справа. '+
-      'Белая точка - наш респ, красная - база врага, рамка - сам фланг, жёлтое - где команда стояла на 60-90 секундах. Карты, где этот фланг выбирают в '+Math.round(100*DIR_MIN_SHARE)+' % боёв и чаще; от '+minB+' '+words(minB)+'.</div>';
+      'Зелёная база - наш респ, красная - база врага, рамка - сам фланг, жёлтое - где команда стояла на 60-90 секундах. Карты, где этот фланг выбирают в '+Math.round(100*DIR_MIN_SHARE)+' % боёв и чаще; от '+minB+' '+words(minB)+'.</div>';
     var splits=[];
     [1,2].forEach(function(team){
       var gs=groups.filter(function(r){return r.team===team&&r.nl>=minB&&(!mapSel||r.map===mapSel);});

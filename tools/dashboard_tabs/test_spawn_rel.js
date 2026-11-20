@@ -29,5 +29,13 @@ check("pooled share of nothing is null", C.pooledShare([]) === null && C.pooledS
   check("a map where one side has no battle has no difference", by.m3.test === null && by.m3.reliable === false);
   check("only reliable maps count as tested", so.tested === 1, so.tested);
 })();
+// task 25: the flank thumbnails draw the same base plates as the death band (ours green, the enemy's red), not plain dots
+(function () {
+  const src = require("fs").readFileSync(__dirname + "/spawn.js", "utf8");
+  const a = src.indexOf("function thumbHtml("), b = src.indexOf("function dirBlock(");
+  const body = src.slice(a, b);
+  check("the thumbnail uses basePlate for both bases", (body.match(/basePlate\(/g) || []).length === 2 && /#b3392f/.test(body) && /#3f8f4a/.test(body));
+  check("the thumbnail has no plain base dots any more", !/<circle/.test(body));
+})();
 console.log(bad ? "FAILED " + bad : "ALL OK");
 process.exit(bad ? 1 : 0);
