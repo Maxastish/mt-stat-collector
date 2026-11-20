@@ -70,5 +70,61 @@ class Build(unittest.TestCase):
         self.assertEqual(rows[u"Записано"], u"2 боя")
 
 
+class ModeRowsTest(unittest.TestCase):
+    def idx(self):
+        return [
+            e(1000, "win", 3000, tank="a:T30", tankName=u"T30", markBefore={"pct": 60.0, "marks": 1}, **{"class": "AT-SPG"}),
+            e(2000, "lose", 1000, tank="a:T30", tankName=u"T30", markBefore={"pct": 62.5, "marks": 1}, **{"class": "AT-SPG"}),
+            e(3000, "win", 2000, tank="b:X", tankName=u"X", markBefore={"pct": 40.0, "marks": 0}),
+            e(1500, "win", 0, battleType=u"Натиск", pts=41),
+            e(2500, "lose", 0, battleType=u"Натиск", pts=-26),
+            e(2600, "win", 0, battleType=u"Вылазка", mode="assault2", sk={"c": ["PIK4Y", "XX"]}),
+            e(2700, "win", 0, battleType=u"Линия фронта", credits=123456),
+            e(2800, "win", 5, acc="2"),                          # another account
+        ]
+
+    def test_mode_of(self):
+        self.assertEqual(widget_data.mode_of({"battleType": u"Случайный бой"}), "random")
+        self.assertEqual(widget_data.mode_of({"battleType": u"Бой #5", "mode": "assault2"}), "skirmish")
+        self.assertEqual(widget_data.mode_of({"battleType": u"Аркада"}), "other")
+
+    def test_random_rows(self):
+        rows = widget_data.last_battles(self.idx(), "1", "random", 5)
+        self.assertEqual([r["ts"] for r in rows], [3000, 2000, 1000])               # newest first, only this account and mode
+        r = dict(rows[1]["extra"])
+        self.assertEqual(r[u"Урон"], u"1 000")
+        self.assertEqual(r[u"Отметка"], u"62.5")                                     # no later battle on that tank: the mark before it
+        first = dict(rows[2]["extra"])
+        self.assertEqual(first[u"Отметка"], u"62.5 +2.5")                            # the next battle of the same tank carries the mark after
+        self.assertEqual(rows[2]["tank"], u"T30")
+        self.assertEqual(rows[2]["class"], "AT-SPG")
+
+    def test_limit_and_empty(self):
+        self.assertEqual(len(widget_data.last_battles(self.idx(), "1", "random", 2)), 2)
+        self.assertEqual(widget_data.last_battles(self.idx(), "1", "other", 5), [])
+        self.assertEqual(widget_data.last_battles(None, "1", "random", 5), [])
+        self.assertEqual(widget_data.last_battles(self.idx(), "1", "random", 0), [])
+
+    def test_comp7_points_signed(self):
+        rows = widget_data.last_battles(self.idx(), "1", "comp7", 5)
+        self.assertEqual([dict(r["extra"])[u"Очки"] for r in rows], [u"−26", u"+41"])
+
+    def test_skirmish_elo_from_the_clan_cache(self):
+        rows = widget_data.last_battles(self.idx(), "1", "skirmish", 5, clans={"PIK4Y": {"esh10": 1140.4}})
+        self.assertEqual(dict(rows[0]["extra"])[u"Эло клана"], u"1 140")
+        self.assertEqual(widget_data.last_battles(self.idx(), "1", "skirmish", 5)[0]["extra"], [])      # unknown Elo: nothing, not a zero
+
+    def test_frontline_silver(self):
+        rows = widget_data.last_battles(self.idx(), "1", "frontline", 5)
+        self.assertEqual(dict(rows[0]["extra"])[u"Серебро"], u"123 456")
+
+    def test_fields_are_configurable(self):
+        rows = widget_data.last_battles(self.idx(), "1", "random", 5, fields=("damage",))
+        self.assertEqual([t for t, _ in rows[0]["extra"]], [u"Урон"])
+        rows = widget_data.last_battles(self.idx(), "1", "random", 5, fields=("damage", "points", "bogus"))   # a field of another mode / unknown is ignored
+        self.assertEqual([t for t, _ in rows[0]["extra"]], [u"Урон"])
+        self.assertEqual(widget_data.last_battles(self.idx(), "1", "random", 5, fields=())[0]["extra"], [])
+
+
 if __name__ == "__main__":
     unittest.main()
