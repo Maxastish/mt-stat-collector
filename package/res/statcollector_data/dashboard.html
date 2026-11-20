@@ -14472,6 +14472,24 @@ function openPlayer(aid,fromHistory){
     return (neg?"−":"")+m+":"+(r<10?"0":"")+r;
   }
   function pc(x){return isNum(x)?Math.round(100*x)+"%":"—";}
+  // a value against the average of its column (task 23/24): within +-10 % of the average - yellow, above - green, below - red
+  // (higher is better); null when there is nothing to compare with
+  var REL_BAND=0.10;
+  function relColor(v,avg){
+    if(!isNum(v)||!isNum(avg)||avg<=0)return null;
+    var d=(v-avg)/avg;
+    return Math.abs(d)<=REL_BAND?C_YELLOW:(d>0?C_WIN:C_LOSE);
+  }
+  // the average win share of a list of [wins, battles] pairs (pooled), as a fraction
+  function pooledShare(pairs){
+    var w=0,n=0;
+    pairs.forEach(function(a){if(a&&a[1]){w+=a[0];n+=a[1];}});
+    return n?w/n:null;
+  }
+  function relSpan(text,v,avg){
+    var c=relColor(v,avg);
+    return c?'<span style="color:'+c+'">'+text+'</span>':text;
+  }
   function pp(x){return (x>=0?"+":"−")+Math.abs(Math.round(100*x))+" %";}
   function wilson(k,n){
     if(!n)return null;
@@ -15022,7 +15040,7 @@ function openPlayer(aid,fromHistory){
     CLS_ORDER.forEach(function(c){if(byCls[c]&&byCls[c].length>=NOISE_N){var m=med(byCls[c]);if(m>mxShot)mxShot=m;}});
     var cr=CLS_ORDER.filter(function(c){return byCls[c]&&byCls[c].length>=NOISE_N;}).map(function(c){
       var a=byCls[c],m=med(a);
-      return row([E(CLS_NAME[c]),'<b>'+mmss(m)+'</b>',fillBar(m,mxShot,CLS_COL[c]),String(a.length)]);});
+      return row([E(CLS_NAME[c]),'<b>'+mmss(m)+'</b>',fillBar(m,mxShot,C_TEAL),String(a.length)]);});   // one colour: the bars are one measure (task 24)
     if(cr.length>=2)h+='<div style="margin-top:12px"><b>Мой первый выстрел по классу танка</b></div>'+table(["Класс","Типично (от «Вперёд»)","","Боёв"],cr);
     return h+'</div>';
   }
@@ -15179,17 +15197,19 @@ function openPlayer(aid,fromHistory){
     }
     // team flank vs result
     var tf=teamFlankResult(withF);
+    var tfAvg=pooledShare(tf.map(function(g){return [g.w,g.n];}));
     var trows=tf.map(function(g){
       var nm=g.lane<0?"поровну или неясно":("больше всего танков "+(g.lane===0?"на левом фланге":g.lane===1?"в центре":"на правом фланге"));
       var wr=g.n?100*g.w/g.n:null,wl=wilson(g.w,g.n);
-      return row([E(nm)+tag(g.n),String(g.n),String(g.w),g.n?('<span style="color:'+(typeof wrColor==="function"?wrColor(wr):fg())+'">'+Math.round(wr)+'%</span>'+(wl?' <span class="muted">('+Math.round(100*wl[0])+'-'+Math.round(100*wl[1])+'%)</span>':'')):"—"],dimStyle(g.n));
+      return row([E(nm)+tag(g.n),String(g.n),String(g.w),g.n?('<span style="color:'+(relColor(wr/100,tfAvg)||fg())+'">'+Math.round(wr)+'%</span>'+(wl?' <span class="muted">('+Math.round(100*wl[0])+'-'+Math.round(100*wl[1])+'%)</span>':'')):"—"],dimStyle(g.n));
     });
     h+='<div style="margin-top:12px"><b>Куда пошла команда и чем кончился бой</b> <span class="muted">— в скобках диапазон, в который результат попал бы и случайно</span></div>'+
       table(["Куда пошла большая часть команды","Боёв","Побед","% побед"],trows);
     var mf=myFlankResult(withF);
+    var mfAvg=pooledShare(mf.map(function(g){return [g.w,g.n];}));
     var mrows=mf.map(function(g){
       var wr=g.n?100*g.w/g.n:null;
-      return row([E(LANE_NAME[g.lane]+" полоса")+tag(g.n),String(g.n),String(g.w),g.n?('<span style="color:'+(typeof wrColor==="function"?wrColor(wr):fg())+'">'+Math.round(wr)+'%</span>'):"—"],dimStyle(g.n));
+      return row([E(LANE_NAME[g.lane]+" полоса")+tag(g.n),String(g.n),String(g.w),g.n?('<span style="color:'+(relColor(wr/100,mfAvg)||fg())+'">'+Math.round(wr)+'%</span>'):"—"],dimStyle(g.n));
     });
     h+='<div style="margin-top:12px"><b>Моя полоса через 90 с</b></div>'+table(["Полоса","Боёв","Побед","% побед"],mrows);
     h+=dirBlock(withF,mapSel);
@@ -15360,12 +15380,13 @@ function openPlayer(aid,fromHistory){
     var maps=so.maps.filter(function(m){return m.map===mapSel||m.t1[1]+m.t2[1]>=10;});
     if(mapSel)maps.sort(function(a,b){return (b.map===mapSel?1:0)-(a.map===mapSel?1:0);});
     var shown=maps.slice(0,20);
+    var avg1=a1[1]?a1[0]/a1[1]:null,avg2=a2[1]?a2[0]/a2[1]:null;     // the column averages: all maps together
     var rows=shown.map(function(m){
       var s1=modeSide(m.sides.t1),s2=modeSide(m.sides.t2),n=m.t1[1]+m.t2[1];
-      function cell(a){return a[1]?(a[0]+' из '+a[1]+' <span class="muted">('+pc(a[0]/a[1])+')</span>'):"—";}
+      function cell(a,avg){return a[1]?(a[0]+' из '+a[1]+' <span class="muted">(</span>'+relSpan(pc(a[0]/a[1]),a[0]/a[1],avg)+'<span class="muted">)</span>'):"—";}
       var t=m.test;
       return row([E(m.mapName)+(mapSel&&m.map===mapSel?' <span class="muted">· выбрана</span>':'')+tag(n),
-        cell(m.t1)+(s1?' <span class="muted">'+E(s1)+'</span>':''),cell(m.t2)+(s2?' <span class="muted">'+E(s2)+'</span>':''),
+        cell(m.t1,avg1)+(s1?' <span class="muted">'+E(s1)+'</span>':''),cell(m.t2,avg2)+(s2?' <span class="muted">'+E(s2)+'</span>':''),
         t?(pp(t.diff)+' <span class="muted">'+(t.p<0.05?'вряд ли случайность':'может быть случайной')+'</span>'):'<span class="muted">мало (нужно ≥ 8 боёв на сторону)</span>'],dimStyle(n));
     });
     if(rows.length)h+=table(["Карта","Респ 1 (побед)","Респ 2 (побед)","Разница 1 - 2"],rows);
@@ -15468,7 +15489,7 @@ function openPlayer(aid,fromHistory){
     window.__tab_spawn_calc={dirGroups:dirGroups,stripPoly:stripPoly,prepBattle:prepBattle,clockRows:clockRows,pulseBins:pulseBins,flankMatrix:flankMatrix,stayCross:stayCross,
       respawnLanes:respawnLanes,teamFlankResult:teamFlankResult,myFlankResult:myFlankResult,deathStats:deathStats,classMix:classMix,
       sideOutcome:sideOutcome,twoProp:twoProp,wilson:wilson,quant:quant,peakOf:peakOf,actionStart:actionStart,draw:draw,render:render,
-      blockClock:blockClock,blockFlank:blockFlank,blockDeath:blockDeath,blockMix:blockMix,blockSide:blockSide};
+      blockClock:blockClock,blockFlank:blockFlank,blockDeath:blockDeath,blockMix:blockMix,blockSide:blockSide,relColor:relColor,pooledShare:pooledShare};
   }
   registerTab("spawn","Респы",render);
 })();
