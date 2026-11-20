@@ -3,7 +3,7 @@
    registerTab, esc, num, wrColor, svgColours, ruBattlesWord, classRu, ensureBattlesWithStats, getBattle (all guarded). */
 (function(){
   var C_WIN="#8fac66", C_LOSE="#b9584a", C_AMBER="#bd8355", C_YELLOW="#c3b56a", C_TEAL="#5fa89c", C_PURPLE="#a97eb3";
-  var NOISE_N=5, FEW_N=15, MAP_ROW_N=8, DIR_N=5;                       // < 5 battles: "шум"; < 15: "мало" (the research asks for 15-33 per map)
+  var NOISE_N=5, FEW_N=15, MAP_ROW_N=3, DIR_N=3, SIDE_N=8;           // < 5 battles: dimmed; < 15: "мало" (the research asks for 15-33 per map). Task 26: everything is shown from the first battles, small groups are marked and dimmed, not hidden (SIDE_N = battles per side for a reliable difference)
   var CLS_ORDER=["lightTank","mediumTank","heavyTank","AT-SPG","SPG"];
   var CLS_COL={lightTank:C_YELLOW,mediumTank:C_TEAL,heavyTank:C_LOSE,"AT-SPG":C_PURPLE,SPG:C_AMBER};
   var CLS_NAME={lightTank:"ЛТ",mediumTank:"СТ",heavyTank:"ТТ","AT-SPG":"ПТ",SPG:"САУ"};
@@ -385,8 +385,9 @@
     var pooled=twoProp(all.t1[0],all.t1[1],all.t2[0],all.t2[1]);
     var tested=0,minP=1;
     maps.forEach(function(m){
-      m.test=(m.t1[1]>=8&&m.t2[1]>=8)?twoProp(m.t1[0],m.t1[1],m.t2[0],m.t2[1]):null;
-      if(m.test){tested++;if(m.test.p<minP)minP=m.test.p;}
+      m.test=(m.t1[1]>=1&&m.t2[1]>=1)?twoProp(m.t1[0],m.t1[1],m.t2[0],m.t2[1]):null;
+      m.reliable=!!m.test&&m.t1[1]>=SIDE_N&&m.t2[1]>=SIDE_N;       // only a reliable difference counts for the verdict (the difference is shown at any size)
+      if(m.reliable){tested++;if(m.test.p<minP)minP=m.test.p;}
     });
     var bonf=tested?0.05/tested:0.05;
     var anyMap=!!tested&&minP<bonf;
@@ -897,7 +898,7 @@
     if(allMix.all)rows.push(clsRow("вся команда",allMix.all));
     h+='<div><b>По слоту в строю</b></div>'+table(head,rows);
     // by respawn: the minimap of the map with the zones where each class of my team stood at 60-90 s (class colours), the class shares under it
-    var groupsM=mixGroups(withF).filter(function(r){return r.n>=6&&(mapSel?r.map===mapSel:r.b>=NOISE_N);});
+    var groupsM=mixGroups(withF).filter(function(r){return r.n>=3&&(mapSel?r.map===mapSel:r.b>=3);});
     groupsM.sort(function(a2,b2){return b2.b-a2.b||b2.n-a2.n;});
     var limM=mapSel?2:8,shownM=groupsM.slice(0,limM);
     if(shownM.length){
@@ -938,7 +939,7 @@
       h+='<div style="margin-bottom:10px">'+txt+(so.anyMap?' На одной из карт разница заметна (таблица ниже).':(pl.p<0.05?' Разница статистически значима.':' Данных пока мало, чтобы что-то утверждать.'))+
         '</div>';
     }
-    var maps=so.maps.filter(function(m){return m.map===mapSel||m.t1[1]+m.t2[1]>=10;});
+    var maps=so.maps.filter(function(m){return m.map===mapSel||m.t1[1]+m.t2[1]>=2;});
     if(mapSel)maps.sort(function(a,b){return (b.map===mapSel?1:0)-(a.map===mapSel?1:0);});
     var shown=maps.slice(0,20);
     var avg1=a1[1]?a1[0]/a1[1]:null,avg2=a2[1]?a2[0]/a2[1]:null;     // the column averages: all maps together
@@ -948,10 +949,10 @@
       var t=m.test;
       return row([E(m.mapName)+(mapSel&&m.map===mapSel?' <span class="muted">· выбрана</span>':'')+tag(n),
         cell(m.t1,avg1)+(s1?' <span class="muted">'+E(s1)+'</span>':''),cell(m.t2,avg2)+(s2?' <span class="muted">'+E(s2)+'</span>':''),
-        t?(pp(t.diff)+' <span class="muted">'+(t.p<0.05?'вряд ли случайность':'может быть случайной')+'</span>'):'<span class="muted">мало (нужно ≥ 8 боёв на сторону)</span>'],dimStyle(n));
+        t?(pp(t.diff)+' <span class="muted">'+(m.reliable?(t.p<0.05?'вряд ли случайность':'может быть случайной'):'пока мало боёв (надёжно от '+SIDE_N+' на сторону)')+'</span>'):'<span class="muted">нет боёв с одной из сторон</span>'],m.reliable?dimStyle(n):' style="opacity:.7"');
     });
     if(rows.length)h+=table(["Карта","Респ 1 (побед)","Респ 2 (побед)","Разница 1 - 2"],rows);
-    if(!rows.length)h+='<div class="muted">По отдельным картам таблицы нет: ни на одной карте нет 10 боёв с известным респом (проверять разницу можно от 8 боёв на каждую сторону).</div>';
+    if(!rows.length)h+='<div class="muted">По отдельным картам таблицы нет: ни на одной карте нет боёв с известным респом.</div>';
     else if(so.maps.length>shown.length)h+='<div class="muted">ещё '+(so.maps.length-shown.length)+' карт с меньшим числом боёв не показаны.</div>';
     h+='<div class="muted" style="margin-top:6px">Респ 1 и респ 2 - номер стартовой базы команды (рядом подписана сторона миникарты, где этот респ бывал чаще). '+
       'Разница по карте проверяется только при 8 и больше боях на каждую сторону.</div>';

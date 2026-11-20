@@ -15,5 +15,19 @@ check("more than 10 % below is red", C.relColor(0.44, 0.5) === R);
 check("nothing to compare with: no colour", C.relColor(null, 0.5) === null && C.relColor(0.5, null) === null && C.relColor(0.5, 0) === null);
 check("pooled share counts battles, not rows", Math.abs(C.pooledShare([[5, 10], [0, 0], [1, 10]]) - 0.3) < 1e-9, C.pooledShare([[5, 10], [0, 0], [1, 10]]));
 check("pooled share of nothing is null", C.pooledShare([]) === null && C.pooledShare([[0, 0]]) === null);
+// task 26: a small number of battles still gives a number per map; only the verdict waits for enough battles per side
+(function () {
+  const L = [];
+  function add(map, team, res, n) { for (let i = 0; i < n; i++) L.push({ map: map, mapName: map, spawnTeam: team, result: res, mode: "x" }); }
+  add("m1", 1, "win", 2); add("m1", 1, "lose", 1); add("m1", 2, "win", 1); add("m1", 2, "lose", 2);      // 3 and 3 battles: not reliable
+  add("m2", 1, "win", 6); add("m2", 1, "lose", 3); add("m2", 2, "win", 2); add("m2", 2, "lose", 7);      // 9 and 9: reliable
+  add("m3", 1, "win", 2);                                                                                  // only one side: no difference
+  const so = C.sideOutcome(L);
+  const by = {}; so.maps.forEach(m => { by[m.map] = m; });
+  check("a map with 3 + 3 battles has a difference but it is not reliable", !!by.m1.test && by.m1.reliable === false);
+  check("a map with 9 + 9 battles is reliable", !!by.m2.test && by.m2.reliable === true);
+  check("a map where one side has no battle has no difference", by.m3.test === null && by.m3.reliable === false);
+  check("only reliable maps count as tested", so.tested === 1, so.tested);
+})();
 console.log(bad ? "FAILED " + bad : "ALL OK");
 process.exit(bad ? 1 : 0);
