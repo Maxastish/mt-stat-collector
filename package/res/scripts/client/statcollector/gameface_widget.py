@@ -26,7 +26,7 @@ _in_lobby = True
 _dash_url = None   # loopback address of the report folder, handed to the page as model.dashUrl
 _window = None      # the full-screen wulf Window that holds the view in "window" layer mode
 _dash_acc = None   # text dbid of the logged-in account, handed to the page as model.dashAcc (-> window.__SC_ACC)
-_view_mode = "dash"   # what the next / current view shows: "dash" (the dashboard) or "notice" (the new-version rectangle, FE2)
+_view_mode = "dash"   # what the next / current view shows: "dash" (the dashboard), "notice" (the new-version rectangle, FE2) or "widget" (the per-mode hangar widgets, task 31)
 
 try:
     from frameworks.wulf import ViewModel, ViewSettings, ViewFlags
@@ -185,11 +185,16 @@ def _on_gui_space_entered(space_id):
         logs.exception("gameface_widget: _on_gui_space_entered")
         return
     try:
-        if not _in_lobby and _is_open and _view_mode == "notice":
-            logs.note("gameface_widget: the GUI space changed away from the garage - closing the update notice")
+        if not _in_lobby and _is_open and _view_mode in ("notice", "widget"):
+            logs.note("gameface_widget: the GUI space changed away from the garage - closing the {0}", _view_mode)
             close_widget()
     except Exception:
         logs.exception("gameface_widget: closing the notice on a space change")
+    try:
+        if _in_lobby and config.get("hangar_widget", False):
+            _start_widget_poll()
+    except Exception:
+        logs.exception("gameface_widget: scheduling the hangar widget")
 
 
 def _target_key():
@@ -240,10 +245,111 @@ def _on_key_down(event):
 
 
 def toggle_widget():
-    if _is_open:
+    if _is_open and _view_mode == "widget":
+        _widget_to_dashboard()          # F10 over the hangar widget: the dashboard opens (the widget comes back with the next garage)
+    elif _is_open:
         close_widget()
     else:
         open_widget()
+
+
+_poll_on = [False]
+_hangar_api_ok = [True]
+
+
+def _hangar_active():
+    """True while the garage (not the shop, the tasks, ...) is the page of the lobby. The widget is a view over the page and goes away with it,
+    so it is opened again each time the garage comes back."""
+    try:
+        from helpers import dependency
+        from skeletons.gui.app_loader import IAppLoader
+        from gui.Scaleform.daapi.settings.views import VIEW_ALIAS
+        from frameworks.wulf import WindowLayer
+        app = dependency.instance(IAppLoader).getApp()
+        view = app.containerManager.getView(WindowLayer.SUB_VIEW)
+        alias = getattr(view, "alias", None)
+        return alias == VIEW_ALIAS.LOBBY_HANGAR
+    except Exception:
+        if _hangar_api_ok[0]:
+            _hangar_api_ok[0] = False
+            logs.exception("gameface_widget: could not tell which lobby page is shown")
+        return False
+
+
+def _start_widget_poll():
+    if _poll_on[0]:
+        return
+    _poll_on[0] = True
+    try:
+        import BigWorld
+        BigWorld.callback(4.0, _widget_poll)      # a few seconds after the garage is up (the update notice, if any, goes first)
+    except Exception:
+        _poll_on[0] = False
+        logs.exception("gameface_widget: _start_widget_poll")
+
+
+def _widget_poll():
+    """Every 2.5 s in the lobby: the garage is shown and nothing of ours is open -> the widget opens."""
+    try:
+        if not (_in_lobby and config.get("hangar_widget", False)):
+            _poll_on[0] = False
+            return
+        if not _is_open and _hangar_active():
+            open_hangar_widget()
+        elif _is_open and _view_mode == "widget" and not _hangar_active():
+            close_widget()                  # another page of the lobby (crew, shop, ...): the widget belongs to the garage only
+    except Exception:
+        logs.exception("gameface_widget: _widget_poll")
+    try:
+        import BigWorld
+        BigWorld.callback(2.5, _widget_poll)
+    except Exception:
+        _poll_on[0] = False
+
+
+def _widget_to_dashboard():
+    """The widget closes and the dashboard opens a moment later (the same view cannot be both)."""
+    close_widget()
+    try:
+        import BigWorld
+        BigWorld.callback(0.3, open_widget)
+    except Exception:
+        logs.exception("gameface_widget: _widget_to_dashboard")
+
+
+def open_hangar_widget():
+    """Task 31: the per-mode widgets in the garage - the SAME view as the dashboard and the notice, model.mode == "widget". Garage only,
+    never over an open dashboard / notice. Switched on with config hangar_widget (experimental)."""
+    if _is_open or _accessor is None or not _in_lobby or not config.get("hangar_widget", False):
+        return
+    try:
+        on_ready = _openwg().on_ready
+
+        def _go():
+            global _is_open, _view_mode
+            if _is_open or not _in_lobby:
+                return
+            try:
+                layout_id = _accessor() if _accessor is not None else None
+                if layout_id is None or layout_id < 0:
+                    return
+                from gui.shared import events, g_eventBus
+                from gui.shared.event_bus import EVENT_BUS_SCOPE
+                from gui.Scaleform.framework import ScopeTemplates
+                from gui.Scaleform.framework.managers.loaders import GuiImplViewLoadParams
+                _view_mode = "widget"
+                g_eventBus.handleEvent(
+                    events.LoadGuiImplViewEvent(
+                        GuiImplViewLoadParams(layout_id, StatCollectorView, ScopeTemplates.LOBBY_SUB_SCOPE)),
+                    scope=EVENT_BUS_SCOPE.LOBBY)
+                _is_open = True
+                logs.note("gameface_widget: hangar widget opened (layoutID={0})", layout_id)
+            except Exception:
+                _view_mode = "dash"
+                logs.exception("gameface_widget: hangar widget failed")
+        on_ready(_go)
+    except Exception:
+        logs.exception("gameface_widget: open_hangar_widget")
 
 
 def open_widget():
@@ -469,6 +575,43 @@ def _populate_notice(view_model):
         m.setNoticeSub(u"у вас {0}".format(s.get("current") or u""))
 
 
+_WIDGET_TITLES = (("random", u"Случайный бой"), ("comp7", u"Натиск"), ("skirmish", u"Вылазка"), ("frontline", u"Линия фронта"), ("other", u"Остальные режимы"))
+
+
+def widget_payload():
+    """The text of the widget page: {"modes": [{"id", "title", "rows": [{"id", "result", "class", "tank", "map", "extra": [[title, text]]}]}]}
+    (statcollector/widget_data.py; a mode without battles is left out). The row fields per mode come from config hangar_widget_fields."""
+    import json
+    from statcollector import accounts, widget_data
+    acc = accounts.default_id()
+    idx = [e for e in storage.read_index() if not acc or (accounts.norm(e.get("acc")) or accounts.UNKNOWN) == acc]
+    try:
+        from statcollector import clan_elo
+        clans = clan_elo.read_cache()
+    except Exception:
+        clans = {}
+    want = config.get("hangar_widget_modes", None) or [m for m, _t in _WIDGET_TITLES]
+    fields = config.get("hangar_widget_fields", None) or {}
+    out = []
+    for mode, title in _WIDGET_TITLES:
+        if mode not in want:
+            continue
+        rows = widget_data.last_battles(idx, acc, mode, 5, fields=fields.get(mode), clans=clans)
+        if not rows:
+            continue
+        out.append({"id": mode, "title": title, "rows": [
+            {"id": r.get("id"), "result": r.get("result"), "class": r.get("class"), "tank": r.get("tank"), "map": r.get("map"),
+             "extra": [[t, x] for t, x in r.get("extra") or []]} for r in rows]})
+    return json.dumps({"modes": out}, ensure_ascii=False)
+
+
+def _populate_widget(view_model):
+    text = widget_payload()
+    with view_model.transaction() as m:
+        m.setMode(u"widget")
+        m.setWidgetJson(text if isinstance(text, type(u"")) else text.decode("utf-8"))
+
+
 def _populate(view_model):
     from statcollector import accounts
     acc = accounts.default_id()
@@ -615,6 +758,12 @@ if _FRAMEWORK_AVAILABLE:
         def setNoticeSub(self, value):
             self._setString(16, value)
 
+        def getWidgetJson(self):
+            return self._getString(17)
+
+        def setWidgetJson(self, value):
+            self._setString(17, value)
+
         def _initialize(self, *args, **kwargs):
             super(StatCollectorViewModel, self)._initialize(*args, **kwargs)
             self._addStringProperty("battlesTotal", u"—")
@@ -634,10 +783,12 @@ if _FRAMEWORK_AVAILABLE:
             self._addStringProperty("mode", u"dash")
             self._addStringProperty("noticeTitle", u"")
             self._addStringProperty("noticeSub", u"")
+            self._addStringProperty("widgetJson", u"")
             self.close = self._addCommand("close")
             self.log = self._addCommand("log")
             self.modal = self._addCommand("modal")
             self.noticeUpdate = self._addCommand("noticeUpdate")
+            self.widgetOpen = self._addCommand("widgetOpen")
             try:
                 gf_mod_inject = _openwg().gf_mod_inject
                 gf_mod_inject(
@@ -666,6 +817,7 @@ if _FRAMEWORK_AVAILABLE:
                 self.viewModel.log += self._onLog
                 self.viewModel.modal += self._onModal
                 self.viewModel.noticeUpdate += self._onNoticeUpdate
+                self.viewModel.widgetOpen += self._onWidgetOpen
             except Exception:
                 logs.exception("gameface_widget: view _initialize")
             try:
@@ -686,6 +838,7 @@ if _FRAMEWORK_AVAILABLE:
                 self.viewModel.log -= self._onLog
                 self.viewModel.modal -= self._onModal
                 self.viewModel.noticeUpdate -= self._onNoticeUpdate
+                self.viewModel.widgetOpen -= self._onWidgetOpen
             except Exception:
                 pass
             _modal_state[0] = False
@@ -711,6 +864,8 @@ if _FRAMEWORK_AVAILABLE:
             try:
                 if _view_mode == "notice":
                     _populate_notice(self.viewModel)
+                elif _view_mode == "widget":
+                    _populate_widget(self.viewModel)
                 else:
                     _populate(self.viewModel)
             except Exception:
@@ -718,6 +873,10 @@ if _FRAMEWORK_AVAILABLE:
 
         def _onClose(self, *args, **kwargs):
             close_widget()
+
+        def _onWidgetOpen(self, *args, **kwargs):
+            if _view_mode == "widget":
+                _widget_to_dashboard()
 
         def _onNoticeUpdate(self, *args, **kwargs):
             if _view_mode == "notice":

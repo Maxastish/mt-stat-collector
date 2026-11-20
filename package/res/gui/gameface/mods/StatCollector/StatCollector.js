@@ -518,8 +518,102 @@
     try { engine.on('clientResized', noticeLayout); engine.on('self.onScaleUpdated', noticeLayout); } catch (e) { /* the three timed layouts are enough */ }
   }
 
+  // ---- the per-mode hangar widgets (task 31): the same view, model.mode == 'widget', model.widgetJson = {modes:[{id, title, rows:[...]}]} ----
+  // One card per mode: the title line (drag it; the sign at its end folds the card) and the last 5 battles, one short row each (the background
+  // is the result, the class, the tank, the map, the data of the mode). A click on a row, or on the title, opens the dashboard (F10). Positions
+  // and folded cards are remembered (localStorage when the engine has it). Plain divs, sizes in px from the view height (no calc()).
+  var CLS_ABBR = { lightTank: 'ЛТ', mediumTank: 'СТ', heavyTank: 'ТТ', 'AT-SPG': 'ПТ', SPG: 'САУ' };
+  var RES_BG = { win: 'rgba(110,190,100,0.38)', lose: 'rgba(210,80,70,0.38)', draw: 'rgba(205,190,90,0.34)' };
+  var WD_KEY = 'sc_wd_state_v1';
+
+  function wdState() {
+    try { var t = window.localStorage && window.localStorage.getItem(WD_KEY); if (t) { return JSON.parse(t) || {}; } } catch (e) { /* no storage */ }
+    return {};
+  }
+  function wdSave(st) { try { if (window.localStorage) { window.localStorage.setItem(WD_KEY, JSON.stringify(st)); } } catch (e) { /* no storage */ } }
+
+  function showWidget() {
+    var m = window.model;
+    ['sc-boot', 'sc-dash', 'sc-x', 'sc-root'].forEach(function (id) {
+      var e = el(id);
+      if (e) { e.style.display = 'none'; }
+    });
+    var data = { modes: [] };
+    try { data = JSON.parse((m && m.widgetJson) || '{"modes":[]}') || { modes: [] }; } catch (e) { L('widget: bad json ' + e); }
+    var H = window.innerHeight || 1000, u = H / 1080;
+    var fs = Math.max(11, Math.round(13 * u)), rowH = Math.round(fs * 2.1), cardW = Math.round(300 * u), hdrH = Math.round(fs * 2.2);
+    var st = wdState(), drag = null, openDash = function () {
+      var mm = window.model;
+      if (mm && typeof mm.widgetOpen === 'function') { mm.widgetOpen(); } else { L('widget: model.widgetOpen is not a function'); }
+    };
+    var y0 = Math.round(H * 0.13);
+    data.modes.forEach(function (mode) {
+      var s0 = st[mode.id] || {}, folded = !!s0.folded;
+      var card = document.createElement('div');
+      card.className = 'sc-wd-card';
+      card.style.width = cardW + 'px';
+      card.style.fontSize = fs + 'px';
+      card.style.left = (typeof s0.x === 'number' ? s0.x : Math.round(14 * u)) + 'px';
+      card.style.top = (typeof s0.y === 'number' ? s0.y : y0) + 'px';
+      y0 += hdrH + (folded ? 0 : mode.rows.length * (rowH + 2)) + Math.round(10 * u);
+      var hdr = document.createElement('div');
+      hdr.className = 'sc-wd-hdr';
+      hdr.style.height = hdrH + 'px'; hdr.style.lineHeight = hdrH + 'px';
+      var ttl = document.createElement('span'); ttl.className = 'sc-wd-title'; ttl.textContent = mode.title;
+      var fold = document.createElement('span'); fold.className = 'sc-wd-fold'; fold.textContent = folded ? '+' : '-';
+      fold.style.width = hdrH + 'px';
+      hdr.appendChild(ttl); hdr.appendChild(fold);
+      var body = document.createElement('div'); body.className = 'sc-wd-body';
+      body.style.display = folded ? 'none' : 'block';
+      mode.rows.forEach(function (r) {
+        var row = document.createElement('div'); row.className = 'sc-wd-row';
+        row.style.height = rowH + 'px'; row.style.lineHeight = rowH + 'px';
+        row.style.backgroundColor = RES_BG[r.result] || 'rgba(150,150,150,0.25)';
+        function cell(cls, text, w) { var c = document.createElement('span'); c.className = cls; c.textContent = text; if (w) { c.style.width = w + 'px'; } row.appendChild(c); return c; }
+        cell('sc-wd-cls', CLS_ABBR[r['class']] || '', Math.round(fs * 2.1));
+        cell('sc-wd-tank', r.tank || '?', Math.round(cardW * 0.30));
+        cell('sc-wd-map', r.map || '', Math.round(cardW * 0.26));
+        var ex = (r.extra || []).map(function (e) { return e[1]; }).join('  ');
+        cell('sc-wd-ex', ex, 0);
+        row.addEventListener('click', openDash);
+        body.appendChild(row);
+      });
+      card.appendChild(hdr); card.appendChild(body);
+      document.body.appendChild(card);
+      fold.addEventListener('click', function (ev) {
+        ev.stopPropagation();
+        var cur = wdState(), c = cur[mode.id] || {};
+        c.folded = !(body.style.display === 'none');
+        body.style.display = c.folded ? 'none' : 'block';
+        fold.textContent = c.folded ? '+' : '-';
+        cur[mode.id] = c; wdSave(cur);
+      });
+      ttl.addEventListener('mousedown', function (ev) { drag = { card: card, id: mode.id, dx: ev.clientX - card.offsetLeft, dy: ev.clientY - card.offsetTop, moved: false }; });
+    });
+    document.addEventListener('mousemove', function (ev) {
+      if (!drag) { return; }
+      drag.moved = true;
+      drag.card.style.left = Math.max(0, ev.clientX - drag.dx) + 'px';
+      drag.card.style.top = Math.max(0, ev.clientY - drag.dy) + 'px';
+    });
+    document.addEventListener('mouseup', function () {
+      if (!drag) { return; }
+      var d = drag; drag = null;
+      if (d.moved) {
+        var cur = wdState(), c = cur[d.id] || {};
+        c.x = d.card.offsetLeft; c.y = d.card.offsetTop; cur[d.id] = c; wdSave(cur);
+      } else { openDash(); }
+    });
+    setTimeout(function () { L('widget shown: ' + data.modes.length + ' mode card(s) in ' + (window.innerWidth || 0) + 'x' + H); }, 800);
+  }
+
   function init() {
     var m = window.model;
+    if (m && m.mode === 'widget') {
+      L('loader start in widget mode; ' + features());
+      try { showWidget(); } catch (e) { L('widget failed: ' + e); close(); }
+      return;
+    }
     if (m && m.mode === 'notice') {
       L('loader start in notice mode; ' + features());
       try { showNotice(); } catch (e) { L('notice failed: ' + e); close(); }

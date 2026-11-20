@@ -101,6 +101,11 @@ DEFAULTS = {
     # full path to msedge.exe / chrome.exe if neither is found automatically
     "ingame_dashboard_browser": "",
     "gameface_widget_hotkey": "KEY_F10",
+    # the per-mode widgets in the garage (task 31, experimental; needs enable_gameface_widget): the last 5 battles of each mode;
+    # hangar_widget_modes = which modes ("random", "comp7", "skirmish", "frontline", "other"), hangar_widget_fields = {mode: [row fields]} (widget_data.MODE_FIELDS)
+    "hangar_widget": False,
+    "hangar_widget_modes": ["random", "comp7", "skirmish", "frontline", "other"],
+    "hangar_widget_fields": {},
     # (renamed from ingame_dashboard_layer, whose "window" default got pinned into users' config.json; 2 crashes with the same callstack hash
     # in window mode on 2026-10-09 -> back to "subview" by default, "window" only on purpose)
     # "window": the Gameface dashboard is a full-screen WINDOW (WindowLayer.FULLSCREEN_WINDOW, the way the client's own full-screen
