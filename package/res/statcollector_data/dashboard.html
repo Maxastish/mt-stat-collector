@@ -81,16 +81,18 @@
   header .meta{color:var(--muted);font-size:12px;font-family:var(--font-head)}
   /* the right group of the top bar: sync button, account switcher, support logos, the ONE settings gear (margin:auto is not
      understood by the game's engine, so the group simply takes the free width and pushes its content to the right) */
-  header{align-items:center;flex-wrap:nowrap}
+  /* the title line wraps at ANY width (task 19): the buttons drop to their own line instead of running out of the window or under the
+     rows below. The text of the title line (.meta) has a small basis, so the buttons wrap only when even that does not fit. */
+  header{align-items:center;flex-wrap:wrap;row-gap:6px}
   header .title{flex:0 0 auto;white-space:nowrap}
-  header .meta{flex:0 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  header .hdr-right{flex:1 0 auto;display:flex;flex-wrap:nowrap;align-items:center;justify-content:flex-end}
+  header .meta{flex:1 1 120px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  header .hdr-right{flex:1 0 auto;display:flex;flex-wrap:wrap;row-gap:6px;align-items:center;justify-content:flex-end;max-width:100%}
   header .hdr-right>*{margin-left:10px}
   /* the top bar (title line + tabs line) stays on top while the page scrolls; the account chips live on the tabs line */
   #topbar{position:sticky;top:0;z-index:30;background-color:var(--bg)}
   .nav-sp{flex:1 1 auto}
   nav .acc-switch{margin-bottom:0}
-  @media(max-width:900px){header{flex-wrap:wrap}header .meta{white-space:normal}}
+  @media(max-width:700px){header .meta{white-space:normal}}
   /* the bar at the bottom: what the filters select (count, wins, top 3 tanks); the page keeps room for it */
   #sel-bar{display:none;position:fixed;left:0;right:0;bottom:0;z-index:50;padding:8px 20px;font-size:13px;
     background-color:var(--bg);border-top:1px solid var(--line);color:var(--fg)}

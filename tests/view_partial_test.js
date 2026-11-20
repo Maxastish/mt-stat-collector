@@ -13,6 +13,7 @@ const grabLine = (re) => { const m = re.exec(big); return m ? m[0] + '\n' : ''; 
 const nodes = {};
 function node(id, parent) { const n = { id, parentNode: parent || null, innerHTML: '' }; nodes[id] = n; return n; }
 const main = node('main');
+main.querySelector = (sel) => { const n = nodes[String(sel).replace('#', '')]; return n && n.parentNode === main ? n : null; };
 const sb = {
   ACC: 'a1', F: { maps: [], tanks: [], types: ['x'] }, TANKQ: '', PLAYER_FILTERS: { nations: [], classes: [] },
   BATTLES_LIMIT_MODE: 'battles', JSON, String,
