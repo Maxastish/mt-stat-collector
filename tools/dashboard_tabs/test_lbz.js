@@ -26,6 +26,21 @@ function check(str, what){ if (/NaN|undefined|Infinity|\bnull\b/.test(str)) thro
   assert(C.expTxt({ expected: 1.3 }, true) === "≈ 1,3 боя", "a fraction takes the genitive singular");
   assert(C.expTxt({ expected: 0 }, true) === "осталось 0 боёв", "nothing left");
 })();
+// task 27: "blocked damage in a battle" and "assist in a battle" are measured from the index now (they were "не считается")
+(function(){
+  var fx = JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures", "missions_main.json"), "utf8"));
+  // only the conditions with a goal in numbers (the ones with "x the health of the tank" stay not counted)
+  var seen = { blockedDamageInBattle: 0, assistInBattle: 0 };
+  fx.quests.forEach(function(q){
+    var unk = C.analyse(q, false).unknown.join("|") + "|" + C.analyse(q, true).unknown.join("|");
+    (q.cc || []).forEach(function(c){
+      var k = String(Array.isArray(c) ? c[0] : (c && c.key) || "").replace(/Adv$/, "");
+      if (seen[k] !== undefined && Array.isArray(c) && c[2] != null) { seen[k]++; assert(unk.indexOf(k === "blockedDamageInBattle" ? "заблокированный урон за бой" : "помощь за бой") < 0, k + " is measured in " + q.id); }
+    });
+  });
+  console.log("conditions found:", JSON.stringify(seen));
+  assert(seen.blockedDamageInBattle + seen.assistInBattle > 0, "the fixture has such conditions");
+})();
 var data = JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures", "missions_main.json"), "utf8"));
 var idxPath = process.env.LBZ_INDEX || "D:/games/Tanki/mods/configs/statcollector/data/index.json";
 if(!require("fs").existsSync(idxPath)){console.log("skipped: this test reads a real data folder, which is not here");process.exit(0);}
