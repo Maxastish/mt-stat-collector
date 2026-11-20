@@ -18,7 +18,7 @@
   var FIELD_TITLE={damage:"Урон",mark:"Отметка",points:"Очки",elo:"Эло клана",silver:"Серебро"};
   var MODE_FIELDS={random:["damage","mark"],comp7:["points"],skirmish:["elo"],frontline:["silver"],other:[]};
   var BY_TYPE={"Случайный бой":"random","Натиск":"comp7","Вылазка":"skirmish","Линия фронта":"frontline"};
-  var TINT={win:"rgba(143,172,102,.22)",lose:"rgba(185,88,74,.22)",draw:"rgba(195,181,106,.22)"};
+  var TINT={win:"rgba(110,190,100,.30)",lose:"rgba(210,80,70,.30)",draw:"rgba(205,190,90,.28)"};
 
   function isNum(v){return typeof v==="number"&&isFinite(v);}
   function fesc(s){return typeof esc==="function"?esc(s):String(s==null?"":s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}

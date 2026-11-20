@@ -34,7 +34,7 @@ const box = { innerHTML: "", querySelectorAll: () => [] };
 captured.fn(box, { all: ALL, list: ALL });
 const h = box.innerHTML;
 check("five rows of the random mode with damage and the mark", (h.match(/data-mw-open="r\d"/g) || []).length === 5 && /7 000/.test(h) && /class="mark"/.test(h));
-check("the result colours the row", /rgba\(143,172,102/.test(h) && /rgba\(185,88,74/.test(h));
+check("the result colours the row", /rgba\(110,190,100/.test(h) && /rgba\(210,80,70/.test(h));
 check("Натиск shows points, Вылазка the Elo, Линия фронта silver", /<b>\+41<\/b>/.test(h) && /class="elo"/.test(h) && /123 456/.test(h));
 check("every mode with battles has a card, and a click target for the battle", /Натиск/.test(h) && /Вылазка/.test(h) && /Линия фронта/.test(h) && /Остальные режимы/.test(h) && /data-mw-open="o1"/.test(h));
 check("no broken text", !/NaN|undefined|Infinity/.test(h));
