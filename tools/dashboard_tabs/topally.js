@@ -82,6 +82,7 @@
     for(i=0;i<GRID*GRID;i++){
       if(!m.grid[i])continue;
       var q=m.grid[i]/mx;
+      if(q<0.08)continue;           // the thin edge of the heat is left out: the bright cells are the point of the picture
       s+='<rect x="'+f1((i%GRID)*CELL)+'" y="'+f1(Math.floor(i/GRID)*CELL)+'" width="'+f1(CELL)+'" height="'+f1(CELL)+'" fill="'+(q>0.6?"#ffe14d":"#ff9f1c")+'" fill-opacity="'+(0.2+0.65*Math.pow(q,0.7)).toFixed(2)+'"/>';
     }
     s+='</svg>';
