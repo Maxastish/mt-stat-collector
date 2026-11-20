@@ -16560,7 +16560,10 @@ function openPlayer(aid,fromHistory){
     var rows=rowsOf(table);
     if(rows.length<MIN_ROWS)return false;
     var i;
-    for(i=0;i<hc.length;i++)if(hc[i].hasAttribute&&hc[i].hasAttribute("data-k"))return false;
+    for(i=0;i<hc.length;i++){
+      if(hc[i].hasAttribute&&hc[i].hasAttribute("data-k"))return false;
+      if(/(^|\s)nosort(\s|$)/.test(hc[i].className||""))return false;      // a header marked "nosort" (the tables of the data area) says: not here
+    }
     if(table.querySelector("[colspan],[rowspan],input,select,textarea"))return false;
     for(i=0;i<rows.length;i++)if(rows[i].children.length!==hc.length)return false;
     return true;
