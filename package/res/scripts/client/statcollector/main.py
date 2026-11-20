@@ -72,6 +72,11 @@ def start():
     _subscribe_battle_start()
     hotkey.install()
     gameface_widget.install()
+    try:
+        from statcollector import hangar_host
+        hangar_host.install()
+    except Exception:
+        logs.exception("main: hangar_host")
     moe_snapshot.install()
     playtime.start()
     _register_mods_list_button()

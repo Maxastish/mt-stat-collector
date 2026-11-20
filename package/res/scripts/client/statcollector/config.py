@@ -104,6 +104,7 @@ DEFAULTS = {
     # the per-mode widgets in the garage (task 31, experimental; needs enable_gameface_widget): the last 5 battles of each mode;
     # hangar_widget_modes = which modes ("random", "comp7", "skirmish", "frontline", "other"), hangar_widget_fields = {mode: [row fields]} (widget_data.MODE_FIELDS)
     "hangar_widget": False,
+    "hangar_host_probe": False,               # experiment: a probe box injected into the garage's vehicle parameters page (hangar_host.py)
     # "ctrl": the widget is up while Ctrl is held in the garage (or pinned from its card) - the garage's own panels react to the mouse the rest of the time;
     # "always": up all the time (it takes the mouse of the garage's panels, measured 2026-11-20)
     "hangar_widget_mode": "ctrl",

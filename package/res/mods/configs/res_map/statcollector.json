@@ -8,5 +8,15 @@
             "entrance": "StatCollector",
             "impl": "gameface"
         }
+    },
+    {
+        "itemID": "mods/statcollector/hostLayoutID",
+        "type": "Layout",
+        "path": "coui://gui/gameface/mods/StatCollector/StatCollectorHostView.html",
+        "parameters": {
+            "extension": "",
+            "entrance": "StatCollectorHost",
+            "impl": "gameface"
+        }
     }
 ]
