@@ -204,7 +204,11 @@
     var lines=[],per=a.per.map(function(x){return pTxt(x.c);});
     if(a.series){
       var sg=a.series.total!=null?a.series.total:a.series.goal;
-      lines.push("В "+sg+" "+battlesW(sg)+(a.series.limit?" из "+a.series.limit:"")+(per.length?": "+per.join("; "):""));
+      if(a.series.total!=null){
+        // a mission in progress: say what is done and what is left, so the estimate below ("осталось ...") reads as the rest and not as the whole
+        var done=sg-a.series.goal;
+        lines.push("Уже "+done+" из "+sg+", осталось "+a.series.goal+" "+battlesW(a.series.goal)+(per.length?": "+per.join("; "):""));
+      }else lines.push("В "+sg+" "+battlesW(sg)+(a.series.limit?" из "+a.series.limit:"")+(per.length?": "+per.join("; "):""));
     }else if(a.cums.length){
       lines.push("За все бои: "+a.cums.map(function(x){return pTxt(x.full||x.c);}).join("; "));
       if(per.length)lines.push("В каждом бою: "+per.join("; "));
@@ -483,7 +487,7 @@
     var h='<div class="card"><h3>Главное сейчас</h3><div class="muted" style="margin-bottom:6px">Задания, которые быстрее всего закрыть на подходящем танке (по боям в случайных боях).</div>';
     list.forEach(function(r){
       h+='<div style="padding:5px 0;border-top:1px solid var(--line)"><b>'+fesc(r.best.name)+'</b> <span class="muted">· '+fesc(r.camp)+(r.q.nm?', '+fesc(r.q.nm):'')+'</span><br>'+
-        '<span class="muted">'+fesc(r.text.join("; "))+'</span><br><span>'+(r.exp?'ожидаемо за '+fesc(r.exp):'')+(r.best.p!=null?' · '+Math.round(r.best.p*100)+' % боёв подходят':'')+'</span></div>';
+        '<span class="muted">'+fesc(r.text.join("; "))+'</span><br><span>'+(r.exp?(r.rest||/^осталось/.test(r.exp)?(/^осталось/.test(r.exp)?'':'осталось ')+fesc(r.exp):'ожидаемо за '+fesc(r.exp)):'')+(r.best.p!=null?' · '+Math.round(r.best.p*100)+' % боёв подходят':'')+'</span></div>';
     });
     return h+'</div>';
   }
@@ -544,7 +548,7 @@
     cand.sort(function(x,y){return x.k-y.k;});
     return cand.slice(0,n||1).map(function(c){
       var lim=vehLimit(c.q);
-      return {q:c.q,state:c.st,camp:campName(c.q.op),text:modelText(c.a),best:c.b,exp:expTxt(c.b,c.a.remaining),limit:lim?lim.text:""};
+      return {q:c.q,state:c.st,camp:campName(c.q.op),text:modelText(c.a),best:c.b,exp:expTxt(c.b,c.a.remaining),rest:!!c.a.remaining,limit:lim?lim.text:""};
     });
   }
   function recommend(data,all){return recommendList(data,all,1)[0]||null;}

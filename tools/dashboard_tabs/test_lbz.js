@@ -14,6 +14,18 @@ var C = window.__tab_lbz_calc;
 function assert(c, m){ if (!c) throw new Error("assert: " + m); }
 function check(str, what){ if (/NaN|undefined|Infinity|\bnull\b/.test(str)) throw new Error("bad text in " + what + ": " + str.match(/.{0,50}(NaN|undefined|Infinity|null).{0,50}/)[0]); }
 
+// the wording of the estimate (task 18): a mission with progress says what is done and what is left, the estimate is "осталось"
+(function(){
+  var base = { per: [], cums: [], unknown: [], approx: [], adv: false };
+  var fresh = Object.assign({}, base, { series: { goal: 7, limit: null, key: "k" }, remaining: false });
+  var started = Object.assign({}, base, { series: { goal: 1, limit: null, key: "k", total: 7 }, remaining: true });
+  var windowed = Object.assign({}, base, { series: { goal: 3, limit: 7, key: "k" }, remaining: false });
+  assert(C.modelText(fresh)[0] === "В 7 боёв", "no progress: the whole series: " + C.modelText(fresh)[0]);
+  assert(C.modelText(started)[0] === "Уже 6 из 7, осталось 1 бой", "progress: done and left: " + C.modelText(started)[0]);
+  assert(C.modelText(windowed)[0] === "В 3 боя из 7", "a window: " + C.modelText(windowed)[0]);
+  assert(C.expTxt({ expected: 1.3 }, true) === "≈ 1,3 боя", "a fraction takes the genitive singular");
+  assert(C.expTxt({ expected: 0 }, true) === "осталось 0 боёв", "nothing left");
+})();
 var data = JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures", "missions_main.json"), "utf8"));
 var idxPath = process.env.LBZ_INDEX || "D:/games/Tanki/mods/configs/statcollector/data/index.json";
 if(!require("fs").existsSync(idxPath)){console.log("skipped: this test reads a real data folder, which is not here");process.exit(0);}
