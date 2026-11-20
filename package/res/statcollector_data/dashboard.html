@@ -13390,6 +13390,8 @@ function openPlayer(aid,fromHistory){
       case "spotNumber":return {get:function(e){return e.spot;},flag:false,exact:ex};
       case "blockedDamage":if(c.dyn)return null;return {get:function(e){return e.blocked;},flag:false,exact:true};
       case "assist":return {get:assistGet(p.assistTypes||[0,1]),flag:false,exact:ex};
+      case "assistInBattle":return {get:assistGet(p.assistTypes||[0,1]),flag:false,exact:ex};            // "помощь за бой": the same number as the assist
+      case "blockedDamageInBattle":return {get:function(e){return e.blocked;},flag:false,exact:true};      // "заблокированный урон за бой"
       case "damageAndAssist":return {get:function(e){var a=assistGet(p.assistTypes||[0,1])(e);return (isNum(e.dmg)&&a!==undefined)?e.dmg+a:undefined;},flag:false,exact:ex};
       case "win":return {get:function(e){return e.result==="win"?1:0;},flag:true,exact:true};
       case "alive":return {get:function(e){return e.survived==null?undefined:(e.survived?1:0);},flag:true,exact:ex};
@@ -13421,9 +13423,9 @@ function openPlayer(aid,fromHistory){
       case "kills":s="уничтожить "+gt+" "+plural(g,"танк","танка","танков");break;
       case "xp":s="получить "+gt+" опыта";break;
       case "spotNumber":s="обнаружить "+gt+" "+plural(g,"танк","танка","танков");break;
-      case "blockedDamage":s=c.dyn?"заблокировать урон в "+(p.vehicleHealthFactor||"?")+" × запаса прочности своего танка":"заблокировать "+gt+" урона";break;
+      case "blockedDamageInBattle":case "blockedDamage":s=c.dyn?"заблокировать урон в "+(p.vehicleHealthFactor||"?")+" × запаса прочности своего танка":"заблокировать "+gt+" урона";break;
       case "blockedHits":s="заблокировать бронёй "+gt+" "+plural(g,"попадание","попадания","попаданий");break;
-      case "assist":{var t=p.assistTypes||[0,1];s=(t.length===1?(t[0]===0?"урон союзников по засвеченным целям (разведка)":"урон союзников по сбитым гусеницам"):"урон помощью (свет и гусеницы)")+": "+gt;break;}
+      case "assistInBattle":case "assist":{var t=p.assistTypes||[0,1];s=(t.length===1?(t[0]===0?"урон союзников по засвеченным целям (разведка)":"урон союзников по сбитым гусеницам"):"урон помощью (свет и гусеницы)")+": "+gt;break;}
       case "assistedKills":s="помочь уничтожить "+gt+" "+plural(g,"танк","танка","танков");break;
       case "assistedHits":s="попасть по подсвеченным "+gt+" "+plural(g,"раз","раза","раз");break;
       case "damageAndAssist":s="урон и помощь вместе: "+gt;break;
