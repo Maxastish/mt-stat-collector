@@ -7123,7 +7123,7 @@ function renderBattlesTable(shown){
     '<div class="bt-legend">W - победа, L - поражение, D - ничья, ≈ - вышли до конца боя (сохранён только итог). '+
     'Респ - сторона миникарты, с которой стартовала команда (лево, верх, право, низ); Ур - уровень танка; Фр - уничтоженные танки; Знак - знак классности. '+
     'Отметка: % урона по танку после боя и его изменение; ~ - по снимку ангара до боя (после боя снимка нет); '+
-    'xN - изменение за N боёв подряд; без % - число отметок и его изменение. Год показан только у боёв не этого года.'+((window.SC_SK&&SC_SK.allSk(shown))?' Эло кл. и WN8 сост.: первое число - моя сторона, второе - сторона соперника; прочерк - данных пока нет. Цветное число после Эло - изменение за бой (считается по двум чтениям портала, которые мод делает после боя; у старых боёв его нет).':'')+'</div>';
+    'xN - изменение за N боёв подряд; без % - число отметок и его изменение. Год показан только у боёв не этого года.'+((window.SC_SK&&SC_SK.allSk(shown))?' Эло кл. и WN8 сост.: первое число - моя сторона, второе - сторона соперника; прочерк - данных пока нет. Эло показано на момент боя и цветное число после него - изменение за бой, если мод успел измерить их по чтениям портала (у старых боёв показано сегодняшнее Эло, изменения нет).':'')+'</div>';
   var box=document.getElementById("bt");box.innerHTML=html;
   box.querySelectorAll("th[data-k]").forEach(function(th){th.onclick=function(){
     var k=th.dataset.k;
@@ -14841,10 +14841,28 @@ function openPlayer(aid,fromHistory){
   // up to 2 minutes after the battle was saved and not older than 2 hours (the Elo before), the first one 7 minutes to an hour after it (the Elo
   // after). null when the mod had no such pair (an old battle, the mod was not running, the portal was not reachable).
   var BEFORE_MAX=7200,BEFORE_LATE=120,AFTER_MIN=420,AFTER_MAX=3600;
-  function eloDelta(P,tag,ts){
+  // {before, after} Elo of a clan around a battle of ours from the readings the mod took, or null
+  function eloPair(P,tag,ts){
     var c=tag&&P&&P.clans&&P.clans[tag],h=c&&c.history;
     if(!h||!h.length||!isNum(ts))return null;
-    var before=null,after=null,i,r;
+    var i,r;
+    // the newer readings carry r[2] = the portal's time of the clan's last battle: the first reading that shows THIS battle is "after", the last
+    // reading of an older battle before it is "before" (exact, whatever the delay of the portal)
+    var seen=null,prev=null;
+    for(i=0;i<h.length;i++){
+      r=h[i];
+      if(!r||!isNum(r[0])||!isNum(r[1])||!isNum(r[2]))continue;
+      if(seen===null&&r[2]>=ts-120&&r[2]<=ts+900)seen=r;
+    }
+    if(seen){
+      for(i=0;i<h.length;i++){
+        r=h[i];
+        if(!r||!isNum(r[0])||!isNum(r[1])||!isNum(r[2]))continue;
+        if(r[0]<seen[0]&&r[2]<seen[2]-1)prev=r;
+      }
+      if(prev)return {before:prev[1],after:seen[1]};
+    }
+    var before=null,after=null;
     for(i=0;i<h.length;i++){
       r=h[i];
       if(!r||!isNum(r[0])||!isNum(r[1]))continue;
@@ -14852,16 +14870,19 @@ function openPlayer(aid,fromHistory){
       else if(r[0]>=ts+AFTER_MIN&&r[0]<=ts+AFTER_MAX&&!after){after=r;}
     }
     if(!before||!after)return null;
-    return after[1]-before[1];
+    return {before:before[1],after:after[1]};
   }
+  function eloDelta(P,tag,ts){var q=eloPair(P,tag,ts);return q?q.after-q.before:null;}
   // one battle -> {elo:[mine,theirs], ed:[change mine, change theirs], wn8:[{v,n},{v,n}]} (a missing value is null); null when the entry has no sides
   function sides(e,P){
     var sk=e&&e.sk;
     if(!sk||!sk.m||!sk.e)return null;
     var out={elo:[null,null],ed:[null,null],wn8:[null,null]},lists=[sk.m,sk.e],i;
     for(i=0;i<2;i++){
-      out.elo[i]=eloOf(P,sk.c&&sk.c[i]);
-      out.ed[i]=eloDelta(P,sk.c&&sk.c[i],e.ts);
+      // the Elo AT the battle (the reading just before it) when the mod measured it, else the Elo of today; the change of the battle after it
+      var q=eloPair(P,sk.c&&sk.c[i],e.ts);
+      out.elo[i]=q?q.before:eloOf(P,sk.c&&sk.c[i]);
+      out.ed[i]=q?q.after-q.before:null;
       out.wn8[i]=mean(lists[i].map(function(id){return wn8Of(P,id);}));
     }
     return out;
@@ -14907,7 +14928,7 @@ function openPlayer(aid,fromHistory){
     return '<b>'+fmt(a)+'</b>'+dHtml(da)+'&nbsp;<span class="muted">/ '+fmt(b)+'</span>'+dHtml(db);      // a non-breaking space: the game's engine drops a plain space between inline elements
   }
   function pairText(a,b,da,db){return fmt(a)+(isNum(da)?" "+dTxt(da):"")+" / "+fmt(b)+(isNum(db)?" "+dTxt(db):"");}
-  window.SC_SK={eloDelta:eloDelta,MIN_BATTLES:MIN_BATTLES,isSk:isSk,allSk:allSk,sides:sides,annotate:annotate,summary:summary,pairHtml:pairHtml,pairText:pairText,fmt:fmt};
+  window.SC_SK={eloDelta:eloDelta,eloPair:eloPair,MIN_BATTLES:MIN_BATTLES,isSk:isSk,allSk:allSk,sides:sides,annotate:annotate,summary:summary,pairHtml:pairHtml,pairText:pairText,fmt:fmt};
 })();
 /* ---- spawn.js ---- */
 /* DB4 «Респ» (docs/research/spawn.md): часы старта, инерция фланга, полоса смерти от респа до базы, строй по классам и честная
