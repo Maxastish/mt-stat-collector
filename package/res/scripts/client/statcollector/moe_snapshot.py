@@ -311,6 +311,7 @@ def _capture_from_dossier(name, dossier):
         return
     try:
         remember_account_stats(name, dossier)
+        sweep_garage()          # once per session: the account-wide numbers of the other tanks too (capture_current is not the only way in)
     except Exception:
         logs.exception("moe_snapshot: remember_account_stats failed")
     from dossiers2.ui.achievements import ACHIEVEMENT_BLOCK

@@ -242,13 +242,22 @@ def _refresh_report():
         pass
 
 
+def _epoch(text):
+    """The portal's 'esh_10_last_battle' ("2026-11-21T19:03:11", UTC) as epoch seconds, or None."""
+    try:
+        import calendar
+        return int(calendar.timegm(time.strptime(str(text)[:19], "%Y-%m-%dT%H:%M:%S")))
+    except Exception:
+        return None
+
+
 def _remember(old, fresh, force=False):
     try:
         now = int(time.time())
         hist = old.get("history")
         if not isinstance(hist, list):
             hist = []
-        row = [now, fresh.get("esh10")]
+        row = [now, fresh.get("esh10"), _epoch(fresh.get("last"))]     # [read at, Elo, time of the clan's last battle by the portal]
         if force:        # a reading around a battle is always kept, also when the value did not move
             hist.append(row)
             old["history"] = hist[-_HISTORY_KEEP_FORCED:]

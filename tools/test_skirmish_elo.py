@@ -186,6 +186,17 @@ class Elo(unittest.TestCase):
         clan_elo.after_battle([])                                               # no clans: nothing
         self.assertTrue(clan_elo._q.empty())
 
+    def test_a_reading_carries_the_time_of_the_last_battle_of_the_portal(self):
+        self.assertEqual(clan_elo._epoch("2026-11-21T19:03:11"), 1795287791)
+        self.assertIsNone(clan_elo._epoch(None))
+        self.assertIsNone(clan_elo._epoch("garbage"))
+        self.docs["autocomplete"] = {"search_autocomplete_result": [{"type": "clan", "tag": "ABLII", "id": 538195}]}
+        self.docs["/538195/api/stronghold/"] = {"stronghold": {"esh_10": 1376, "esh_10_rank": 214, "esh_10_last_battle": "2026-11-21T19:03:11"}}
+        clan_elo._pending.clear()
+        clan_elo._process(["ABLII"], True)
+        row = clan_elo.read_cache()["ABLII"]["history"][-1]
+        self.assertEqual((row[1], row[2]), (1376, 1795287791))
+
     def test_a_clan_that_is_not_found_is_kept_and_retried_after_a_week(self):
         self.docs["autocomplete"] = {"search_autocomplete_result": []}
         clan_elo._process(["NOPE"])

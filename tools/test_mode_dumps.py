@@ -39,6 +39,8 @@ class Dumps(unittest.TestCase):
         for f in os.listdir(TMP):
             os.remove(os.path.join(TMP, f))
         del debug._service_log[:]
+        del debug._service_other[:]
+        debug._service_loaded[0] = True
 
     def test_first_five_battles_of_a_mode(self):
         for i in range(8):
@@ -59,6 +61,25 @@ class Dumps(unittest.TestCase):
     def test_epic_wrapper(self):
         debug.dump_epic_results(7, {"b": 1})
         self.assertTrue(os.path.isfile(os.path.join(TMP, "epic_results_7.json")))
+
+    def test_the_interesting_messages_are_kept_apart_and_longer(self):
+        for i in range(80):
+            debug.note_service_message(10, {"n": i})          # the repair notices of every battle
+        debug.note_service_message(60, {"questIDs": ["a"]})
+        debug.note_service_message(131, {"coinsGranted": 25})
+        main = json.load(open(os.path.join(TMP, "service_messages.json")))
+        other = json.load(open(os.path.join(TMP, "service_messages_other.json")))
+        self.assertEqual(len(main), 60)                       # the short log has everything, bounded
+        self.assertEqual([m["type"] for m in other], [60, 131])   # the long one has no repair notices
+
+    def test_the_logs_are_read_back_after_a_restart(self):
+        debug.note_service_message(60, {"questIDs": ["a"]})
+        del debug._service_log[:]
+        del debug._service_other[:]
+        debug._service_loaded[0] = False                      # a new client start
+        debug.note_service_message(131, {"coinsGranted": 25})
+        other = json.load(open(os.path.join(TMP, "service_messages_other.json")))
+        self.assertEqual([m["type"] for m in other], [60, 131])   # the earlier session's notice is still there
 
     def test_service_messages_are_bounded(self):
         for i in range(100):

@@ -42,6 +42,10 @@ check('delta = the reading about 10 minutes after the battle minus the one at it
 check('a reading from long before is not "the Elo before"', K.eloDelta(PH, 'CCC', T0) === null);
 check('no readings, no tag, no clan, a bad time: null', K.eloDelta(PH, 'ZZZ', T0) === null && K.eloDelta(null, 'AAA', T0) === null && K.eloDelta(PH, null, T0) === null && K.eloDelta(PH, 'AAA', null) === null);
 check('only the reading before the battle (no second one yet): null', K.eloDelta({ clans: { AAA: { history: [[T0 + 10, 1376]] } } }, 'AAA', T0) === null);
+// readings with the portal's time of the clan's last battle (r[2]): exact, whatever the delay of the portal
+const PL = { clans: { AAA: { history: [[T0 - 600, 1000, T0 - 3000], [T0 + 30, 1000, T0 - 3000], [T0 + 700, 1000, T0 - 3000], [T0 + 1500, 1013, T0 + 20], [T0 + 2100, 1013, T0 + 20]] } } };
+check('the first reading that shows the battle minus the last older one (the portal updated 25 minutes late)', K.eloDelta(PL, 'AAA', T0) === 13, K.eloDelta(PL, 'AAA', T0));
+check('no reading shows the battle yet: falls back to the old rule or null', K.eloDelta({ clans: { AAA: { history: [[T0 + 30, 1000, T0 - 3000], [T0 + 700, 1000, T0 - 3000]] } } }, 'AAA', T0) === 0 || K.eloDelta({ clans: { AAA: { history: [[T0 + 30, 1000, T0 - 3000]] } } }, 'AAA', T0) === null);
 const ev = { id: 'z', mode: 'assault2', ts: T0, sk: sk(['AAA', 'BBB'], ['me'], ['q1']) };
 const ss = K.sides(ev, PH);
 check('sides carry the changes of both clans', ss.ed[0] === 14 && ss.ed[1] === -12, JSON.stringify(ss.ed));

@@ -39,7 +39,24 @@
   function eloDelta(P,tag,ts){
     var c=tag&&P&&P.clans&&P.clans[tag],h=c&&c.history;
     if(!h||!h.length||!isNum(ts))return null;
-    var before=null,after=null,i,r;
+    var i,r;
+    // the newer readings carry r[2] = the portal's time of the clan's last battle: the first reading that shows THIS battle is "after", the last
+    // reading of an older battle before it is "before" (exact, whatever the delay of the portal)
+    var seen=null,prev=null;
+    for(i=0;i<h.length;i++){
+      r=h[i];
+      if(!r||!isNum(r[0])||!isNum(r[1])||!isNum(r[2]))continue;
+      if(seen===null&&r[2]>=ts-120&&r[2]<=ts+900)seen=r;
+    }
+    if(seen){
+      for(i=0;i<h.length;i++){
+        r=h[i];
+        if(!r||!isNum(r[0])||!isNum(r[1])||!isNum(r[2]))continue;
+        if(r[0]<seen[0]&&r[2]<seen[2]-1)prev=r;
+      }
+      if(prev)return seen[1]-prev[1];
+    }
+    var before=null,after=null;
     for(i=0;i<h.length;i++){
       r=h[i];
       if(!r||!isNum(r[0])||!isNum(r[1]))continue;

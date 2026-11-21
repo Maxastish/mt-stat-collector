@@ -100,7 +100,27 @@ def dump_epic_results(arena_id, payload):
 
 
 _SERVICE_KEEP = 60
+_SERVICE_OTHER_KEEP = 400
+_NOISY_TYPES = (10,)          # 10 = the repair / ammunition purchase after every battle: it fills the log and says nothing new
 _service_log = []
+_service_other = []
+_service_loaded = [False]
+
+
+def _load_service_logs():
+    """The two files are read back once per client start: without that every start threw the messages of the earlier sessions away
+    (the notices of the Вылазка evening of 2026-11-20 were gone the next day)."""
+    if _service_loaded[0]:
+        return
+    _service_loaded[0] = True
+    for name, target in (("service_messages.json", _service_log), ("service_messages_other.json", _service_other)):
+        try:
+            with open(os.path.join(paths.debug_dir(), name), "rb") as fh:
+                old = json.loads(fh.read().decode("utf-8"))
+            if isinstance(old, list):
+                target[:0] = old
+        except Exception:
+            pass
 
 
 def note_service_message(msg_type, data):
@@ -111,9 +131,15 @@ def note_service_message(msg_type, data):
         text = json.dumps(_safe(data, 0), ensure_ascii=False)
         if len(text) > 1800:
             text = text[:1800] + u"..."
-        _service_log.append({"time": time.ctime(), "type": msg_type, "data": text})
+        _load_service_logs()
+        row = {"time": time.ctime(), "type": msg_type, "data": text}
+        _service_log.append(row)
         del _service_log[:-_SERVICE_KEEP]
         _write(os.path.join(paths.debug_dir(), "service_messages.json"), _service_log)
+        if msg_type not in _NOISY_TYPES:      # the kinds of message that can carry points and resources: kept far longer, over restarts too
+            _service_other.append(row)
+            del _service_other[:-_SERVICE_OTHER_KEEP]
+            _write(os.path.join(paths.debug_dir(), "service_messages_other.json"), _service_other)
     except Exception:
         logs.exception("debug: service message note")
 
