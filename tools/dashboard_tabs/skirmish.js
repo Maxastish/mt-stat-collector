@@ -88,6 +88,9 @@
   }
   // ---- the glory points of a sprint. P.sprint = {event, stages:{number:[start,end]}, clans:{tag:{id,history}}, me:{name,clan,history}}; a reading is
   // [readAt, points, rank, gen, stage] where gen = the turn of the portal's table (every 5 minutes). A battle is inside a stage when its time is.
+  // My points of a battle = what my total gained between the end of that battle and the end of the NEXT battle of the stage (the portal needs some time
+  // to count a battle; while that is shorter than the time between two battles the interval holds exactly this battle's points and the intervals
+  // of a day do not overlap). The last battle of the stage has no next one: its interval ends at the first turn FAME_LAG seconds after it.
   var FAME_LAG=90,FAME_BEFORE_MAX=14400,FAME_AFTER_MAX=7200;
   function fameStage(P,t){
     var st=P&&P.sprint&&P.sprint.stages,k;
@@ -95,6 +98,7 @@
     for(k in st)if(Object.prototype.hasOwnProperty.call(st,k)&&st[k]&&t>=st[k][0]-3600&&t<=st[k][1]+21600)return +k;
     return null;
   }
+  function endOf(e){return e.ts+(isNum(e.duration)?e.duration:0);}
   function fameRows(h,stage){
     var out=[],i,r;
     for(i=0;i<(h||[]).length;i++){
@@ -113,50 +117,87 @@
     });
     return best;
   }
-  // {before, after}: after = the first reading of a turn FAME_LAG seconds or more after the end of the battle (the portal counted it by then)
-  function famePair(h,tEnd,stage){
+  // {before, after}: after = a turn at least FAME_LAG seconds after the end of the battle (the portal counted it by then). ``next`` = the end of the next
+  // battle of the stage: the LAST turn up to it, so a slow portal does not push the points to the next battle; null = this is the account's last battle:
+  // the latest turn within FAME_AFTER_MAX (it holds the points whenever the portal counted them); undefined = the neighbours are not known: the first
+  // turn after the delay
+  function famePair(h,tEnd,stage,next){
     if(!isNum(tEnd))return null;
     var before=fameBefore(h,tEnd,stage),after=null;
     fameRows(h,stage).forEach(function(r){
-      if(r[3]>=tEnd+FAME_LAG&&r[3]<=tEnd+FAME_AFTER_MAX&&(!after||r[3]<after[3]))after=r;
+      if(r[3]<tEnd+FAME_LAG)return;
+      if(isNum(next)){
+        if(r[3]<=next&&(!after||r[3]>after[3]))after=r;
+      }else if(next===null){
+        if(r[3]<=tEnd+FAME_AFTER_MAX&&(!after||r[3]>after[3]))after=r;
+      }else if(r[3]<=tEnd+FAME_AFTER_MAX&&(!after||r[3]<after[3]))after=r;
     });
     return before&&after?{before:before,after:after}:null;
   }
-  // one battle -> {stage, clan:[{pts,rank,after,afterRank}|null, ...], me:{before,after,delta,rank,key}|null}, or null (not in a stage / nothing read)
-  function fameOf(e,P){
+  // the Вылазка battles of the stage in the order they ended (a pool for the neighbours of a battle): [{id, end}]
+  function famePool(all,P){
+    var out=[];
+    (all||[]).forEach(function(x){
+      if(!x||!isSk(x)||!isNum(x.ts))return;
+      var st=fameStage(P,x.ts);
+      if(st===null)return;
+      out.push({id:String(x.id),end:endOf(x),stage:st});
+    });
+    out.sort(function(a,b){return a.end-b.end||(a.id<b.id?-1:(a.id>b.id?1:0));});
+    return out;
+  }
+  // the end of the next battle of the stage after ``e`` (null: e is the last one) and how many battles ended after the turn ``fromGen`` up to e
+  function fameNeighbours(pool,e,stage,fromGen){
+    var t=endOf(e),id=String(e.id),next=null,covers=0,i,p;
+    for(i=0;i<pool.length;i++){
+      p=pool[i];
+      if(p.stage!==stage)continue;
+      if(p.end>fromGen&&p.end<=t)covers++;
+      if((p.end>t||(p.end===t&&p.id>id))&&(next===null||p.end<next))next=p.end;
+    }
+    return {next:next,covers:Math.max(1,covers)};
+  }
+  // one battle -> {stage, clan:[{pts,rank,after,afterRank}|null, ...], me:{before,after,delta,rank,key,afterGen,covers}|null}, or null (not in a stage / nothing
+  // read). ``all`` = every Вылазка battle of the account (the neighbours that bound the interval); without it the interval ends at the first later turn.
+  function fameOf(e,P,all,pool){
     var sp=P&&P.sprint;
     if(!sp||!e||!e.sk||!isNum(e.ts))return null;
     var stage=fameStage(P,e.ts);
     if(stage===null)return null;
-    var tEnd=e.ts+(isNum(e.duration)?e.duration:0);
-    var out={stage:stage,clan:[null,null],me:null},i,c,b,q;
+    var tEnd=endOf(e),out={stage:stage,clan:[null,null],me:null},i,c,b,q;
+    pool=pool||(all?famePool(all,P):null);
+    var nb=pool?fameNeighbours(pool,e,stage,-1):{next:undefined};
     for(i=0;i<2;i++){
       c=e.sk.c&&e.sk.c[i]&&sp.clans&&sp.clans[e.sk.c[i]];
       if(!c)continue;
       b=fameBefore(c.history,tEnd,stage);
-      q=famePair(c.history,tEnd,stage);
-      if(b)out.clan[i]={pts:b[1],rank:b[2],after:q?q.after[1]:null,afterRank:q?q.after[2]:null};
+      q=famePair(c.history,tEnd,stage,nb.next);
+      if(b)out.clan[i]={pts:b[1],rank:b[2],after:q?q.after[1]:null,afterRank:q?q.after[2]:null,toNext:isNum(nb.next)};
     }
-    q=sp.me&&famePair(sp.me.history,tEnd,stage);
-    // key = the turn before the battle: the battles of one turn share it (the later one's interval holds the earlier one's points too)
-    if(q)out.me={before:q.before[1],after:q.after[1],delta:q.after[1]-q.before[1],rank:q.after[2],key:String(q.before[3]),afterGen:q.after[3]};
+    q=sp.me&&famePair(sp.me.history,tEnd,stage,nb.next);
+    if(q){
+      // key = the turn before the battle (battles of one turn share it); covers = the battles whose points the interval holds (a turn with several)
+      var cv=pool?fameNeighbours(pool,e,stage,q.before[3]).covers:undefined;
+      out.me={before:q.before[1],after:q.after[1],delta:q.after[1]-q.before[1],rank:q.after[2],key:String(q.before[3]),afterGen:q.after[3],covers:cv};
+    }
     return out.clan[0]||out.clan[1]||out.me?out:null;
   }
   // sets e.skElo / e.skWn8 (my side: the value to sort by) and e.skSides on every Вылазка entry of the list; e.skFameInfo / e.skFame (my clan's points
-  // at the battle) / e.skPFame (my points of the battle) for the sprint
-  function annotate(list,P){
-    var seen={};
+  // at the battle) / e.skPFame (my points of the battle) / e.skFameShared (the number holds several battles) for the sprint. ``all`` = every battle of
+  // the account (its neighbours bound the interval of a battle), the list itself when absent
+  function annotate(list,P,all){
+    var seen={},pool=P&&P.sprint?famePool(all||list,P):null;
     list.forEach(function(e){
       var s=isSk(e)?sides(e,P):null;
       e.skSides=s;
       e.skElo=s&&s.elo[0]!=null?s.elo[0]:null;
       e.skWn8=s&&s.wn8[0]?s.wn8[0].v:null;
-      var f=isSk(e)?fameOf(e,P):null;
+      var f=isSk(e)?fameOf(e,P,null,pool):null;
       e.skFameInfo=f;
       e.skFame=f&&f.clan[0]?f.clan[0].pts:null;
       e.skPFame=f&&f.me?f.me.delta:null;
-      e.skFameShared=false;
-      if(f&&f.me){(seen[f.me.key]=seen[f.me.key]||[]).push(e);}
+      e.skFameShared=!!(f&&f.me&&f.me.covers>1);
+      if(f&&f.me&&f.me.covers===undefined){(seen[f.me.key]=seen[f.me.key]||[]).push(e);}
     });
     Object.keys(seen).forEach(function(k){if(seen[k].length>1)seen[k].forEach(function(e){e.skFameShared=true;});});
   }
@@ -180,12 +221,14 @@
     out.fame=fameSum(list,P);
     return out;
   }
-  // my personal points over a list: battles of one turn of the table share their interval, which counts once (the widest of them: it holds the others)
+  // my personal points over a list: the intervals of the battles of the whole account do not overlap, so they add up; without the neighbours of the
+  // account (the list alone) battles of one turn of the table share their interval, which then counts once (the widest of them holds the others)
   function fameSum(list,P){
     var by={},sum=0,n=0,k;
     list.forEach(function(e){
       var f=e.skFameInfo!==undefined?e.skFameInfo:(isSk(e)?fameOf(e,P):null);
       if(!f||!f.me)return;
+      if(f.me.covers!==undefined){sum+=f.me.delta;n++;return;}
       if(!by[f.me.key]||f.me.afterGen>by[f.me.key].afterGen)by[f.me.key]=f.me;
     });
     for(k in by)if(Object.prototype.hasOwnProperty.call(by,k)){sum+=by[k].delta;n++;}
@@ -211,7 +254,7 @@
     var a=f.clan[0],b=f.clan[1];
     function tip(c,who){
       if(!c)return "";
-      return who+": "+fmt(c.pts)+(isNum(c.rank)?" (место "+c.rank+")":"")+(isNum(c.after)?", после боя "+fmt(c.after)+(isNum(c.afterRank)?" (место "+c.afterRank+")":""):"");
+      return who+": "+fmt(c.pts)+(isNum(c.rank)?" (место "+c.rank+")":"")+(isNum(c.after)?(c.toNext?", к концу следующего боя ":", после боя ")+fmt(c.after)+(isNum(c.afterRank)?" (место "+c.afterRank+")":""):"");
     }
     var t=[tip(a,"мой клан"),tip(b,"соперник")].filter(Boolean).join("; ");
     return '<span title="'+t.replace(/"/g,"&quot;")+'">'+pairHtml(a?a.pts:null,b?b.pts:null)+'</span>';
@@ -230,5 +273,5 @@
     return m?(m.delta>0?"+":"")+Math.round(m.delta):"";
   }
   window.SC_SK={eloDelta:eloDelta,eloPair:eloPair,MIN_BATTLES:MIN_BATTLES,isSk:isSk,allSk:allSk,sides:sides,annotate:annotate,summary:summary,pairHtml:pairHtml,pairText:pairText,fmt:fmt,
-    fameStage:fameStage,famePair:famePair,fameOf:fameOf,fameSum:fameSum,fameClanHtml:fameClanHtml,famePersonalHtml:famePersonalHtml,fameText:fameText};
+    fameStage:fameStage,famePair:famePair,famePool:famePool,fameNeighbours:fameNeighbours,fameOf:fameOf,fameSum:fameSum,fameClanHtml:fameClanHtml,famePersonalHtml:famePersonalHtml,fameText:fameText};
 })();

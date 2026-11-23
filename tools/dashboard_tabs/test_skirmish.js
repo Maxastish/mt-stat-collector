@@ -85,14 +85,29 @@ const B2b = { id: 'b2b', mode: 'assault2', ts: G0 + 10, duration: 120, sk: sk(['
 const B3 = { id: 'b3', mode: 'assault2', ts: G2 - 250, duration: 270, sk: sk(['AAA', 'CCC'], ['me'], ['q2']) };      // ends at G2+20: before G2, after G3
 const L = [B1, B2b, B3].map(e => Object.assign({}, e));
 K.annotate(L, SP);
-check('annotate: my points and my clan\'s points at the battle to sort by', L[0].skPFame === 352 && L[0].skFame === 5000 && L[2].skPFame === 373 && L[2].skFame === 6400, JSON.stringify([L[0].skPFame, L[0].skFame, L[2].skPFame, L[2].skFame]));
-check('battles that end in one turn are marked as sharing the number, a single one is not', L[0].skFameShared === true && L[1].skFameShared === true && L[2].skFameShared === false, JSON.stringify(L.map(e => e.skFameShared)));
-check('the sum counts a shared turn once, by its widest interval', K.fameSum(L, SP).sum === 352 + 373 && K.fameSum(L, SP).n === 2, JSON.stringify(K.fameSum(L, SP)));
+// the list is the whole account here: B1 and B2b end in one turn of the table (B1 has no turn of its own after it), B3 is the last battle
+check('annotate: the points of a battle = the gain up to the end of the next battle; the first of two in one turn has none of its own', L[0].skPFame === null && L[1].skPFame === 352 && L[2].skPFame === 373 && L[0].skFame === 5000 && L[1].skFame === 5000 && L[2].skFame === 6400, JSON.stringify(L.map(e => [e.skPFame, e.skFame])));
+check('the battle that holds the points of two battles is marked, a single one is not', L[0].skFameShared === false && L[1].skFameShared === true && L[2].skFameShared === false, JSON.stringify(L.map(e => e.skFameShared)));
+check('the sum is plain: the intervals of the account do not overlap', K.fameSum(L, SP).sum === 352 + 373 && K.fameSum(L, SP).n === 2, JSON.stringify(K.fameSum(L, SP)));
 check('the summary carries the sum; without readings it is null', K.summary(L, SP).fame.sum === 725 && K.summary([Object.assign({}, B1)], P).fame === null && K.summary([], SP).fame === null);
-check('the cells: my points in colour with + and an approximate sign when shared; the clans mine / the other', /≈\+352/.test(K.famePersonalHtml(L[0])) && /\+373/.test(K.famePersonalHtml(L[2])) && !/≈/.test(K.famePersonalHtml(L[2])) && /<b>5000<\/b>/.test(K.fameClanHtml(L[0])) && /7000/.test(K.fameClanHtml(L[0])) && K.fameText(L[2]) === '+373', K.famePersonalHtml(L[0]));
-check('the tip of the clans says where they stood and how they moved', /место 120/.test(K.fameClanHtml(L[0])) && /после боя 5600/.test(K.fameClanHtml(L[0])));
+check('the cells: my points in colour with + and an approximate sign when the number holds several battles; the clans mine / the other', /\u2248\+352/.test(K.famePersonalHtml(L[1])) && /\+373/.test(K.famePersonalHtml(L[2])) && !/\u2248/.test(K.famePersonalHtml(L[2])) && /<b>5000<\/b>/.test(K.fameClanHtml(L[1])) && /7000/.test(K.fameClanHtml(L[1])) && K.fameText(L[2]) === '+373' && K.famePersonalHtml(L[0]) === '', K.famePersonalHtml(L[1]));
+check('the tip of the clans says where they stood and how they moved (to the end of the next battle, or after the battle when it is the last)', /место 120/.test(K.fameClanHtml(L[1])) && /к концу следующего боя 6400/.test(K.fameClanHtml(L[1])) && !/после боя/.test(K.fameClanHtml(L[0])) && /после боя 6500/.test(K.fameClanHtml(Object.assign({}, L[2], { skFameInfo: Object.assign({}, L[2].skFameInfo, { clan: [{ pts: 6400, rank: 100, after: 6500, afterRank: 99, toNext: false }, null] }) }))), K.fameClanHtml(L[1]));
 check('a battle without points: empty cells', K.famePersonalHtml({ id: 'x' }) === '' && K.fameClanHtml({ id: 'x' }) === '' && K.fameText(null) === '');
 check('zero points of a battle are shown as 0, not hidden', />0</.test(K.famePersonalHtml({ skFameInfo: { me: { delta: 0, before: 5, after: 5, rank: null } } })));
 check('a battle with no turn before it has no points of its own', (() => { const r = K.fameOf(Object.assign({}, B1, { ts: G0 - 90000, duration: 100 }), SP); return r === null || r.me === null; })());
+// a slow portal: the table counts a battle only at the second turn after it; the interval up to the next battle still holds its points
+const SL = { sprint: { stages: STAGES, clans: {}, me: { history: [[1, 100, 9, G0, 4], [2, 100, 9, G1, 4], [3, 450, 8, G2, 4], [4, 450, 8, G3, 4], [5, 700, 7, G3 + 300, 4]] } } };
+const SA = { id: 'sa', mode: 'assault2', ts: G0 - 250, duration: 300, sk: sk(['AAA', 'BBB'], ['me'], ['q']) };           // ends at G0+50
+const SB = { id: 'sb', mode: 'assault2', ts: G2 - 250, duration: 300, sk: sk(['AAA', 'BBB'], ['me'], ['q']) };           // ends at G2+50
+const SL2 = [SA, SB].map(e => Object.assign({}, e));
+K.annotate(SL2, SL, SL2);
+check('a battle counted two turns late still gets its points (the interval ends at the next battle, not at a fixed delay)', SL2[0].skPFame === 350 && SL2[1].skPFame === 250, JSON.stringify(SL2.map(e => e.skPFame)));
+check('without the neighbours the first turn after the battle is taken: the late count shows as 0 and moves to the next battle (the reason for the neighbours)', K.fameOf(SA, SL).me.delta === 0 && K.fameOf(SA, SL).me.covers === undefined);
+// the list shown is only a part of the account's battles: the neighbours come from the whole list
+const part = [Object.assign({}, SA)];
+K.annotate(part, SL, [SA, SB]);
+check('a filtered list uses the battles of the whole account as neighbours', part[0].skPFame === 350);
+check('the pool keeps only the battles of a stage, in the order they ended', (() => { const pl = K.famePool([SB, SA, { id: 'x', mode: 'comp7', ts: G0 }, { id: 'y', mode: 'assault2', ts: 5 }], SL); return pl.length === 2 && pl[0].id === 'sa' && pl[1].id === 'sb'; })());
+check('the neighbours: the next end and how many battles the turn holds', (() => { const pl = K.famePool([SA, SB], SL), n = K.fameNeighbours(pl, SA, 4, -1); return n.next === G2 + 50 && n.covers === 1 && K.fameNeighbours(pl, SB, 4, -1).next === null; })());
 console.log(bad ? 'FAILED ' + bad : 'ALL OK');
 process.exit(bad ? 1 : 0);
