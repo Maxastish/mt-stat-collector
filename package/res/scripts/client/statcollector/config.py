@@ -30,6 +30,10 @@ DEFAULTS = {
     # Elo of the clans of a Вылазка battle (lesta.ru clan portal, see clan_elo.py): a clan is asked again after a day, one request per gap
     "clan_elo_enabled": True,
     "clan_elo_gap_seconds": 3,
+    # clan and personal glory points of a Спринт of the clan season (public rating of the game portal, see sprint_fame.py): read after every Вылазка
+    # battle while a stage runs, the tables change every 5 minutes; one request per gap
+    "sprint_fame_enabled": True,
+    "sprint_fame_gap_seconds": 3,
     "kttc_min_gap_seconds": 10,
     "expected_values_url": "https://static.modxvm.com/wn8-data-exp/json/wn8exp.json",
     "expected_values_refresh_days": 7,

@@ -223,9 +223,14 @@ def _make_plan():
             clans_ss = _stat_sig(clan_elo.cache_file()) or u""
         except Exception:
             clans_ss = u""
+        try:
+            from statcollector import sprint_fame
+            sprint_ss = _stat_sig(sprint_fame.cache_file()) or u""
+        except Exception:
+            sprint_ss = u""
         players[acc] = {"f": "players-" + _SAFE_RE.sub("_", acc) + ".js", "stats_on": stats_on, "acc": acc,
                         "sig": _sig(["players", acc, seen_ss, dir_ss.split(":")[0], len(cnames), int(stats_on),
-                                     dir_fresh, clans_ss])}
+                                     dir_fresh, clans_ss, sprint_ss])}
 
     return {"generatedAt": int(time.time()), "index": out_index, "days": days,
             "heat": heat, "players": players, "accounts": acc_list, "idx": idx}
@@ -578,6 +583,26 @@ def _clans_for(seen, acc):
         return {}
 
 
+def _sprint_for(acc):
+    """The readings of the sprint tables (sprint_fame.py) for the clans that stand in this account's Вылазка battles and for the account itself:
+    {event, stages, clans: {tag: {id, history}}, me: {name, clan, history}} - the Бои list adds the glory points of a battle (the change between
+    the readings around it). {} when the tables were never read."""
+    try:
+        from statcollector import sprint_fame
+        tags = set()
+        want = accounts.norm(acc) or accounts.UNKNOWN
+        for e in storage.read_index():
+            if (accounts.norm(e.get("acc")) or accounts.UNKNOWN) != want:
+                continue
+            c = (e.get("sk") or {}).get("c")
+            if isinstance(c, list):
+                tags.update(t for t in c if t)
+        return sprint_fame.export_for(want, tags)
+    except Exception:
+        logs.exception("report_export: sprint fame for the players file")
+        return {}
+
+
 def _build_players(p, gen, throttle):
     """players-<acc>.js: that account's players_seen + the cached stats of exactly those players (and the
     account's own id) - the cache itself is shared by every account, but each file carries only what its page needs."""
@@ -587,8 +612,9 @@ def _build_players(p, gen, throttle):
     pcache = dict((k, v) for k, v in pcache.items() if k in seen or k == acc)
     _pace(throttle)
     clans = _clans_for(seen, acc)
-    text = u'window.__lazy&&window.__lazy.players({0},{1},{{"seen":{2},"cache":{3},"clans":{4}}},{5});\n'.format(
-        _dumps(p["sig"]), gen, _dumps(seen), _dumps(pcache), _dumps(clans), _dumps(acc))
+    sprint = _sprint_for(acc)
+    text = u'window.__lazy&&window.__lazy.players({0},{1},{{"seen":{2},"cache":{3},"clans":{4},"sprint":{6}}},{5});\n'.format(
+        _dumps(p["sig"]), gen, _dumps(seen), _dumps(pcache), _dumps(clans), _dumps(acc), _dumps(sprint))
     _write_atomic(os.path.join(lazy_dir(), p["f"]), _js_safe(text).encode("utf-8"))
     return {"sig": p["sig"], "gen": gen, "f": p["f"]}
 

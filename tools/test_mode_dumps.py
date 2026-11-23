@@ -37,7 +37,11 @@ paths.debug_dir = lambda: TMP
 class Dumps(unittest.TestCase):
     def setUp(self):
         for f in os.listdir(TMP):
-            os.remove(os.path.join(TMP, f))
+            fp = os.path.join(TMP, f)
+            if os.path.isdir(fp):
+                shutil.rmtree(fp)
+            else:
+                os.remove(fp)
         del debug._service_log[:]
         del debug._service_other[:]
         debug._service_loaded[0] = True
@@ -55,8 +59,59 @@ class Dumps(unittest.TestCase):
         debug.dump_mode_results("epic", 1, {"a": 1})
         debug.dump_mode_results("advance", 1, {"a": 2})
         debug.dump_mode_results("epic", 1, {"a": 3})
-        self.assertEqual(sorted(os.listdir(TMP)), ["advance_results_1.json", "epic_results_1.json"])
+        self.assertEqual(sorted(f for f in os.listdir(TMP) if f != "recent"), ["advance_results_1.json", "epic_results_1.json"])
         self.assertEqual(json.load(open(os.path.join(TMP, "epic_results_1.json")))["payload"]["a"], 1)
+
+    def test_the_newest_battles_of_a_mode_are_kept_trimmed(self):
+        # 2026-11-23: the sprints left nothing behind because only the FIRST five battles of a mode were ever kept
+        def payload(i):
+            return {"personal": {"avatar": {"accountDBID": 7, "sumPoints": 6000 + i}, "100": {"damageDealt": i}},
+                    "common": {"bonusType": 20, "accountCompDescr": {"7": "x" * 500}},
+                    "avatars": {"7": {"sumPoints": 6000 + i}, "8": {"sumPoints": 0}},
+                    "vehicles": {"1": [{"accountDBID": 7, "team": 2, "typeCompDescr": 100, "damageDealt": i, "kills": 1, "lifeTime": 300,
+                                        "xp": 50, "capturePoints": 100, "deathReason": -1, "killerID": 0}],
+                                 "2": [{"accountDBID": 8, "team": 1, "typeCompDescr": 101, "damageDealt": 5}]},
+                    "players": {"7": {}, "8": {}}}
+        for i in range(50):
+            debug.dump_mode_results("skirmish", 2000 + i, payload(i))
+        rd = os.path.join(TMP, "recent")
+        files = sorted(f for f in os.listdir(rd) if f.startswith("skirmish_"))
+        self.assertEqual(len(files), 40)                                   # bounded
+        self.assertIn("skirmish_2049.json", files)                         # the newest stay
+        self.assertNotIn("skirmish_2000.json", files)                      # the oldest went
+        first_five = [f for f in os.listdir(TMP) if f.startswith("skirmish_results_")]
+        self.assertEqual(len(first_five), 5)                               # the whole first five are still there
+        d = json.load(open(os.path.join(rd, "skirmish_2049.json")))
+        pl = d["payload"]
+        self.assertEqual(pl["personal"]["avatar"]["sumPoints"], 6049)
+        self.assertNotIn("accountCompDescr", pl["common"])                 # the heavy part is out
+        self.assertEqual(pl["common"]["bonusType"], 20)
+        self.assertEqual(list(pl["avatars"].keys()), ["7"])                # only the owner's row
+        self.assertEqual(pl["roster"]["cols"][0], "account")
+        self.assertEqual(len(pl["roster"]["rows"]), 2)
+        mine = dict((r[0], r) for r in pl["roster"]["rows"])[7]
+        self.assertEqual(mine[:8], [7, 2, 100, 49, 1, 300, 50, 100])        # account, team, tank, damage, kills, life, xp, capture points
+        self.assertLess(len(json.dumps(pl)), 3000)
+
+    def test_a_battle_is_trimmed_once_and_not_rewritten(self):
+        debug.dump_mode_results("advance", 5, {"personal": {"v": 1}})
+        debug.dump_mode_results("advance", 5, {"personal": {"v": 2}})
+        d = json.load(open(os.path.join(TMP, "recent", "advance_5.json")))
+        self.assertEqual(d["payload"]["personal"]["v"], 1)
+
+    def test_a_payload_that_is_not_a_dict_does_not_break_the_dump(self):
+        debug.dump_mode_results("skirmish", 9, None)
+        self.assertTrue(os.path.isfile(os.path.join(TMP, "recent", "skirmish_9.json")))
+
+    def test_service_results_of_event_battles_are_kept_60(self):
+        for i in range(75):
+            debug.dump_service_result(900 + i, {"bonusType": 20, "sumPoints": 6000 + i, "tokens": {"clan_season_token_26_2_4_1": {"count": 1}}})
+        rd = os.path.join(TMP, "recent")
+        files = sorted(f for f in os.listdir(rd) if f.startswith("service_"))
+        self.assertEqual(len(files), 60)
+        d = json.load(open(os.path.join(rd, "service_974.json")))
+        self.assertEqual(d["payload"]["sumPoints"], 6074)
+        self.assertIn("clan_season_token_26_2_4_1", d["payload"]["tokens"])
 
     def test_epic_wrapper(self):
         debug.dump_epic_results(7, {"b": 1})

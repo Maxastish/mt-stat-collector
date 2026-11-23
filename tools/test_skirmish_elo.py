@@ -70,6 +70,38 @@ class Sides(unittest.TestCase):
         self.assertNotIn("sk", storage._index_entry(battle(mode="ctf"), "2026-11/1.json.gz"))
 
 
+class LatestClan(unittest.TestCase):
+    """The clan the sprint tables are read for at the start of the client: the newest Вылазка battle that is not old."""
+    def setUp(self):
+        self._read = storage.read_index
+
+    def tearDown(self):
+        storage.read_index = self._read
+
+    def test_the_newest_skirmish_with_a_clan(self):
+        import time as _t
+        now = _t.time()
+        idx = [{"id": "1", "mode": "assault2", "ts": now - 5 * 86400, "acc": "12", "sk": {"c": ["OLD", "X"]}},
+               {"id": "2", "mode": "assault2", "ts": now - 3600, "acc": "12", "sk": {"c": ["AAA", "BBB"]}},
+               {"id": "3", "mode": "ctf", "ts": now - 60, "acc": "12"}]
+        storage.read_index = lambda: idx
+        self.assertEqual(storage.latest_skirmish_clan(), ("12", "AAA"))
+
+    def test_an_old_one_or_none_gives_nothing(self):
+        import time as _t
+        storage.read_index = lambda: [{"id": "1", "mode": "assault2", "ts": _t.time() - 30 * 86400, "acc": "12", "sk": {"c": ["OLD", "X"]}}]
+        self.assertEqual(storage.latest_skirmish_clan(), (None, None))
+        storage.read_index = lambda: []
+        self.assertEqual(storage.latest_skirmish_clan(), (None, None))
+
+    def test_a_battle_without_a_clan_is_skipped(self):
+        import time as _t
+        now = _t.time()
+        storage.read_index = lambda: [{"id": "2", "mode": "assault2", "ts": now - 60, "acc": "12", "sk": {"c": [None, "BBB"]}},
+                                      {"id": "1", "mode": "assault2", "ts": now - 600, "acc": "13", "sk": {"c": ["CCC", "BBB"]}}]
+        self.assertEqual(storage.latest_skirmish_clan(), ("13", "CCC"))
+
+
 class Elo(unittest.TestCase):
     def setUp(self):
         self.calls = []

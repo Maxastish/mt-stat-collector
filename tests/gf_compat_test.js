@@ -117,6 +117,7 @@ check('class icon size is ONE variable used in longhands', /\.cls-icon\{[^}]*wid
   check('configurable-columns block found in the dashboard script', ca > 0 && cb > ca);
   vm.runInContext(big.slice(ca, cb) + big.slice(a, b) + '\nthis.__t={btDate,btResult,btMarkInfo,btMarkCell,BT_COLS,btVisibleCols,ccSetShown,ccMove,ccReset,ptsFmt,ptsCell,ptsStats,ptsTile,btDeltaColor};', sb);
   const T = sb.__t, y = new Date().getFullYear();
+  const DEF = T.BT_COLS.filter(c => c.id !== 'bp');       // the battle-pass points column is off by default (the gear can show it)
   check('battle list date: dd.mm hh:mm, year only when not the current one',
     T.btDate(new Date(y, 9, 6, 12, 13).getTime() / 1000) === '06.10 12:13' && T.btDate(new Date(2020, 0, 2, 3, 4).getTime() / 1000) === '02.01.20 03:04');
   check('battle list result: W / L / D, anything else a dash', /^<span class="tag pill-win"[^>]*>W</.test(T.btResult('win')) && />L</.test(T.btResult('lose')) && />D</.test(T.btResult('draw')) && />—</.test(T.btResult(null)));
@@ -124,24 +125,24 @@ check('class icon size is ONE variable used in longhands', /\.cls-icon\{[^}]*wid
   check('mark info: snapshots before/after bracket the battle, the delta covers both battles in between', m1.pct === 51.5 && !m1.approx && Math.abs(m1.delta - 1.5) < 1e-9 && m1.span === 2, JSON.stringify(m1));
   check('mark info: only an earlier snapshot -> approximate %, no delta', m2.pct === 51.5 && m2.approx && m2.delta === null, JSON.stringify(m2));
   check('mark cell: pct, delta and the span hint', /51\.5/.test(T.btMarkCell(sb.IDX[0])) && /\+1\.5/.test(T.btMarkCell(sb.IDX[0])) && /x2/.test(T.btMarkCell(sb.IDX[0])) && /~51\.5/.test(T.btMarkCell(sb.IDX[2])));
-  check('column list: unique ids, every column has a width / title / cell fn', new Set(T.BT_COLS.map(c => c.id)).size === T.BT_COLS.length && T.BT_COLS.every(c => c.w > 0 && c.title && typeof c.cell === 'function') && T.btVisibleCols().length === T.BT_COLS.length);
+  check('column list: unique ids, every column has a width / title / cell fn', new Set(T.BT_COLS.map(c => c.id)).size === T.BT_COLS.length && T.BT_COLS.every(c => c.w > 0 && c.title && typeof c.cell === 'function') && T.btVisibleCols().length === DEF.length);
   // in the game: the area hook hands the table cells flex weights from the column list (a divider row = one colspan cell)
   global.btVisibleCols = T.btVisibleCols;
   const mk = n => { const cells = []; for (let i = 0; i < n; i++) cells.push({ style: {}, getAttribute: () => null }); return cells; };
-  const full = { children: mk(T.BT_COLS.length) }, span = { children: [{ style: {}, getAttribute: k => k === 'colspan' ? String(T.BT_COLS.length) : null }] };
+  const full = { children: mk(DEF.length) }, span = { children: [{ style: {}, getAttribute: k => k === 'colspan' ? String(DEF.length) : null }] };
   const tbl = { querySelectorAll: () => [full, span] };
   GF.areas.battles.post({ querySelectorAll: () => [tbl], classList: { contains: () => false } });
-  const total = T.BT_COLS.reduce((s, c) => s + c.w, 0);
-  check('game build: battle-list cells get their column weights', full.children.every((c, i) => c.style.flex === T.BT_COLS[i].w + ' 1 0') && span.children[0].style.flex === total + ' 1 0', full.children[0].style.flex + ' / ' + span.children[0].style.flex);
+  const total = DEF.reduce((s, c) => s + c.w, 0);
+  check('game build: battle-list cells get their column weights', full.children.every((c, i) => c.style.flex === DEF[i].w + ' 1 0') && span.children[0].style.flex === total + ' 1 0', full.children[0].style.flex + ' / ' + span.children[0].style.flex);
   // the gear: hide two columns + move one -> the header / cells / weights follow the visible list; the date column stays; reset restores
   T.ccSetShown('battles', 'spawn', false); T.ccSetShown('battles', 'blocked', false); T.ccSetShown('battles', 'date', false); T.ccMove('battles', 'tank', -1);
   const vis = T.btVisibleCols();
-  check('gear: battle list hides / reorders columns, the date column can be hidden too', vis.length === T.BT_COLS.length - 3 && !vis.some(c => c.id === 'date') && !vis.some(c => c.id === 'spawn' || c.id === 'blocked') && vis.map(c => c.id).indexOf('tank') < vis.map(c => c.id).indexOf('class'), vis.map(c => c.id).join());
+  check('gear: battle list hides / reorders columns, the date column can be hidden too', vis.length === DEF.length - 3 && !vis.some(c => c.id === 'date') && !vis.some(c => c.id === 'spawn' || c.id === 'blocked') && vis.map(c => c.id).indexOf('tank') < vis.map(c => c.id).indexOf('class'), vis.map(c => c.id).join());
   const f2 = { children: mk(vis.length) }, s2 = { children: [{ style: {}, getAttribute: k => k === 'colspan' ? String(vis.length) : null }] };
   GF.areas.battles.post({ querySelectorAll: () => [{ querySelectorAll: () => [f2, s2] }], classList: { contains: () => false } });
   check('game build: flex weights follow the visible / reordered columns', f2.children.every((c, i) => c.style.flex === vis[i].w + ' 1 0') && s2.children[0].style.flex === vis.reduce((x, c) => x + c.w, 0) + ' 1 0', f2.children.map(c => c.style.flex).join());
   T.ccReset('battles');
-  check('gear: reset restores the full default list', T.btVisibleCols().map(c => c.id).join() === T.BT_COLS.map(c => c.id).join());
+  check('gear: reset restores the full default list', T.btVisibleCols().map(c => c.id).join() === DEF.map(c => c.id).join());
   // Натиск points (comp7): the column, the formatting and the sums
   const ptsCol = T.BT_COLS.find(c => c.id === 'pts');
   check('pts: the column exists, sorts by e.pts, shown by default when the data has points', !!ptsCol && ptsCol.k === 'pts' && T.btVisibleCols().some(c => c.id === 'pts'));
@@ -166,7 +167,7 @@ check('class icon size is ONE variable used in longhands', /\.cls-icon\{[^}]*wid
     const sb3 = Object.assign({}, sb, { IDX_ALL: [{ id: 'q', pts: null }, { id: 'r' }] }); delete sb3.__t; vm.createContext(sb3);
     vm.runInContext(big.slice(ca, cb) + big.slice(a, b) + '\nthis.__t={BT_COLS,btVisibleCols,ccSetShown};', sb3);
     const ids = () => sb3.__t.btVisibleCols().map(c => c.id);
-    check('pts: hidden by default when no battle has points; the gear can show it', !ids().includes('pts') && ids().length === sb3.__t.BT_COLS.length - 1 && (sb3.__t.ccSetShown('battles', 'pts', true), ids().includes('pts')));
+    check('pts: hidden by default when no battle has points; the gear can show it', !ids().includes('pts') && ids().length === sb3.__t.BT_COLS.length - 2 && (sb3.__t.ccSetShown('battles', 'pts', true), ids().includes('pts')));
   }
 }
 // configurable columns (gear, task 11): the pure state logic of the shared helper, run from the dashboard's own source

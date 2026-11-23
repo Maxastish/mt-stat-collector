@@ -1936,8 +1936,8 @@ def main():
           heat_args[0] == geo and heat_args[1] == lz["heat"]["100"][geo]["sig"] and heat_args[3].get("geometry") == geo
           and len(heat_args[3]["route"]) == 64 * 64 and heat_args[4] == "100", heat_args[:2])
     pl_args = read_lazy_js(os.path.join(ldir, "players-100.js"))
-    check("lazy: players file = (signature, generated-at, {seen, cache, clans}, account)",
-          pl_args[0] == lz["players"]["100"]["sig"] and set(pl_args[2]) == set(["seen", "cache", "clans"])
+    check("lazy: players file = (signature, generated-at, {seen, cache, clans, sprint}, account)",
+          pl_args[0] == lz["players"]["100"]["sig"] and set(pl_args[2]) == set(["seen", "cache", "clans", "sprint"])
           and len(pl_args[2]["seen"]) == len(storage.read_players_seen("100")) > 0 and pl_args[3] == "100",
           [type(a).__name__ for a in pl_args])
 

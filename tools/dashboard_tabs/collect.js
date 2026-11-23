@@ -26,6 +26,7 @@
     {id:"heatmaps",group:"between",title:"Тепловые карты",kb:0,deps:["route","kills"],desc:"Сводные карты по картам из маршрутов, смертей и убийств: пока включены, маршрут и лента убийств тоже записываются."},
     {id:"kttc_stats",group:"between",title:"Статистика других игроков (kttc.ru)",kb:0,desc:"Запрос на сторонний сайт, примерно раз в 10 секунд; даёт % побед и WN8 игроков."},
     {id:"clan_elo",group:"between",title:"Эло кланов в Вылазке (портал Лесты)",kb:0,desc:"Запрос на публичный портал кланов Лесты, по одному клану раз в 3 секунды, каждый клан не чаще раза в сутки; даёт Эло клана в Укрепрайоне (дивизион X) для списка боёв Вылазки."},
+    {id:"sprint_fame",group:"between",title:"Очки славы Спринта (портал игры)",kb:0,desc:"Запрос на публичный рейтинг «Аллея славы» портала после боя в Вылазке, пока идёт этап Спринта: клановые и личные очки славы, таблицы пересчитываются раз в 5 минут; даёт столбцы «Очки кл.» и «Мои очки» в списке боёв."},
     {id:"snapshots",group:"between",title:"Ежедневный снимок статистики аккаунта",kb:0,desc:"Нужен для «Аккаунт целиком» и разницы за 30 дней."},
     {id:"moe",group:"between",title:"Отметки на орудии по танкам",kb:0,desc:"Процент отметки каждого танка из ангара."},
     {id:"missions",group:"between",title:"Личные боевые задачи",kb:0,desc:"Состояние ЛБЗ аккаунта для вкладки «ЛБЗ»."}
@@ -37,7 +38,7 @@
   var CARDS=[
     {id:"tab:home",kind:"tab",tab:"home",title:"Главная",needs:["snapshots"]},
     {id:"tab:summary",kind:"tab",tab:"summary",title:"Сводка",needs:["snapshots"]},
-    {id:"tab:battles",kind:"tab",tab:"battles",title:"Бои (список)",needs:["clan_elo"]},
+    {id:"tab:battles",kind:"tab",tab:"battles",title:"Бои (список)",needs:["clan_elo","sprint_fame"]},
     {id:"tab:maps",kind:"tab",tab:"maps",title:"Карты (тепловая карта)",needs:["heatmaps","route","kills","ally_routes","enemy_spots","dmg_events"]},
     {id:"tab:tanks",kind:"tab",tab:"tanks",title:"Танки",needs:["moe"]},
     {id:"tab:players",kind:"tab",tab:"players",title:"Игроки",needs:["players_seen","kttc_stats"]},

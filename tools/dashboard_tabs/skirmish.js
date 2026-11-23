@@ -3,6 +3,10 @@
 //     entry (e.sk.c), the Elo in PLAYERS.clans[tag].esh10;
 //   - the average WN8 of the players of each side (the number of battles of a player is KTTC's: a player known to have fewer than
 //     MIN_BATTLES battles is left out, a player whose number is not known yet stays in).
+//   - the glory points of a Спринт (clan season; public rating of the portal, mod/sprint_fame.py): the points of the two clans at the battle and
+//     MY personal points of the battle (the change between the readings of the table before and after it; the table is recalculated every
+//     5 minutes, so several battles in one turn share the number). The points of a clan are shown as a state, not as a change of the battle:
+//     the clan's other teams fight at the same time and move the same total.
 // (The average damage of the sides was built here too and taken out on 2026-11-03: there is no source of the players' statistics in
 // Вылазки, only the few battles this mod recorded with them.)
 // Pure functions, the page gives them the data (ES5, one IIFE, exposed as window.SC_SK).
@@ -82,14 +86,79 @@
     }
     return out;
   }
-  // sets e.skElo / e.skWn8 (my side: the value to sort by) and e.skSides on every Вылазка entry of the list
+  // ---- the glory points of a sprint. P.sprint = {event, stages:{number:[start,end]}, clans:{tag:{id,history}}, me:{name,clan,history}}; a reading is
+  // [readAt, points, rank, gen, stage] where gen = the turn of the portal's table (every 5 minutes). A battle is inside a stage when its time is.
+  var FAME_LAG=90,FAME_BEFORE_MAX=14400,FAME_AFTER_MAX=7200;
+  function fameStage(P,t){
+    var st=P&&P.sprint&&P.sprint.stages,k;
+    if(!st||!isNum(t))return null;
+    for(k in st)if(Object.prototype.hasOwnProperty.call(st,k)&&st[k]&&t>=st[k][0]-3600&&t<=st[k][1]+21600)return +k;
+    return null;
+  }
+  function fameRows(h,stage){
+    var out=[],i,r;
+    for(i=0;i<(h||[]).length;i++){
+      r=h[i];
+      if(!r||!isNum(r[1])||!isNum(r[3]))continue;
+      if(stage!=null&&r[4]!==stage)continue;
+      out.push(r);
+    }
+    return out;
+  }
+  // the last reading of a turn up to the end of the battle (the state before it was counted)
+  function fameBefore(h,tEnd,stage){
+    var best=null;
+    fameRows(h,stage).forEach(function(r){
+      if(r[3]<=tEnd&&tEnd-r[3]<=FAME_BEFORE_MAX&&(!best||r[3]>best[3]||(r[3]===best[3]&&r[0]>best[0])))best=r;
+    });
+    return best;
+  }
+  // {before, after}: after = the first reading of a turn FAME_LAG seconds or more after the end of the battle (the portal counted it by then)
+  function famePair(h,tEnd,stage){
+    if(!isNum(tEnd))return null;
+    var before=fameBefore(h,tEnd,stage),after=null;
+    fameRows(h,stage).forEach(function(r){
+      if(r[3]>=tEnd+FAME_LAG&&r[3]<=tEnd+FAME_AFTER_MAX&&(!after||r[3]<after[3]))after=r;
+    });
+    return before&&after?{before:before,after:after}:null;
+  }
+  // one battle -> {stage, clan:[{pts,rank,after,afterRank}|null, ...], me:{before,after,delta,rank,key}|null}, or null (not in a stage / nothing read)
+  function fameOf(e,P){
+    var sp=P&&P.sprint;
+    if(!sp||!e||!e.sk||!isNum(e.ts))return null;
+    var stage=fameStage(P,e.ts);
+    if(stage===null)return null;
+    var tEnd=e.ts+(isNum(e.duration)?e.duration:0);
+    var out={stage:stage,clan:[null,null],me:null},i,c,b,q;
+    for(i=0;i<2;i++){
+      c=e.sk.c&&e.sk.c[i]&&sp.clans&&sp.clans[e.sk.c[i]];
+      if(!c)continue;
+      b=fameBefore(c.history,tEnd,stage);
+      q=famePair(c.history,tEnd,stage);
+      if(b)out.clan[i]={pts:b[1],rank:b[2],after:q?q.after[1]:null,afterRank:q?q.after[2]:null};
+    }
+    q=sp.me&&famePair(sp.me.history,tEnd,stage);
+    // key = the turn before the battle: the battles of one turn share it (the later one's interval holds the earlier one's points too)
+    if(q)out.me={before:q.before[1],after:q.after[1],delta:q.after[1]-q.before[1],rank:q.after[2],key:String(q.before[3]),afterGen:q.after[3]};
+    return out.clan[0]||out.clan[1]||out.me?out:null;
+  }
+  // sets e.skElo / e.skWn8 (my side: the value to sort by) and e.skSides on every Вылазка entry of the list; e.skFameInfo / e.skFame (my clan's points
+  // at the battle) / e.skPFame (my points of the battle) for the sprint
   function annotate(list,P){
+    var seen={};
     list.forEach(function(e){
       var s=isSk(e)?sides(e,P):null;
       e.skSides=s;
       e.skElo=s&&s.elo[0]!=null?s.elo[0]:null;
       e.skWn8=s&&s.wn8[0]?s.wn8[0].v:null;
+      var f=isSk(e)?fameOf(e,P):null;
+      e.skFameInfo=f;
+      e.skFame=f&&f.clan[0]?f.clan[0].pts:null;
+      e.skPFame=f&&f.me?f.me.delta:null;
+      e.skFameShared=false;
+      if(f&&f.me){(seen[f.me.key]=seen[f.me.key]||[]).push(e);}
     });
+    Object.keys(seen).forEach(function(k){if(seen[k].length>1)seen[k].forEach(function(e){e.skFameShared=true;});});
   }
   // the summary of a list: the mean over the battles of each side's value -> {elo:[a,b], wn8:[a,b], n:{elo,wn8}} (a value or null)
   function summary(list,P){
@@ -108,7 +177,19 @@
       out[k]=[a?a.v:null,b?b.v:null];
       out.n[k]=Math.max(a?a.n:0,b?b.n:0);
     });
+    out.fame=fameSum(list,P);
     return out;
+  }
+  // my personal points over a list: battles of one turn of the table share their interval, which counts once (the widest of them: it holds the others)
+  function fameSum(list,P){
+    var by={},sum=0,n=0,k;
+    list.forEach(function(e){
+      var f=e.skFameInfo!==undefined?e.skFameInfo:(isSk(e)?fameOf(e,P):null);
+      if(!f||!f.me)return;
+      if(!by[f.me.key]||f.me.afterGen>by[f.me.key].afterGen)by[f.me.key]=f.me;
+    });
+    for(k in by)if(Object.prototype.hasOwnProperty.call(by,k)){sum+=by[k].delta;n++;}
+    return n?{sum:sum,n:n}:null;
   }
   function fmt(v){return isNum(v)?String(Math.round(v)):"—";}
   // "mine / theirs" for a cell
@@ -123,5 +204,31 @@
     return '<b>'+fmt(a)+'</b>'+dHtml(da)+'&nbsp;<span class="muted">/ '+fmt(b)+'</span>'+dHtml(db);      // a non-breaking space: the game's engine drops a plain space between inline elements
   }
   function pairText(a,b,da,db){return fmt(a)+(isNum(da)?" "+dTxt(da):"")+" / "+fmt(b)+(isNum(db)?" "+dTxt(db):"");}
-  window.SC_SK={eloDelta:eloDelta,eloPair:eloPair,MIN_BATTLES:MIN_BATTLES,isSk:isSk,allSk:allSk,sides:sides,annotate:annotate,summary:summary,pairHtml:pairHtml,pairText:pairText,fmt:fmt};
+  // the cell of the clans' points: mine / the other, at the battle; the tip says where the clan stood and how it moved up to the next reading
+  function fameClanHtml(e){
+    var f=e&&e.skFameInfo;
+    if(!f||(!f.clan[0]&&!f.clan[1]))return "";
+    var a=f.clan[0],b=f.clan[1];
+    function tip(c,who){
+      if(!c)return "";
+      return who+": "+fmt(c.pts)+(isNum(c.rank)?" (место "+c.rank+")":"")+(isNum(c.after)?", после боя "+fmt(c.after)+(isNum(c.afterRank)?" (место "+c.afterRank+")":""):"");
+    }
+    var t=[tip(a,"мой клан"),tip(b,"соперник")].filter(Boolean).join("; ");
+    return '<span title="'+t.replace(/"/g,"&quot;")+'">'+pairHtml(a?a.pts:null,b?b.pts:null)+'</span>';
+  }
+  // the cell of my points of the battle: the change between the readings before and after it (a number shared by the battles of one turn is
+  // marked with ≈)
+  function famePersonalHtml(e){
+    var f=e&&e.skFameInfo,m=f&&f.me;
+    if(!m)return "";
+    var d=m.delta,col=d>0?"#8fac66":"inherit";
+    var tip="личные очки славы: было "+fmt(m.before)+", стало "+fmt(m.after)+(isNum(m.rank)?" (место "+m.rank+")":"")+(e.skFameShared?"; в одном пересчёте портала было несколько боёв, число общее":"");
+    return '<span title="'+tip.replace(/"/g,"&quot;")+'" style="color:'+col+'">'+(e.skFameShared?"≈":"")+(d>0?"+":"")+Math.round(d)+'</span>';
+  }
+  function fameText(e){
+    var m=e&&e.skFameInfo&&e.skFameInfo.me;
+    return m?(m.delta>0?"+":"")+Math.round(m.delta):"";
+  }
+  window.SC_SK={eloDelta:eloDelta,eloPair:eloPair,MIN_BATTLES:MIN_BATTLES,isSk:isSk,allSk:allSk,sides:sides,annotate:annotate,summary:summary,pairHtml:pairHtml,pairText:pairText,fmt:fmt,
+    fameStage:fameStage,famePair:famePair,fameOf:fameOf,fameSum:fameSum,fameClanHtml:fameClanHtml,famePersonalHtml:famePersonalHtml,fameText:fameText};
 })();

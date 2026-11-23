@@ -85,6 +85,7 @@ def dump_mode_results(kind, arena_id, payload):
     skirmish = Вылазка, advance = Наступление): the ordinary dump is overwritten at every start of the game, and the records of
     these modes (all tanks of a battle, the points of a sprint, the industrial resource) are designed from the real answer."""
     try:
+        dump_recent(kind, arena_id, payload)       # the newest battles of the mode too, trimmed (the first five are kept whole below)
         d = paths.debug_dir()
         have = [f for f in os.listdir(d) if f.startswith(kind + "_results_")]
         path = os.path.join(d, "{0}_results_{1}.json".format(kind, arena_id))
@@ -93,6 +94,105 @@ def dump_mode_results(kind, arena_id, payload):
         _write(path, {"time": time.ctime(), "arena": arena_id, "payload": _safe(payload, 0)})
     except Exception:
         logs.exception("debug: mode dump")
+
+
+_RECENT_DIR = "recent"
+_RECENT_KEEP = 40              # per kind: the newest battles of a mode stay (the first five are kept whole, forever, by dump_mode_results)
+_RECENT_KEEP_SERVICE = 60
+_ROSTER_COLS = ("account", "team", "tank", "damage", "kills", "lifeTime", "xp", "capturePoints", "deathReason", "killer")
+
+
+def _num(v):
+    return v if (isinstance(v, (int, float)) and not isinstance(v, bool)) else None
+
+
+def trim_results(payload):
+    """The part of a battle's results that tells where points come from, small enough to keep dozens of them (a whole result is ~70 KB):
+    ``personal`` whole (the avatar part and the owner's tank), ``common`` without the compact descriptors of every player, the owner's own row
+    of ``avatars``, and a short roster (one row of ``_ROSTER_COLS`` per tank). The sprints of 2026-11-23 left no raw answer behind
+    (only the first five of a mode were kept), and the points of a sprint could not be looked for."""
+    out = {}
+    if not isinstance(payload, dict):
+        return out
+    personal = payload.get("personal") or {}
+    out["personal"] = personal
+    common = dict(payload.get("common") or {})
+    common.pop("accountCompDescr", None)
+    out["common"] = common
+    mine = None
+    try:
+        mine = (personal.get("avatar") or {}).get("accountDBID")
+    except Exception:
+        mine = None
+    avatars = payload.get("avatars") or {}
+    if mine is not None:
+        row = avatars.get(mine, avatars.get(str(mine)))
+        if row is not None:
+            out["avatars"] = {str(mine): row}
+    rows = []
+    try:
+        for vid, vl in (payload.get("vehicles") or {}).items():
+            v = vl[0] if isinstance(vl, (list, tuple)) and vl else vl
+            if isinstance(v, dict):
+                rows.append([v.get("accountDBID"), v.get("team"), v.get("typeCompDescr"), _num(v.get("damageDealt")), _num(v.get("kills")),
+                             _num(v.get("lifeTime")), _num(v.get("xp")), _num(v.get("capturePoints")), v.get("deathReason"), v.get("killerID")])
+    except Exception:
+        pass
+    out["roster"] = {"cols": list(_ROSTER_COLS), "rows": rows}
+    out["players"] = len(payload.get("players") or {})
+    return out
+
+
+def _recent_dir():
+    d = os.path.join(paths.debug_dir(), _RECENT_DIR)
+    if not os.path.isdir(d):
+        os.makedirs(d)
+    return d
+
+
+def _prune_recent(d, kind, keep):
+    """Only the newest ``keep`` files of a kind stay (by modification time, then by name)."""
+    names = [f for f in os.listdir(d) if f.startswith(kind + "_") and f.endswith(".json")]
+    if len(names) <= keep:
+        return
+    def age(f):
+        try:
+            return (os.path.getmtime(os.path.join(d, f)), f)
+        except OSError:
+            return (0, f)
+    names.sort(key=age)
+    for f in names[:len(names) - keep]:
+        try:
+            os.remove(os.path.join(d, f))
+        except OSError:
+            pass
+
+
+def dump_recent(kind, arena_id, payload):
+    """data/debug/recent/<kind>_<arena>.json: the trimmed results of the newest battles of a mode (skirmish, advance, epic), the last
+    ``_RECENT_KEEP`` of each. The same battle is written once."""
+    try:
+        d = _recent_dir()
+        path = os.path.join(d, "{0}_{1}.json".format(kind, arena_id))
+        if not os.path.isfile(path):
+            _write(path, {"time": time.ctime(), "arena": arena_id, "kind": kind, "payload": _safe(trim_results(payload), 0)})
+        _prune_recent(d, kind, _RECENT_KEEP)
+    except Exception:
+        logs.exception("debug: recent dump")
+
+
+def dump_service_result(arena_id, data):
+    """The service-channel battle-results message of an event battle (Вылазка, Наступление and the other modes that are not the random
+    battle): its tokens, finished tasks and rewards are where the clan season's tokens of a sprint show up. The newest
+    ``_RECENT_KEEP_SERVICE`` stay, as data/debug/recent/service_<arena>.json."""
+    try:
+        d = _recent_dir()
+        path = os.path.join(d, "service_{0}.json".format(arena_id))
+        if not os.path.isfile(path):
+            _write(path, {"time": time.ctime(), "arena": arena_id, "kind": "service", "payload": _safe(data, 0)})
+        _prune_recent(d, "service", _RECENT_KEEP_SERVICE)
+    except Exception:
+        logs.exception("debug: service result dump")
 
 
 def dump_epic_results(arena_id, payload):

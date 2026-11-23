@@ -483,6 +483,7 @@ def payload_from_service_channel(data, capture=None):
           "marksOnGun": pv.get("marksOnGun", 0) or 0,
           "dossierPopUps": pv.get("popUpRecords") or data.get("popUpRecords") or [],
           "kills": kills_of.get(str(my_vid), 0) if my_vid is not None else 0,
+          "piggyBank": data.get("piggyBank", 0) or 0,
           "deathReason": 0 if any(k.get("iDied") for k in kills) else -1}
     for k in kills:
         if k.get("iDied"):
@@ -496,8 +497,17 @@ def payload_from_service_channel(data, capture=None):
                    "winnerTeam": winner, "bonusType": data.get("bonusType"),
                    "guiType": data.get("guiType")},
         "players": players, "vehicles": vehicles,
-        "personal": {tcd: me, "avatar": {"team": team}},
+        "personal": {tcd: me, "avatar": _service_avatar(data, team)},
     }
+
+
+def _service_avatar(data, team):
+    """The avatar part of a summary-only result: the team and the points the service-channel message carries (battle pass)."""
+    av = {"team": team}
+    for key in ("sumPoints", "bpTopPoints", "bpNonChapterPointsDiff", "bpBonusPoints", "battlePassPoints", "bpChapter"):
+        if data.get(key) is not None:
+            av[key] = data.get(key)
+    return av
 
 
 # stats the summary does not carry - left empty (None), never faked as 0, so
@@ -876,6 +886,9 @@ def _personal_block(me_veh, me_id, my_vehicle_id, vehicles, players, id_to_accou
         "achievements": _achievements(me_veh),
         "comp7": _comp7_block(avatar, me_veh),
     }
+    pts = _points_block(avatar, me_veh)
+    if pts:
+        block["points"] = pts        # battle-pass points, points of the base fight, piggy bank (see _points_block)
     return block, i_killed, killed_me_by
 
 
@@ -963,6 +976,60 @@ def _comp7_block(avatar, me_veh=None):
     except Exception:
         pass
     return out
+
+
+# The kinds of points a result carries besides experience and credits, found in the real answers of Вылазка / Наступление of 2026-11-20..23
+# (data/debug/*_results_*.json, event_onBattleResultsReceived.json): the personal ones (the avatar part) and the tank's own (capture of the base).
+# The clan and personal "очки славы" of a Спринт are NOT in the answer: they are counted by the clan service and published on the portal
+# (sprint_fame.py).
+_BP_KEYS = (("sum", "sumPoints"), ("avail", "availablePoints"), ("top", "bpTopPoints"), ("diff", "bpNonChapterPointsDiff"),
+            ("quest", "battlePassPoints"), ("bonus", "bpBonusPoints"), ("paragon", "paragonCoins"), ("paragonChapter", "paragonChapter"))
+_FORT_KEYS = (("capture", "capturePoints"), ("dropped", "droppedCapturePoints"), ("win", "winPoints"), ("resource", "resourceAbsorbed"),
+              ("defended", "numDefended"), ("recovered", "numRecovered"), ("flag", "flagCapture"), ("flagSolo", "soloFlagCapture"),
+              ("poi", "poiCapturedByOwnTeam"), ("captured", "vehicleNumCaptured"))
+
+
+def _real(v):
+    """The number in v (int / long / float, never a bool), or None; a dict like {"vehicles": {"0": 35}} (the service channel's form of the
+    battle-pass points) counts as the sum of its values."""
+    if isinstance(v, bool):
+        return None
+    if isinstance(v, (int, float)) or type(v).__name__ == "long":
+        return v
+    if isinstance(v, dict):
+        inner = v.get("vehicles") if isinstance(v.get("vehicles"), dict) else v
+        got = [x for x in inner.values() if _real(x) is not None] if isinstance(inner, dict) else []
+        return sum(got) if got else None
+    return None
+
+
+def _points_block(avatar, me_veh):
+    """{"bp": {sum, avail, top, diff, quest, bonus, paragon, paragonChapter}, "fort": {capture, dropped, ...}, "piggy": n} of one battle,
+    or None when the result has none of it. ``bp`` = the battle-pass points (``top`` for the battle itself, ``quest`` from the daily
+    task, ``diff`` = both, ``sum`` = the account's total after the battle, ``avail`` = the part of it over the first 3000); ``fort`` =
+    the points of the base fight (only what is not zero); ``piggy`` = the credits that went into the piggy bank of the premium account."""
+    out = {}
+    try:
+        bp = {}
+        for name, key in _BP_KEYS:
+            v = _real((avatar or {}).get(key))
+            if v is not None:
+                bp[name] = v
+        if bp:
+            out["bp"] = bp
+        fort = {}
+        for name, key in _FORT_KEYS:
+            v = _real((me_veh or {}).get(key))
+            if v:
+                fort[name] = v
+        if fort:
+            out["fort"] = fort
+        piggy = _real((me_veh or {}).get("piggyBank"))
+        if piggy:
+            out["piggy"] = piggy
+    except Exception:
+        logs.exception("results: _points_block")
+    return out or None
 
 
 def _credits_gross(me_veh):

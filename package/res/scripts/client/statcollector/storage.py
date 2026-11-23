@@ -172,6 +172,13 @@ def save_battle(record):
             clan_elo.after_battle(clan_elo.tags_of_record(record))     # Elo of both clans of a Вылазка battle: now and again in 10 minutes (the change of the battle)
     except Exception:
         logs.exception("storage: clan_elo.enqueue")
+    try:
+        if (record.get("map") or {}).get("mode") == _SKIRMISH_MODE:
+            from statcollector import sprint_fame
+            sides = (_skirmish_fields(record).get("sk") or {}).get("c") or [None, None]
+            sprint_fame.after_battle(sides[0], sides[1], acc if acc != accounts.UNKNOWN else None)   # clan and personal glory points of a sprint: now and after the next turns of the portal
+    except Exception:
+        logs.exception("storage: sprint_fame.after_battle")
     _prune_full_battles()
     logs.note("storage: saved battle {0} ({1}){2}", bid, record.get("map", {}).get("name"),
               "" if indexed else " - NOT in index.json yet (re-indexed at the next start)")
@@ -255,6 +262,25 @@ def skirmish_clan_tags():
                     seen.add(t)
                     out.append(t)
     return out
+
+
+def latest_skirmish_clan(max_age_days=14):
+    """(account id, tag of my clan) of the newest Вылазка battle of the index that is not older than ``max_age_days``, or (None, None): the
+    reading of the sprint tables at the start of the client (the state before the first battle of the session) is made for that clan."""
+    try:
+        now = time.time()
+        for e in sorted(read_index(), key=lambda x: -(x.get("ts") or 0)):
+            if e.get("mode") != _SKIRMISH_MODE:
+                continue
+            if now - (e.get("ts") or 0) > max_age_days * 86400:
+                break
+            c = (e.get("sk") or {}).get("c")
+            if isinstance(c, list) and c and c[0]:
+                acc = accounts.norm(e.get("acc"))
+                return (acc if acc and acc != accounts.UNKNOWN else None), c[0]
+    except Exception:
+        logs.exception("storage: latest_skirmish_clan")
+    return None, None
 
 
 def backfill_skirmish():
@@ -441,6 +467,9 @@ def _index_entry_base(record, rel):
     elif out["modeName"] == _NATISK:
         out["pts"] = None         # "looked, there is none" - backfill_points() does not re-read this file at every start
     out.update(_mission_fields(record))
+    bp = ((p.get("points") or {}).get("bp") or {}).get("diff")
+    if bp is not None:
+        out["bp"] = bp            # battle-pass points of the battle (11 for the battle + the daily task's), from the newer records only
     mine = (p.get("vehicles") or []) if isinstance(p.get("vehicles"), list) else []
     if len(mine) > 1:
         # a battle in which the owner played several tanks (Линия фронта): the headline numbers above are one tank's, this is

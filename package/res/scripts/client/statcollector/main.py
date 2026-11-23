@@ -17,6 +17,7 @@ from statcollector import hotkey
 from statcollector import ingame_dashboard
 from statcollector import kttc_api
 from statcollector import clan_elo
+from statcollector import sprint_fame
 from statcollector import logs
 from statcollector import missing
 from statcollector import moe_snapshot
@@ -65,6 +66,12 @@ def start():
         clan_elo.enqueue(storage.skirmish_clan_tags())    # the clans of every Вылазка battle in the index (a day-old reading is not asked again)
     except Exception:
         logs.exception("main: clan_elo start")
+    try:
+        sprint_fame.start()                                # the glory points of a Спринт are read after a Вылазка battle (storage.save_battle)
+        acc_, tag_ = storage.latest_skirmish_clan()
+        sprint_fame.startup(tag_, acc_)                    # ... and once now, when a Вылазка was played lately: the state before the first battle of the session
+    except Exception:
+        logs.exception("main: sprint_fame start")
     battle_capture.install()
     _subscribe_results()
     _subscribe_lobby()
@@ -124,6 +131,7 @@ def stop():
         playtime.stop()
         kttc_api.stop()
         clan_elo.stop()
+        sprint_fame.stop()
         try:
             from gui.modsListApi import g_modsListApi
             g_modsListApi.removeModification(MOD_ID)
@@ -200,6 +208,8 @@ def _on_service_channel_message(messageId, message):
                   data.get("arenaUniqueID"), list(data.keys()))
         debug.dump_dict_once("serviceChannelBattleResults", data)
         uid = data.get("arenaUniqueID")
+        if uid and data.get("bonusType") not in (None, 1):
+            debug.dump_service_result(uid, data)     # event battles (Вылазка, Наступление ...): the tokens, tasks and rewards of every battle, the newest 60
         missing.note_summary(uid)
         if uid and config.get("save_early_exit_battles", True):
             _service_pending[uid] = data
