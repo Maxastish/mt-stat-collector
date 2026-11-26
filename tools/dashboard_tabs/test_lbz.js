@@ -41,6 +41,38 @@ function check(str, what){ if (/NaN|undefined|Infinity|\bnull\b/.test(str)) thro
   console.log("conditions found:", JSON.stringify(seen));
   assert(seen.blockedDamageInBattle + seen.assistInBattle > 0, "the fixture has such conditions");
 })();
+// the places by frags / blocked damage, capture points and medals are measured from the index (numbers of the battle record)
+(function(){
+  function quest(c){ return { id: 9000, op: 1, nm: "x", lv: [1, 10], cc: [c], st: 67 }; }
+  function cond(key, type, goal, params){ return [key, type, goal, 1, 0, params || {}, null, 0, 0]; }
+  function measured(c){
+    var a = C.analyse(quest(c), false);
+    assert(a.unknown.length === 0, c[0] + " is measured, not unknown: " + a.unknown.join("|"));
+    assert(a.per.length === 1 && a.per[0].m, c[0] + " has a getter");
+    return a;
+  }
+  var a1 = measured(cond("topByKills", "binaryProgress", null, { desiredPosition: 2 })), tk = a1.per[0].m;
+  assert(tk.flag && tk.exact && tk.get({ fragsPos: 2 }) === 1 && tk.get({ fragsPos: 3 }) === 0 && tk.get({}) === undefined, "topByKills");
+  assert(/топ-2 своей команды по фрагам/.test(C.modelText(a1).join("|")), "text of topByKills: " + C.modelText(a1).join("|"));
+  var a2 = measured(cond("topByBlockedDamage", "binaryProgress", null, { desiredPosition: 1 })), tb = a2.per[0].m;
+  assert(tb.get({ blockPos: 1 }) === 1 && tb.get({ blockPos: 2 }) === 0 && tb.get({}) === undefined, "topByBlockedDamage");
+  assert(/по заблокированному урону/.test(C.modelText(a2).join("|")), "text of topByBlockedDamage");
+  var a3 = measured(cond("baseCapture", "valueProgress", 50, {})), bc = a3.per[0].m;
+  assert(!bc.flag && bc.get({ cap: 70 }) === 70 && bc.get({}) === undefined, "baseCapture: only battles that carry the number");
+  assert(/50 очков захвата базы/.test(C.modelText(a3).join("|")), "text of baseCapture: " + C.modelText(a3).join("|"));
+  var dc = measured(cond("dropCapture", "valueProgress", 20, {})).per[0].m;
+  assert(dc.get({ dcap: 0 }) === 0 && dc.get({ dcap: 25 }) === 25 && dc.get({}) === undefined, "dropCapture");
+  var both = measured(cond("baseCaptureOrDropCapture", "valueProgress", 30, {})).per[0].m;
+  assert(both.get({ cap: 10, dcap: 25 }) === 35 && both.get({ dcap: 25 }) === 25 && both.get({ cap: 5 }) === 5 && both.get({}) === undefined, "capture or drop");
+  var md = measured(cond("medal", "binaryProgress", null, { medal: ["achievements", "shootToKill"] })).per[0].m;
+  assert(md.flag && !md.exact, "a medal is matched by the icon name: an estimate");
+  assert(md.get({ ach: ["warrior", "shootToKill"] }) === 1 && md.get({ ach: [] }) === 0 && md.get({}) === undefined, "medal by name");
+  var mm = measured(cond("medal", "binaryProgress", null, { markOfMastery: 3 })).per[0].m;
+  assert(mm.exact && mm.get({ mastery: 3 }) === 1 && mm.get({ mastery: 2 }) === 0 && mm.get({}) === undefined, "medal = mark of mastery");
+  // "kills of different classes" has no number in the data of the client (the goal is null): it stays not counted
+  var kd = C.analyse(quest(cond("killsDiversity", "counterProgress", null, {})), false);
+  assert(kd.unknown.length === 1, "killsDiversity stays unknown");
+})();
 var data = JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures", "missions_main.json"), "utf8"));
 var idxPath = process.env.LBZ_INDEX || "D:/games/Tanki/mods/configs/statcollector/data/index.json";
 if(!require("fs").existsSync(idxPath)){console.log("skipped: this test reads a real data folder, which is not here");process.exit(0);}

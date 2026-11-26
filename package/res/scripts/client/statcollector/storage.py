@@ -346,17 +346,59 @@ def _comp7_fields(record):
     return c.get("ratingDelta"), c.get("rating")
 
 
+_MISSION_FIELDS_VERSION = 2   # 1: spotted, assist, hits, places by experience and damage; 2: + places by frags and blocked damage,
+                              #    classes of the destroyed vehicles, capture points, record names of the medals
+
+
+def _killed_classes(record):
+    """How many different vehicle classes are among the enemy vehicles the player destroyed (the missions "destroy vehicles of N
+    different classes"). None when the record has no kill list or the list is shorter than the frags of the result (a live capture
+    that missed kills would count too few classes)."""
+    stream = record.get("stream") or {}
+    kills = stream.get("kills")
+    if not isinstance(kills, list):
+        return None
+    my_team = record.get("myTeam")
+    classes = {}
+    for tid, team in (record.get("teams") or {}).items():
+        if my_team is not None and str(tid) == str(my_team):
+            continue
+        for pl in (team or {}).get("players") or []:
+            if pl.get("class"):
+                classes[str(pl.get("accountId"))] = pl.get("class")
+    mine = [k for k in kills if isinstance(k, dict) and k.get("mine")]
+    if len(mine) < ((record.get("personal") or {}).get("frags") or 0):
+        return None
+    seen = set()
+    for k in mine:
+        cls = classes.get(str(k.get("victimAcc")))
+        if cls:
+            seen.add(cls)
+    return len(seen)
+
+
 def _mission_fields(record):
     """The per-battle numbers the personal missions (ЛБЗ) count and the index did not carry: spotted, assist by radio / by tracks,
-    hits, penetrations, and my place in my team by experience / by damage (1 = the best; ties share the better place).
-    ``mf`` = 1 marks "looked" (an entry without the numbers - a summary-only battle - is not read again)."""
-    out = {"mf": 1}
+    hits, penetrations, my place in my team by experience / damage / frags / blocked damage (1 = the best; ties share the better
+    place), how many classes of vehicles I destroyed, capture points, and the record names of the medals.
+    ``mf`` = the version of this set; it also marks "looked" (an entry without the numbers - a summary-only battle - is not read
+    again until the version grows)."""
+    out = {"mf": _MISSION_FIELDS_VERSION}
     try:
         p = record.get("personal") or {}
         for key, name in (("spot", "spotted"), ("rad", "assistRadio"), ("trk", "assistTrack"), ("hits", "hits"), ("pens", "pens"),
                           ("tgt", "damagedTargets")):
             if p.get(name) is not None:
                 out[key] = p.get(name)
+        for key, name in (("cap", "capturePoints"), ("dcap", "droppedCapturePoints")):
+            if p.get(name) is not None:
+                out[key] = p.get(name)
+        if isinstance(p.get("achievements"), list):
+            # the icon is the record name of the medal ("shootToKill"); an empty list means "looked, no medals"
+            out["ach"] = [a.get("icon") for a in p.get("achievements") if isinstance(a, dict) and a.get("icon")]
+        kcls = _killed_classes(record)
+        if kcls is not None:
+            out["kcls"] = kcls
         acc = p.get("accountId")
         my_team = record.get("myTeam")
         team = (record.get("teams") or {}).get(str(my_team)) if my_team is not None else None
@@ -366,7 +408,7 @@ def _mission_fields(record):
             if acc is not None and str(pl.get("accountId")) == str(acc):
                 me = pl
         if me is not None:
-            for key, name in (("xpPos", "xp"), ("dmgPos", "damage")):
+            for key, name in (("xpPos", "xp"), ("dmgPos", "damage"), ("fragsPos", "frags"), ("blockPos", "blocked")):
                 mine = me.get(name)
                 if mine is not None:
                     out[key] = 1 + sum(1 for pl in players if (pl.get(name) or 0) > mine)
@@ -620,32 +662,41 @@ def backfill_died_at():
     return 0
 
 
+_MISSION_BACKFILL_SECONDS = 4.0   # one start reads battle files for this long at most (the rest follows at the next starts)
+
+
 def backfill_mission_fields():
-    """Fill the ``mf`` numbers (see _mission_fields) of the entries that predate them, from the battle files. Returns how many."""
+    """Fill the ``mf`` numbers (see _mission_fields) of the entries that predate them or carry an older version of the set,
+    from the battle files, the newest battles first. One call works for _MISSION_BACKFILL_SECONDS at most (reading ~1000 files
+    takes about 10 s, too long to hold the start of the game); what is left is done at the next starts. Returns how many."""
     try:
         idx = read_index()
-        todo = [e for e in idx if "mf" not in e]
+        todo = [e for e in idx if (e.get("mf") or 0) < _MISSION_FIELDS_VERSION]
         if not todo:
             return 0
+        todo.sort(key=lambda e: -(e.get("ts") or 0))
         base = paths.sub("battles")
         got = {}
+        deadline = time.time() + _MISSION_BACKFILL_SECONDS
         for e in todo:
+            if got and time.time() > deadline:
+                break
             record = None
             fp = battle_file(e.get("file") or e.get("id"), base)
             if fp:
                 record = _read_battle_file(fp)
-            got[str(e.get("id"))] = _mission_fields(record) if record else {"mf": 1}
+            got[str(e.get("id"))] = _mission_fields(record) if record else {"mf": _MISSION_FIELDS_VERSION}
         ok, fresh = _read_json_retry(paths.index_file())
         if not ok or not isinstance(fresh, list):
             return 0
         n = 0
         for e in fresh:
             k = str(e.get("id"))
-            if k in got and "mf" not in e:
+            if k in got and (e.get("mf") or 0) < _MISSION_FIELDS_VERSION:
                 e.update(got[k])
                 n += 1
         if n and _write_json(paths.index_file(), fresh):
-            logs.note("storage: mission numbers backfilled for {0} battles", n)
+            logs.note("storage: mission numbers backfilled for {0} battles, {1} still waiting", n, max(0, len(todo) - n))
             return n
     except Exception:
         logs.exception("storage: backfill_mission_fields failed")

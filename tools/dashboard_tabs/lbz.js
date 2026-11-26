@@ -93,6 +93,17 @@
       case "alive":return {get:function(e){return e.survived==null?undefined:(e.survived?1:0);},flag:true,exact:ex};
       case "topByExp":{var nx=p.desiredPosition||1;return {get:function(e){return e.xpPos==null?undefined:(e.xpPos<=nx?1:0);},flag:true,exact:true};}
       case "topByDamage":{var nd=p.desiredPosition||1;return {get:function(e){return e.dmgPos==null?undefined:(e.dmgPos<=nd?1:0);},flag:true,exact:true};}
+      case "topByKills":{var nk=p.desiredPosition||1;return {get:function(e){return e.fragsPos==null?undefined:(e.fragsPos<=nk?1:0);},flag:true,exact:true};}
+      case "topByBlockedDamage":{var nbl=p.desiredPosition||1;return {get:function(e){return e.blockPos==null?undefined:(e.blockPos<=nbl?1:0);},flag:true,exact:true};}
+      case "baseCapture":return {get:function(e){return e.cap;},flag:false,exact:true};                         // known for the battles recorded since the field existed
+      case "dropCapture":return {get:function(e){return e.dcap;},flag:false,exact:true};
+      case "baseCaptureOrDropCapture":return {get:function(e){return (e.cap==null&&e.dcap==null)?undefined:(e.cap||0)+(e.dcap||0);},flag:false,exact:true};
+      case "medal":{
+        if(p.markOfMastery){var nmm=p.markOfMastery;return {get:function(e){return e.mastery==null?undefined:(e.mastery>=nmm?1:0);},flag:true,exact:true};}
+        var mkey=p.medal&&p.medal[1];
+        if(!mkey)return null;
+        return {get:function(e){return e.ach==null?undefined:(e.ach.indexOf(mkey)>=0?1:0);},flag:true,exact:false};   // the record name is matched with the icon name of the medal
+      }
       case "markOfMasteryI":case "markOfMasteryMaster":case "markOfMasteryISeries":case "markOfMasteryMasterSeries":{
         var need=p.markOfMastery||(/Master/.test(k)?4:3);
         return {get:function(e){return e.mastery==null?undefined:(e.mastery>=need?1:0);},flag:true,exact:true};
@@ -130,7 +141,12 @@
       case "alive":s="выжить";break;
       case "topByExp":s="быть в топ-"+(p.desiredPosition||"?")+" своей команды по опыту";break;
       case "topByDamage":s="быть в топ-"+(p.desiredPosition||"?")+" своей команды по урону";break;
-      case "topByKills":s="быть в топ-"+(p.desiredPosition||"?")+" по фрагам";break;
+      case "topByKills":s="быть в топ-"+(p.desiredPosition||"?")+" своей команды по фрагам";break;
+      case "topByBlockedDamage":s="быть в топ-"+(p.desiredPosition||"?")+" своей команды по заблокированному урону";break;
+      case "baseCapture":s="набрать "+gt+" "+plural(g,"очко","очка","очков")+" захвата базы";break;
+      case "dropCapture":s="набрать "+gt+" "+plural(g,"очко","очка","очков")+" сбития захвата";break;
+      case "baseCaptureOrDropCapture":s="набрать "+gt+" "+plural(g,"очко","очка","очков")+" захвата или сбития захвата";break;
+      case "medal":s=p.markOfMastery?"получить знак мастерства "+p.markOfMastery+"-й степени и выше":"получить медаль «"+((p.medal&&p.medal[1])||"?")+"»";break;
       case "markOfMasteryI":case "markOfMasteryISeries":s="получить знак 1-й степени и выше";break;
       case "markOfMasteryMaster":case "markOfMasteryMasterSeries":s="получить «Мастера»";break;
       case "killsDiversity":s="уничтожить танки "+gt+" разных классов";break;

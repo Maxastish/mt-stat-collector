@@ -513,7 +513,7 @@ def _service_avatar(data, team):
 # stats the summary does not carry - left empty (None), never faked as 0, so
 # averages and WN8 are not dragged down by a battle whose damage is unknown
 _UNKNOWN_PERSONAL = ("damage", "assistRadio", "assistTrack", "assistStun", "blocked",
-                     "shots", "hits", "pens", "spotted", "droppedCapturePoints", "originalXP", "wn8")
+                     "shots", "hits", "pens", "spotted", "capturePoints", "droppedCapturePoints", "originalXP", "wn8")
 _UNKNOWN_PLAYER = ("damage", "assist", "blocked", "received", "spotted", "xp")
 
 
@@ -794,6 +794,7 @@ def _personal_block(me_veh, me_id, my_vehicle_id, vehicles, players, id_to_accou
     dmg = me_veh.get("damageDealt", 0) or 0
     frags = me_veh.get("kills", 0) or 0
     dropped = me_veh.get("droppedCapturePoints", 0) or 0
+    captured = me_veh.get("capturePoints", 0) or 0
     win = result == "win"
 
     battle_wn8 = None
@@ -847,6 +848,7 @@ def _personal_block(me_veh, me_id, my_vehicle_id, vehicles, players, id_to_accou
         "damagedTargets": _damaged_targets(me_veh),
         "pens": me_veh.get("piercings", 0) or 0,
         "spotted": spotted,
+        "capturePoints": captured,
         "droppedCapturePoints": dropped,
         "xp": me_veh.get("xp", 0) or 0,
         "originalXP": me_veh.get("originalXP", 0) or 0,

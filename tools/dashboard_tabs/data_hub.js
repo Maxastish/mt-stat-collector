@@ -66,6 +66,11 @@
     {name:"wn8",title:"WN8 боя",type:"num",group:"Рейтинг"},
     {name:"dmgPos",title:"Место по урону в команде",type:"num",group:"Рейтинг"},
     {name:"xpPos",title:"Место по опыту в команде",type:"num",group:"Рейтинг"},
+    {name:"fragsPos",title:"Место по фрагам в команде",type:"num",group:"Рейтинг"},
+    {name:"blockPos",title:"Место по заблокированному урону в команде",type:"num",group:"Рейтинг"},
+    {name:"kcls",title:"Классов среди уничтоженных танков",type:"num",group:"Урон и действия"},
+    {name:"cap",title:"Очки захвата базы",type:"num",group:"Урон и действия"},
+    {name:"dcap",title:"Очки сбития захвата",type:"num",group:"Урон и действия"},
     {name:"spawnSide",title:"Сторона респа",type:"text",group:"Респ"},
     {name:"spawnTeam",title:"Команда на респе",type:"num",group:"Респ"},
     {name:"spawnPoint",title:"Номер респа",type:"num",group:"Респ"}
@@ -98,6 +103,8 @@
         ["core","blocked","Заблокировано бронёй","Урон, который удержала броня.","blocked"],
         ["core","spot","Засвечено","Сколько противников обнаружено.","spot"],
         ["core","hits","Попадания и пробития","Число попаданий и пробитий за бой.","hits, pens"],
+        ["core","kcls","Классы уничтоженных танков","Сколько разных классов среди танков, которые вы уничтожили в бою.","kcls"],
+        ["core","capture","Очки захвата и сбития","Очки захвата базы и сбития захвата за бой (для боёв, записанных после появления поля).","cap, dcap"],
         ["possible","shot_log"],["possible","damage_received_detail"]
       ]},
       {id:"awards",title:"Награды",rows:[
@@ -111,7 +118,7 @@
       ]},
       {id:"rating",title:"Место в команде и рейтинг",rows:[
         ["core","wn8","WN8 боя","Считается по таблице ожидаемых значений.","wn8"],
-        ["core","pos","Места в команде","Место по урону и по опыту среди своей команды.","dmgPos, xpPos"],
+        ["core","pos","Места в команде","Место по урону, опыту, фрагам и заблокированному урону среди своей команды.","dmgPos, xpPos, fragsPos, blockPos"],
         ["core","spawn","Респ","Сторона, команда, номер и точка респа на карте.","spawnSide, spawnTeam, spawnPoint"]
       ]},
       {id:"teams",title:"Команды",rows:[
