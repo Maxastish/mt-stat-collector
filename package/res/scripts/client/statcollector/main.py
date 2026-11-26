@@ -21,6 +21,7 @@ from statcollector import sprint_fame
 from statcollector import logs
 from statcollector import missing
 from statcollector import moe_snapshot
+from statcollector import notice_tap
 from statcollector import playtime
 from statcollector import report_export
 from statcollector import results as results_mod
@@ -73,6 +74,7 @@ def start():
     except Exception:
         logs.exception("main: sprint_fame start")
     battle_capture.install()
+    _install_notice_tap(False)
     _subscribe_results()
     _subscribe_lobby()
     _subscribe_hangar_notice()
@@ -90,6 +92,18 @@ def start():
     missing.report_previous_sessions()
     missing.scan_in_background()
     logs.note("Stat Collector ready (press {0} in garage for the dashboard)", config.get("hotkey"))
+
+
+def _install_notice_tap(allow_import=True):
+    """The notification centre as a data source (notice_tap.py): wrapped as early as the client lets us (at the start only when the client has
+    loaded the module itself, at the login always; wrapping twice is a no-op); the notices that are already in the centre are read a bit after
+    the login (the same notice is counted once)."""
+    try:
+        if notice_tap.install(allow_import) and allow_import:
+            import BigWorld
+            BigWorld.callback(8.0, notice_tap.scan_existing)
+    except Exception:
+        logs.exception("main: notice_tap")
 
 
 def _register_mods_list_button():
@@ -124,6 +138,7 @@ def stop():
         _unsubscribe_hangar_notice()
         _unsubscribe_battle_start()
         battle_capture.remove()
+        notice_tap.remove()
         hotkey.remove()
         gameface_widget.remove()
         ingame_dashboard.shutdown()
@@ -445,6 +460,7 @@ def _on_account_show_gui(*args):
     try:
         _my_account_id = _resolve_account_id()
         accounts.note_login(_my_account_id)   # the account the whole mod works for until the next login
+        _install_notice_tap()
         hotkey._try_bind_inputhandler()
         gameface_widget._try_bind_inputhandler()
         moe_snapshot.capture_current_soon()

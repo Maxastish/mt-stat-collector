@@ -169,6 +169,21 @@ check('class icon size is ONE variable used in longhands', /\.cls-icon\{[^}]*wid
     const ids = () => sb3.__t.btVisibleCols().map(c => c.id);
     check('pts: hidden by default when no battle has points; the gear can show it', !ids().includes('pts') && ids().length === sb3.__t.BT_COLS.length - 2 && (sb3.__t.ccSetShown('battles', 'pts', true), ids().includes('pts')));
   }
+  // the points of a Спринт: the notice of the game (notice_tap.py) brings the clan points of a battle and my exact points; a column is drawn only
+  // for a list that has something in it
+  {
+    const sb4 = Object.assign({}, sb); delete sb4.__t; sb4.window = sb4; vm.createContext(sb4);
+    vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'tools', 'dashboard_tabs', 'skirmish.js'), 'utf8'), sb4);
+    vm.runInContext(big.slice(ca, cb) + big.slice(a, b) + '\nthis.__t={BT_COLS,btVisibleCols,skCell};', sb4);
+    const row = extra => Object.assign({ id: 'z', mode: 'assault2', ts: 1, sk: { c: ['A', 'B'], m: [], e: [] } }, extra || {});
+    const rows0 = [row()], rows1 = [row({ skNote: { clan: -5 } })], rows2 = [row({ skNote: { clan: 3, me: 10 } })], rows3 = [row({ skFameInfo: { me: null, clan: [null, null] } })];
+    const ids = rows => sb4.__t.btVisibleCols(rows).map(c => c.id);
+    check('Вылазка: no readings and no notices - the Elo and WN8 columns only', ids(rows0).includes('skelo') && ids(rows0).includes('skwn8') && !ids(rows0).some(i => ['skfame', 'sknote', 'skpfame'].includes(i)), ids(rows0).join());
+    check('Вылазка: a notice with the clan points brings its column, my points need the notice to have them', ids(rows1).includes('sknote') && !ids(rows1).includes('skpfame') && ids(rows2).includes('skpfame') && !ids(rows2).includes('skfame'));
+    check('Вылазка: readings of the portal bring the old two columns, not the notice one', ids(rows3).includes('skfame') && ids(rows3).includes('skpfame') && !ids(rows3).includes('sknote'));
+    check('Вылазка: the cells of the notice (the clan total in colour, my points exact)', /−5/.test(sb4.__t.skCell(rows1[0], 'note')) && /\+10/.test(sb4.__t.skCell(rows2[0], 'pfame')) && sb4.__t.skCell(rows0[0], 'note') === '');
+    check('Вылазка: a column of the notice sorts by the number', sb4.__t.BT_COLS.find(c => c.id === 'sknote').k === 'skNoteClan');
+  }
 }
 // configurable columns (gear, task 11): the pure state logic of the shared helper, run from the dashboard's own source
 {

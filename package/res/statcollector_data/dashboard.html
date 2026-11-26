@@ -6797,13 +6797,14 @@ function skSummaryHtml(list){
   try{
     if(!window.SC_SK||!SC_SK.allSk(list))return "";
     var s=SC_SK.summary(list,PLAYERS);
-    if(!s.n.elo&&!s.n.wn8&&!s.fame)return "";
+    if(!s.n.elo&&!s.n.wn8&&!s.fame&&!s.note)return "";
     function one(label,k,tip){
       return '<span class="sb-sep">·</span><span title="'+esc(tip)+'">'+label+' <b>'+SC_SK.pairText(s[k][0],s[k][1])+'</b></span>';
     }
-    var fame=s.fame?'<span class="sb-sep">·</span><span title="'+esc("Личные очки славы Спринта за бои списка: сумма прироста моих очков в рейтинге портала по этим боям; боёв с данными: "+s.fame.n)+'">Мои очки славы <b>'+(s.fame.sum>0?"+":"")+Math.round(s.fame.sum)+'</b></span>':"";
+    var note=s.note?'<span class="sb-sep">·</span><span title="'+esc("Очки славы моего клана за бои списка по сообщениям игры в центре уведомлений (всего за бой, с учётом бонуса за победу над лидером); боёв с сообщением: "+s.note.n)+'">Очки клана <b>'+SC_SK.sgnTxt(s.note.sum," ")+'</b></span>':"";
+    var fame=s.fame?'<span class="sb-sep">·</span><span title="'+esc("Личные очки славы Спринта за бои списка: сумма очков из сообщений игры, а где сообщения нет - прирост моих очков в рейтинге портала по этому бою; боёв с данными: "+s.fame.n)+'">Мои очки славы <b>'+(s.fame.sum>0?"+":"")+Math.round(s.fame.sum)+'</b></span>':"";
     return (s.n.elo||s.n.wn8?one("Эло кланов","elo","Эло клана в Укрепрайоне (дивизион X): мой / соперника, среднее по боям списка; боёв с известным Эло: "+s.n.elo)+
-      one("WN8 составов","wn8","Средний WN8 игроков состава: мой / соперника; игроки с числом боёв меньше 50 не считаются; среднее по боям списка"):"")+fame;
+      one("WN8 составов","wn8","Средний WN8 игроков состава: мой / соперника; игроки с числом боёв меньше 50 не считаются; среднее по боям списка"):"")+note+fame;
   }catch(e){return "";}
 }
 // the selection strip: what the filters select - the count, the share of wins and the three most played tanks of the selection
@@ -7030,10 +7031,12 @@ var BT_COLS=[
   {id:"skwn8",k:"skWn8",title:"WN8 сост.",name:"Вылазка: средний WN8 состава - моего / соперника (игроки с числом боёв меньше 50 не считаются)",w:96,cell:function(e){return skCell(e,"wn8");}},
   // the glory points of a Спринт (clan season): drawn only for the battles the mod has readings of the portal's table for
   {id:"skfame",k:"skFame",title:"Очки кл.",name:"Спринт: очки славы клана на начало боя - моего / соперника (публичный рейтинг портала, пересчёт раз в 5 минут); подсказка у числа: место и очки после боя",w:96,cell:function(e){return skCell(e,"fame");}},
-  {id:"skpfame",k:"skPFame",title:"Мои очки",name:"Спринт: мои личные очки славы за бой - прирост моих очков в рейтинге портала от конца этого боя до конца следующего боя этапа (у последнего боя - до самого позднего чтения); знак ≈ - в числе несколько боёв подряд, которые портал не успел пересчитать по отдельности",w:70,cell:function(e){return skCell(e,"pfame");}}
+  {id:"sknote",k:"skNoteClan",title:"Кл. за бой",name:"Спринт: очки славы моего клана за этот бой, как их называет игра в центре уведомлений (всего за бой, с учётом бонуса за победу над лидером); в подсказке - все строки сообщения. Мод читает сообщение, когда оно приходит, поэтому у боёв, сыгранных раньше, числа нет",w:84,cell:function(e){return skCell(e,"note");}},
+  {id:"skpfame",k:"skPFame",title:"Мои очки",name:"Спринт: мои личные очки славы за бой - из сообщения игры в центре уведомлений, если мод его прочитал; иначе оценка по рейтингу портала: прирост моих очков от конца этого боя до конца следующего боя этапа (у последнего боя - до самого позднего чтения), знак ≈ - в числе несколько боёв подряд, которые портал не успел пересчитать по отдельности",w:70,cell:function(e){return skCell(e,"pfame");}}
 ];
 function skCell(e,kind){
   if(kind==="fame")return window.SC_SK?SC_SK.fameClanHtml(e):'';
+  if(kind==="note")return window.SC_SK?SC_SK.noteClanHtml(e):'';
   if(kind==="pfame")return window.SC_SK?SC_SK.famePersonalHtml(e):'';
   var s=e.skSides;
   if(!s||!window.SC_SK)return '';
@@ -7069,7 +7072,9 @@ function btVisibleCols(rows){
       if(id==="pts"&&!hasC)return false;
       if(id==="bp"&&!rows.some(function(e){return e&&e.bp!=null;}))return false;      // the points of the battle pass are written only by the newer versions
       if(id.indexOf("sk")===0&&!hasSk)return false;
-      if((id==="skfame"||id==="skpfame")&&!rows.some(function(e){return !!(e&&e.skFameInfo);}))return false;     // no readings of the sprint table for these battles
+      if(id==="skfame"&&!rows.some(function(e){return !!(e&&e.skFameInfo);}))return false;     // no readings of the sprint table for these battles
+      if(id==="skpfame"&&!rows.some(function(e){return !!(e&&(e.skFameInfo||(e.skNote&&e.skNote.me!=null)));}))return false;     // neither the table nor a notice of the game has my points
+      if(id==="sknote"&&!rows.some(function(e){return !!(e&&e.skNote&&e.skNote.clan!=null);}))return false;     // no notice of the game about these battles
       return true;
     });
   }
@@ -7132,7 +7137,7 @@ function renderBattlesTable(shown){
     '<div class="bt-legend">W - победа, L - поражение, D - ничья, ≈ - вышли до конца боя (сохранён только итог). '+
     'Респ - сторона миникарты, с которой стартовала команда (лево, верх, право, низ); Ур - уровень танка; Фр - уничтоженные танки; Знак - знак классности. '+
     'Отметка: % урона по танку после боя и его изменение; ~ - по снимку ангара до боя (после боя снимка нет); '+
-    'xN - изменение за N боёв подряд; без % - число отметок и его изменение. Год показан только у боёв не этого года.'+((window.SC_SK&&SC_SK.allSk(shown))?' Эло кл. и WN8 сост.: первое число - моя сторона, второе - сторона соперника; прочерк - данных пока нет. Эло показано на момент боя и цветное число после него - изменение за бой, если мод успел измерить их по чтениям портала (у старых боёв показано сегодняшнее Эло, изменения нет).'+(shown.some(function(e){return e&&e.skFameInfo;})?' Очки кл.: очки славы Спринта моего клана / клана соперника на начало боя (рейтинг портала, место и очки после боя - в подсказке); это состояние клана, а не очки за бой: другие команды клана играют одновременно. Мои очки: личные очки славы за бой, то есть прирост моих очков в рейтинге портала (он пересчитывается раз в 5 минут) от конца этого боя до конца следующего боя этапа, у последнего боя - до самого позднего чтения; ≈ - в числе несколько боёв подряд, которые портал не успел пересчитать по отдельности.':''):'')+'</div>';
+    'xN - изменение за N боёв подряд; без % - число отметок и его изменение. Год показан только у боёв не этого года.'+((window.SC_SK&&SC_SK.allSk(shown))?' Эло кл. и WN8 сост.: первое число - моя сторона, второе - сторона соперника; прочерк - данных пока нет. Эло показано на момент боя и цветное число после него - изменение за бой, если мод успел измерить их по чтениям портала (у старых боёв показано сегодняшнее Эло, изменения нет).'+(shown.some(function(e){return e&&e.skFameInfo;})?' Очки кл.: очки славы Спринта моего клана / клана соперника на начало боя (рейтинг портала, место и очки после боя - в подсказке); это состояние клана, а не очки за бой: другие команды клана играют одновременно.':'')+(shown.some(function(e){return e&&e.skNote;})?' Кл. за бой: очки моего клана за этот бой, как их называет игра в сообщении центра уведомлений (всего за бой, с учётом бонуса за победу над лидером; все строки сообщения - в подсказке); у боёв, сыгранных до того, как мод начал читать сообщения, числа нет.':'')+(shown.some(function(e){return e&&(e.skNote||e.skFameInfo);})?' Мои очки: личные очки славы за бой; где есть сообщение игры - из него (точное число), иначе оценка по рейтингу портала: прирост моих очков (он пересчитывается раз в 5 минут) от конца этого боя до конца следующего боя этапа, у последнего боя - до самого позднего чтения; ≈ - в числе нескольких боёв подряд, которые портал не успел пересчитать по отдельности.':''):'')+'</div>';
   var box=document.getElementById("bt");box.innerHTML=html;
   box.querySelectorAll("th[data-k]").forEach(function(th){th.onclick=function(){
     var k=th.dataset.k;
@@ -11674,6 +11679,7 @@ function openPlayer(aid,fromHistory){
     {id:"kttc_stats",group:"between",title:"Статистика других игроков (kttc.ru)",kb:0,desc:"Запрос на сторонний сайт, примерно раз в 10 секунд; даёт % побед и WN8 игроков."},
     {id:"clan_elo",group:"between",title:"Эло кланов в Вылазке (портал Лесты)",kb:0,desc:"Запрос на публичный портал кланов Лесты, по одному клану раз в 3 секунды, каждый клан не чаще раза в сутки; даёт Эло клана в Укрепрайоне (дивизион X) для списка боёв Вылазки."},
     {id:"sprint_fame",group:"between",title:"Очки славы Спринта (портал игры)",kb:0,desc:"Запрос на публичный рейтинг «Аллея славы» портала после боя в Вылазке, пока идёт этап Спринта: клановые и личные очки славы, таблицы пересчитываются раз в 5 минут; даёт столбцы «Очки кл.» и «Мои очки» в списке боёв."},
+    {id:"sprint_notices",group:"between",title:"Очки Спринта из центра уведомлений игры",kb:0,desc:"Мод читает сообщения о боях Спринта, которые игра сама показывает в центре уведомлений: очки клана за бой (с бонусом за победу над лидером), противник, итог и, если вы играли, личные очки. Запросов в сеть нет; даёт столбец «Кл. за бой» и точные «Мои очки» в списке боёв."},
     {id:"snapshots",group:"between",title:"Ежедневный снимок статистики аккаунта",kb:0,desc:"Нужен для «Аккаунт целиком» и разницы за 30 дней."},
     {id:"moe",group:"between",title:"Отметки на орудии по танкам",kb:0,desc:"Процент отметки каждого танка из ангара."},
     {id:"missions",group:"between",title:"Личные боевые задачи",kb:0,desc:"Состояние ЛБЗ аккаунта для вкладки «ЛБЗ»."}
@@ -11685,7 +11691,7 @@ function openPlayer(aid,fromHistory){
   var CARDS=[
     {id:"tab:home",kind:"tab",tab:"home",title:"Главная",needs:["snapshots"]},
     {id:"tab:summary",kind:"tab",tab:"summary",title:"Сводка",needs:["snapshots"]},
-    {id:"tab:battles",kind:"tab",tab:"battles",title:"Бои (список)",needs:["clan_elo","sprint_fame"]},
+    {id:"tab:battles",kind:"tab",tab:"battles",title:"Бои (список)",needs:["clan_elo","sprint_fame","sprint_notices"]},
     {id:"tab:maps",kind:"tab",tab:"maps",title:"Карты (тепловая карта)",needs:["heatmaps","route","kills","ally_routes","enemy_spots","dmg_events"]},
     {id:"tab:tanks",kind:"tab",tab:"tanks",title:"Танки",needs:["moe"]},
     {id:"tab:players",kind:"tab",tab:"players",title:"Игроки",needs:["players_seen","kttc_stats"]},
@@ -12036,7 +12042,7 @@ function openPlayer(aid,fromHistory){
       {id:"perf",title:"Производительность",rows:[["item","perf_5s"],["item","perf_1s"],["possible","ping_per_server"],["possible","crashes"]]}
     ]},
     {id:"players",title:"Игроки",subs:[
-      {id:"seen",title:"Справочник игроков",rows:[["item","players_seen"],["item","kttc_stats"],["item","clan_elo"],["item","sprint_fame"]]}
+      {id:"seen",title:"Справочник игроков",rows:[["item","players_seen"],["item","kttc_stats"],["item","clan_elo"],["item","sprint_fame"],["item","sprint_notices"]]}
     ]},
     {id:"garage",title:"Ангар и прогресс",subs:[
       {id:"account",title:"Аккаунт",rows:[["item","snapshots"],["core","playtime","Время в игре и в бою","По дням.",""]]},
@@ -12884,7 +12890,7 @@ function openPlayer(aid,fromHistory){
     ["●●● у советов","Насколько данные убедительны: три точки - уверенно, две - вероятно, одна - возможно, боёв мало."],
     ["Случайный бой","Основной режим. WN8, отметки и знаки классности существуют только в нём."],
     ["Рейтинг Натиска","Очки режима «Натиск»: показываются отдельно, на WN8 не влияют."],
-    ["Очки славы Спринта","Клановый сезон, Вылазки на технике X уровня: клан и каждый игрок получают очки славы за бои этапа (личные и клановые; за победу больше, чем за поражение, и чем выше уровень прогрессии клана, тем больше). В итогах боя самой игры этих очков нет: мод читает публичный рейтинг «Аллея славы» на портале после боя в Вылазке, пока идёт этап. «Очки кл.» - очки моего клана / клана соперника на начало боя (место и очки после боя - в подсказке); «Мои очки» - мои личные очки за бой, то есть прирост моих очков в рейтинге (он обновляется раз в 5 минут) от конца этого боя до конца следующего боя этапа, у последнего боя - до самого позднего чтения; знак ≈ - в числе несколько боёв подряд, которые портал не успел пересчитать по отдельности. Очки клана за один бой из рейтинга не отделить: другие команды клана играют одновременно."],
+    ["Очки славы Спринта","Клановый сезон, Вылазки на технике X уровня: клан и каждый игрок получают очки славы за бои этапа (личные и клановые; за победу больше, чем за поражение, и чем выше уровень прогрессии клана, тем больше). В итогах боя самой игры этих очков нет, но игра показывает их в центре уведомлений сообщением «Вылазки (Спринт): Победа!» или «Поражение!»: противник, всего клановых очков за бой (с бонусом за победу над лидером) и, если вы играли сами, личные очки. Мод читает это сообщение, когда оно приходит: «Кл. за бой» - очки моего клана за бой, «Мои очки» - мои личные очки, числа точные; сообщение приходит и по боям, которые сыграли другие члены клана, их в списке нет. У боёв, сыгранных до этой версии, сообщения нет: личные очки там оценены по публичному рейтингу «Аллея славы» (мод читает его после боя, пока идёт этап): прирост моих очков в рейтинге (он обновляется раз в 5 минут) от конца этого боя до конца следующего боя этапа, у последнего боя - до самого позднего чтения; знак ≈ - в числе несколько боёв подряд, которые портал не успел пересчитать по отдельности. «Очки кл.» - очки моего клана / клана соперника на начало боя по тому же рейтингу (место и очки после боя - в подсказке): это состояние клана, а не очки за бой."],
     ["Очки БП","Очки боевого пропуска за бой: 11 за бой (7 за поражение) и очки ежедневного задания, если оно закрыто в этом бою. Столбец «Очки БП» выключен по умолчанию, его можно включить в настройках таблицы боёв; пишется с 24.11.2026."],
     ["Знаки в таблицах игроков","🎯 - этот игрок уничтожен мной; 💀 - этот игрок уничтожил мой танк; 🕵 - игрок скрыл ник в бою (показан настоящий, в подсказке - ник из боя); ⋮ - меню действий над игроком; 👍 / 👎 - моя личная оценка игрока, хранится только в этом браузере."]
   ];
@@ -14847,6 +14853,8 @@ function openPlayer(aid,fromHistory){
 //     MY personal points of the battle (the change between the readings of the table before and after it; the table is recalculated every
 //     5 minutes, so several battles in one turn share the number). The points of a clan are shown as a state, not as a change of the battle:
 //     the clan's other teams fight at the same time and move the same total.
+//   - the notices of the game's notification centre about a Спринт battle (mod/notice_tap.py): the points of my clan in the battle as the game itself
+//     reports them (with the leader-bonus deduction), and my own points when I played - exact, so they replace the estimate from the table.
 // (The average damage of the sides was built here too and taken out on 2026-11-03: there is no source of the players' statistics in
 // Вылазки, only the few battles this mod recorded with them.)
 // Pure functions, the page gives them the data (ES5, one IIFE, exposed as window.SC_SK).
@@ -15026,18 +15034,22 @@ function openPlayer(aid,fromHistory){
   // at the battle) / e.skPFame (my points of the battle) / e.skFameShared (the number holds several battles) for the sprint. ``all`` = every battle of
   // the account (its neighbours bound the interval of a battle), the list itself when absent
   function annotate(list,P,all){
-    var seen={},pool=P&&P.sprint?famePool(all||list,P):null;
+    var seen={},pool=P&&P.sprint?famePool(all||list,P):null,notes=P&&P.sprint&&P.sprint.notices?noteJoin(all||list,P):null;
     list.forEach(function(e){
       var s=isSk(e)?sides(e,P):null;
       e.skSides=s;
       e.skElo=s&&s.elo[0]!=null?s.elo[0]:null;
       e.skWn8=s&&s.wn8[0]?s.wn8[0].v:null;
       var f=isSk(e)?fameOf(e,P,null,pool):null;
+      var nt=notes&&isSk(e)?notes[String(e.id)]||null:null;
+      e.skNote=nt;                                              // the notice of the game for this battle
+      e.skNoteClan=nt&&isNum(nt.clan)?nt.clan:null;             // the clan's points of the battle (to sort by)
+      var exact=!!(nt&&isNum(nt.me));                           // my points as the game reports them: no estimate, never shared
       e.skFameInfo=f;
       e.skFame=f&&f.clan[0]?f.clan[0].pts:null;
-      e.skPFame=f&&f.me?f.me.delta:null;
-      e.skFameShared=!!(f&&f.me&&f.me.covers>1);
-      if(f&&f.me&&f.me.covers===undefined){(seen[f.me.key]=seen[f.me.key]||[]).push(e);}
+      e.skPFame=exact?nt.me:(f&&f.me?f.me.delta:null);
+      e.skFameShared=!exact&&!!(f&&f.me&&f.me.covers>1);
+      if(!exact&&f&&f.me&&f.me.covers===undefined){(seen[f.me.key]=seen[f.me.key]||[]).push(e);}
     });
     Object.keys(seen).forEach(function(k){if(seen[k].length>1)seen[k].forEach(function(e){e.skFameShared=true;});});
   }
@@ -15059,6 +15071,7 @@ function openPlayer(aid,fromHistory){
       out.n[k]=Math.max(a?a.n:0,b?b.n:0);
     });
     out.fame=fameSum(list,P);
+    out.note=noteSum(list);
     return out;
   }
   // my personal points over a list: the intervals of the battles of the whole account do not overlap, so they add up; without the neighbours of the
@@ -15066,6 +15079,7 @@ function openPlayer(aid,fromHistory){
   function fameSum(list,P){
     var by={},sum=0,n=0,k;
     list.forEach(function(e){
+      if(e&&e.skNote&&isNum(e.skNote.me)){sum+=e.skNote.me;n++;return;}         // the game's own number: exact, counted as it is
       var f=e.skFameInfo!==undefined?e.skFameInfo:(isSk(e)?fameOf(e,P):null);
       if(!f||!f.me)return;
       if(f.me.covers!==undefined){sum+=f.me.delta;n++;return;}
@@ -15102,6 +15116,10 @@ function openPlayer(aid,fromHistory){
   // the cell of my points of the battle: the change between the readings before and after it (a number shared by the battles of one turn is
   // marked with ≈)
   function famePersonalHtml(e){
+    var nt=e&&e.skNote;
+    if(nt&&isNum(nt.me)){
+      return '<span title="'+escA("личные очки славы за бой: так их назвала игра в центре уведомлений")+'" style="color:'+(nt.me>0?"#8fac66":"inherit")+'">'+(nt.me>0?"+":"")+Math.round(nt.me)+'</span>';
+    }
     var f=e&&e.skFameInfo,m=f&&f.me;
     if(!m)return "";
     var d=m.delta,col=d>0?"#8fac66":"inherit";
@@ -15109,10 +15127,65 @@ function openPlayer(aid,fromHistory){
     return '<span title="'+tip.replace(/"/g,"&quot;")+'" style="color:'+col+'">'+(e.skFameShared?"≈":"")+(d>0?"+":"")+Math.round(d)+'</span>';
   }
   function fameText(e){
+    var nt=e&&e.skNote;
+    if(nt&&isNum(nt.me))return (nt.me>0?"+":"")+Math.round(nt.me);
     var m=e&&e.skFameInfo&&e.skFameInfo.me;
     return m?(m.delta>0?"+":"")+Math.round(m.delta):"";
   }
-  window.SC_SK={eloDelta:eloDelta,eloPair:eloPair,MIN_BATTLES:MIN_BATTLES,isSk:isSk,allSk:allSk,sides:sides,annotate:annotate,summary:summary,pairHtml:pairHtml,pairText:pairText,fmt:fmt,
+  // ---- the notices of the game's notification centre (P.sprint.notices = [{t, res, enemy, clan, lb, me, pairs}], mod/notice_tap.py): the game's own
+  // report of a Спринт battle - the points of my clan in it (all in all, with the deduction of the leader bonus), the opponent, the result and, when I
+  // played it, my own points. It comes for every battle of the clan, so a notice is joined to a battle of mine by the opponent's tag and the result:
+  // the battle that ended last before the notice, at most NOTE_LAG seconds earlier (a notice cannot come before the end of the battle; NOTE_EARLY is
+  // the slack of the clocks); a notice goes to one battle and a battle takes one notice.
+  var NOTE_LAG=1800,NOTE_EARLY=120;
+  function tagKey(t){return t?String(t).toUpperCase():"";}
+  function noteJoin(all,P){
+    var out={},notes=P&&P.sprint&&P.sprint.notices;
+    if(!notes||!notes.length)return out;
+    var bat=[],used={};
+    (all||[]).forEach(function(x){
+      if(!x||!isSk(x)||!isNum(x.ts)||!x.sk||!x.sk.c||!x.sk.c[1])return;
+      bat.push({e:x,id:String(x.id),end:endOf(x),tag:tagKey(x.sk.c[1])});
+    });
+    notes.filter(function(n){return n&&isNum(n.t)&&n.enemy;}).sort(function(a,b){return a.t-b.t;}).forEach(function(n){
+      var best=null,tag=tagKey(n.enemy);
+      bat.forEach(function(b){
+        if(used[b.id]||b.tag!==tag)return;
+        var r=b.e.result;
+        if(n.res&&(r==="win"||r==="lose"||r==="draw")&&n.res!==r)return;
+        if(n.t<b.end-NOTE_EARLY||n.t>b.end+NOTE_LAG)return;
+        if(!best||b.end>best.end)best=b;
+      });
+      if(best){used[best.id]=1;out[best.id]=n;}
+    });
+    return out;
+  }
+  // the clan's points of the battles of a list as the game reports them: {sum, n} or null
+  function noteSum(list){
+    var sum=0,n=0;
+    (list||[]).forEach(function(e){var c=e&&e.skNote&&e.skNote.clan;if(isNum(c)){sum+=c;n++;}});
+    return n?{sum:sum,n:n}:null;
+  }
+  function grp(v,sep){
+    var s=String(Math.abs(Math.round(v))),o="",i;
+    for(i=0;i<s.length;i++){if(i&&(s.length-i)%3===0)o+=sep;o+=s.charAt(i);}
+    return o;
+  }
+  // +12 345 / −20 568 (``sep`` between the thousands: a non-breaking space in a cell)
+  function sgnTxt(v,sep){return isNum(v)?(v>0?"+":(v<0?"−":""))+grp(v,sep):"";}
+  function escA(s){return String(s).replace(/&/g,"&amp;").replace(/"/g,"&quot;").replace(/</g,"&lt;").replace(/>/g,"&gt;");}
+  function noteTip(n){
+    var p=(n.pairs||[]).map(function(x){return x[0]+": "+sgnTxt(x[1]," ");});
+    return "Очки славы клана за бой, как их назвала игра в центре уведомлений"+(n.enemy?" (противник "+n.enemy+")":"")+(p.length?": "+p.join("; "):"");
+  }
+  // the cell of the clan's points of the battle: the total of the notice in colour, every line of the notice in the tip
+  function noteClanHtml(e){
+    var n=e&&e.skNote;
+    if(!n||!isNum(n.clan))return "";
+    return '<span title="'+escA(noteTip(n))+'" style="color:'+(n.clan>0?"#8fac66":(n.clan<0?"#b9584a":"inherit"))+'">'+sgnTxt(n.clan,"&nbsp;")+'</span>';
+  }
+  function noteText(e){return e&&e.skNote&&isNum(e.skNote.clan)?sgnTxt(e.skNote.clan,""):"";}
+  window.SC_SK={noteJoin:noteJoin,noteSum:noteSum,noteClanHtml:noteClanHtml,noteText:noteText,sgnTxt:sgnTxt,eloDelta:eloDelta,eloPair:eloPair,MIN_BATTLES:MIN_BATTLES,isSk:isSk,allSk:allSk,sides:sides,annotate:annotate,summary:summary,pairHtml:pairHtml,pairText:pairText,fmt:fmt,
     fameStage:fameStage,famePair:famePair,famePool:famePool,fameNeighbours:fameNeighbours,fameOf:fameOf,fameSum:fameSum,fameClanHtml:fameClanHtml,famePersonalHtml:famePersonalHtml,fameText:fameText};
 })();
 /* ---- spawn.js ---- */

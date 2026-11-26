@@ -228,9 +228,14 @@ def _make_plan():
             sprint_ss = _stat_sig(sprint_fame.cache_file()) or u""
         except Exception:
             sprint_ss = u""
+        try:
+            from statcollector import notice_tap
+            notices_ss = _stat_sig(notice_tap.cache_file()) or u""
+        except Exception:
+            notices_ss = u""
         players[acc] = {"f": "players-" + _SAFE_RE.sub("_", acc) + ".js", "stats_on": stats_on, "acc": acc,
                         "sig": _sig(["players", acc, seen_ss, dir_ss.split(":")[0], len(cnames), int(stats_on),
-                                     dir_fresh, clans_ss, sprint_ss])}
+                                     dir_fresh, clans_ss, sprint_ss, notices_ss])}
 
     return {"generatedAt": int(time.time()), "index": out_index, "days": days,
             "heat": heat, "players": players, "accounts": acc_list, "idx": idx}
@@ -586,7 +591,9 @@ def _clans_for(seen, acc):
 def _sprint_for(acc):
     """The readings of the sprint tables (sprint_fame.py) for the clans that stand in this account's Вылазка battles and for the account itself:
     {event, stages, clans: {tag: {id, history}}, me: {name, clan, history}} - the Бои list adds the glory points of a battle (the change between
-    the readings around it). {} when the tables were never read."""
+    the readings around it) - and, under ``notices``, the notices of the game's notification centre about the Спринт battles (notice_tap.py):
+    the points of a battle as the game itself reports them. {} when there is neither."""
+    out = {}
     try:
         from statcollector import sprint_fame
         tags = set()
@@ -597,10 +604,18 @@ def _sprint_for(acc):
             c = (e.get("sk") or {}).get("c")
             if isinstance(c, list):
                 tags.update(t for t in c if t)
-        return sprint_fame.export_for(want, tags)
+        out = dict(sprint_fame.export_for(want, tags) or {})
     except Exception:
         logs.exception("report_export: sprint fame for the players file")
-        return {}
+        out = {}
+    try:
+        from statcollector import notice_tap
+        notices = notice_tap.notices_for(acc)
+        if notices:
+            out["notices"] = notices
+    except Exception:
+        logs.exception("report_export: sprint notices for the players file")
+    return out
 
 
 def _build_players(p, gen, throttle):

@@ -34,6 +34,10 @@ DEFAULTS = {
     # battle while a stage runs, the tables change every 5 minutes; one request per gap
     "sprint_fame_enabled": True,
     "sprint_fame_gap_seconds": 3,
+    # the notices of the game's notification centre about a Спринт battle (clan points of the battle, the opponent, the leader-bonus deduction,
+    # the personal points), read as they arrive (notice_tap.py); the same module writes every notice of the centre into data/debug/notifications.json
+    # while dump_service_messages is on
+    "sprint_notices_enabled": True,
     "kttc_min_gap_seconds": 10,
     "expected_values_url": "https://static.modxvm.com/wn8-data-exp/json/wn8exp.json",
     "expected_values_refresh_days": 7,

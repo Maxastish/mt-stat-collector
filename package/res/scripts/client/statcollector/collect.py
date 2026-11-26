@@ -19,7 +19,7 @@ PREF_KEY = "sc_collect_eff"
 KNOWN_KEY = "sc_collect_known"       # every item id the page's catalog knows (written with the list above)
 # items added after the page began to write KNOWN_KEY: an older page has no such list, so an item missing from its answer is "unknown", not
 # "switched off" - these stay on until a page that knows them decides (the first start after an update must not lose them)
-_NEW_ITEMS = ("clan_elo", "sprint_fame")
+_NEW_ITEMS = ("clan_elo", "sprint_fame", "sprint_notices")
 
 # item id -> the config.json switch that turns it off for good (None = no switch of its own)
 ITEMS = {
@@ -43,6 +43,7 @@ ITEMS = {
     "kttc_stats": "kttc_enabled",
     "clan_elo": "clan_elo_enabled",
     "sprint_fame": "sprint_fame_enabled",
+    "sprint_notices": "sprint_notices_enabled",
     "snapshots": "snapshot_daily",
     "moe": None,
     "missions": "missions_export",

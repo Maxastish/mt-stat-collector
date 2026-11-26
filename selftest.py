@@ -132,6 +132,25 @@ def lazy_incremental_checks(rec, ldir, lz, day1, geo):
               pc.get("200") == {"battles": 5000, "winRate": 55.5, "avgDamage": 1800.0, "wn8": 2000.0,
                                 "globalRating": 7000, "source": "cache"}, pc.get("200"))
 
+        # a notice of the game's notification centre about a Спринт battle (notice_tap.py): the players file of that account is rewritten
+        # and carries it; the notice of an account that never played is not in the other files
+        from statcollector import notice_tap
+        notice_tap.reset_for_tests()
+        with open(notice_tap.cache_file(), "wb") as fh:
+            fh.write(json.dumps({"items": [
+                {"k": "x", "nid": "3:1", "acc": "100", "t": 1000.0, "res": "lose", "enemy": "ZZZ", "clan": -20568, "lb": -8973,
+                 "me": None, "pairs": [["a", -20568]]},
+                {"k": "y", "nid": "3:2", "acc": "777", "t": 2000.0, "res": "win", "enemy": "YYY", "clan": 5, "me": 1, "pairs": []}]}).encode("utf-8"))
+        del built[:]
+        report_export._generate(report_export._make_plan(), False)
+        check("lazy: a sprint notice rebuilds only the players files", set(k for k, _ in built) == set(["players"]) and ("players", "100") in built, built)
+        sp = read_lazy_js(os.path.join(ldir, "players-100.js"))[2].get("sprint") or {}
+        check("lazy: players-<acc>.js carries the sprint notices of that account only",
+              [(n["enemy"], n["clan"], n["lb"]) for n in sp.get("notices", [])] == [("ZZZ", -20568, -8973)], sp)
+        del built[:]
+        report_export._generate(report_export._make_plan(), False)
+        check("lazy: the notices unchanged -> nothing is rebuilt", built == [], built)
+
         # pruned/deleted battles: the day's file and manifest entry go away
         os.remove(storage.battle_file([e for e in storage.read_index() if str(e["id"]) == "999050"][0]["file"]))
         del built[:]

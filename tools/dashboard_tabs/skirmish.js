@@ -7,6 +7,8 @@
 //     MY personal points of the battle (the change between the readings of the table before and after it; the table is recalculated every
 //     5 minutes, so several battles in one turn share the number). The points of a clan are shown as a state, not as a change of the battle:
 //     the clan's other teams fight at the same time and move the same total.
+//   - the notices of the game's notification centre about a Спринт battle (mod/notice_tap.py): the points of my clan in the battle as the game itself
+//     reports them (with the leader-bonus deduction), and my own points when I played - exact, so they replace the estimate from the table.
 // (The average damage of the sides was built here too and taken out on 2026-11-03: there is no source of the players' statistics in
 // Вылазки, only the few battles this mod recorded with them.)
 // Pure functions, the page gives them the data (ES5, one IIFE, exposed as window.SC_SK).
@@ -186,18 +188,22 @@
   // at the battle) / e.skPFame (my points of the battle) / e.skFameShared (the number holds several battles) for the sprint. ``all`` = every battle of
   // the account (its neighbours bound the interval of a battle), the list itself when absent
   function annotate(list,P,all){
-    var seen={},pool=P&&P.sprint?famePool(all||list,P):null;
+    var seen={},pool=P&&P.sprint?famePool(all||list,P):null,notes=P&&P.sprint&&P.sprint.notices?noteJoin(all||list,P):null;
     list.forEach(function(e){
       var s=isSk(e)?sides(e,P):null;
       e.skSides=s;
       e.skElo=s&&s.elo[0]!=null?s.elo[0]:null;
       e.skWn8=s&&s.wn8[0]?s.wn8[0].v:null;
       var f=isSk(e)?fameOf(e,P,null,pool):null;
+      var nt=notes&&isSk(e)?notes[String(e.id)]||null:null;
+      e.skNote=nt;                                              // the notice of the game for this battle
+      e.skNoteClan=nt&&isNum(nt.clan)?nt.clan:null;             // the clan's points of the battle (to sort by)
+      var exact=!!(nt&&isNum(nt.me));                           // my points as the game reports them: no estimate, never shared
       e.skFameInfo=f;
       e.skFame=f&&f.clan[0]?f.clan[0].pts:null;
-      e.skPFame=f&&f.me?f.me.delta:null;
-      e.skFameShared=!!(f&&f.me&&f.me.covers>1);
-      if(f&&f.me&&f.me.covers===undefined){(seen[f.me.key]=seen[f.me.key]||[]).push(e);}
+      e.skPFame=exact?nt.me:(f&&f.me?f.me.delta:null);
+      e.skFameShared=!exact&&!!(f&&f.me&&f.me.covers>1);
+      if(!exact&&f&&f.me&&f.me.covers===undefined){(seen[f.me.key]=seen[f.me.key]||[]).push(e);}
     });
     Object.keys(seen).forEach(function(k){if(seen[k].length>1)seen[k].forEach(function(e){e.skFameShared=true;});});
   }
@@ -219,6 +225,7 @@
       out.n[k]=Math.max(a?a.n:0,b?b.n:0);
     });
     out.fame=fameSum(list,P);
+    out.note=noteSum(list);
     return out;
   }
   // my personal points over a list: the intervals of the battles of the whole account do not overlap, so they add up; without the neighbours of the
@@ -226,6 +233,7 @@
   function fameSum(list,P){
     var by={},sum=0,n=0,k;
     list.forEach(function(e){
+      if(e&&e.skNote&&isNum(e.skNote.me)){sum+=e.skNote.me;n++;return;}         // the game's own number: exact, counted as it is
       var f=e.skFameInfo!==undefined?e.skFameInfo:(isSk(e)?fameOf(e,P):null);
       if(!f||!f.me)return;
       if(f.me.covers!==undefined){sum+=f.me.delta;n++;return;}
@@ -262,6 +270,10 @@
   // the cell of my points of the battle: the change between the readings before and after it (a number shared by the battles of one turn is
   // marked with ≈)
   function famePersonalHtml(e){
+    var nt=e&&e.skNote;
+    if(nt&&isNum(nt.me)){
+      return '<span title="'+escA("личные очки славы за бой: так их назвала игра в центре уведомлений")+'" style="color:'+(nt.me>0?"#8fac66":"inherit")+'">'+(nt.me>0?"+":"")+Math.round(nt.me)+'</span>';
+    }
     var f=e&&e.skFameInfo,m=f&&f.me;
     if(!m)return "";
     var d=m.delta,col=d>0?"#8fac66":"inherit";
@@ -269,9 +281,64 @@
     return '<span title="'+tip.replace(/"/g,"&quot;")+'" style="color:'+col+'">'+(e.skFameShared?"≈":"")+(d>0?"+":"")+Math.round(d)+'</span>';
   }
   function fameText(e){
+    var nt=e&&e.skNote;
+    if(nt&&isNum(nt.me))return (nt.me>0?"+":"")+Math.round(nt.me);
     var m=e&&e.skFameInfo&&e.skFameInfo.me;
     return m?(m.delta>0?"+":"")+Math.round(m.delta):"";
   }
-  window.SC_SK={eloDelta:eloDelta,eloPair:eloPair,MIN_BATTLES:MIN_BATTLES,isSk:isSk,allSk:allSk,sides:sides,annotate:annotate,summary:summary,pairHtml:pairHtml,pairText:pairText,fmt:fmt,
+  // ---- the notices of the game's notification centre (P.sprint.notices = [{t, res, enemy, clan, lb, me, pairs}], mod/notice_tap.py): the game's own
+  // report of a Спринт battle - the points of my clan in it (all in all, with the deduction of the leader bonus), the opponent, the result and, when I
+  // played it, my own points. It comes for every battle of the clan, so a notice is joined to a battle of mine by the opponent's tag and the result:
+  // the battle that ended last before the notice, at most NOTE_LAG seconds earlier (a notice cannot come before the end of the battle; NOTE_EARLY is
+  // the slack of the clocks); a notice goes to one battle and a battle takes one notice.
+  var NOTE_LAG=1800,NOTE_EARLY=120;
+  function tagKey(t){return t?String(t).toUpperCase():"";}
+  function noteJoin(all,P){
+    var out={},notes=P&&P.sprint&&P.sprint.notices;
+    if(!notes||!notes.length)return out;
+    var bat=[],used={};
+    (all||[]).forEach(function(x){
+      if(!x||!isSk(x)||!isNum(x.ts)||!x.sk||!x.sk.c||!x.sk.c[1])return;
+      bat.push({e:x,id:String(x.id),end:endOf(x),tag:tagKey(x.sk.c[1])});
+    });
+    notes.filter(function(n){return n&&isNum(n.t)&&n.enemy;}).sort(function(a,b){return a.t-b.t;}).forEach(function(n){
+      var best=null,tag=tagKey(n.enemy);
+      bat.forEach(function(b){
+        if(used[b.id]||b.tag!==tag)return;
+        var r=b.e.result;
+        if(n.res&&(r==="win"||r==="lose"||r==="draw")&&n.res!==r)return;
+        if(n.t<b.end-NOTE_EARLY||n.t>b.end+NOTE_LAG)return;
+        if(!best||b.end>best.end)best=b;
+      });
+      if(best){used[best.id]=1;out[best.id]=n;}
+    });
+    return out;
+  }
+  // the clan's points of the battles of a list as the game reports them: {sum, n} or null
+  function noteSum(list){
+    var sum=0,n=0;
+    (list||[]).forEach(function(e){var c=e&&e.skNote&&e.skNote.clan;if(isNum(c)){sum+=c;n++;}});
+    return n?{sum:sum,n:n}:null;
+  }
+  function grp(v,sep){
+    var s=String(Math.abs(Math.round(v))),o="",i;
+    for(i=0;i<s.length;i++){if(i&&(s.length-i)%3===0)o+=sep;o+=s.charAt(i);}
+    return o;
+  }
+  // +12 345 / −20 568 (``sep`` between the thousands: a non-breaking space in a cell)
+  function sgnTxt(v,sep){return isNum(v)?(v>0?"+":(v<0?"−":""))+grp(v,sep):"";}
+  function escA(s){return String(s).replace(/&/g,"&amp;").replace(/"/g,"&quot;").replace(/</g,"&lt;").replace(/>/g,"&gt;");}
+  function noteTip(n){
+    var p=(n.pairs||[]).map(function(x){return x[0]+": "+sgnTxt(x[1]," ");});
+    return "Очки славы клана за бой, как их назвала игра в центре уведомлений"+(n.enemy?" (противник "+n.enemy+")":"")+(p.length?": "+p.join("; "):"");
+  }
+  // the cell of the clan's points of the battle: the total of the notice in colour, every line of the notice in the tip
+  function noteClanHtml(e){
+    var n=e&&e.skNote;
+    if(!n||!isNum(n.clan))return "";
+    return '<span title="'+escA(noteTip(n))+'" style="color:'+(n.clan>0?"#8fac66":(n.clan<0?"#b9584a":"inherit"))+'">'+sgnTxt(n.clan,"&nbsp;")+'</span>';
+  }
+  function noteText(e){return e&&e.skNote&&isNum(e.skNote.clan)?sgnTxt(e.skNote.clan,""):"";}
+  window.SC_SK={noteJoin:noteJoin,noteSum:noteSum,noteClanHtml:noteClanHtml,noteText:noteText,sgnTxt:sgnTxt,eloDelta:eloDelta,eloPair:eloPair,MIN_BATTLES:MIN_BATTLES,isSk:isSk,allSk:allSk,sides:sides,annotate:annotate,summary:summary,pairHtml:pairHtml,pairText:pairText,fmt:fmt,
     fameStage:fameStage,famePair:famePair,famePool:famePool,fameNeighbours:fameNeighbours,fameOf:fameOf,fameSum:fameSum,fameClanHtml:fameClanHtml,famePersonalHtml:famePersonalHtml,fameText:fameText};
 })();

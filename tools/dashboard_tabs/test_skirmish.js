@@ -109,5 +109,49 @@ K.annotate(part, SL, [SA, SB]);
 check('a filtered list uses the battles of the whole account as neighbours', part[0].skPFame === 350);
 check('the pool keeps only the battles of a stage, in the order they ended', (() => { const pl = K.famePool([SB, SA, { id: 'x', mode: 'comp7', ts: G0 }, { id: 'y', mode: 'assault2', ts: 5 }], SL); return pl.length === 2 && pl[0].id === 'sa' && pl[1].id === 'sb'; })());
 check('the neighbours: the next end and how many battles the turn holds', (() => { const pl = K.famePool([SA, SB], SL), n = K.fameNeighbours(pl, SA, 4, -1); return n.next === G2 + 50 && n.covers === 1 && K.fameNeighbours(pl, SB, 4, -1).next === null; })());
+// ---- the notices of the game's notification centre (notice_tap.py): the game's own report of a battle of the Спринт
+const N0 = 1795500000;
+const NB1 = { id: 'n1', mode: 'assault2', result: 'lose', ts: N0, duration: 600, sk: sk(['AAA', '7SPB8'], ['me'], ['q1']) };           // ends at N0+600
+const NB2 = { id: 'n2', mode: 'assault2', result: 'win', ts: N0 + 1200, duration: 500, sk: sk(['AAA', '7SPB8'], ['me'], ['q1']) };    // ends at N0+1700
+const NB3 = { id: 'n3', mode: 'assault2', result: 'win', ts: N0 + 4000, duration: 500, sk: sk(['AAA', 'XYZ'], ['me'], ['q1']) };     // ends at N0+4500
+const nt = (t, res, enemy, clan, me, extra) => Object.assign({ t, res, enemy, clan, lb: null, me: me === undefined ? null : me, pairs: [['Всего клановых очков славы за бой', clan]] }, extra || {});
+const NP = { sprint: { notices: [
+  nt(N0 + 640, 'lose', '7SPB8', -20568, null, { lb: -8973, pairs: [['Всего клановых очков славы за бой', -20568], ['Списание очков по механике «Бонус за победу над лидером»', -8973]] }),
+  nt(N0 + 1730, 'win', '7spb8', 15200, 412),
+  nt(N0 + 2500, 'win', 'ZZZ', 999, 5)] } };                              // a battle of the clan's other team: no battle of mine
+const NJ = K.noteJoin([NB1, NB2, NB3], NP);
+check('a notice goes to the battle with the same opponent and result that ended before it (the tag in any case)', NJ.n1 && NJ.n1.clan === -20568 && NJ.n2 && NJ.n2.me === 412 && !NJ.n3, JSON.stringify(NJ));
+check('a notice of a battle the player did not play joins nothing', Object.keys(NJ).length === 2);
+check('the result must agree: a win notice does not take a lost battle', Object.keys(K.noteJoin([Object.assign({}, NB1, { result: 'win' })], { sprint: { notices: [nt(N0 + 640, 'lose', '7SPB8', -5)] } })).length === 0);
+check('a notice that came long after the battle is not its notice, nor one that came before it ended', Object.keys(K.noteJoin([NB1], { sprint: { notices: [nt(N0 + 600 + 3600, 'lose', '7SPB8', -5)] } })).length === 0 && Object.keys(K.noteJoin([NB1], { sprint: { notices: [nt(N0 + 300, 'lose', '7SPB8', -5)] } })).length === 0);
+check('a notice a little before the end by the clock still counts', Object.keys(K.noteJoin([NB1], { sprint: { notices: [nt(N0 + 560, 'lose', '7SPB8', -5)] } })).length === 1);
+check('two battles against one clan: each notice takes the battle that ended last before it, and a notice takes one battle', (() => {
+  const A = Object.assign({}, NB1, { id: 'a', result: 'win' }), B = Object.assign({}, NB2, { id: 'b', ts: N0 + 800, duration: 100 });      // A ends N0+600, B ends N0+900, both won
+  const j = K.noteJoin([A, B], { sprint: { notices: [nt(N0 + 950, 'win', '7SPB8', 111), nt(N0 + 980, 'win', '7SPB8', 222)] } });
+  return j.b && j.b.clan === 111 && j.a && j.a.clan === 222;
+})());
+check('the notice of a battle that was not recorded does not slide onto an older battle of the same opponent after the window', Object.keys(K.noteJoin([NB1], { sprint: { notices: [nt(N0 + 600 + 7200, 'lose', '7SPB8', -5)] } })).length === 0);
+check('no notices, no tag, a notice without opponent or time: nothing is joined, nothing throws', Object.keys(K.noteJoin([NB1], {})).length === 0 && Object.keys(K.noteJoin([NB1], null)).length === 0 && Object.keys(K.noteJoin([{ id: 'x', mode: 'assault2', ts: N0, sk: sk(['AAA', null], [], []) }], { sprint: { notices: [nt(N0 + 700, 'lose', '7SPB8', -5)] } })).length === 0 && Object.keys(K.noteJoin([NB1], { sprint: { notices: [{ t: N0 + 700, clan: 5 }, { enemy: '7SPB8', clan: 5 }, null] } })).length === 0);
+const NL = [NB1, NB2, NB3].map(e => Object.assign({}, e));
+K.annotate(NL, NP);
+check('annotate: the notice of a battle, the clan points to sort by, my points exact and never shared', NL[0].skNote && NL[0].skNoteClan === -20568 && NL[0].skPFame === null && NL[1].skNoteClan === 15200 && NL[1].skPFame === 412 && NL[1].skFameShared === false && NL[2].skNote === null && NL[2].skNoteClan === null, JSON.stringify(NL.map(e => [e.skNoteClan, e.skPFame, e.skFameShared])));
+check('the clan cell: the total in colour, with a sign and a non-breaking space between the thousands; the tip has every line of the notice', (() => {
+  const h = K.noteClanHtml(NL[0]);
+  return /−20&nbsp;568/.test(h) && /#b9584a/.test(h) && /Бонус за победу над лидером/.test(h) && /7SPB8/.test(h) && /\+15&nbsp;200/.test(K.noteClanHtml(NL[1])) && /#8fac66/.test(K.noteClanHtml(NL[1]));
+})(), K.noteClanHtml(NL[0]));
+check('no notice or no total: the cell is empty; the text form is a plain signed number', K.noteClanHtml(NL[2]) === '' && K.noteClanHtml(null) === '' && K.noteClanHtml({ skNote: { me: 3 } }) === '' && K.noteText(NL[0]) === '−20568' && K.noteText(NL[1]) === '+15200' && K.noteText(NL[2]) === '');
+check('my points of a notice: exact, in colour, no approximate sign; the text form too', /\+412/.test(K.famePersonalHtml(NL[1])) && !/≈/.test(K.famePersonalHtml(NL[1])) && /#8fac66/.test(K.famePersonalHtml(NL[1])) && K.fameText(NL[1]) === '+412' && K.famePersonalHtml(NL[0]) === '');
+check('the notice of a battle I played with 0 points shows 0', />0</.test(K.famePersonalHtml({ skNote: { me: 0 } })));
+check('the summary: the clan points of the battles with a notice add up, my exact points too', (() => {
+  const s = K.summary(NL, NP);
+  return s.note && s.note.sum === -20568 + 15200 && s.note.n === 2 && s.fame && s.fame.sum === 412 && s.fame.n === 1;
+})(), JSON.stringify(K.summary(NL, NP)));
+check('without notices the summary has no clan points and the points of the table are used as before', K.summary(L, SP).note === null && K.summary(L, SP).fame.sum === 725 && K.noteSum([]) === null && K.noteSum(null) === null);
+check('my exact points beat the estimate of the table for the same battle', (() => {
+  const E = [Object.assign({}, B1, { result: 'win' })];
+  const P2 = { sprint: Object.assign({}, SP.sprint, { notices: [nt(B1.ts + B1.duration + 40, 'win', 'BBB', 800, 360)] }) };
+  K.annotate(E, P2, E);
+  return E[0].skPFame === 360 && E[0].skFameShared === false && K.summary(E, P2).fame.sum === 360 && E[0].skFameInfo && E[0].skFameInfo.me && E[0].skFameInfo.me.delta !== 360;
+})());
 console.log(bad ? 'FAILED ' + bad : 'ALL OK');
 process.exit(bad ? 1 : 0);

@@ -139,7 +139,7 @@
       {id:"perf",title:"Производительность",rows:[["item","perf_5s"],["item","perf_1s"],["possible","ping_per_server"],["possible","crashes"]]}
     ]},
     {id:"players",title:"Игроки",subs:[
-      {id:"seen",title:"Справочник игроков",rows:[["item","players_seen"],["item","kttc_stats"],["item","clan_elo"],["item","sprint_fame"]]}
+      {id:"seen",title:"Справочник игроков",rows:[["item","players_seen"],["item","kttc_stats"],["item","clan_elo"],["item","sprint_fame"],["item","sprint_notices"]]}
     ]},
     {id:"garage",title:"Ангар и прогресс",subs:[
       {id:"account",title:"Аккаунт",rows:[["item","snapshots"],["core","playtime","Время в игре и в бою","По дням.",""]]},
