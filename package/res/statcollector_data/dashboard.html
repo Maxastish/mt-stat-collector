@@ -11,7 +11,7 @@
     --bg:#111111; --tint:#1d1d21; --panel:#191919; --panel2:#212121; --line:#333333;
     --fg:#e4e6ea; --muted:#9e9e9e; --accent:#8b8eac; --accent2:#71987f;
     --accent-a:#717498; --accent-b:#71987f; --accent-ink:#14151c;
-    --win:#7c9a4e; --lose:#a8432b; --draw:#b3924f; --win-rgb:124,154,78; --lose-rgb:168,67,43; --draw-rgb:179,146,79;
+    --win:#7c9a4e; --lose:#a8432b; --lose-t:#dd6e54; --draw:#b3924f; --win-rgb:124,154,78; --lose-rgb:168,67,43; --draw-rgb:179,146,79;
     --win-dark:#526a35; --lose-dark:#7a3020; --draw-dark:#7d6737;
     --font-head:"Consolas","Cascadia Mono","SF Mono",monospace;
     --font-body:"Segoe UI",Roboto,system-ui,sans-serif;
@@ -28,7 +28,7 @@
      needed here for it). */
   :root[data-theme="light"]{
     --bg:#eef0f4; --tint:#ffffff; --panel:#ffffff; --panel2:#e7e9ee; --line:#d3d7de;
-    --fg:#1b1d24; --muted:#666b78; --card-bg:rgba(20,22,30,.045);
+    --fg:#1b1d24; --muted:#666b78; --card-bg:rgba(20,22,30,.045); --lose-t:#a8432b;
   }
   /* fixed, full-viewport background layer behind everything - holds
      whatever the theme drawer's "Фон" section picked (a built-in gradient
@@ -71,7 +71,7 @@
      panels re-wrapping) as the browser window is resized - the page always
      reads the same regardless of how wide the window is, only the empty
      margin on either side changes. */
-  header,nav,main,#upd-bar,#typebar,#acct-strip{max-width:1320px;margin-left:auto;margin-right:auto}
+  header,nav,main,#upd-bar,#typebar,#acct-strip,#edit-ribbon{max-width:1320px;margin-left:auto;margin-right:auto}
   /* UX2: never display:none - the game's engine does not resolve the auto side margins of an element that was hidden when the
      page was laid out (the plate stuck to the left edge); it stays an empty block, the padding comes with the content */
   #upd-bar{padding:0}
@@ -85,7 +85,9 @@
      rows below. The text of the title line (.meta) has a small basis, so the buttons wrap only when even that does not fit. */
   header{align-items:center;flex-wrap:wrap;row-gap:6px}
   header .title{flex:0 0 auto;white-space:nowrap}
-  header .meta{flex:1 1 120px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  /* the line with the version, the time of the report and the counts is information: it is never cut with an ellipsis, it takes its own line
+     under the title and the buttons (docs/DESIGN_GUIDE.md: what does not fit wraps) */
+  header .meta{flex:1 0 100%;min-width:0;white-space:normal;line-height:1.35}      /* after the buttons in the markup: the game has no flex order */
   header .hdr-right{flex:1 0 auto;display:flex;flex-wrap:wrap;row-gap:6px;align-items:center;justify-content:flex-end;max-width:100%}
   header .hdr-right>*{margin-left:10px}
   /* the top bar (title line + tabs line) stays on top while the page scrolls; the account chips live on the tabs line */
@@ -143,7 +145,7 @@
   .soc-ctl{margin-left:8px}
   .seg{display:flex;align-items:center}
   .seg-btn{background:transparent;color:var(--muted);border:1px solid var(--line);padding:4px 10px;cursor:pointer;
-    font-size:11px;font-family:var(--font-head);line-height:1.3}
+    font-size:12px;font-family:var(--font-head);line-height:1.3}
   .seg-btn.seg-n{margin-left:-1px}
   .seg-btn:hover{border-color:var(--accent);color:var(--fg)}
   .seg-btn.on{background:var(--accent);color:var(--accent-ink);font-weight:600;border-color:var(--accent)}
@@ -163,7 +165,7 @@
   .acct-strip .as-s{opacity:.75;margin:0 4px}
   /* the contents list at the left of the column: every block of the page, a click scrolls to it */
   .toc{display:none;position:fixed;z-index:25;width:168px;font-size:12px;line-height:1.35}
-  .toc .toc-h{font-family:var(--font-head);font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:0 0 6px 8px}
+  .toc .toc-h{font-family:var(--font-head);font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:0 0 6px 8px}
   .toc .toc-i{padding:4px 8px;margin:1px 0;color:var(--muted);cursor:pointer;border-left:2px solid var(--line);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .toc .toc-i.on{color:var(--fg);border-left-color:var(--accent);background:rgba(160,190,255,.08)}
   /* the long explanatory lines are folded behind a small "i" (2026-10-20): a click on it opens / closes the line */
@@ -182,7 +184,7 @@
   .lbz-t{display:block;margin:0 0 2px 0}
   .lbz-soft{opacity:.6}
   .lbz-x div{margin-bottom:2px}
-  .lbz-note{font-size:11px}
+  .lbz-note{font-size:12px}
   /* tab «Отметки» */
   .mk-grid{display:flex;flex-wrap:wrap;margin-top:10px}
   .mk-item{width:276px;margin:0 14px 16px 0}
@@ -197,13 +199,13 @@
   .ct-panel .card{margin:8px 0 0}
   .ct-panel input[type=text]{background:var(--panel2);color:var(--fg);border:1px solid var(--line);padding:6px 10px;width:260px}
   .ct-tools{display:inline-flex;gap:6px;align-items:center;margin-left:10px;flex-wrap:wrap}
-  .ct-tools .btn{padding:3px 10px;font-size:11px;width:auto;flex:0 0 auto}
+  .ct-tools .btn{padding:3px 10px;font-size:12px;width:auto;flex:0 0 auto}
   nav button.ct-plus{padding:8px 12px}
   .typebar .tb-sub{display:flex;flex-wrap:wrap;width:100%;margin-top:2px;align-items:center}
   .typebar .tb-sub button{margin:0 6px 6px 0}
   .typebar:empty{padding:0}   /* not display:none: the engine would leave the auto margins unresolved (see #upd-bar) */
   .typebar button{background:transparent;color:var(--muted);border:1px solid var(--line);padding:5px 12px;cursor:pointer;
-    font-size:11px;font-family:var(--font-head);letter-spacing:.04em}
+    font-size:12px;font-family:var(--font-head);letter-spacing:.04em}
   .typebar button.active{background:var(--panel2);color:var(--fg);font-weight:600;border-color:var(--accent)}
   main{padding:16px 20px 60px}
 
@@ -234,7 +236,7 @@
     backdrop-filter:blur(14px) saturate(1.3);-webkit-backdrop-filter:blur(14px) saturate(1.3);
     box-shadow:inset 0 1px 0 rgba(255,255,255,.06)}
   .filters{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end}
-  .filters label{display:flex;flex-direction:column;font-size:11px;color:var(--muted);gap:3px}
+  .filters label{display:flex;flex-direction:column;font-size:12px;color:var(--muted);gap:3px}
   .session-filter-box input{background:var(--panel2);color:var(--fg);border:1px solid var(--line);padding:5px 7px;font-size:13px}
   .filters input,.filters select{background:var(--panel2);color:var(--fg);border:1px solid var(--line);
     padding:5px 7px;font-size:13px;min-width:110px}
@@ -269,7 +271,7 @@
   .chipscroll.tank-list{max-height:260px}
   .chip.chip-tank{width:100%;box-sizing:border-box;padding:2px 8px;margin:0 0 3px 0;text-align:left;white-space:nowrap;overflow:hidden}
   .chip-tico{width:62px;height:16px;margin-right:6px;flex:none}
-  .chip-tank .ct-tier{width:30px;flex:none;font-size:11px;opacity:.7}
+  .chip-tank .ct-tier{width:30px;flex:none;font-size:12px;opacity:.7}
   .chip-tank .ct-name{flex:1 1 0;min-width:0;overflow:hidden}
   /* the filter block docked at the left of the column (like the contents list was); the page column keeps its own width */
   .fdock{display:none;position:fixed;z-index:26;width:300px;box-sizing:border-box}
@@ -299,10 +301,10 @@
     text-align:left;background:var(--panel2);transition:border-color .12s}
   .mt-img{position:relative;width:100%;aspect-ratio:1/1;background:var(--panel);overflow:hidden}
   .maptile img{width:100%;height:100%;object-fit:cover;display:block;opacity:.8;transition:opacity .12s}
-  .maptile .mt-name{display:block;font-size:11px;font-weight:700;color:var(--muted);margin:4px 0 3px;
+  .maptile .mt-name{display:block;font-size:12px;font-weight:700;color:var(--muted);margin:4px 0 3px;
     white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .mt-row{display:flex;justify-content:space-between;align-items:baseline;gap:4px;
-    font-size:11px;line-height:15px;color:var(--muted);white-space:nowrap}
+    font-size:12px;line-height:15px;color:var(--muted);white-space:nowrap}
   .mt-row b{font-size:12px;color:var(--fg);font-variant-numeric:tabular-nums}
   .maptile:hover{border-color:var(--accent)}
   .maptile:hover img{opacity:.92}
@@ -323,11 +325,11 @@
   /* the marks tab: AFTER the two rules above (the game's engine takes the later rule, it does not weigh the selectors) */
   .mk-art img,.mk-art .gm-icon,.mk-art .gm-icon.gm-ins{width:264px;height:88px}
   .mk-art img.mk-gun{width:264px;height:88px}
-  .maplabel{display:block;font-size:10px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;
+  .maplabel{display:block;font-size:12px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;
     color:var(--muted);margin:2px 0 6px;font-family:var(--font-head)}
   .rangepair{display:flex;flex-wrap:wrap;gap:14px;align-items:flex-end;margin-bottom:8px}
-  .rangepair>label{display:flex;flex-direction:column;font-size:11px;color:var(--muted);gap:3px}
-  .rangefield{display:flex;flex-direction:column;font-size:11px;color:var(--muted);gap:3px}
+  .rangepair>label{display:flex;flex-direction:column;font-size:12px;color:var(--muted);gap:3px}
+  .rangefield{display:flex;flex-direction:column;font-size:12px;color:var(--muted);gap:3px}
   .rangefield-inputs{display:flex;align-items:center;gap:4px}
   .rangefield-inputs .dash{color:var(--muted)}
   .rangepair input{background:var(--panel2);color:var(--fg);border:1px solid var(--line);
@@ -348,28 +350,34 @@
   .chipgrid{display:grid;grid-template-columns:repeat(5,1fr);gap:8px 12px;margin-bottom:6px}
   /* the groups of the filter block docked at the left: 2 columns (after .chipgrid on purpose: the later rule wins in the game's engine) */
   .fchipgrid{display:grid;grid-template-columns:repeat(1,1fr);gap:6px 0}
-  .fdock .flabel,.fdock .chipgroup>label,.fdock .session-filter-label{display:none}
+  /* every field of the dock has its label above it (docs/DESIGN_GUIDE.md section 6): the hint inside an empty field is not a label */
+  .fdock .flabel,.fdock .chipgroup>label,.fdock .session-filter-label{display:block;margin:0 0 4px 0;font-size:12px;line-height:1.2;color:var(--muted);
+    font-family:var(--font-head);text-transform:uppercase;letter-spacing:.04em}
+  .fdock .chipgroup{margin-bottom:12px}
+  .fdock .rangefield-inputs{width:100%}
+  .fdock .rangefield-inputs input{flex:1 1 0;min-width:0;width:auto;box-sizing:border-box}
+  .fdock .range-trigger{width:100%;min-width:0;box-sizing:border-box}
   .fdock .res-row{margin-top:12px}   /* the result chips stand apart from the nations above them */
   /* the hint laid over an empty input box in the game (gfPlaceholders) */
   .phw{position:relative;display:block;flex:1 1 0;min-width:0}
   .phint{position:absolute;left:10px;top:0;height:24px;display:none;align-items:center;font-size:12px;color:var(--muted);pointer-events:none;white-space:nowrap;overflow:hidden}
   .phint-m{height:auto;white-space:normal;align-items:flex-start;line-height:17px}
   .fdock .rangepair{display:block}
-  .fdock .rangefield{margin-bottom:6px}
-  .fdock .session-filter-box{margin:0 0 6px 0}
+  .fdock .rangefield{margin-bottom:12px}
+  .fdock .session-filter-box{display:block;margin:0 0 12px 0}
   /* the map tiles in the dock: a compact list - a small picture, the name and the numbers in one line (the 104 px tiles were a column of
      big pictures in a 300 px box). The rows are the same elements, only their look differs. */
   .fdock .mappicker{display:flex;flex-direction:column;flex-wrap:nowrap;margin-top:4px;max-height:300px;overflow-y:auto}   /* explicit: in the game a plain block lays the rows out in several columns */
   .maps-hint{display:none}
-  .fdock .maps-hint{display:block;font-size:11px;color:var(--muted);margin:2px 0 4px 2px}
+  .fdock .maps-hint{display:block;font-size:12px;color:var(--muted);margin:2px 0 4px 2px}
   .fdock .maptile{display:flex;align-items:center;width:100%;box-sizing:border-box;margin:0 0 3px 0;padding:3px 6px 3px 3px}
   .fdock .maptile .gf-cb{display:none}
   .fdock .mt-img{flex:none;width:32px;height:32px;margin-right:8px}
   .fdock .maptile img{width:32px;height:32px}
   .fdock .mt-img .sp-dot{width:8px;height:8px;margin:-4px 0 0 -4px}
-  .fdock .maptile .mt-name{flex:1 1 0;min-width:0;margin:0;font-size:12px}
+  .fdock .maptile .mt-name{flex:1 1 0;min-width:0;margin:0;font-size:12px;line-height:1.2;white-space:normal;overflow:visible;text-overflow:clip}      /* a map name takes a second line, it is not cut */
   .fdock .mt-stats{flex:none;display:flex;align-items:baseline}
-  .fdock .mt-row{display:flex;margin-left:10px;font-size:11px}
+  .fdock .mt-row{display:flex;margin-left:10px;font-size:12px}
   .fdock .mt-lab{display:none}
   /* the edit mode of the tile rows (eyes, labels): the rows go under the name, one per line - beside it they squeezed the name out of the row */
   .fdock .mappicker.mt-edit .maptile{flex-wrap:wrap}
@@ -378,7 +386,7 @@
   .fdock .maptile.sel{background-color:rgba(var(--accent-rgb),.22)}
   .fdock .mappicker.noimg .mt-img{display:none}
   .fdock .mappicker.noimg .maptile{width:100%;min-width:0;padding:5px 8px}
-  .fdock .map-legend{margin-top:4px;font-size:11px}
+  .fdock .map-legend{margin-top:4px;font-size:12px}
   /* the Карты tab keeps the maps and the respawns only; after the rules above on purpose (the later rule wins in the game's engine) */
   .f-notank .tank-group,.f-notank .f-div-a{display:none}
   .f-mapsonly .rangepair,.f-mapsonly .session-filter-box,.f-mapsonly .chipgrid,.f-mapsonly .tank-group,.f-mapsonly .f-div-a{display:none}
@@ -400,13 +408,13 @@
   .session-filter-box{display:flex;align-items:center;gap:10px;flex-wrap:wrap;
     margin-top:12px;padding:9px 12px;background:rgba(255,255,255,.02);
     border:1px dashed var(--line);border-radius:4px}
-  .session-filter-label{font-size:10px;font-weight:700;letter-spacing:.03em;
+  .session-filter-label{font-size:12px;font-weight:700;letter-spacing:.03em;
     text-transform:uppercase;color:var(--muted);font-family:var(--font-head);white-space:nowrap}
-  .chipgroup label{display:block;font-size:10px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;
+  .chipgroup label{display:block;font-size:12px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;
     color:var(--muted);margin-bottom:4px;font-family:var(--font-head)}
   .chiprow{display:flex;flex-wrap:wrap;gap:3px}
   .chip{appearance:none;border:1px solid var(--line);background:var(--panel2);color:var(--muted);
-    font:inherit;font-size:11px;padding:3px 8px;cursor:pointer;line-height:1.3;
+    font:inherit;font-size:12px;padding:3px 8px;cursor:pointer;line-height:1.3;
     transition:background .12s,border-color .12s,color .12s}
   .chip:hover{border-color:#3a4354;color:var(--fg)}
   .chip.on{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
@@ -431,16 +439,16 @@
   .chip-nation.has-flag.on{background-image:linear-gradient(90deg,rgba(var(--accent-rgb),.3) 0,var(--accent) 88%),var(--flag)}
   /* the result chips keep their colour: an outline when off, a faint fill under the pointer, a bright fill when on */
   .chip.res-win{border-color:var(--win);color:var(--win)}
-  .chip.res-lose{border-color:var(--lose);color:#d9694f}
+  .chip.res-lose{border-color:var(--lose-t);color:#d9694f}
   .chip.res-draw{border-color:var(--draw);color:var(--draw)}
   .chip.res-win:hover{background-color:rgba(var(--win-rgb),.22);border-color:var(--win);color:var(--win)}
-  .chip.res-lose:hover{background-color:rgba(var(--lose-rgb),.26);border-color:var(--lose);color:#d9694f}
+  .chip.res-lose:hover{background-color:rgba(var(--lose-rgb),.26);border-color:var(--lose-t);color:#d9694f}
   .chip.res-draw:hover{background-color:rgba(var(--draw-rgb),.24);border-color:var(--draw);color:var(--draw)}
   .chip.res-win.on,.chip.res-win.on:hover{background-color:var(--win);border-color:var(--win);color:#0e1409}
   .chip.res-lose.on,.chip.res-lose.on:hover{background-color:#c4512f;border-color:#c4512f;color:#160a06}
   .chip.res-draw.on,.chip.res-draw.on:hover{background-color:var(--draw);border-color:var(--draw);color:#181305}
   .chipsearch{display:block;width:100%;max-width:260px;background:var(--panel2);color:var(--fg);
-    border:1px solid var(--line);padding:4px 8px;font-size:11px;margin-bottom:5px}
+    border:1px solid var(--line);padding:4px 8px;font-size:12px;margin-bottom:5px}
   .chipscroll{max-height:84px;overflow-y:auto;padding-right:2px}
   .fdock .chipscroll.tank-list{max-height:260px;overflow-y:auto}
   .chipscroll::-webkit-scrollbar{width:6px}
@@ -471,36 +479,52 @@
   .set-row{display:flex;flex-direction:row;flex-wrap:wrap;align-items:center}
   .set-row .chip{margin-right:8px;margin-bottom:6px}
   .set-note{color:var(--muted);font-size:12px;line-height:1.5;margin-top:4px}
+  /* a switch for an on/off setting that works at once: a track with a knob, the label on its right names the setting and never changes with the
+     state (docs/DESIGN_GUIDE.md section 7); a button, not a checkbox: the game's engine draws a checkbox as an odd empty input field */
+  .sw-row{display:flex;flex-direction:row;align-items:center;width:100%;box-sizing:border-box;margin:0;padding:6px 0;background-color:rgba(0,0,0,0);
+    border-top:none;border-right:none;border-bottom:none;border-left:none;color:var(--fg);font-family:inherit;font-size:13px;text-align:left;cursor:pointer}
+  .sw{position:relative;flex:none;display:block;width:36px;height:20px;margin:0 10px 0 0;background-color:var(--panel2);
+    border-top:1px solid var(--muted);border-right:1px solid var(--muted);border-bottom:1px solid var(--muted);border-left:1px solid var(--muted)}
+  .sw-knob{position:absolute;left:2px;top:2px;width:14px;height:14px;background-color:var(--muted)}
+  .sw-row.on .sw{background-color:var(--accent);border-top-color:var(--accent);border-right-color:var(--accent);border-bottom-color:var(--accent);border-left-color:var(--accent)}
+  .sw-row.on .sw-knob{left:18px;background-color:var(--accent-ink)}
+  .sw-row:hover .sw{border-top-color:var(--fg);border-right-color:var(--fg);border-bottom-color:var(--fg);border-left-color:var(--fg)}
+  .sw-label{flex:1 1 0;min-width:0;line-height:1.3}
   table{border-collapse:collapse;width:100%;font-size:13px}
   th,td{padding:6px 9px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
   th:first-child,td:first-child{text-align:left}
   th{color:var(--muted);font-weight:600;cursor:pointer;position:sticky;top:0;background:var(--panel);
-    font-family:var(--font-head);text-transform:uppercase;letter-spacing:.04em;font-size:11px}
+    font-family:var(--font-head);text-transform:uppercase;letter-spacing:.04em;font-size:12px}
   th.nosort{cursor:default}
   tbody tr:hover{background:var(--panel2)}
   tr.clickable{cursor:pointer}
   tr.session-break td{padding:10px 9px;border-bottom:none}
   tr.session-break:hover{background:transparent}
   .session-break-line{display:flex;align-items:center;gap:10px;color:var(--muted);
-    font-size:11px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;font-family:var(--font-head)}
+    font-size:12px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;font-family:var(--font-head)}
   .session-break-line::before,.session-break-line::after{content:"";flex:1;height:1px;background:var(--line)}
   tr.session-note td{padding:4px 9px;border-bottom:none;text-align:left}
   tr.session-note:hover{background:transparent}
   .session-note-tag{background:var(--panel2);color:var(--muted);font-weight:400}
-  /* the all-battles table (Бои / Карты tabs): compact cells so every column fits the in-game panel (~1230 px wide
-     wrapper) without a horizontal scrollbar. Plain longhand-friendly rules only: this CSS also runs in the game. */
-  .bt-table th,.bt-table td{padding:4px 5px}
-  .bt-table th{font-size:10px;letter-spacing:.02em}
-  .bt-table.bt-fit{table-layout:fixed;width:100%}
-  .bt-table.bt-fit td,.bt-table.bt-fit th{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .bt-table.bt-edit{table-layout:fixed;width:100%}
-  .bt-table.bt-edit th,.bt-table.bt-edit td{white-space:normal;overflow:hidden;padding:4px 2px;word-wrap:break-word}
+  /* the all-battles table (Бои / Карты tabs). Every column is as wide as its header (the longest word) or its longest value needs
+     (btLayout in the script, docs/DESIGN_GUIDE.md section 5); the rest of the row is shared by weight; when the columns do not fit side
+     by side the table is as wide as their sum and the card scrolls. A header is never cut (two lines are allowed), a number is never cut;
+     only a long text (map, tank, type) ends with an ellipsis and carries its whole text in the title. Plain rules: this CSS also runs in the game. */
+  .bt-table th,.bt-table td{padding:4px 6px}
+  .bt-table th{font-size:12px;letter-spacing:.02em;line-height:1.2;vertical-align:bottom}
+  .bt-table.bt-fit{table-layout:fixed}
+  .bt-table.bt-fit td{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .bt-table.bt-fit th{white-space:normal;overflow:visible;text-overflow:clip;word-break:normal;overflow-wrap:normal}
+  /* the measuring probe of the column widths: an absolutely placed box is as wide as its text in every engine (the game has no inline-block) */
+  .bt-probe{position:absolute;left:0;top:0;height:0;visibility:hidden;pointer-events:none;white-space:nowrap}
+  .bt-probe .bt-pr-th{position:absolute;left:0;top:0;white-space:nowrap;font-family:var(--font-head);font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.02em}
+  .bt-probe .bt-pr-td{position:absolute;left:0;top:0;white-space:nowrap;font-size:13px}
   .bt-table .bt-l{text-align:left}
   .bt-table .pill-win,.bt-table .pill-lose,.bt-table .pill-draw{padding:1px 6px;font-weight:700}
   .ts-tri{font-size:.85em;opacity:.85}
   .bt-table .nation-flag{width:30px;height:18px}
   .bt-table .gm-icon{height:24px;margin-right:3px}
-  .bt-legend{margin-top:8px;font-size:11px;color:var(--muted);line-height:1.5;white-space:normal}
+  .bt-legend{margin-top:8px;font-size:12px;color:var(--muted);line-height:1.5;white-space:normal}
   /* Сводка: header line of a card with a gear next to the title, and the row with the tab's own gear */
   .sum-hd{display:flex;align-items:center;margin-bottom:.5em}
   .sum-hd h3{margin:0 12px 0 0}
@@ -509,7 +533,7 @@
      item (hidden ones dimmed, active ones a little brighter) with an eye button and is reordered by dragging */
   .cc-tools{display:flex;align-items:center}
   .cc-gear{display:flex;align-items:center;background:var(--panel2);color:var(--muted);border:1px solid var(--line);
-    font:inherit;font-size:11px;padding:3px 9px;cursor:pointer;line-height:1.3}
+    font:inherit;font-size:12px;padding:3px 9px;cursor:pointer;line-height:1.3}
   .cc-gear:hover{color:var(--fg);border-color:var(--accent)}
   .cc-gear svg{margin-right:6px}
   .cc-gear.cc-on{background-color:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
@@ -524,7 +548,7 @@
   .dd-item:hover{background-color:var(--panel2)}
   .dd-item.on{color:var(--accent);font-weight:700}
   .cc-reset{margin:0 0 0 6px;padding:3px 9px;background:var(--panel2);color:var(--fg);border:1px solid var(--line);
-    font:inherit;font-size:11px;line-height:1.3;cursor:pointer;white-space:nowrap}
+    font:inherit;font-size:12px;line-height:1.3;cursor:pointer;white-space:nowrap}
   .cc-reset:hover{border-color:var(--accent)}
   .cc-dis{opacity:.4}
   .cc-ed{cursor:move}
@@ -560,9 +584,12 @@
   .col-box{flex:none;display:block;width:16px;height:16px;margin:2px 10px 0 0;background-color:var(--panel2);
     border-top:1px solid var(--muted);border-right:1px solid var(--muted);border-bottom:1px solid var(--muted);border-left:1px solid var(--muted)}
   .col-box.on{background-color:var(--accent);border-top-color:var(--accent);border-right-color:var(--accent);border-bottom-color:var(--accent);border-left-color:var(--accent)}
+  .col-box svg{display:block}
+  .col-row:hover .col-box{border-top-color:var(--fg);border-right-color:var(--fg);border-bottom-color:var(--fg);border-left-color:var(--fg)}
+  .col-row:hover .col-txt{color:var(--fg)}
   .col-txt{flex:1 1 0;min-width:0}
-  .col-small{font-size:11px;margin-top:1px}
-  .col-warn{color:var(--lose)}
+  .col-small{font-size:12px;margin-top:1px}
+  .col-warn{color:var(--lose-t)}
   .cc-ghost{display:none;position:fixed;z-index:70;height:24px;line-height:24px;padding:0 10px;white-space:nowrap;
     background-color:var(--accent);border:1px solid var(--accent);color:var(--accent-ink);font-size:12px;font-weight:600}
   .cc-mark{display:none;position:fixed;z-index:69;background-color:var(--accent)}
@@ -597,7 +624,7 @@
   .scroll.can-scroll-left{box-shadow:inset 10px 0 8px -8px rgba(0,0,0,.5)}
   .scroll.can-scroll-right{box-shadow:inset -10px 0 8px -8px rgba(0,0,0,.5)}
   .scroll.can-scroll-left.can-scroll-right{box-shadow:inset 10px 0 8px -8px rgba(0,0,0,.5),inset -10px 0 8px -8px rgba(0,0,0,.5)}
-  .tag{display:inline-block;padding:2px 8px;font-size:11px;font-weight:600}
+  .tag{display:inline-block;padding:2px 8px;font-size:12px;font-weight:600}
   .cls-badge{display:inline-block;vertical-align:middle}
   .cls-icon{height:var(--cls-icon-size);width:var(--cls-icon-size);object-fit:contain;vertical-align:middle;filter:drop-shadow(0 0 1px rgba(0,0,0,.6))}
   /* the real flag asset (see nationFlag() below) is a wide emblem+ribbon
@@ -619,7 +646,7 @@
   /* bumped from 21px per real feedback (2026-09) - too small to read the
      class number at a glance in the Бои table's ЗНАК column */
   .mastery-icon-sm{height:28px;width:28px;object-fit:contain;vertical-align:middle;filter:drop-shadow(0 0 1px rgba(0,0,0,.6))}
-  .r-win{color:var(--win)} .r-lose{color:var(--lose)} .r-draw{color:var(--draw)}
+  .r-win{color:var(--win)} .r-lose{color:var(--lose-t)} .r-draw{color:var(--draw)}
   /* battle-outcome pills get the same corner-bracket idea as everything
      else, but in their OWN darker color on both corners - a self-contained
      colored fact shouldn't borrow the page's generic accent hue. Scoped to
@@ -634,7 +661,7 @@
   .pill-win::after,.pill-lose::after,.pill-draw::after{bottom:-3px;right:-3px;border-left:none;border-top:none}
   .pill-win{background:rgba(124,154,78,.14);color:var(--win)}
   .pill-win::before,.pill-win::after{border-color:var(--win-dark)}
-  .pill-lose{background:rgba(168,67,43,.14);color:var(--lose)}
+  .pill-lose{background:rgba(168,67,43,.14);color:var(--lose-t)}
   .pill-lose::before,.pill-lose::after{border-color:var(--lose-dark)}
   .pill-draw{background:rgba(179,146,79,.14);color:var(--draw)}
   .pill-draw::before,.pill-draw::after{border-color:var(--draw-dark)}
@@ -643,7 +670,7 @@
     backdrop-filter:blur(10px) saturate(1.2);-webkit-backdrop-filter:blur(10px) saturate(1.2)}
   .kpi .v{font-family:var(--font-head);font-size:22px;font-weight:700;font-variant-numeric:tabular-nums}
   .kpi .l{color:var(--muted);font-size:12px;margin-top:2px}
-  .kpi .sub{color:var(--muted);font-size:11px;margin-top:4px}
+  .kpi .sub{color:var(--muted);font-size:12px;margin-top:4px}
   /* battle-detail KPI icons (task #42) - muted regardless of the value's own
      color (tankValColor/wn8Color etc. set inline on .v) so a red "Серебро"
      figure doesn't also tint its coin icon red; stays legible on light theme
@@ -676,12 +703,12 @@
      (the map/timeline click-to-select highlight above, which still works
      independently on the same row) and than .me (the viewer's own row). */
   tr.hl-player{background:rgba(139,142,172,.28)!important;box-shadow:inset 3px 0 0 var(--accent,#8b8eac)}
-  .badge{display:inline-block;margin-right:4px;font-size:11px;padding:0 5px;cursor:default}
+  .badge{display:inline-block;margin-right:4px;font-size:12px;padding:0 5px;cursor:default}
   .badge.kill{background:rgba(113,152,127,.2);color:var(--accent2)}
-  .badge.death{background:rgba(168,67,43,.2);color:var(--lose)}
+  .badge.death{background:rgba(168,67,43,.2);color:var(--lose-t)}
   /* platoon chip (task 14): same platoon = same colour + number, visible without hover (the game view has no
      title tooltips); the number is the one platoonInfo() gives each group */
-  .plt{display:inline-block;min-width:14px;padding:0 4px;margin-right:6px;font-size:10px;font-weight:700;line-height:15px;text-align:center;color:#101214;background-color:#888888}
+  .plt{display:inline-block;min-width:14px;padding:0 4px;margin-right:6px;font-size:12px;font-weight:700;line-height:15px;text-align:center;color:#101214;background-color:#888888}
   .plt-c0{background-color:#e0c847}
   .plt-c1{background-color:#5aa9e6}
   .plt-c2{background-color:#c58bd6}
@@ -721,8 +748,8 @@
   .cal-header button{padding:2px 8px;font-size:12px}
   .cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:2px}
   .cal-cell{position:relative;aspect-ratio:1;display:flex;align-items:center;justify-content:center;
-    font-size:11px;color:var(--muted);cursor:default}
-  .cal-cell.cal-dow{color:var(--muted);font-family:var(--font-head);font-size:10px;cursor:default}
+    font-size:12px;color:var(--muted);cursor:default}
+  .cal-cell.cal-dow{color:var(--muted);font-family:var(--font-head);font-size:12px;cursor:default}
   .cal-cell[data-date]{cursor:pointer;border:1px solid transparent}
   .cal-cell[data-date]:hover{border-color:var(--accent)}
   .cal-cell.cal-has{color:var(--fg);font-weight:600}
@@ -750,7 +777,7 @@
     box-shadow:0 12px 28px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.08)}
   /* a pop-up moved to <body> (openFloatingPopup) sits above the filter dock (z-index 26) and is opaque: what is under it must not show through */
   .dmg-suggest[data-floating-popup]{z-index:60;background-color:var(--bg)}
-  .dmg-suggest-label{font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);
+  .dmg-suggest-label{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);
     font-family:var(--font-head);margin-bottom:7px}
   .dmg-suggest-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}
   .dmg-chip{padding:7px 4px;font-size:12px;background:rgba(255,255,255,.03);border:1px solid var(--line);
@@ -763,10 +790,10 @@
      default 3-column .dmg-suggest-grid would wrap awkwardly for 4 items. */
   .quick-presets-4{display:grid;grid-template-columns:repeat(4,1fr);gap:5px}
   .date-range-pop{width:252px}
-  .daterange-hint{font-size:11px;color:var(--muted);margin:8px 0 2px}
+  .daterange-hint{font-size:12px;color:var(--muted);margin:8px 0 2px}
   .daterange-manual,.timerange-manual{display:flex;align-items:flex-end;gap:8px;margin:10px 0}
   .daterange-manual label,.timerange-manual label{display:flex;flex-direction:column;
-    font-size:10px;color:var(--muted);gap:3px;flex:1}
+    font-size:12px;color:var(--muted);gap:3px;flex:1}
   .daterange-manual input,.timerange-manual input{width:100%}
   /* feedback (2026-09): a plain <select> with a dozen+ sessions was
      "можно запутаться" (easy to lose track) - same popup family as
@@ -815,12 +842,12 @@
   .sv-bar{flex:0 0 auto;height:20px;min-width:6px;border:1px solid var(--line)}
   .sv-t{margin-left:8px;font-size:12px;font-family:var(--font-head);color:var(--fg);white-space:nowrap}
   .sv-val{flex:0 0 116px;text-align:right;font-size:12px;color:var(--muted)}
-  .rep-btns{display:inline-flex;gap:3px;white-space:nowrap}
-  .rep-btn{padding:2px 6px;font-size:11px;line-height:1.4;text-transform:none;letter-spacing:0;font-family:"Segoe UI",Roboto,system-ui,sans-serif}
+  .rep-btns{display:inline-flex;gap:4px;white-space:nowrap}
+  .rep-btn{padding:3px 8px;min-width:26px;min-height:26px;font-size:13px;line-height:1.4;text-transform:none;letter-spacing:0;font-family:"Segoe UI",Roboto,system-ui,sans-serif}
   .rep-btn.rep-active{border-color:var(--accent);color:var(--fg)}
-  .rep-clear{background:none;border:none;color:var(--muted);font-size:10px;padding:0 2px;
+  .rep-clear{background:none;border:none;color:var(--muted);font-size:12px;padding:0 2px;
     cursor:pointer;margin-right:2px}
-  .rep-clear:hover{color:var(--lose)}
+  .rep-clear:hover{color:var(--lose-t)}
 
   /* ---------- theme drawer (Оформление) ---------- */
   /* printing / PDF of the shown page (task 32): the interactive chrome is left out, the page keeps its own colours, a card is not cut across pages */
@@ -835,7 +862,8 @@
   .gear-btn{margin-left:auto;background:transparent;color:var(--muted);border:1px solid var(--line);
     padding:6px 10px;cursor:pointer;font-size:14px;align-self:center}
   .gear-btn:hover{color:var(--fg);border-color:var(--accent)}
-  .gear-btn.edit-btn{margin-left:0;margin-right:8px;display:flex;align-items:center}
+  .gear-btn.edit-btn{margin-left:0;margin-right:8px;display:flex;align-items:center;padding:7px 14px;color:var(--fg);border-color:var(--muted);
+    font-size:13px;font-weight:600;letter-spacing:.03em;text-transform:uppercase}
   /* the switch of the two sides of the page: the ready dashboards / the raw data (a prominent two-part button in the header) */
   .mode-switch{display:flex;margin-right:10px;border:1px solid var(--accent)}
   .mode-switch button{background-color:transparent;color:var(--fg);border:0;padding:7px 16px;font-size:13px;font-weight:600;cursor:pointer;letter-spacing:.03em;text-transform:uppercase}
@@ -852,11 +880,11 @@
   .hub-blk{margin:14px 0 2px 0;font-size:15px;font-weight:700;color:var(--accent);font-family:var(--font-head)}
   /* the tables of the data editor: left-aligned text, the cells wrap, a row is clickable when it has a check box */
   .hub-tbl td,.hub-tbl th{text-align:left;white-space:normal;vertical-align:top}
-  .hub-tbl th{cursor:default;font-size:11px}
+  .hub-tbl th{cursor:default;font-size:12px}
   .hub-tr{cursor:pointer}
   .hub-tr.hub-core{cursor:default;opacity:.9}
   .hub-tr:hover{background-color:var(--panel2)}
-  .hub-tr.hub-warn td{color:var(--lose)}
+  .hub-tr.hub-warn td{color:var(--lose-t)}
   .hub-tr .col-box{margin:0}
   /* the reference of variables and functions (custom fields, SQL): a labelled block per kind, a row = the name + what it gives */
   .ref-block{margin:0 0 12px 0;padding:0 0 4px 0;border-bottom:1px solid var(--line)}
@@ -867,7 +895,12 @@
   .ref-desc{flex:1 1 0;min-width:0;font-size:12px}
   .hub-field{margin:0 0 10px 0;padding:0 0 8px 0;border-bottom:1px solid var(--line)}
   .gear-btn.edit-btn svg{margin-right:6px}
-  .gear-btn.edit-btn.on{color:var(--fg);border-color:var(--accent);background:var(--panel2)}
+  .gear-btn.edit-btn.on{color:var(--accent-ink);border-color:var(--accent);background-color:var(--accent);font-weight:600}
+  /* the ribbon of the edit mode: says what the mode is, what to do and how to leave it (docs/DESIGN_GUIDE.md section 10) */
+  .edit-ribbon{display:flex;flex-direction:row;flex-wrap:wrap;align-items:center;box-sizing:border-box;margin-top:0;margin-bottom:8px;padding:8px 12px;
+    background-color:var(--panel2);border-top:1px solid var(--accent);border-right:1px solid var(--accent);border-bottom:1px solid var(--accent);border-left:3px solid var(--accent)}
+  .edit-ribbon .er-txt{flex:1 1 320px;min-width:0;margin:0 12px 0 0;font-size:13px;line-height:1.4}
+  .edit-ribbon .btn{width:auto;flex:none;margin:4px 8px 4px 0}
   /* the places no longer have an edit button of their own: the one in the header switches all of them (the reset button stays) */
   .cc-tools .cc-gear{display:none}
   .theme-backdrop{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:40;
@@ -886,16 +919,16 @@
   .theme-drawer-close:hover{color:var(--fg)}
   .theme-drawer-body{overflow-y:auto;padding:14px 16px 24px;flex:1}
   .theme-section{margin-bottom:22px}
-  .theme-section-label{display:block;font-size:10px;font-weight:700;letter-spacing:.05em;
+  .theme-section-label{display:block;font-size:12px;font-weight:700;letter-spacing:.05em;
     text-transform:uppercase;color:var(--muted);margin-bottom:8px;font-family:var(--font-head)}
   .theme-mode-row,.theme-font-row{display:flex;gap:6px;flex-wrap:wrap}
   .theme-swatch-row{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
   .theme-swatch{width:46px;height:32px;border:1px solid var(--line);cursor:pointer;padding:0}
   .theme-swatch.sel{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
-  .theme-swatch-none{background:var(--panel2);color:var(--muted);font-size:9px}
-  .theme-upload-btn{font-size:11px;padding:5px 10px}
+  .theme-swatch-none{background:var(--panel2);color:var(--muted);font-size:12px}
+  .theme-upload-btn{font-size:12px;padding:5px 10px}
   .theme-range-row{display:flex;flex-direction:column;gap:3px;margin-top:10px}
-  .theme-range-row label{display:flex;justify-content:space-between;font-size:11px;color:var(--muted)}
+  .theme-range-row label{display:flex;justify-content:space-between;font-size:12px;color:var(--muted)}
   .theme-range-row input[type=range]{width:100%}
   .wheel-wrap{position:relative;width:180px;height:180px;margin:4px auto 10px;
     border-radius:50%;cursor:crosshair;touch-action:none;
@@ -916,7 +949,7 @@
      upload, blur / brightness sliders) are hidden there, .theme-gf-only ones (hue / saturation bars, accent presets) shown;
      in a browser the drawer is unchanged */
   .theme-gf-only{display:none}
-  .theme-bar-label{font-size:11px;color:var(--muted);margin-bottom:4px}
+  .theme-bar-label{font-size:12px;color:var(--muted);margin-bottom:4px}
 
   /* ---------- card styles (Оформление -> Стиль карточек, part of templates) ----------
      data-style on <html> is set by applyTheme(). "square" is the original look
@@ -949,7 +982,7 @@
   .theme-tpl .tpl-prev{height:44px;display:flex;align-items:flex-end;gap:5px;padding:6px 8px}
   .theme-tpl .tpl-prev i{display:block;height:14px;flex:1;border:1px solid rgba(255,255,255,.2)}
   .theme-tpl .tpl-prev i.a{flex:0 0 14px;border-radius:50%;border:none}
-  .theme-tpl .tpl-name{display:block;font-size:11px;padding:5px 8px;border-top:1px solid var(--line)}
+  .theme-tpl .tpl-name{display:block;font-size:12px;padding:5px 8px;border-top:1px solid var(--line)}
   .theme-tpl.sel{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
   .theme-tpl .tpl-del{position:absolute;top:2px;right:4px;background:rgba(0,0,0,.45);color:#fff;border:none;
     font-size:13px;line-height:1;cursor:pointer;padding:1px 5px}
@@ -960,15 +993,20 @@
 <div id="topbar">
 <header>
   <span class="title"><img class="logo" id="hdr-logo" alt="" style="display:none">Stat Collector</span>
-  <span class="meta" id="meta"></span>
   <div class="hdr-right">
     <div class="donate-links soc-mono" id="donate-links"></div>
     <span class="mode-switch" id="mode-switch" title="Готовые дашборды или сырые данные: редакторы страниц и дашбордов, данные, кастомные поля, SQL"><button type="button" data-mode="dash" class="on">Дашборды</button><button type="button" data-mode="data">Данные</button></span>
-    <button type="button" class="gear-btn edit-btn" id="edit-btn" style="display:none" title="Закончить изменение вида"><span id="edit-btn-t">Готово</span></button>
+    <button type="button" class="gear-btn edit-btn" id="edit-btn" title="Настроить вид страниц: скрыть или переставить столбцы и блоки"><span id="edit-btn-t">Настроить вид</span></button>
     <button type="button" class="gear-btn" id="pdf-btn" title="Сохранить эту страницу в PDF: откроется окно печати, выбери «Сохранить как PDF» и папку (браузер запомнит её). В игровом окне недоступно: открой дашборд в браузере (F9)."><span>PDF</span></button>
     <button type="button" class="gear-btn" id="theme-gear" title="Настройки и оформление"><svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" fill-rule="evenodd" d="M8.48 5.60 L8.66 1.73 L15.34 1.73 L15.52 5.60 L17.00 6.68 L20.74 5.65 L22.80 12.00 L19.17 13.37 L18.61 15.11 L20.74 18.35 L15.34 22.27 L12.91 19.24 L11.09 19.24 L8.66 22.27 L3.26 18.35 L5.39 15.11 L4.83 13.37 L1.20 12.00 L3.26 5.65 L7.00 6.68 Z M8.80 12.00 a3.20 3.20 0 1 0 6.40 0 a3.20 3.20 0 1 0 -6.40 0 Z"/></svg></button>
   </div>
+  <span class="meta" id="meta"></span>
 </header>
+<div id="edit-ribbon" class="edit-ribbon" style="display:none">
+  <div class="er-txt"><b>Настройка вида.</b> Глаз у столбца или блока скрывает его и возвращает обратно. Чтобы поменять порядок, потяните заголовок мышью. Всё сохраняется сразу.</div>
+  <button type="button" class="btn" id="edit-done">Готово</button>
+  <button type="button" class="btn ghost" id="edit-reset">Вернуть стандартный вид</button>
+</div>
 <div id="acct-strip" class="acct-strip"></div>
 <nav id="nav">
   <button data-tab="summary" class="active">Сводка</button>
@@ -1088,11 +1126,12 @@
     </div>
     <div class="theme-section">
       <span class="theme-section-label">Фильтры</span>
-      <div class="theme-mode-row"><button type="button" class="chip" id="settings-instant-filters"></button></div>
+      <div class="theme-mode-row"><button type="button" class="sw-row" id="settings-instant-filters" role="switch" aria-checked="false"><span class="sw"><span class="sw-knob"></span></span><span class="sw-label">Применять фильтры сразу, как только выбраны</span></button></div>
+      <div class="set-note">Если выключено, фильтры применяются кнопкой «Применить».</div>
     </div>
     <div class="theme-section">
       <span class="theme-section-label">Таблицы</span>
-      <div class="theme-mode-row"><button type="button" class="chip" id="settings-color-by-tank">Цвет урона и опыта: хорошо или плохо для этого танка</button></div>
+      <div class="theme-mode-row"><button type="button" class="sw-row" id="settings-color-by-tank" role="switch" aria-checked="false"><span class="sw"><span class="sw-knob"></span></span><span class="sw-label">Красить урон и опыт: лучше или хуже обычного для этого танка</span></button></div>
     </div>
   </div>
 </div>
@@ -1549,6 +1588,17 @@ function utf8Hex(s){
   return o;
 }
 function gfBgUrl(name,blur){return (window.__SC_BASE||"")+"bg/"+utf8Hex(name)+".jpg?b="+(Math.round(+blur||0));}
+// the text on a filled accent (active tab, chip, button): of the two inks the one with the better WCAG contrast (a luma threshold of 150 gave the white
+// ink on a mid-bright teal: 2.1:1, docs/DESIGN_GUIDE.md section 3)
+function relLuminance(c){
+  function f(v){v/=255;return v<=0.03928?v/12.92:Math.pow((v+0.055)/1.055,2.4);}
+  return 0.2126*f(c.r)+0.7152*f(c.g)+0.0722*f(c.b);
+}
+function contrastRatio(l1,l2){var hi=Math.max(l1,l2),lo=Math.min(l1,l2);return (hi+0.05)/(lo+0.05);}
+function inkForAccent(rgb){
+  var la=relLuminance(rgb),dark={r:20,g:21,b:28},light={r:255,g:255,b:255};
+  return contrastRatio(la,relLuminance(dark))>=contrastRatio(la,relLuminance(light))?"#14151c":"#ffffff";
+}
 function applyTheme(){
   // In the game (gf_theme.js) GF.theme.effective() returns what may be applied of the saved THEME: the defaults
   // while the theme is switched off or nothing was chosen, steps that are switched off fall back to their defaults. In a browser T is THEME.
@@ -1562,8 +1612,7 @@ function applyTheme(){
   var rgb = hexToRgb(T.accent) || hexToRgb(THEME_DEFAULTS.accent);
   var hsv = rgbToHsv(rgb.r,rgb.g,rgb.b);
   var b2 = hsvToRgb((hsv.h+40)%360, hsv.s, hsv.v);
-  var lum = 0.299*rgb.r+0.587*rgb.g+0.114*rgb.b;
-  var ink = lum > 150 ? "#14151c" : "#f2f3f6";
+  var ink = inkForAccent(rgb);
   var rs = document.documentElement.style;
   rs.setProperty("--accent", T.accent);
   rs.setProperty("--accent-ink", ink);
@@ -1647,11 +1696,11 @@ function syncThemeUI(){
 
   var instantBtn = document.getElementById("settings-instant-filters");
   if(instantBtn){
-    instantBtn.textContent = INSTANT_FILTERS ? "Фильтры применяются сразу, как только выбраны" : "Фильтры применяются кнопкой «Применить»";
     instantBtn.classList.toggle("on", INSTANT_FILTERS);
+    instantBtn.setAttribute("aria-checked", INSTANT_FILTERS ? "true" : "false");
   }
   var colorByTankBtn = document.getElementById("settings-color-by-tank");
-  if(colorByTankBtn)colorByTankBtn.classList.toggle("on", COLOR_BY_TANK);
+  if(colorByTankBtn){colorByTankBtn.classList.toggle("on", COLOR_BY_TANK);colorByTankBtn.setAttribute("aria-checked", COLOR_BY_TANK ? "true" : "false");}
   if(window.GF&&GF.theme)themeGfSync();
 }
 
@@ -2699,18 +2748,38 @@ function ccGlobalEdit(on){
   ccDragStop(true);
   Object.keys(CC).forEach(function(pid){if(CC_GLOBAL)CC_EDIT[pid]=true;else delete CC_EDIT[pid];});
   CC_EDITS=Object.keys(CC_EDIT).length;
-  var b=document.getElementById("edit-btn"),t=document.getElementById("edit-btn-t");
-  if(b){b.className="gear-btn edit-btn"+(CC_GLOBAL?" on":"");b.style.display=CC_GLOBAL?"":"none";}
-  if(t)t.textContent="Готово";
+  var b=document.getElementById("edit-btn"),t=document.getElementById("edit-btn-t"),rb=document.getElementById("edit-ribbon");
+  if(b){b.className="gear-btn edit-btn"+(CC_GLOBAL?" on":"");b.title=CC_GLOBAL?"Закончить настройку вида":"Настроить вид страниц: скрыть или переставить столбцы и блоки";}
+  if(t)t.textContent=CC_GLOBAL?"Готово":"Настроить вид";
+  if(rb)rb.style.display=CC_GLOBAL?"flex":"none";
+  ccResetArm(false);
   Object.keys(CC).forEach(function(pid){ccSyncTools(pid);});
   FB_SIG="";
   try{render();}catch(e){}
 }
 (function(){
-  var b=document.getElementById("edit-btn");
-  // «Готово»: shown only while the view is edited (the edit starts from the «Редактор страниц» of the «Данные» area)
-  if(b)b.addEventListener("click",function(){if(CC_GLOBAL)ccGlobalEdit(false);});
+  var b=document.getElementById("edit-btn"),d=document.getElementById("edit-done"),r=document.getElementById("edit-reset");
+  // the button in the header starts and ends the edit (from the area «Данные» the view is edited on the dashboards); the ribbon has «Готово» and the reset
+  if(b)b.addEventListener("click",function(){
+    if(!CC_GLOBAL&&typeof hubSetMode==="function"){try{hubSetMode("dash");}catch(e){}}
+    ccGlobalEdit(!CC_GLOBAL);
+  });
+  if(d)d.addEventListener("click",function(){if(CC_GLOBAL)ccGlobalEdit(false);});
+  if(r)r.addEventListener("click",function(){
+    if(!CC_RESET_ARM){ccResetArm(true);return;}                       // the first click asks, the second one does it
+    ccResetArm(false);
+    Object.keys(CC).forEach(function(pid){try{ccReset(pid);}catch(e){}});
+  });
 })();
+// the reset of the whole view asks twice (no confirm() in the game): the button changes its words for a few seconds
+var CC_RESET_ARM=0,CC_RESET_TM=null;
+function ccResetArm(on){
+  CC_RESET_ARM=on?1:0;
+  if(CC_RESET_TM){clearTimeout(CC_RESET_TM);CC_RESET_TM=null;}
+  var r=document.getElementById("edit-reset");
+  if(r){r.textContent=on?"Точно вернуть? Нажмите ещё раз":"Вернуть стандартный вид";r.className=on?"btn":"btn ghost";}
+  if(on)CC_RESET_TM=setTimeout(function(){ccResetArm(false);},5000);
+}
 function ccResetClick(placeId){ccReset(placeId);}
 function ccEyeClick(placeId,id,e){
   if(e){if(e.stopPropagation)e.stopPropagation();if(e.preventDefault)e.preventDefault();}
@@ -3164,11 +3233,11 @@ function replayInfoHtml(id){
     // inside the game (F10): the mod opens Explorer with the file selected (loopback GET /reveal)
     return '<div class="muted" style="margin-top:6px"><button type="button" class="btn ghost" onclick="scRevealReplay(\''+
       esc(String(id))+'\',this)">Показать реплей в папке</button> <span class="muted" id="replay-reveal-msg"></span><br>'+
-      '<code style="font-size:11px;user-select:all">'+esc(full)+'</code></div>';
+      '<code style="font-size:12px;user-select:all">'+esc(full)+'</code></div>';
   }
   return '<div class="muted" style="margin-top:6px">Реплей лежит в папке игры - открой файл в проводнике '+
     '(двойной клик запустит его в клиенте):<br>'+
-    '<code style="font-size:11px;user-select:all">'+esc(full)+'</code></div>';
+    '<code style="font-size:12px;user-select:all">'+esc(full)+'</code></div>';
 }
 // Awards hidden from *display* only (storage/aggregate.json still keeps every
 // award, per the "never discard capture data" policy), and only while viewing
@@ -3253,7 +3322,7 @@ function miniMedals(list){
   return '<div class="mini-medals">'+list.map(function(a){
     var name=a.name||achName(a.id);
     if(a.icon)return '<img class="mini-medal-icon" src="'+achIconUrl(a.icon,true)+'" alt="" title="'+esc(name)+'" onerror="this.style.display=\'none\'">';
-    return '<span class="tag" style="font-size:10px" title="'+esc(name)+'">'+esc(name)+'</span>';
+    return '<span class="tag" style="font-size:12px" title="'+esc(name)+'">'+esc(name)+'</span>';
   }).join("")+'</div>';
 }
 function deathCell(pl){
@@ -3881,7 +3950,7 @@ function tankChipsHtml(namesMap,selected,query){
   var shown=tankKeysSorted(keys,namesMap);
   // a tank picked before a narrower search query must not silently drop out of the selection
   selected.forEach(function(s){if(namesMap[s]&&shown.indexOf(s)<0)shown.unshift(s);});
-  if(!shown.length)return '<span class="muted" style="font-size:11px">ничего не найдено</span>';
+  if(!shown.length)return '<span class="muted" style="font-size:12px">ничего не найдено</span>';
   return shown.map(function(k){
     var m=TANK_META[k]||{},on=selected.indexOf(k)>=0;
     return '<button type="button" class="chip chip-tank'+(on?" on":"")+'" data-group="tank" data-value="'+esc(k)+'" style="display:flex;align-items:center">'+
@@ -4041,7 +4110,7 @@ function filtersBar(){
           '<span class="range-trigger-text">'+esc(timeRangeLabel())+'</span></button>'+
         '</div><div class="dmg-suggest" id="timerange-pop" style="display:none"></div></div>'+
       '<div class="rangefield" style="position:relative"><span class="flabel">Урон</span><div class="rangefield-inputs">'+
-        '<input type="number" id="f-dmgmin" min="0" max="20000" value="'+esc(F.dmgMin)+'" placeholder="Урон от" autocomplete="off">'+
+        '<input type="number" id="f-dmgmin" min="0" max="20000" value="'+esc(F.dmgMin)+'" placeholder="от" autocomplete="off">'+
         '<span class="dash">–</span>'+
         '<input type="number" id="f-dmgmax" min="0" max="20000" value="'+esc(F.dmgMax)+'" placeholder="до" autocomplete="off">'+
         '</div><div class="dmg-suggest" id="dmg-pop" style="display:none"></div></div>'+
@@ -4075,7 +4144,7 @@ function filtersBar(){
     '<div style="display:flex;align-items:flex-start;flex-wrap:wrap"><div style="flex:1 1 0;min-width:0">'+
     '<label class="muted maplabel">Карта '+
       '<button type="button" class="chip" id="f-map-art-toggle" '+
-      'style="font-size:10px;padding:1px 6px;margin-left:6px" title="Переключить миникарта/загрузочный экран">'+
+      'style="font-size:12px;padding:1px 6px;margin-left:6px" title="Переключить миникарта/загрузочный экран">'+
       mapViewLabel()+'</button></label></div>'+
     '<div style="margin-left:8px">'+ccGearHtml("maptiles","Показатели")+'</div></div>'+
     spawnFilterHtml()+
@@ -6071,7 +6140,7 @@ function insFatigueHtml(all,inSel){
     return '<tr><td>'+esc(x.l)+'</td><td>'+x.n+'</td><td>'+insPct(x.w/x.n)+'</td></tr>';
   }).join("");
   return '<div class="card"><h3>Усталость и серии</h3>'+
-    '<div style="margin-bottom:8px'+(t.kind==="bad"?';color:var(--lose)':'')+'">'+esc(t.text)+'</div>'+
+    '<div style="margin-bottom:8px'+(t.kind==="bad"?';color:var(--lose-t)':'')+'">'+esc(t.text)+'</div>'+
     (rows?'<div class="scroll"><table><thead><tr><th>Бой по счёту в сессии</th><th>Боёв</th><th>% побед</th></tr></thead><tbody>'+rows+'</tbody></table></div>':'')+
     '<div class="muted" style="margin-top:6px">Сессия - игра без перерывов длиннее часа. Считаются бои под фильтрами слева; бои, из которых вышел раньше конца, не считаются.</div></div>';
 }
@@ -6201,7 +6270,7 @@ function poolSection(title,pg,nameOf){
   });
   var line;
   if(!verdict)line='<span class="muted">Групп, где боёв достаточно для сравнения (от '+POOL_MIN_GROUP+'), меньше двух.</span>';
-  else if(verdict.p<0.01)line='<b style="color:var(--lose)">Различия есть:</b> набор или частота карт заметно отличается между группами (p = '+verdict.p.toFixed(3)+').';
+  else if(verdict.p<0.01)line='<b style="color:var(--lose-t)">Различия есть:</b> набор или частота карт заметно отличается между группами (p = '+verdict.p.toFixed(3)+').';
   else line='<b style="color:var(--win)">Различий не видно:</b> карты выпадают одинаково (p = '+verdict.p.toFixed(2)+').';
   return '<h4 style="margin:14px 0 4px">'+esc(title)+'</h4><div style="margin-bottom:6px">'+line+'</div>'+
     '<div class="scroll"><table><thead><tr><th>Группа</th><th>Боёв</th><th>Разных карт</th><th>Чаще всего</th><th></th></tr></thead><tbody>'+rows+'</tbody></table></div>';
@@ -6671,7 +6740,7 @@ function battlesLimitBar(totalCount,shownCount){
         'value="'+(curVal!=null?curVal:"")+'">'+
     '</div><div class="dmg-suggest" id="bt-limit-pop" style="display:none"></div></div>'+
     '<span class="muted" id="bt-limit-count">показано '+shownCount+' из '+totalCount+'</span>'+
-    '<div style="margin-left:auto">'+ccGearHtml("battles","Колонки")+'</div>'+
+    '<div style="margin-left:auto">'+ccGearHtml(btPlace(),"Колонки")+'</div>'+
   '</div></div>';
 }
 function battlesLimitSuggestHtml(){
@@ -7059,13 +7128,23 @@ function skPrepare(list){
   }catch(e){}
 }
 // the gear (shared helper above): every column is configurable (the date too)
+// the columns of a list that is only Вылазка battles (an own place: its own order, its own hidden columns, its own defaults): the Вылазка
+// columns come first in the row, and what a Вылазка list never needs (tier X, the spawn side, blocked damage, experience, silver, battle type) is
+// hidden by default; the gear still shows and brings every column back
+var BT_SK_OFF={spawn:1,type:1,tier:1,nation:1,blocked:1,xp:1,credits:1};
+function btPlace(rows){
+  rows=rows||(typeof BT_SHOWN!=="undefined"?BT_SHOWN:null);
+  return rows&&rows.length&&window.SC_SK&&SC_SK.allSk(rows)?"battles_sk":"battles";
+}
 ccRegister("battles",BT_COLS.map(function(c){return {id:c.id,title:c.title,name:c.name,def:(c.id!=="pts"||BT_HAS_PTS)&&c.id!=="bp"};}),btColsChanged);
+ccRegister("battles_sk",BT_COLS.map(function(c){return {id:c.id,title:c.title,name:c.name,def:(c.id!=="pts"||BT_HAS_PTS)&&c.id!=="bp"&&!BT_SK_OFF[c.id]};}),btColsChanged);
 // the columns the table draws NOW, in the user's order (saved order / hidden state on top of the BT_COLS defaults); while the
 // table is edited that is EVERY column (gf_battles.js reads this list for the cell weights of what is on screen)
 function btVisibleCols(rows){
   var by={};
   BT_COLS.forEach(function(c){by[c.id]=c;});
-  var v=ccView("battles"),ids=v.ids;
+  rows=rows||(typeof BT_SHOWN!=="undefined"?BT_SHOWN:null);
+  var v=ccView(btPlace(rows)),ids=v.ids;
   rows=rows||(typeof BT_SHOWN!=="undefined"?BT_SHOWN:null);
   if(!v.edit&&rows){
     var hasR=rows.some(isRandomBattle),hasC=rows.some(isComp7Battle);
@@ -7088,7 +7167,7 @@ function btVisibleCols(rows){
 function btShownCols(){
   var by={};
   BT_COLS.forEach(function(c){by[c.id]=c;});
-  return ccVisible("battles").map(function(id){return by[id];});
+  return ccVisible(btPlace()).map(function(id){return by[id];});
 }
 function bindBattlesList(shown){
   bindBattlesLimitBar();
@@ -7101,19 +7180,148 @@ function btColsChanged(){
   if(BT_SHOWN&&btSort().k===BT_SORT_K&&document.getElementById("bt"))renderBattlesTable(BT_SHOWN);
   else render();
 }
+// ---- the widths of the battle table columns (docs/DESIGN_GUIDE.md section 5) ----------------------------------------------------
+// A column is as wide as its header (the longest word + the icon + the sort arrow; a header may take two lines but is never cut) or its longest
+// sampled value, plus the cell padding. What is left of the row is shared by the weights w. When the columns do not fit side by side the table is
+// as wide as their sum and the card scrolls (in the game the card has a thin bar of its own). A number is never cut; a long text (map, tank,
+// type) is cut at BT_TEXT_CAP and carries the whole text in its title.
+var BT_PADX=12,BT_TEXT_CAP=190,BT_MCACHE={},BT_MSIG="",BT_PROBE=null,BT_LAYOUT=null;
+function btToDesign(px){return (window.GF&&GF.remMode&&GF.k)?px/GF.k:px;}
+// a computed length in design px (the game's engine reports rem = design px, a browser real px)
+function btLen(v){var n=parseFloat(v);if(isNaN(n))return 0;return /rem/.test(String(v))?n:btToDesign(n);}
+function btProbe(){
+  if(BT_PROBE&&BT_PROBE.parentNode)return BT_PROBE;
+  var d=document.createElement("div");
+  d.className="bt-probe";
+  d.innerHTML='<div class="bt-table" id="bt-probe-box"></div>';
+  document.body.appendChild(d);
+  BT_PROBE=d;
+  return d;
+}
+// the width of an html piece laid out in one line like a header ("th") or a data cell ("td") text, design px. In the browser a read forces the
+// layout, so it is measured at once. The game's engine lays out at its next frame: a read right after a change is 0, so there the piece is
+// asked for (BT_PEND, measured in one batch by btMeasureLater) and a guess is used until the real width is known.
+var BT_PEND={},BT_ASYNC=0,BT_TRIES=0;
+function btGuess(html,kind){return String(html).replace(/<[^>]*>/g,"").replace(/&nbsp;/g," ").length*(kind==="th"?8:6.6);}
+function btMeasure(html,kind){
+  var key=kind+"|"+html,hit=BT_MCACHE[key];
+  if(hit!==undefined)return hit;
+  if(window.GF&&GF.remMode){BT_PEND[key]={html:html,kind:kind};return btGuess(html,kind);}
+  var box=btProbe().firstChild,sp=document.createElement("span"),w=0;
+  sp.className=kind==="th"?"bt-pr-th":"bt-pr-td";
+  try{sp.innerHTML=html;box.appendChild(sp);w=btToDesign(sp.offsetWidth);box.removeChild(sp);}catch(e){w=0;}
+  BT_MCACHE[key]=w;
+  return w;
+}
+// the game: every asked-for piece goes into the probe as an absolutely placed span, the widths are read a moment later in one pass, then the
+// table is drawn again with them (all of them are known by then, so this happens once per new set of values)
+function btMeasureLater(){
+  if(BT_ASYNC||!window.GF||!GF.remMode)return;
+  var keys=Object.keys(BT_PEND);
+  if(!keys.length)return;
+  BT_ASYNC=1;
+  var box=btProbe().firstChild,h="",i;
+  for(i=0;i<keys.length;i++)h+='<span class="'+(BT_PEND[keys[i]].kind==="th"?"bt-pr-th":"bt-pr-td")+'">'+BT_PEND[keys[i]].html+'</span>';
+  try{box.innerHTML=h;}catch(e0){}
+  setTimeout(function(){
+    var sp=box.children,got=0,n=0;
+    try{
+      for(i=0;i<keys.length&&i<sp.length;i++){
+        var w=btToDesign(sp[i].offsetWidth);
+        if(w>0){BT_MCACHE[keys[i]]=w;got++;}
+        n++;
+      }
+    }catch(e1){}
+    try{box.innerHTML="";}catch(e2){}
+    BT_ASYNC=0;
+    BT_TRIES++;
+    if(got||BT_TRIES>=3){
+      // what could not be measured (an empty piece) stays a guess: cached, so that no new round is asked for
+      for(i=0;i<keys.length;i++){if(BT_MCACHE[keys[i]]===undefined)BT_MCACHE[keys[i]]=btGuess(BT_PEND[keys[i]].html,BT_PEND[keys[i]].kind);}
+      BT_PEND={};BT_TRIES=0;
+      if(document.getElementById("bt")&&typeof BT_SHOWN!=="undefined"&&BT_SHOWN&&BT_SHOWN.length)renderBattlesTable(BT_SHOWN);
+    }else btMeasureLater();
+  },160);
+}
+// the measurements are valid for one scale and one pair of fonts
+function btMeasureSig(){
+  var s="";
+  try{
+    var st=document.documentElement.style,cs=getComputedStyle(document.documentElement);
+    s=(window.GF&&GF.k||1)+"|"+(st.getPropertyValue("--font-head")||cs.getPropertyValue("--font-head"))+"|"+(st.getPropertyValue("--font-body")||cs.getPropertyValue("--font-body"));
+  }catch(e){}
+  if(s!==BT_MSIG){BT_MSIG=s;BT_MCACHE={};}
+}
+// the widest few of the distinct values of a column (by the length of their text): measuring them all is not needed
+function btSamples(htmls){
+  var seen={},u=[],i;
+  for(i=0;i<htmls.length;i++){if(!seen[htmls[i]]){seen[htmls[i]]=1;u.push(htmls[i]);}}
+  if(u.length<=8)return u;
+  function pl(h){return String(h).replace(/<[^>]*>/g,"").length;}
+  return u.slice().sort(function(a,b){return pl(b)-pl(a);}).slice(0,6).concat(u.slice(0,2));
+}
+// the width every column needs, design px: [n, n, ...]. cells[row][col] = the html of the cell; sort = the sort in effect; editing = the eye is in the header
+function btBase(cols,cells,sort,editing){
+  btMeasureSig();
+  return cols.map(function(c,ci){
+    var words=String(c.title).split(/\s+/),hw=0,i;
+    for(i=0;i<words.length;i++){if(words[i])hw=Math.max(hw,btMeasure(esc(words[i]),"th"));}
+    var head=hw+(c.icon?btMeasure(statIcon(c.icon),"th")+4:0)+((sort&&sort.k===c.k)?btMeasure("&nbsp;\u25bc","th"):0)+(editing?28:0);
+    var body=0,hs=btSamples(cells.map(function(r){return r[ci];})),j;
+    for(j=0;j<hs.length;j++)body=Math.max(body,btMeasure(hs[j],"td"));
+    var w=Math.ceil(Math.max(head,body)+BT_PADX);
+    if(c.left&&c.id!=="date"&&c.id!=="seq")w=Math.min(w,BT_TEXT_CAP);
+    return Math.max(w,24);
+  });
+}
+// the room for the table, design px (0 = unknown)
+function btAvail(){
+  var b=document.getElementById("bt");
+  if(!b||!b.clientWidth)return 0;
+  var cs=getComputedStyle(b);
+  return Math.max(0,btToDesign(b.clientWidth)-btLen(cs.paddingLeft)-btLen(cs.paddingRight));
+}
+// the final widths: the room that is left is shared by the weights; no room: the widths stay and the card scrolls
+function btFinal(base,cols,avail){
+  var sum=0,ws=0,i;
+  for(i=0;i<base.length;i++){sum+=base[i];ws+=cols[i].w||50;}
+  var out=base.slice(),total=sum;
+  if(avail>sum&&ws>0){
+    for(i=0;i<out.length;i++)out[i]=base[i]+Math.floor((avail-sum)*(cols[i].w||50)/ws);
+    total=0;for(i=0;i<out.length;i++)total+=out[i];
+  }
+  return {w:out,total:total,fits:avail>=sum};
+}
+// the width of the window changed: the browser table takes the new room (the game re-renders on its own scale changes)
+function btRefit(){
+  if(!BT_LAYOUT||window.GF)return;
+  var t=document.querySelector("#bt table.bt-table");
+  if(!t)return;
+  var f=btFinal(BT_LAYOUT.base,BT_LAYOUT.cols,btAvail()),cs=t.getElementsByTagName("col"),i;
+  for(i=0;i<cs.length&&i<f.w.length;i++)cs[i].style.width=f.w[i]+"px";
+  t.style.width=f.total+"px";
+  BT_LAYOUT.w=f.w;BT_LAYOUT.total=f.total;
+}
+(function(){
+  var tm=null;
+  window.addEventListener("resize",function(){if(tm)clearTimeout(tm);tm=setTimeout(btRefit,120);});
+})();
 function renderBattlesTable(shown){
   BT_SHOWN=shown;
   var s=btSort();BT_SORT_K=s.k;
-  var v=ccView("battles"),cols=btVisibleCols(),nc=cols.length;
+  var v=ccView(btPlace(shown)),cols=btVisibleCols(shown),nc=cols.length;
   // edit mode: the header is the drag handle + eye (no sorting by a click then), hidden columns stay, dimmed
   // edit mode shows EVERY column (the hidden ones dimmed): they do not fit side by side at their natural widths, so the table gets a fixed
   // layout and each column a share of the width in percent, by its weight w (2026-11-18)
-  var wsum=0;cols.forEach(function(c){wsum+=c.w||50;});
-  // in the browser the table is ALWAYS laid out by the percent shares (fixed layout; a long text is cut with an ellipsis), with a minimum width
-  // under which it scrolls instead of squeezing (task 21); the game's engine has its own per-cell weights (gf_battles.js)
+  // the html of every cell once (it is measured for the widths and then written); the widths: see btBase / btFinal
+  var cells=shown.map(function(e){return cols.map(function(c){return c.cell(e);});});
+  var base=btBase(cols,cells,s,!!v.edit),lay=btFinal(base,cols,btAvail());
+  BT_LAYOUT={ids:cols.map(function(c){return c.id;}),cols:cols,base:base,w:lay.w,total:lay.total};
+  btMeasureLater();
+  // in the browser the table is ALWAYS laid out by these widths (fixed layout); the game's engine has its own per-cell widths (gf_battles.js)
   var fit=!window.GF;
-  var colgroup=fit?'<colgroup>'+cols.map(function(c){return '<col style="width:'+((c.w||50)*100/wsum).toFixed(2)+'%">';}).join("")+'</colgroup>':'';
-  var html='<table class="bt-table'+(fit?' bt-fit':'')+((v.edit&&!window.GF)?' bt-edit':'')+'"'+(fit&&!v.edit?' style="min-width:'+Math.round(wsum*0.92)+'px"':'')+'>'+colgroup+'<thead><tr>'+cols.map(function(c){
+  var colgroup=fit?'<colgroup>'+lay.w.map(function(w){return '<col style="width:'+w+'px">';}).join("")+'</colgroup>':'';
+  var html='<table class="bt-table'+(fit?' bt-fit':'')+'"'+(fit?' style="width:'+lay.total+'px"':'')+'>'+colgroup+'<thead><tr>'+cols.map(function(c){
     if(v.edit)return ccItemHtml(v,c.id,'<th'+(c.left?' class="bt-l"':'')+'>'+(c.icon?statIcon(c.icon):"")+c.title+'</th>');
     return '<th data-k="'+c.k+'"'+(c.left?' class="bt-l"':'')+(c.name?' title="'+esc(c.name)+'"':'')+'>'+(c.icon?statIcon(c.icon):"")+c.title+(s.k===c.k?(s.dir<0?" ▼":" ▲"):"")+'</th>';}).join("")+'</tr></thead><tbody>';
   if(!shown.length)html+='<tr><td colspan="'+nc+'" class="empty">'+(IDX.length?"Под выбранные фильтры не подходит ни один бой. Сними часть условий или нажми «Сбросить».":"У аккаунта «"+esc(accName(ACC))+"» пока нет записанных боёв")+'</td></tr>';
@@ -7133,9 +7341,9 @@ function renderBattlesTable(shown){
         }
       }
     }
-    html+='<tr class="clickable" data-id="'+esc(e.id)+'" title="'+esc(fmtDate(e.ts))+'">'+cols.map(function(c){
-      var st=c.style?c.style(e):"";
-      return ccCellHtml(v,c.id,'<td'+(c.left?' class="bt-l"':'')+(st?' style="'+st+'"':'')+'>'+c.cell(e)+'</td>');}).join("")+'</tr>';
+    html+='<tr class="clickable" data-id="'+esc(e.id)+'" title="'+esc(fmtDate(e.ts))+'">'+cols.map(function(c,ci){
+      var st=c.style?c.style(e):"",ch=cells[i][ci],tt=c.left&&c.id!=="date"&&c.id!=="seq"?String(ch).replace(/<[^>]*>/g,""):"";
+      return ccCellHtml(v,c.id,'<td'+(c.left?' class="bt-l"':'')+(st?' style="'+st+'"':'')+(tt?' title="'+esc(tt)+'"':'')+'>'+ch+'</td>');}).join("")+'</tr>';
   });
   html+='</tbody></table>'+
     '<div class="bt-legend">W - победа, L - поражение, D - ничья, ≈ - вышли до конца боя (сохранён только итог). '+
@@ -7224,19 +7432,19 @@ scSettingsRegister({id:"update",title:"Обновления",
     if(typeof window.__SC_UPDATE!=="function")return '<div class="muted">Настройка доступна в окне игры (F10).</div>';
     var on=!UPD||UPD.enabled!==false;
     // a button, not a checkbox: the game's engine draws a checkbox as an odd empty input field
-    return '<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"><span>Проверять новые версии мода</span><button type="button" class="btn'+(on?'':' ghost')+'" id="upd-on" style="width:auto">'+(on?'Включено':'Выключено')+'</button></div>'+
+    return '<button type="button" class="sw-row'+(on?' on':'')+'" id="upd-on" role="switch" aria-checked="'+(on?'true':'false')+'"><span class="sw"><span class="sw-knob"></span></span><span class="sw-label">Проверять новые версии мода</span></button>'+
       '<div class="muted" style="margin-top:6px">Раз в несколько часов, при входе в игру, мод спрашивает у GitHub, есть ли релиз новее. '+
       'Это единственный запрос мода «домой»: GitHub видит адрес игрока. Скачивать и запускать мод ничего не будет.</div>';
   },
   bind:function(root){
     var c=root.querySelector("#upd-on");
     if(c)c.onclick=function(){
-      var turnOn=c.textContent!=="Включено";
+      var turnOn=!c.classList.contains("on");
       window.__SC_UPDATE(turnOn?"on":"off",function(r){
         UPD=r||UPD;updRender();
         var isOn=!UPD||UPD.enabled!==false;
-        c.textContent=isOn?"Включено":"Выключено";
-        c.className="btn"+(isOn?"":" ghost");
+        c.className="sw-row"+(isOn?" on":"");
+        c.setAttribute("aria-checked",isOn?"true":"false");
       });
     };
   }});
@@ -7903,7 +8111,7 @@ function drawBattleStream(box,rec,onMapSelect){
     });
   }
 
-  var legend=document.createElement("div");legend.className="muted";legend.style.cssText=CT("max-width:"+size+"px;margin-top:6px;font-size:11px;line-height:1.6");
+  var legend=document.createElement("div");legend.className="muted";legend.style.cssText=CT("max-width:"+size+"px;margin-top:6px;font-size:12px;line-height:1.6");
   // the signs are drawn as small coloured boxes (the game's font has no ━ ┄ ★ ◉ glyphs)
   function sw(kind,col){
     var base='display:inline-block;vertical-align:middle;margin-right:6px;';
@@ -8969,7 +9177,7 @@ function insightsHtml(list){
   var worse=r.items.filter(function(x){return x.pp<0;}).slice(0,5),better=r.items.filter(function(x){return x.pp>0;}).slice(0,5);
   function row(x,i,side){
     var g=x.g,wr=Math.round(x.p*100),base=Math.round(r.p0*100),c=x.pp<0?"#e2604f":"#4caf7d";
-    var btn=g.act?'<button type="button" class="btn ghost" data-ins="'+side+i+'" style="padding:2px 10px;font-size:11px;width:auto">Посмотреть бои</button>':'';
+    var btn=g.act?'<button type="button" class="btn ghost" data-ins="'+side+i+'" style="padding:2px 10px;font-size:12px;width:auto">Посмотреть бои</button>':'';
     return '<div style="display:flex;align-items:center;gap:10px;padding:6px 0;border-top:1px solid var(--line);flex-wrap:wrap">'+
       '<div style="flex:1 1 230px;min-width:200px"><b>'+esc(g.label)+'</b><div class="muted">'+g.n+' '+ruBattlesWord(g.n)+'</div></div>'+
       '<div style="flex:0 0 150px"><b style="color:'+c+';font-size:16px">'+wr+'%</b> <span class="muted">при среднем '+base+'%</span></div>'+
@@ -9379,7 +9587,7 @@ function hvAchart(st, S) {
 
 function hvApanel(st, W) {
   var rows = st.rows, i, j, o = [];
-  var lbl = 'font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin:0 0 6px;';
+  var lbl = 'font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin:0 0 6px;';
   /* highlights */
   var bestWr = null, bestWn = null, worstWr = null;
   for (i = 0; i < 24; i++) {
@@ -9389,9 +9597,9 @@ function hvApanel(st, W) {
   }
   function chip(title, h, val, col, sub) {
     return '<div style="flex:1 1 0;min-width:0;margin:0 8px 8px 0;padding:8px 10px;background:var(--panel2);border:1px solid var(--line);border-radius:8px">' +
-      '<div style="font-size:11px;color:var(--muted)">' + title + '</div>' +
+      '<div style="font-size:12px;color:var(--muted)">' + title + '</div>' +
       '<div style="font-size:20px;font-weight:bold;color:' + col + ';line-height:1.25">' + val + '</div>' +
-      '<div style="font-size:11px;color:var(--muted)">' + (h === null ? "" : hvAlab(h) + " · ") + sub + '</div></div>';
+      '<div style="font-size:12px;color:var(--muted)">' + (h === null ? "" : hvAlab(h) + " · ") + sub + '</div></div>';
   }
   o.push('<div style="display:flex;flex-direction:row;margin-bottom:6px">');
   o.push(chip("лучший WR", bestWr, bestWr === null ? "—" : hvAf1(rows[bestWr].wr) + "%",
@@ -9409,7 +9617,7 @@ function hvApanel(st, W) {
   order = order.slice(0, 7);
   o.push('<div style="' + lbl + '">самые активные часы</div>');
   o.push('<table style="width:100%;border-collapse:collapse;font-size:13px;margin-bottom:10px">');
-  o.push('<tr style="color:var(--muted);font-size:11px;text-align:right">' +
+  o.push('<tr style="color:var(--muted);font-size:12px;text-align:right">' +
     '<td style="text-align:left;padding:3px 6px 3px 0">час</td><td style="text-align:left;padding:3px 6px">боёв</td>' +
     '<td style="padding:3px 6px">побед</td><td style="padding:3px 6px">WR</td><td style="padding:3px 0 3px 6px">WN8</td></tr>');
   for (j = 0; j < order.length; j++) {
@@ -9435,7 +9643,7 @@ function hvApanel(st, W) {
   o.push('<div style="display:flex;flex-direction:row;margin-bottom:6px">');
   for (i = 0; i < 6; i++) {
     o.push('<div style="flex:1 1 0;min-width:0;margin-right:' + (i < 5 ? 3 : 0) + 'px"><div style="height:8px;background:' + hvA_RC[i] +
-      ';border-radius:2px"></div><div style="font-size:10px;color:var(--muted);text-align:center;margin-top:3px">' + names[i] + '</div></div>');
+      ';border-radius:2px"></div><div style="font-size:12px;color:var(--muted);text-align:center;margin-top:3px">' + names[i] + '</div></div>');
   }
   o.push("</div>");
   o.push('<div style="display:flex;flex-direction:row;font-size:12px;color:var(--muted);align-items:center;flex-wrap:wrap">' +
@@ -9860,7 +10068,7 @@ function hoursVariantC(byHour, W) {
   o2.push('</svg>');
 
   // legend (HTML, no grid/gap)
-  var lg = '<div style="margin-top:8px;font-size:11px;line-height:1.7;color:var(--muted)">';
+  var lg = '<div style="margin-top:8px;font-size:12px;line-height:1.7;color:var(--muted)">';
   lg += '<div><span style="display:inline-block;margin-right:14px">▲ победы · ▼ поражения · высота пары = число боёв</span></div><div>';
   lg += '<span style="display:inline-block;margin-right:6px">цвет = ср. WN8:</span>';
   for (i = 0; i < 6; i++) {
@@ -11536,7 +11744,7 @@ function openPlayer(aid,fromHistory){
   var MIN_LIST=3;         // fewer battles on a map: the map is not offered
   var TOP=5;
   var FEW_N=8, OK_N=15;   // < 8 battles: "мало боёв"; < 15: "ориентир"; from 15: "надёжно"
-  var C_G="#8fac66", C_Y="#c3b56a", C_R="#b9584a";
+  var C_G="#8fac66", C_Y="#c3b56a", C_R="#dd6e54";
   var BAND=0.10;          // +-10 % of the average is "as usual" (colour rules, docs/UI_REQUIREMENTS.md)
 
   function isNum(v){return typeof v==="number"&&isFinite(v);}
@@ -11823,8 +12031,17 @@ function openPlayer(aid,fromHistory){
   }
   // a row with a check box on the left (a filled square = on); the whole row is the button. The look is in dashboard.html (.col-row / .col-box)
   // tip = the grey explanation: shown on hover (the title attribute; the game has its own tooltip for it), not in the row
+  // the check mark of a ticked box: an inline svg with an explicit colour (currentColor draws black in the game); the colour is the ink of the accent
+  function tick(){
+    var ink="#14151c";
+    try{
+      var st=document.documentElement.style,v=st.getPropertyValue("--accent-ink")||getComputedStyle(document.documentElement).getPropertyValue("--accent-ink");
+      if(v&&/\S/.test(v))ink=v.replace(/^\s+|\s+$/g,"");
+    }catch(e){}
+    return '<svg viewBox="0 0 16 16" width="16" height="16"><path d="M3.5 8.5 L6.5 11.5 L12.5 4.5" fill="none" stroke="'+ink+'" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  }
   function row(on,attr,id,title,small,desc,warn,tip){
-    return '<div class="col-row" '+attr+'="'+E(id)+'"'+(tip?' title="'+E(tip)+'"':'')+'><span class="col-box'+(on?' on':'')+'"></span><div class="col-txt"><div>'+E(title)+'</div>'+
+    return '<div class="col-row" '+attr+'="'+E(id)+'"'+(tip?' title="'+E(tip)+'"':'')+'><span class="col-box'+(on?' on':'')+'">'+(on?tick():'')+'</span><div class="col-txt"><div>'+E(title)+'</div>'+
       (small?'<div class="muted col-small'+(warn?' col-warn':'')+'">'+E(small)+'</div>':'')+(desc?'<div class="muted col-small">'+E(desc)+'</div>':'')+'</div></div>';
   }
   function itemTitle(id){for(var i=0;i<ITEMS.length;i++){if(ITEMS[i].id===id)return ITEMS[i].title.toLowerCase();}return id;}
@@ -12353,8 +12570,8 @@ function openPlayer(aid,fromHistory){
     });
     h+='<div style="margin-top:8px"><b>Новая страница</b></div><div style="display:flex;flex-wrap:wrap;align-items:center;margin-top:4px"><input type="text" id="hub-pn-new" placeholder="Название страницы" maxlength="30" autocomplete="off" style="width:220px;margin-right:6px"></div>';
     h+='<div style="display:flex;flex-wrap:wrap;margin-top:6px"><button type="button" class="btn" data-hub="pg-create" style="width:auto">Создать страницу</button></div><div class="muted" id="hub-pg-msg" style="margin-top:4px"></div></div>';
-    h+='<div class="card"><h3>Вид страниц</h3><div class="muted" style="margin-bottom:8px">Порядок и набор блоков, колонки таблиц, показатели на плитках меняются руками: у блоков появляются полосы для перетаскивания и глаза. Закончить можно кнопкой «Готово» в шапке.</div>'+
-      '<div style="display:flex;flex-wrap:wrap"><button type="button" class="btn" data-col-edit="1" style="width:auto">Изменить вид</button></div></div>';
+    h+='<div class="card"><h3>Вид страниц</h3><div class="muted" style="margin-bottom:8px">Здесь настраивается, как выглядят страницы: какие столбцы таблиц, блоки и показатели видны и в каком порядке. Нажмите «Настроить вид» (то же делает кнопка в шапке): у каждого столбца и блока появится глаз, он скрывает и возвращает его, а порядок меняется перетаскиванием заголовка. Изменения сохраняются сразу, выйти можно кнопкой «Готово».</div>'+
+      '<div style="display:flex;flex-wrap:wrap"><button type="button" class="btn" data-col-edit="1" style="width:auto">Настроить вид</button></div></div>';
     return h;
   }
   function pageAction(act,id){
@@ -12389,7 +12606,7 @@ function openPlayer(aid,fromHistory){
     var places=[{place:"sum_blocks",title:"Сводка"}];
     ((typeof CUSTOM_TABS!=="undefined"&&CUSTOM_TABS)||[]).forEach(function(t){places.push({place:ctPlace(t.id),title:t.name});});
     var cur=STATE.dashPlace&&places.some(function(p){return p.place===STATE.dashPlace;})?STATE.dashPlace:"sum_blocks";
-    var h='<div class="card"><h3>Дашборды</h3><div class="muted" style="margin-bottom:8px">Дашборд это набор блоков на странице. Здесь видно, какие блоки стоят на странице «Сводка» и на своих страницах, их можно включить и выключить; порядок меняется перетаскиванием в режиме «Изменить вид». Конструктор своих блоков из данных (условие, группировка, показатель, вывод) появится следующим шагом, пока запросы можно писать во вкладке «SQL».</div>'+
+    var h='<div class="card"><h3>Дашборды</h3><div class="muted" style="margin-bottom:8px">Дашборд это набор блоков на странице. Здесь видно, какие блоки стоят на странице «Сводка» и на своих страницах, их можно включить и выключить; порядок меняется перетаскиванием в режиме «Настроить вид». Конструктор своих блоков из данных (условие, группировка, показатель, вывод) появится следующим шагом, пока запросы можно писать во вкладке «SQL».</div>'+
       '<div style="display:flex;flex-wrap:wrap">'+places.map(function(p){return '<button type="button" class="chip'+(p.place===cur?' on':'')+'" data-hub="dash-place" data-id="'+E(p.place)+'" style="margin:0 6px 6px 0">'+E(p.title)+'</button>';}).join("")+'</div></div>';
     var K=C(),v=null;
     try{v=ccView(cur);}catch(e){v=null;}
@@ -12728,7 +12945,7 @@ function openPlayer(aid,fromHistory){
   // d = the group's value minus the base (the sign tells higher / lower). Inside the corridor is NOT "random": the data cannot show a
   // difference with this many battles, so the text says "within the usual", never "random"
   function vTag(v,d){
-    if(v==="out")return d>0?'<span style="color:#8fac66">выше обычного</span>':d<0?'<span style="color:#b9584a">ниже обычного</span>':'<span style="color:'+COL_OUT+'">заметно</span>';
+    if(v==="out")return d>0?'<span style="color:#8fac66">выше обычного</span>':d<0?'<span style="color:#dd6e54">ниже обычного</span>':'<span style="color:'+COL_OUT+'">заметно</span>';
     if(v==="in")return '<span class="muted">в пределах обычного</span>';
     return '<span class="muted">мало боёв</span>';
   }
@@ -12783,13 +13000,13 @@ function openPlayer(aid,fromHistory){
   function tankDelta(g,m0){
     if(g.wn8==null||m0==null)return '<span class="muted">—</span>';
     var d=Math.round(g.wn8-m0);
-    var col=g.vWn==="out"?(d>0?"#8fac66":"#b9584a"):"#9aa0ab";
+    var col=g.vWn==="out"?(d>0?"#8fac66":"#dd6e54"):"#9aa0ab";
     return '<span style="color:'+col+'">'+(d>=0?"+":"−")+ds(Math.abs(d))+'</span>';
   }
   function dmgDelta(g,d0){
     if(g.dmg==null||d0==null)return '<span class="muted">—</span>';
     var d=Math.round(g.dmg-d0);
-    return '<span style="color:'+(g.n<MIN_N?"#9aa0ab":(d>0?"#8fac66":d<0?"#b9584a":"#9aa0ab"))+'">'+(d>=0?"+":"−")+ds(Math.abs(d))+'</span>';
+    return '<span style="color:'+(g.n<MIN_N?"#9aa0ab":(d>0?"#8fac66":d<0?"#dd6e54":"#9aa0ab"))+'">'+(d>=0?"+":"−")+ds(Math.abs(d))+'</span>';
   }
   function tanksHtml(res){
     var h='<div class="card"><h3>Танки: лучше или хуже среднего</h3>';
@@ -13166,7 +13383,7 @@ function openPlayer(aid,fromHistory){
         '<div class="muted" style="margin:2px 0 4px">'+rec.text.map(fesc).join("; ")+(rec.limit?' · '+fesc(rec.limit):'')+'</div>'+
         rowLine(rec.best.name,rec.best.p!=null?'<b style="margin-right:5px">'+Math.round(rec.best.p*100)+'%</b><span class="muted">боёв подходят</span>':'','на танке '+rec.best.n+' '+bw(rec.best.n)+(rec.exp?' · выполнение ожидаемо за '+fesc(rec.exp):''));
     }
-    body+='<div style="margin-top:6px"><button type="button" class="btn ghost" data-home-go="lbz" style="width:auto;padding:3px 10px;font-size:11px">Все задания</button></div>';
+    body+='<div style="margin-top:6px"><button type="button" class="btn ghost" data-home-go="lbz" style="width:auto;padding:3px 10px;font-size:12px">Все задания</button></div>';
     return tileBox("ЛБЗ: что делать","Задание, которое быстрее всего закрыть, и танк для него",body);
   }
   // marks: tanks the player has a percent for (the newest snapshot), played in the last 120 days
@@ -13305,7 +13522,7 @@ function openPlayer(aid,fromHistory){
     if(e.ts){var d=new Date(e.ts*1000);when=(d.getDate()<10?"0":"")+d.getDate()+"."+((d.getMonth()+1)<10?"0":"")+(d.getMonth()+1)+" "+(d.getHours()<10?"0":"")+d.getHours()+":"+(d.getMinutes()<10?"0":"")+d.getMinutes();}
     var head='<div style="display:flex;align-items:baseline;flex-wrap:wrap;margin-bottom:6px"><b style="font-size:16px;margin-right:12px">'+fesc(title)+'</b><span style="margin-right:12px">'+res+'</span>'+
       '<span class="muted" style="margin-right:12px">'+fesc(when)+' · урон '+(e.dmg!=null?fnum(e.dmg):"—")+'</span>'+
-      '<button type="button" class="btn ghost" data-home-battle="'+fesc(e.id)+'" style="width:auto;padding:3px 10px;font-size:11px">Открыть бой</button></div>';
+      '<button type="button" class="btn ghost" data-home-battle="'+fesc(e.id)+'" style="width:auto;padding:3px 10px;font-size:12px">Открыть бой</button></div>';
     var body;
     if(state==="loading")body='<div class="muted">Загрузка записи боя…</div>';
     else if(!lines.length)body='<div class="muted">Ничего заметного: этот бой в пределах обычного.</div>';
@@ -13314,7 +13531,7 @@ function openPlayer(aid,fromHistory){
       var mark=l.sev<0?"−":l.sev>0?"+":"•";
       return '<div style="display:flex;padding:5px 0;border-top:1px solid var(--line)"><b style="color:'+c+';flex:0 0 16px;margin-right:10px;font-size:16px;line-height:1.1">'+mark+'</b>'+
         '<div><b>'+fesc(l.head)+'</b><div class="muted">'+fesc(l.text)+'</div>'+(l.why?'<div class="muted" style="font-size:12px;margin-top:2px">Почему это важно: '+fesc(l.why)+'</div>':'')+'</div></div>';
-    }).join("")+'<div class="muted" style="font-size:11px;margin-top:8px"><b style="color:#e2604f">−</b> хуже обычного для вас · <b style="color:#4caf7d">+</b> лучше обычного · • просто сведения</div>';
+    }).join("")+'<div class="muted" style="font-size:12px;margin-top:8px"><b style="color:#e2604f">−</b> хуже обычного для вас · <b style="color:#4caf7d">+</b> лучше обычного · • просто сведения</div>';
     return '<div class="card"><h3>Разбор последнего боя</h3>'+head+body+'</div>';
   }
 
@@ -15103,7 +15320,7 @@ function openPlayer(aid,fromHistory){
   function dTxt(d){return isNum(d)?(d>0?"+":(d<0?"−":""))+Math.abs(Math.round(d)):"";}
   function dHtml(d){
     if(!isNum(d))return "";
-    var col=d>0?"#8fac66":(d<0?"#b9584a":"inherit");
+    var col=d>0?"#8fac66":(d<0?"#dd6e54":"inherit");
     return '&nbsp;<span style="color:'+col+'">'+dTxt(d)+'</span>';
   }
   function pairHtml(a,b,da,db){
@@ -15216,7 +15433,7 @@ function openPlayer(aid,fromHistory){
   function noteClanHtml(e){
     var n=e&&e.skNote;
     if(!n||!isNum(n.clan))return "";
-    return '<span title="'+escA(noteTip(n))+'" style="color:'+(n.clan>0?"#8fac66":(n.clan<0?"#b9584a":"inherit"))+'">'+sgnTxt(n.clan,"&nbsp;")+'</span>';
+    return '<span title="'+escA(noteTip(n))+'" style="color:'+(n.clan>0?"#8fac66":(n.clan<0?"#dd6e54":"inherit"))+'">'+sgnTxt(n.clan,"&nbsp;")+'</span>';
   }
   function noteText(e){return e&&e.skNote&&isNum(e.skNote.clan)?sgnTxt(e.skNote.clan,""):"";}
   window.SC_SK={noteJoin:noteJoin,noteSum:noteSum,noteClanHtml:noteClanHtml,noteText:noteText,sgnTxt:sgnTxt,resJoin:resJoin,resSum:resSum,resHtml:resHtml,resText:resText,grp:grp,eloDelta:eloDelta,eloPair:eloPair,MIN_BATTLES:MIN_BATTLES,isSk:isSk,allSk:allSk,sides:sides,annotate:annotate,summary:summary,pairHtml:pairHtml,pairText:pairText,fmt:fmt,
@@ -15227,7 +15444,7 @@ function openPlayer(aid,fromHistory){
    проверка «влияет ли сторона респа на исход». ES5, self-contained IIFE; the only globals it reads from the page are
    registerTab, esc, num, wrColor, svgColours, ruBattlesWord, classRu, ensureBattlesWithStats, getBattle (all guarded). */
 (function(){
-  var C_WIN="#8fac66", C_LOSE="#b9584a", C_AMBER="#bd8355", C_YELLOW="#c3b56a", C_TEAL="#5fa89c", C_PURPLE="#a97eb3";
+  var C_WIN="#8fac66", C_LOSE="#dd6e54", C_AMBER="#bd8355", C_YELLOW="#c3b56a", C_TEAL="#5fa89c", C_PURPLE="#a97eb3";
   var NOISE_N=5, FEW_N=15, MAP_ROW_N=3, DIR_N=3, SIDE_N=8;           // < 5 battles: dimmed; < 15: "мало" (the research asks for 15-33 per map). Task 26: everything is shown from the first battles, small groups are marked and dimmed, not hidden (SIDE_N = battles per side for a reliable difference)
   var CLS_ORDER=["lightTank","mediumTank","heavyTank","AT-SPG","SPG"];
   var CLS_COL={lightTank:C_YELLOW,mediumTank:C_TEAL,heavyTank:C_LOSE,"AT-SPG":C_PURPLE,SPG:C_AMBER};
@@ -15918,7 +16135,7 @@ function openPlayer(aid,fromHistory){
       (url?'<img src="'+E(url)+'" alt="" style="position:absolute;left:0px;top:0px;width:'+TH+'px;height:'+TH+'px;opacity:.7" onerror="this.style.display=\'none\'">':'')+s+
       '<div style="position:absolute;right:5px;bottom:3px;font-size:22px;line-height:24px;font-weight:700;color:#ffffff;text-shadow:0 0 3px #000000,0 0 5px #000000">'+(label||(Math.round(100*share)+' %'))+'</div></div>'+
       '<div style="font-size:12px;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;width:'+TH+'px">'+E(r.mapName)+'</div>'+
-      '<div class="muted" style="font-size:11px">'+r.nl+' '+words(r.nl)+'</div></div>';
+      '<div class="muted" style="font-size:12px">'+r.nl+' '+words(r.nl)+'</div></div>';
   }
   function dirBlock(P,mapSel){
     var groups=dirGroups(P),minB=mapSel?1:DIR_N,h='',hidden=0,any=false;
@@ -15953,7 +16170,7 @@ function openPlayer(aid,fromHistory){
         splits.map(function(x){
           var A=x.sp[0],B=x.sp[1];
           return thumbHtml(x.r,A.s,[A.l,B.l],Math.round(100*A.s)+" / "+Math.round(100*B.s)+" %");
-        }).join("")+'</div><div class="muted" style="font-size:11px">Подпись на карте: доли двух самых частых флангов (слева направо: '+DIR_NAME[0].toLowerCase()+', '+DIR_NAME[1].toLowerCase()+', '+DIR_NAME[2].toLowerCase()+'; первый - более частый).</div>';
+        }).join("")+'</div><div class="muted" style="font-size:12px">Подпись на карте: доли двух самых частых флангов (слева направо: '+DIR_NAME[0].toLowerCase()+', '+DIR_NAME[1].toLowerCase()+', '+DIR_NAME[2].toLowerCase()+'; первый - более частый).</div>';
     }
     if(hidden>0)h+='<button type="button" class="chip" data-sp-all="1">Показать все карты (ещё '+hidden+')</button>';
     else if(dirAll)h+='<button type="button" class="chip on" data-sp-all="0">Только самые частые</button>';
@@ -16096,7 +16313,7 @@ function openPlayer(aid,fromHistory){
       '<div style="position:relative;width:'+MX+'px;height:'+MX+'px;background:#0c0f14;overflow:hidden" title="'+E(r.mapName+": респ "+r.team+", боёв "+r.b)+'">'+
       (url?'<img src="'+E(url)+'" alt="" style="position:absolute;left:0px;top:0px;width:'+MX+'px;height:'+MX+'px;opacity:.7" onerror="this.style.display=\'none\'">':'')+s+'</div>'+
       '<div style="font-size:12px;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;width:'+MX+'px">'+E(r.mapName)+' · респ '+r.team+(sd?' <span class="muted">('+E(sd)+')</span>':'')+'</div>'+
-      '<div class="muted" style="font-size:11px;margin-bottom:3px">'+r.b+' '+words(r.b)+', танков '+r.n+'</div>'+
+      '<div class="muted" style="font-size:12px;margin-bottom:3px">'+r.b+' '+words(r.b)+', танков '+r.n+'</div>'+
       '<div style="font-size:12px">'+leg+'</div></div>';
   }
 
@@ -17519,7 +17736,7 @@ function openPlayer(aid,fromHistory){
       h+='<button type="button" class="chip'+(all?' dim':'')+'" data-tk-wpan="-1" title="раньше">&lt; раньше</button>'+
          '<button type="button" class="chip'+(all?' dim':'')+'" data-tk-wpan="1" title="позже">позже &gt;</button>';
       if(legend)h+='<span style="margin-left:12px;font-size:12px">'+legend+'</span>';
-      if(w.used.length>1)h+='<span class="muted" style="margin-left:12px;font-size:11px">график можно двигать: тяните его или рамку под ним</span>';
+      if(w.used.length>1)h+='<span class="muted" style="margin-left:12px;font-size:12px">график можно двигать: тяните его или рамку под ним</span>';
       return h+'</div>';
     };
     w.mount=function(holder,draw,opts){
@@ -17775,7 +17992,7 @@ function openPlayer(aid,fromHistory){
       var bg=on?'background:var(--panel2);border-color:var(--accent);':'border-color:var(--line);';
       return '<div class="tk-row'+(on?' on':'')+'" data-tk-tank="'+fesc(r.tank)+'" style="cursor:pointer;border:1px solid;'+bg+'padding:6px 9px;margin-bottom:4px">'+
         '<div style="display:flex;justify-content:space-between;align-items:baseline">'+
-          '<b>'+fesc(r.name)+'</b><span class="muted" style="font-size:11px">'+(r.tier?(typeof roman==="function"?roman(r.tier):r.tier):'')+'</span></div>'+
+          '<b>'+fesc(r.name)+'</b><span class="muted" style="font-size:12px">'+(r.tier?(typeof roman==="function"?roman(r.tier):r.tier):'')+'</span></div>'+
         '<div style="display:flex;justify-content:space-between;font-size:12px;margin-top:2px">'+
           '<span>'+r.n+' <span class="muted">'+fword(r.n)+'</span></span>'+
           '<span style="color:'+wcolor(r.wr)+'">'+fpct(r.wr)+'</span>'+
@@ -17784,7 +18001,7 @@ function openPlayer(aid,fromHistory){
         '</div></div>';
     }).join("");
   }
-  var LIST_HEAD='<div style="display:flex;justify-content:space-between;font-size:11px;margin-bottom:4px" class="muted"><span>боёв</span><span>% побед</span><span>ср. урон</span><span>WN8</span></div>';
+  var LIST_HEAD='<div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px" class="muted"><span>боёв</span><span>% побед</span><span>ср. урон</span><span>WN8</span></div>';
 
   // a tile of the card: flex tile with a real minimum width (the page's .kpis grid has 4 fixed columns and its tiles ran
   // into each other); the value and the subtitle wrap inside the tile
@@ -17851,7 +18068,7 @@ function openPlayer(aid,fromHistory){
     if(!e)return '';
     var res=e.result==="win"?"победа":e.result==="lose"?"поражение":e.result==="draw"?"ничья":"";
     return '<div'+openAttr(e.id)+' style="cursor:pointer;border:1px solid var(--line);padding:8px 10px;flex:1 1 220px;min-width:200px;margin:0 8px 8px 0;box-sizing:border-box">'+
-      '<div class="muted" style="font-size:11px">'+fesc(title)+'</div>'+
+      '<div class="muted" style="font-size:12px">'+fesc(title)+'</div>'+
       '<div style="font-size:20px;font-weight:700;color:'+col+'">'+fnum(e.dmg)+' <span class="muted" style="font-size:12px;font-weight:400">урона</span></div>'+
       '<div style="font-size:12px">'+fesc(fdate(e.ts))+' · '+fesc(e.mapName||e.map||"?")+'</div>'+
       '<div class="muted" style="font-size:12px">'+res+(isNum(e.wn8)?' · WN8 <span style="color:'+tcolor(e.wn8)+'">'+fnum(e.wn8)+'</span>':'')+
@@ -18550,7 +18767,7 @@ function openPlayer(aid,fromHistory){
       '<div style="position:relative;width:'+TH+'px;height:'+TH+'px;background:#0c0f14;overflow:hidden" title="'+fesc(m.mapName+": "+m.battles+" "+battlesW(m.battles))+'">'+
       (url?'<img src="'+fesc(url)+'" alt="" style="position:absolute;left:0px;top:0px;width:'+TH+'px;height:'+TH+'px;opacity:.7" onerror="this.style.display=\'none\'">':'')+s+'</div>'+
       '<div style="font-size:12px;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;width:'+TH+'px">'+fesc(m.mapName)+'</div>'+
-      '<div class="muted" style="font-size:11px">'+m.battles+' '+battlesW(m.battles)+'</div></div>';
+      '<div class="muted" style="font-size:12px">'+m.battles+' '+battlesW(m.battles)+'</div></div>';
   }
   function draw(box,ctx,res){
     var goal=goalById(ST.goal);

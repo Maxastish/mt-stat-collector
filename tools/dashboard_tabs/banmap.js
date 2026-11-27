@@ -11,7 +11,7 @@
   var MIN_LIST=3;         // fewer battles on a map: the map is not offered
   var TOP=5;
   var FEW_N=8, OK_N=15;   // < 8 battles: "мало боёв"; < 15: "ориентир"; from 15: "надёжно"
-  var C_G="#8fac66", C_Y="#c3b56a", C_R="#b9584a";
+  var C_G="#8fac66", C_Y="#c3b56a", C_R="#dd6e54";
   var BAND=0.10;          // +-10 % of the average is "as usual" (colour rules, docs/UI_REQUIREMENTS.md)
 
   function isNum(v){return typeof v==="number"&&isFinite(v);}

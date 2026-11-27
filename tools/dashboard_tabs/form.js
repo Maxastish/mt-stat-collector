@@ -121,7 +121,7 @@
   // d = the group's value minus the base (the sign tells higher / lower). Inside the corridor is NOT "random": the data cannot show a
   // difference with this many battles, so the text says "within the usual", never "random"
   function vTag(v,d){
-    if(v==="out")return d>0?'<span style="color:#8fac66">выше обычного</span>':d<0?'<span style="color:#b9584a">ниже обычного</span>':'<span style="color:'+COL_OUT+'">заметно</span>';
+    if(v==="out")return d>0?'<span style="color:#8fac66">выше обычного</span>':d<0?'<span style="color:#dd6e54">ниже обычного</span>':'<span style="color:'+COL_OUT+'">заметно</span>';
     if(v==="in")return '<span class="muted">в пределах обычного</span>';
     return '<span class="muted">мало боёв</span>';
   }
@@ -176,13 +176,13 @@
   function tankDelta(g,m0){
     if(g.wn8==null||m0==null)return '<span class="muted">—</span>';
     var d=Math.round(g.wn8-m0);
-    var col=g.vWn==="out"?(d>0?"#8fac66":"#b9584a"):"#9aa0ab";
+    var col=g.vWn==="out"?(d>0?"#8fac66":"#dd6e54"):"#9aa0ab";
     return '<span style="color:'+col+'">'+(d>=0?"+":"−")+ds(Math.abs(d))+'</span>';
   }
   function dmgDelta(g,d0){
     if(g.dmg==null||d0==null)return '<span class="muted">—</span>';
     var d=Math.round(g.dmg-d0);
-    return '<span style="color:'+(g.n<MIN_N?"#9aa0ab":(d>0?"#8fac66":d<0?"#b9584a":"#9aa0ab"))+'">'+(d>=0?"+":"−")+ds(Math.abs(d))+'</span>';
+    return '<span style="color:'+(g.n<MIN_N?"#9aa0ab":(d>0?"#8fac66":d<0?"#dd6e54":"#9aa0ab"))+'">'+(d>=0?"+":"−")+ds(Math.abs(d))+'</span>';
   }
   function tanksHtml(res){
     var h='<div class="card"><h3>Танки: лучше или хуже среднего</h3>';

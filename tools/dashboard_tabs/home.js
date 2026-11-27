@@ -245,7 +245,7 @@
         '<div class="muted" style="margin:2px 0 4px">'+rec.text.map(fesc).join("; ")+(rec.limit?' · '+fesc(rec.limit):'')+'</div>'+
         rowLine(rec.best.name,rec.best.p!=null?'<b style="margin-right:5px">'+Math.round(rec.best.p*100)+'%</b><span class="muted">боёв подходят</span>':'','на танке '+rec.best.n+' '+bw(rec.best.n)+(rec.exp?' · выполнение ожидаемо за '+fesc(rec.exp):''));
     }
-    body+='<div style="margin-top:6px"><button type="button" class="btn ghost" data-home-go="lbz" style="width:auto;padding:3px 10px;font-size:11px">Все задания</button></div>';
+    body+='<div style="margin-top:6px"><button type="button" class="btn ghost" data-home-go="lbz" style="width:auto;padding:3px 10px;font-size:12px">Все задания</button></div>';
     return tileBox("ЛБЗ: что делать","Задание, которое быстрее всего закрыть, и танк для него",body);
   }
   // marks: tanks the player has a percent for (the newest snapshot), played in the last 120 days
@@ -384,7 +384,7 @@
     if(e.ts){var d=new Date(e.ts*1000);when=(d.getDate()<10?"0":"")+d.getDate()+"."+((d.getMonth()+1)<10?"0":"")+(d.getMonth()+1)+" "+(d.getHours()<10?"0":"")+d.getHours()+":"+(d.getMinutes()<10?"0":"")+d.getMinutes();}
     var head='<div style="display:flex;align-items:baseline;flex-wrap:wrap;margin-bottom:6px"><b style="font-size:16px;margin-right:12px">'+fesc(title)+'</b><span style="margin-right:12px">'+res+'</span>'+
       '<span class="muted" style="margin-right:12px">'+fesc(when)+' · урон '+(e.dmg!=null?fnum(e.dmg):"—")+'</span>'+
-      '<button type="button" class="btn ghost" data-home-battle="'+fesc(e.id)+'" style="width:auto;padding:3px 10px;font-size:11px">Открыть бой</button></div>';
+      '<button type="button" class="btn ghost" data-home-battle="'+fesc(e.id)+'" style="width:auto;padding:3px 10px;font-size:12px">Открыть бой</button></div>';
     var body;
     if(state==="loading")body='<div class="muted">Загрузка записи боя…</div>';
     else if(!lines.length)body='<div class="muted">Ничего заметного: этот бой в пределах обычного.</div>';
@@ -393,7 +393,7 @@
       var mark=l.sev<0?"−":l.sev>0?"+":"•";
       return '<div style="display:flex;padding:5px 0;border-top:1px solid var(--line)"><b style="color:'+c+';flex:0 0 16px;margin-right:10px;font-size:16px;line-height:1.1">'+mark+'</b>'+
         '<div><b>'+fesc(l.head)+'</b><div class="muted">'+fesc(l.text)+'</div>'+(l.why?'<div class="muted" style="font-size:12px;margin-top:2px">Почему это важно: '+fesc(l.why)+'</div>':'')+'</div></div>';
-    }).join("")+'<div class="muted" style="font-size:11px;margin-top:8px"><b style="color:#e2604f">−</b> хуже обычного для вас · <b style="color:#4caf7d">+</b> лучше обычного · • просто сведения</div>';
+    }).join("")+'<div class="muted" style="font-size:12px;margin-top:8px"><b style="color:#e2604f">−</b> хуже обычного для вас · <b style="color:#4caf7d">+</b> лучше обычного · • просто сведения</div>';
     return '<div class="card"><h3>Разбор последнего боя</h3>'+head+body+'</div>';
   }
 

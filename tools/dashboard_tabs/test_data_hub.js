@@ -61,7 +61,7 @@ click({ 'data-col-wish': 'crew' });
 check('a wish from the editor', JSON.parse(store['sc_collect_wish']).indexOf('crew') >= 0);
 // the pages and the dashboards
 const pg = H.pagesHtml();
-check('the editor of pages: pages, own pages, the view; no question about a set of blocks; no "нужно:" lines', /Страницы дашборда/.test(pg) && /Свои страницы/.test(pg) && !/Части страницы боя/.test(pg) && !/С какого набора|data-hub="pg-preset"/.test(pg) && !/нужно:/.test(pg) && /title="Нужно для работы/.test(pg) && /Изменить вид/.test(pg) && /Новая страница/.test(pg) && /data-col-card="tab:maps"/.test(pg));
+check('the editor of pages: pages, own pages, the view; no question about a set of blocks; no "нужно:" lines', /Страницы дашборда/.test(pg) && /Свои страницы/.test(pg) && !/Части страницы боя/.test(pg) && !/С какого набора|data-hub="pg-preset"/.test(pg) && !/нужно:/.test(pg) && /title="Нужно для работы/.test(pg) && /Настроить вид/.test(pg) && /Новая страница/.test(pg) && /data-col-card="tab:maps"/.test(pg));
 check('the editor of dashboards holds the parts of the battle page, with the explanation on hover', /Части страницы боя/.test(H.dashHtml()) && /data-col-card="bp:route"/.test(H.dashHtml()) && !/>нужно:/.test(H.dashHtml()));
 // custom fields
 check('a custom field: good name and formula', H.checkField('dpm', 'dmg / duration * 60') === '');

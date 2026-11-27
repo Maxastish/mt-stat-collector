@@ -446,8 +446,8 @@
     });
     h+='<div style="margin-top:8px"><b>Новая страница</b></div><div style="display:flex;flex-wrap:wrap;align-items:center;margin-top:4px"><input type="text" id="hub-pn-new" placeholder="Название страницы" maxlength="30" autocomplete="off" style="width:220px;margin-right:6px"></div>';
     h+='<div style="display:flex;flex-wrap:wrap;margin-top:6px"><button type="button" class="btn" data-hub="pg-create" style="width:auto">Создать страницу</button></div><div class="muted" id="hub-pg-msg" style="margin-top:4px"></div></div>';
-    h+='<div class="card"><h3>Вид страниц</h3><div class="muted" style="margin-bottom:8px">Порядок и набор блоков, колонки таблиц, показатели на плитках меняются руками: у блоков появляются полосы для перетаскивания и глаза. Закончить можно кнопкой «Готово» в шапке.</div>'+
-      '<div style="display:flex;flex-wrap:wrap"><button type="button" class="btn" data-col-edit="1" style="width:auto">Изменить вид</button></div></div>';
+    h+='<div class="card"><h3>Вид страниц</h3><div class="muted" style="margin-bottom:8px">Здесь настраивается, как выглядят страницы: какие столбцы таблиц, блоки и показатели видны и в каком порядке. Нажмите «Настроить вид» (то же делает кнопка в шапке): у каждого столбца и блока появится глаз, он скрывает и возвращает его, а порядок меняется перетаскиванием заголовка. Изменения сохраняются сразу, выйти можно кнопкой «Готово».</div>'+
+      '<div style="display:flex;flex-wrap:wrap"><button type="button" class="btn" data-col-edit="1" style="width:auto">Настроить вид</button></div></div>';
     return h;
   }
   function pageAction(act,id){
@@ -482,7 +482,7 @@
     var places=[{place:"sum_blocks",title:"Сводка"}];
     ((typeof CUSTOM_TABS!=="undefined"&&CUSTOM_TABS)||[]).forEach(function(t){places.push({place:ctPlace(t.id),title:t.name});});
     var cur=STATE.dashPlace&&places.some(function(p){return p.place===STATE.dashPlace;})?STATE.dashPlace:"sum_blocks";
-    var h='<div class="card"><h3>Дашборды</h3><div class="muted" style="margin-bottom:8px">Дашборд это набор блоков на странице. Здесь видно, какие блоки стоят на странице «Сводка» и на своих страницах, их можно включить и выключить; порядок меняется перетаскиванием в режиме «Изменить вид». Конструктор своих блоков из данных (условие, группировка, показатель, вывод) появится следующим шагом, пока запросы можно писать во вкладке «SQL».</div>'+
+    var h='<div class="card"><h3>Дашборды</h3><div class="muted" style="margin-bottom:8px">Дашборд это набор блоков на странице. Здесь видно, какие блоки стоят на странице «Сводка» и на своих страницах, их можно включить и выключить; порядок меняется перетаскиванием в режиме «Настроить вид». Конструктор своих блоков из данных (условие, группировка, показатель, вывод) появится следующим шагом, пока запросы можно писать во вкладке «SQL».</div>'+
       '<div style="display:flex;flex-wrap:wrap">'+places.map(function(p){return '<button type="button" class="chip'+(p.place===cur?' on':'')+'" data-hub="dash-place" data-id="'+E(p.place)+'" style="margin:0 6px 6px 0">'+E(p.title)+'</button>';}).join("")+'</div></div>';
     var K=C(),v=null;
     try{v=ccView(cur);}catch(e){v=null;}

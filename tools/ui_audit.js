@@ -72,20 +72,27 @@
     return 0.2126 * ch(c.r) + 0.7152 * ch(c.g) + 0.0722 * ch(c.b);
   }
   function ratio(a, b) { var la = lum(a), lb = lum(b), hi = Math.max(la, lb), lo = Math.min(la, lb); return (hi + 0.05) / (lo + 0.05); }
-  // the nearest ancestor background that is solid enough; null when an image / gradient is met first
+  // the background behind an element: the translucent layers on the way up are laid over the first solid one (the page background when there is none);
+  // null when an image / gradient is met first (nothing sensible can be said then)
   function backdrop(e) {
-    var p = e, cs, c, acc = null;
+    var p = e, cs, c, layers = [], base = null;
     while (p) {
       cs = getComputedStyle(p);
       if (cs.backgroundImage && cs.backgroundImage !== 'none') { return null; }
       c = rgba(cs.backgroundColor);
       if (c && c.a > 0) {
-        if (c.a >= 0.98) { return acc ? { r: acc.r * acc.a + c.r * (1 - acc.a), g: acc.g * acc.a + c.g * (1 - acc.a), b: acc.b * acc.a + c.b * (1 - acc.a), a: 1 } : c; }
-        acc = acc || c;
+        if (c.a >= 0.98) { base = c; break; }
+        layers.push(c);
       }
       p = p.parentElement;
     }
-    return acc ? { r: acc.r, g: acc.g, b: acc.b, a: 1 } : null;
+    if (!base) { base = { r: 17, g: 17, b: 17, a: 1 }; }
+    var out = { r: base.r, g: base.g, b: base.b, a: 1 }, i, L;
+    for (i = layers.length - 1; i >= 0; i--) {
+      L = layers[i];
+      out = { r: L.r * L.a + out.r * (1 - L.a), g: L.g * L.a + out.g * (1 - L.a), b: L.b * L.a + out.b * (1 - L.a), a: 1 };
+    }
+    return out;
   }
 
   function push(list, item) { if (list.length < CAP) { list.push(item); } else { list.more = (list.more || 0) + 1; } }
@@ -133,7 +140,7 @@
           if (st && textWidth(e, st) > avail + 1) { push(out.fields, { el: name(e), kind: 'select', text: st.slice(0, 30), sw: Math.round(textWidth(e, st) / K), cw: Math.round(avail / K) }); }
         }
         // 3. sticks out of the window
-        if (r.right > vw + 1 && !inScroller(e)) { push(out.offscreen, { el: name(e), text: snip(e), right: Math.round(r.right / K), vw: Math.round(vw / K) }); }
+        if (r.right > vw + 1 && !inScroller(e) && !/theme-drawer|theme-backdrop/.test(typeof e.className === 'string' ? e.className : '') && !(e.closest && e.closest('.theme-drawer'))) { push(out.offscreen, { el: name(e), text: snip(e), right: Math.round(r.right / K), vw: Math.round(vw / K) }); }
         // 4. tiny text
         if (t) {
           var fs = fontD(cs, K);

@@ -91,7 +91,7 @@
       '<div style="position:relative;width:'+TH+'px;height:'+TH+'px;background:#0c0f14;overflow:hidden" title="'+fesc(m.mapName+": "+m.battles+" "+battlesW(m.battles))+'">'+
       (url?'<img src="'+fesc(url)+'" alt="" style="position:absolute;left:0px;top:0px;width:'+TH+'px;height:'+TH+'px;opacity:.7" onerror="this.style.display=\'none\'">':'')+s+'</div>'+
       '<div style="font-size:12px;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;width:'+TH+'px">'+fesc(m.mapName)+'</div>'+
-      '<div class="muted" style="font-size:11px">'+m.battles+' '+battlesW(m.battles)+'</div></div>';
+      '<div class="muted" style="font-size:12px">'+m.battles+' '+battlesW(m.battles)+'</div></div>';
   }
   function draw(box,ctx,res){
     var goal=goalById(ST.goal);

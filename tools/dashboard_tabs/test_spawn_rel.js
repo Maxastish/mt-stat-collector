@@ -7,7 +7,7 @@ require("./spawn.js");
 const C = global.__tab_spawn_calc;
 let bad = 0;
 function check(name, ok, info) { if (!ok) { bad++; console.log("FAIL " + name + (info !== undefined ? " -> " + info : "")); } else console.log("ok   " + name); }
-const G = "#8fac66", Y = "#c3b56a", R = "#b9584a";
+const G = "#8fac66", Y = "#c3b56a", R = "#dd6e54";
 check("equal to the average is yellow", C.relColor(0.5, 0.5) === Y);
 check("inside the band (-10 %..+10 % of the average) is yellow", C.relColor(0.54, 0.5) === Y && C.relColor(0.46, 0.5) === Y);
 check("more than 10 % above is green", C.relColor(0.56, 0.5) === G);

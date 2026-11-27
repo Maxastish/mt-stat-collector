@@ -233,7 +233,7 @@
       h+='<button type="button" class="chip'+(all?' dim':'')+'" data-tk-wpan="-1" title="раньше">&lt; раньше</button>'+
          '<button type="button" class="chip'+(all?' dim':'')+'" data-tk-wpan="1" title="позже">позже &gt;</button>';
       if(legend)h+='<span style="margin-left:12px;font-size:12px">'+legend+'</span>';
-      if(w.used.length>1)h+='<span class="muted" style="margin-left:12px;font-size:11px">график можно двигать: тяните его или рамку под ним</span>';
+      if(w.used.length>1)h+='<span class="muted" style="margin-left:12px;font-size:12px">график можно двигать: тяните его или рамку под ним</span>';
       return h+'</div>';
     };
     w.mount=function(holder,draw,opts){
@@ -489,7 +489,7 @@
       var bg=on?'background:var(--panel2);border-color:var(--accent);':'border-color:var(--line);';
       return '<div class="tk-row'+(on?' on':'')+'" data-tk-tank="'+fesc(r.tank)+'" style="cursor:pointer;border:1px solid;'+bg+'padding:6px 9px;margin-bottom:4px">'+
         '<div style="display:flex;justify-content:space-between;align-items:baseline">'+
-          '<b>'+fesc(r.name)+'</b><span class="muted" style="font-size:11px">'+(r.tier?(typeof roman==="function"?roman(r.tier):r.tier):'')+'</span></div>'+
+          '<b>'+fesc(r.name)+'</b><span class="muted" style="font-size:12px">'+(r.tier?(typeof roman==="function"?roman(r.tier):r.tier):'')+'</span></div>'+
         '<div style="display:flex;justify-content:space-between;font-size:12px;margin-top:2px">'+
           '<span>'+r.n+' <span class="muted">'+fword(r.n)+'</span></span>'+
           '<span style="color:'+wcolor(r.wr)+'">'+fpct(r.wr)+'</span>'+
@@ -498,7 +498,7 @@
         '</div></div>';
     }).join("");
   }
-  var LIST_HEAD='<div style="display:flex;justify-content:space-between;font-size:11px;margin-bottom:4px" class="muted"><span>боёв</span><span>% побед</span><span>ср. урон</span><span>WN8</span></div>';
+  var LIST_HEAD='<div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px" class="muted"><span>боёв</span><span>% побед</span><span>ср. урон</span><span>WN8</span></div>';
 
   // a tile of the card: flex tile with a real minimum width (the page's .kpis grid has 4 fixed columns and its tiles ran
   // into each other); the value and the subtitle wrap inside the tile
@@ -565,7 +565,7 @@
     if(!e)return '';
     var res=e.result==="win"?"победа":e.result==="lose"?"поражение":e.result==="draw"?"ничья":"";
     return '<div'+openAttr(e.id)+' style="cursor:pointer;border:1px solid var(--line);padding:8px 10px;flex:1 1 220px;min-width:200px;margin:0 8px 8px 0;box-sizing:border-box">'+
-      '<div class="muted" style="font-size:11px">'+fesc(title)+'</div>'+
+      '<div class="muted" style="font-size:12px">'+fesc(title)+'</div>'+
       '<div style="font-size:20px;font-weight:700;color:'+col+'">'+fnum(e.dmg)+' <span class="muted" style="font-size:12px;font-weight:400">урона</span></div>'+
       '<div style="font-size:12px">'+fesc(fdate(e.ts))+' · '+fesc(e.mapName||e.map||"?")+'</div>'+
       '<div class="muted" style="font-size:12px">'+res+(isNum(e.wn8)?' · WN8 <span style="color:'+tcolor(e.wn8)+'">'+fnum(e.wn8)+'</span>':'')+

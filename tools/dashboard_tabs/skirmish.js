@@ -253,7 +253,7 @@
   function dTxt(d){return isNum(d)?(d>0?"+":(d<0?"−":""))+Math.abs(Math.round(d)):"";}
   function dHtml(d){
     if(!isNum(d))return "";
-    var col=d>0?"#8fac66":(d<0?"#b9584a":"inherit");
+    var col=d>0?"#8fac66":(d<0?"#dd6e54":"inherit");
     return '&nbsp;<span style="color:'+col+'">'+dTxt(d)+'</span>';
   }
   function pairHtml(a,b,da,db){
@@ -366,7 +366,7 @@
   function noteClanHtml(e){
     var n=e&&e.skNote;
     if(!n||!isNum(n.clan))return "";
-    return '<span title="'+escA(noteTip(n))+'" style="color:'+(n.clan>0?"#8fac66":(n.clan<0?"#b9584a":"inherit"))+'">'+sgnTxt(n.clan,"&nbsp;")+'</span>';
+    return '<span title="'+escA(noteTip(n))+'" style="color:'+(n.clan>0?"#8fac66":(n.clan<0?"#dd6e54":"inherit"))+'">'+sgnTxt(n.clan,"&nbsp;")+'</span>';
   }
   function noteText(e){return e&&e.skNote&&isNum(e.skNote.clan)?sgnTxt(e.skNote.clan,""):"";}
   window.SC_SK={noteJoin:noteJoin,noteSum:noteSum,noteClanHtml:noteClanHtml,noteText:noteText,sgnTxt:sgnTxt,resJoin:resJoin,resSum:resSum,resHtml:resHtml,resText:resText,grp:grp,eloDelta:eloDelta,eloPair:eloPair,MIN_BATTLES:MIN_BATTLES,isSk:isSk,allSk:allSk,sides:sides,annotate:annotate,summary:summary,pairHtml:pairHtml,pairText:pairText,fmt:fmt,

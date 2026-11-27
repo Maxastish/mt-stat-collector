@@ -15,17 +15,22 @@
   function btWeights(tbl) {
     var cols = (typeof window.btVisibleCols === 'function') ? window.btVisibleCols() : null;
     if (!cols || !cols.length) { return; }
+    // the page measured every column (header and values, design px); a cell has that width and the row is as wide as their sum: when it is wider
+    // than the card the card scrolls (gf_scroll.js has its thin bar). Without the measurement the old weights are used.
+    var lay = window.BT_LAYOUT, fixed = !!(lay && lay.w && lay.w.length === cols.length && lay.ids && lay.ids[0] === cols[0].id && lay.ids[lay.ids.length - 1] === cols[cols.length - 1].id);
     var rows = tbl.querySelectorAll('.gf-tr'), r, c, k;
     for (r = 0; r < rows.length; r++) {
       var cells = rows[r].children, ci = 0;
       for (c = 0; c < cells.length; c++) {
         var span = parseInt(cells[c].getAttribute('colspan') || '1', 10) || 1, w = 0;
-        for (k = 0; k < span; k++) { w += (cols[ci + k] && cols[ci + k].w) || 40; }
+        for (k = 0; k < span; k++) { w += (fixed ? lay.w[ci + k] : (cols[ci + k] && cols[ci + k].w)) || 40; }
         // only the flex SHORTHAND works in Cohtml
-        cells[c].style.flex = w + ' 1 0';
+        cells[c].style.flex = fixed ? '0 0 ' + GF.u(w) : w + ' 1 0';
         ci += span;
       }
+      if (fixed) { rows[r].style.minWidth = GF.u(lay.total); }
     }
+    if (fixed) { tbl.style.minWidth = GF.u(lay.total); }
   }
   GF.areas.battles = {
     css: [

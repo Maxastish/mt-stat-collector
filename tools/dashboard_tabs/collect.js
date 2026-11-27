@@ -167,8 +167,17 @@
   }
   // a row with a check box on the left (a filled square = on); the whole row is the button. The look is in dashboard.html (.col-row / .col-box)
   // tip = the grey explanation: shown on hover (the title attribute; the game has its own tooltip for it), not in the row
+  // the check mark of a ticked box: an inline svg with an explicit colour (currentColor draws black in the game); the colour is the ink of the accent
+  function tick(){
+    var ink="#14151c";
+    try{
+      var st=document.documentElement.style,v=st.getPropertyValue("--accent-ink")||getComputedStyle(document.documentElement).getPropertyValue("--accent-ink");
+      if(v&&/\S/.test(v))ink=v.replace(/^\s+|\s+$/g,"");
+    }catch(e){}
+    return '<svg viewBox="0 0 16 16" width="16" height="16"><path d="M3.5 8.5 L6.5 11.5 L12.5 4.5" fill="none" stroke="'+ink+'" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  }
   function row(on,attr,id,title,small,desc,warn,tip){
-    return '<div class="col-row" '+attr+'="'+E(id)+'"'+(tip?' title="'+E(tip)+'"':'')+'><span class="col-box'+(on?' on':'')+'"></span><div class="col-txt"><div>'+E(title)+'</div>'+
+    return '<div class="col-row" '+attr+'="'+E(id)+'"'+(tip?' title="'+E(tip)+'"':'')+'><span class="col-box'+(on?' on':'')+'">'+(on?tick():'')+'</span><div class="col-txt"><div>'+E(title)+'</div>'+
       (small?'<div class="muted col-small'+(warn?' col-warn':'')+'">'+E(small)+'</div>':'')+(desc?'<div class="muted col-small">'+E(desc)+'</div>':'')+'</div></div>';
   }
   function itemTitle(id){for(var i=0;i<ITEMS.length;i++){if(ITEMS[i].id===id)return ITEMS[i].title.toLowerCase();}return id;}

@@ -43,7 +43,7 @@
 }
 
 .sc-subtitle {
-  font-size: 11px;
+  font-size: 12px;
   text-transform: uppercase;
   letter-spacing: 0.05em;
   color: #9aa2ad;
@@ -68,8 +68,8 @@
 }
 
 .sc-footer {
-  font-size: 11px;
-  color: #6d7580;
+  font-size: 12px;
+  color: #8d96a3;
   text-align: center;
   padding-top: 6px;
   border-top: 1px solid rgba(255, 255, 255, 0.08);

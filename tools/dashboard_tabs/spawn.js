@@ -2,7 +2,7 @@
    проверка «влияет ли сторона респа на исход». ES5, self-contained IIFE; the only globals it reads from the page are
    registerTab, esc, num, wrColor, svgColours, ruBattlesWord, classRu, ensureBattlesWithStats, getBattle (all guarded). */
 (function(){
-  var C_WIN="#8fac66", C_LOSE="#b9584a", C_AMBER="#bd8355", C_YELLOW="#c3b56a", C_TEAL="#5fa89c", C_PURPLE="#a97eb3";
+  var C_WIN="#8fac66", C_LOSE="#dd6e54", C_AMBER="#bd8355", C_YELLOW="#c3b56a", C_TEAL="#5fa89c", C_PURPLE="#a97eb3";
   var NOISE_N=5, FEW_N=15, MAP_ROW_N=3, DIR_N=3, SIDE_N=8;           // < 5 battles: dimmed; < 15: "мало" (the research asks for 15-33 per map). Task 26: everything is shown from the first battles, small groups are marked and dimmed, not hidden (SIDE_N = battles per side for a reliable difference)
   var CLS_ORDER=["lightTank","mediumTank","heavyTank","AT-SPG","SPG"];
   var CLS_COL={lightTank:C_YELLOW,mediumTank:C_TEAL,heavyTank:C_LOSE,"AT-SPG":C_PURPLE,SPG:C_AMBER};
@@ -693,7 +693,7 @@
       (url?'<img src="'+E(url)+'" alt="" style="position:absolute;left:0px;top:0px;width:'+TH+'px;height:'+TH+'px;opacity:.7" onerror="this.style.display=\'none\'">':'')+s+
       '<div style="position:absolute;right:5px;bottom:3px;font-size:22px;line-height:24px;font-weight:700;color:#ffffff;text-shadow:0 0 3px #000000,0 0 5px #000000">'+(label||(Math.round(100*share)+' %'))+'</div></div>'+
       '<div style="font-size:12px;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;width:'+TH+'px">'+E(r.mapName)+'</div>'+
-      '<div class="muted" style="font-size:11px">'+r.nl+' '+words(r.nl)+'</div></div>';
+      '<div class="muted" style="font-size:12px">'+r.nl+' '+words(r.nl)+'</div></div>';
   }
   function dirBlock(P,mapSel){
     var groups=dirGroups(P),minB=mapSel?1:DIR_N,h='',hidden=0,any=false;
@@ -728,7 +728,7 @@
         splits.map(function(x){
           var A=x.sp[0],B=x.sp[1];
           return thumbHtml(x.r,A.s,[A.l,B.l],Math.round(100*A.s)+" / "+Math.round(100*B.s)+" %");
-        }).join("")+'</div><div class="muted" style="font-size:11px">Подпись на карте: доли двух самых частых флангов (слева направо: '+DIR_NAME[0].toLowerCase()+', '+DIR_NAME[1].toLowerCase()+', '+DIR_NAME[2].toLowerCase()+'; первый - более частый).</div>';
+        }).join("")+'</div><div class="muted" style="font-size:12px">Подпись на карте: доли двух самых частых флангов (слева направо: '+DIR_NAME[0].toLowerCase()+', '+DIR_NAME[1].toLowerCase()+', '+DIR_NAME[2].toLowerCase()+'; первый - более частый).</div>';
     }
     if(hidden>0)h+='<button type="button" class="chip" data-sp-all="1">Показать все карты (ещё '+hidden+')</button>';
     else if(dirAll)h+='<button type="button" class="chip on" data-sp-all="0">Только самые частые</button>';
@@ -871,7 +871,7 @@
       '<div style="position:relative;width:'+MX+'px;height:'+MX+'px;background:#0c0f14;overflow:hidden" title="'+E(r.mapName+": респ "+r.team+", боёв "+r.b)+'">'+
       (url?'<img src="'+E(url)+'" alt="" style="position:absolute;left:0px;top:0px;width:'+MX+'px;height:'+MX+'px;opacity:.7" onerror="this.style.display=\'none\'">':'')+s+'</div>'+
       '<div style="font-size:12px;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;width:'+MX+'px">'+E(r.mapName)+' · респ '+r.team+(sd?' <span class="muted">('+E(sd)+')</span>':'')+'</div>'+
-      '<div class="muted" style="font-size:11px;margin-bottom:3px">'+r.b+' '+words(r.b)+', танков '+r.n+'</div>'+
+      '<div class="muted" style="font-size:12px;margin-bottom:3px">'+r.b+' '+words(r.b)+', танков '+r.n+'</div>'+
       '<div style="font-size:12px">'+leg+'</div></div>';
   }
 

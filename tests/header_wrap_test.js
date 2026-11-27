@@ -5,7 +5,7 @@ var src = fs.readFileSync(path.join(__dirname, "..", "package", "res", "statcoll
 var bad = 0;
 function check(n, ok) { if (!ok) { bad++; console.log("FAIL " + n); } else console.log("ok   " + n); }
 check("header wraps", /header\{align-items:center;flex-wrap:wrap/.test(src));
-check("the text of the title line has a small flex basis", /header \.meta\{flex:1 1 120px;min-width:0/.test(src));
+check("the text of the title line takes its own line and is never cut with an ellipsis", /header \.meta\{flex:1 0 100%;min-width:0;white-space:normal/.test(src) && src.indexOf('id="meta"') > src.indexOf('class="hdr-right"') && !/header \.meta\{[^}]*text-overflow:ellipsis/.test(src));
 check("the right group wraps", /header \.hdr-right\{[^}]*flex-wrap:wrap/.test(src));
 check("no rule turns the nowrap back", !/header\{[^}]*flex-wrap:nowrap/.test(src) && !/hdr-right\{[^}]*flex-wrap:nowrap/.test(src));
 console.log(bad ? "FAILED " + bad : "ALL OK");

@@ -137,7 +137,7 @@ K.annotate(NL, NP);
 check('annotate: the notice of a battle, the clan points to sort by, my points exact and never shared', NL[0].skNote && NL[0].skNoteClan === -20568 && NL[0].skPFame === null && NL[1].skNoteClan === 15200 && NL[1].skPFame === 412 && NL[1].skFameShared === false && NL[2].skNote === null && NL[2].skNoteClan === null, JSON.stringify(NL.map(e => [e.skNoteClan, e.skPFame, e.skFameShared])));
 check('the clan cell: the total in colour, with a sign and a non-breaking space between the thousands; the tip has every line of the notice', (() => {
   const h = K.noteClanHtml(NL[0]);
-  return /−20&nbsp;568/.test(h) && /#b9584a/.test(h) && /Бонус за победу над лидером/.test(h) && /7SPB8/.test(h) && /\+15&nbsp;200/.test(K.noteClanHtml(NL[1])) && /#8fac66/.test(K.noteClanHtml(NL[1]));
+  return /−20&nbsp;568/.test(h) && /#dd6e54/.test(h) && /Бонус за победу над лидером/.test(h) && /7SPB8/.test(h) && /\+15&nbsp;200/.test(K.noteClanHtml(NL[1])) && /#8fac66/.test(K.noteClanHtml(NL[1]));
 })(), K.noteClanHtml(NL[0]));
 check('no notice or no total: the cell is empty; the text form is a plain signed number', K.noteClanHtml(NL[2]) === '' && K.noteClanHtml(null) === '' && K.noteClanHtml({ skNote: { me: 3 } }) === '' && K.noteText(NL[0]) === '−20568' && K.noteText(NL[1]) === '+15200' && K.noteText(NL[2]) === '');
 check('my points of a notice: exact, in colour, no approximate sign; the text form too', /\+412/.test(K.famePersonalHtml(NL[1])) && !/≈/.test(K.famePersonalHtml(NL[1])) && /#8fac66/.test(K.famePersonalHtml(NL[1])) && K.fameText(NL[1]) === '+412' && K.famePersonalHtml(NL[0]) === '');
