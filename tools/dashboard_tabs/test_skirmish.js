@@ -153,5 +153,37 @@ check('my exact points beat the estimate of the table for the same battle', (() 
   K.annotate(E, P2, E);
   return E[0].skPFame === 360 && E[0].skFameShared === false && K.summary(E, P2).fame.sum === 360 && E[0].skFameInfo && E[0].skFameInfo.me && E[0].skFameInfo.me.delta !== 360;
 })());
+// ---- the notice of another team of my clan against the same opponent must not take my battle
+check('the notice with my personal line goes first: another team\'s notice of the same opponent and result does not take my battle', (() => {
+  const mine = Object.assign({}, NB2, { id: 'mine' });             // ends at N0+1700, won against 7SPB8
+  const j = K.noteJoin([mine], { sprint: { notices: [nt(N0 + 1690, 'win', '7SPB8', 111, null), nt(N0 + 1760, 'win', '7SPB8', 222, 55)] } });
+  return j.mine && j.mine.clan === 222 && j.mine.me === 55;
+})());
+check('without a personal line anywhere the nearest notice is taken as before', (() => {
+  const mine = Object.assign({}, NB2, { id: 'mine' });
+  const j = K.noteJoin([mine], { sprint: { notices: [nt(N0 + 1760, 'win', '7SPB8', 222, null), nt(N0 + 1900, 'win', '7SPB8', 333, null)] } });
+  return j.mine && j.mine.clan === 222;
+})());
+// ---- the promo resource of a battle («Результаты Вылазки»): comes for my own battles, no result in it
+const rs = (t, enemy, resource, parts) => ({ t, kind: 'res', enemy, own: 'AAA', resource, parts: parts || [], mode: 'Вылазки' });
+const RP = { sprint: { notices: [
+  nt(N0 + 640, 'lose', '7SPB8', -20568, 5),
+  rs(N0 + 645, '7SPB8', 1275, [['за Воодушевление', 294]]),
+  rs(N0 + 1733, '7spb8', 1038),
+  rs(N0 + 2000, 'ZZZ', 99)] } };
+const RJ = K.resJoin([NB1, NB2, NB3], RP);
+check('the resource notice is joined by the opponent and the time (the tag in any case), a notice of nobody\'s battle joins nothing', RJ.n1 && RJ.n1.resource === 1275 && RJ.n2 && RJ.n2.resource === 1038 && !RJ.n3 && Object.keys(RJ).length === 2, JSON.stringify(RJ));
+check('a sprint notice is not a resource notice and the other way round', Object.keys(K.noteJoin([NB1, NB2, NB3], RP)).length === 1 && K.noteJoin([NB1], RP).n1.clan === -20568 && K.resJoin([NB1], { sprint: { notices: [nt(N0 + 640, 'lose', '7SPB8', -5, 5)] } }).n1 === undefined);
+const RL = [NB1, NB2, NB3].map(e => Object.assign({}, e));
+K.annotate(RL, RP);
+check('annotate: the resource of a battle and the number to sort by', RL[0].skRes && RL[0].skResN === 1275 && RL[1].skResN === 1038 && RL[2].skRes === null && RL[2].skResN === null, JSON.stringify(RL.map(e => e.skResN)));
+check('the resource cell: grouped with non-breaking spaces, the tip names the parts', (() => {
+  const h = K.resHtml(RL[0]);
+  return /1&nbsp;275/.test(h) && /294 за Воодушевление/.test(h) && /Результаты Вылазки/.test(h) && K.resHtml(RL[1]) !== '' && !/в том числе/.test(K.resHtml(RL[1]));
+})(), K.resHtml(RL[0]));
+check('no resource: an empty cell and an empty text', K.resHtml(RL[2]) === '' && K.resHtml(null) === '' && K.resText(RL[2]) === '' && K.resText(RL[0]) === '1275');
+check('the summary adds the resource of the battles that have it', (() => { const s = K.summary(RL, RP); return s.res && s.res.sum === 1275 + 1038 && s.res.n === 2; })());
+check('no notices: no resource in the summary', K.summary(L, SP).res === null && K.resSum([]) === null && K.resSum(null) === null);
+check('a number is grouped by thousands with the given separator', K.grp(1275, ',') === '1,275' && K.grp(999, ',') === '999' && K.grp(-20568, ' ') === '20 568' && K.grp(0, ' ') === '0');
 console.log(bad ? 'FAILED ' + bad : 'ALL OK');
 process.exit(bad ? 1 : 0);

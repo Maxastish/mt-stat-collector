@@ -8,7 +8,8 @@
 //     5 minutes, so several battles in one turn share the number). The points of a clan are shown as a state, not as a change of the battle:
 //     the clan's other teams fight at the same time and move the same total.
 //   - the notices of the game's notification centre about a Спринт battle (mod/notice_tap.py): the points of my clan in the battle as the game itself
-//     reports them (with the leader-bonus deduction), and my own points when I played - exact, so they replace the estimate from the table.
+//     reports them (with the leader-bonus deduction), and my own points when I played - exact, so they replace the estimate from the table;
+//     the notice «Результаты Вылазки» gives the promo resource of a battle I played.
 // (The average damage of the sides was built here too and taken out on 2026-11-03: there is no source of the players' statistics in
 // Вылазки, only the few battles this mod recorded with them.)
 // Pure functions, the page gives them the data (ES5, one IIFE, exposed as window.SC_SK).
@@ -188,7 +189,8 @@
   // at the battle) / e.skPFame (my points of the battle) / e.skFameShared (the number holds several battles) for the sprint. ``all`` = every battle of
   // the account (its neighbours bound the interval of a battle), the list itself when absent
   function annotate(list,P,all){
-    var seen={},pool=P&&P.sprint?famePool(all||list,P):null,notes=P&&P.sprint&&P.sprint.notices?noteJoin(all||list,P):null;
+    var seen={},pool=P&&P.sprint?famePool(all||list,P):null,notes=P&&P.sprint&&P.sprint.notices?noteJoin(all||list,P):null,
+        reses=P&&P.sprint&&P.sprint.notices?resJoin(all||list,P):null;
     list.forEach(function(e){
       var s=isSk(e)?sides(e,P):null;
       e.skSides=s;
@@ -198,6 +200,9 @@
       var nt=notes&&isSk(e)?notes[String(e.id)]||null:null;
       e.skNote=nt;                                              // the notice of the game for this battle
       e.skNoteClan=nt&&isNum(nt.clan)?nt.clan:null;             // the clan's points of the battle (to sort by)
+      var rs=reses&&isSk(e)?reses[String(e.id)]||null:null;
+      e.skRes=rs;                                               // the notice with the promo resource of this battle
+      e.skResN=rs&&isNum(rs.resource)?rs.resource:null;         // the promo resource of the battle (to sort by)
       var exact=!!(nt&&isNum(nt.me));                           // my points as the game reports them: no estimate, never shared
       e.skFameInfo=f;
       e.skFame=f&&f.clan[0]?f.clan[0].pts:null;
@@ -226,6 +231,7 @@
     });
     out.fame=fameSum(list,P);
     out.note=noteSum(list);
+    out.res=resSum(list);
     return out;
   }
   // my personal points over a list: the intervals of the battles of the whole account do not overlap, so they add up; without the neighbours of the
@@ -293,20 +299,19 @@
   // the slack of the clocks); a notice goes to one battle and a battle takes one notice.
   var NOTE_LAG=1800,NOTE_EARLY=120;
   function tagKey(t){return t?String(t).toUpperCase():"";}
-  function noteJoin(all,P){
-    var out={},notes=P&&P.sprint&&P.sprint.notices;
+  function joinNotes(all,notes,useResult,order){
+    var out={},bat=[],used={};
     if(!notes||!notes.length)return out;
-    var bat=[],used={};
     (all||[]).forEach(function(x){
       if(!x||!isSk(x)||!isNum(x.ts)||!x.sk||!x.sk.c||!x.sk.c[1])return;
       bat.push({e:x,id:String(x.id),end:endOf(x),tag:tagKey(x.sk.c[1])});
     });
-    notes.filter(function(n){return n&&isNum(n.t)&&n.enemy;}).sort(function(a,b){return a.t-b.t;}).forEach(function(n){
+    notes.filter(function(n){return n&&isNum(n.t)&&n.enemy;}).sort(order).forEach(function(n){
       var best=null,tag=tagKey(n.enemy);
       bat.forEach(function(b){
         if(used[b.id]||b.tag!==tag)return;
         var r=b.e.result;
-        if(n.res&&(r==="win"||r==="lose"||r==="draw")&&n.res!==r)return;
+        if(useResult&&n.res&&(r==="win"||r==="lose"||r==="draw")&&n.res!==r)return;
         if(n.t<b.end-NOTE_EARLY||n.t>b.end+NOTE_LAG)return;
         if(!best||b.end>best.end)best=b;
       });
@@ -314,6 +319,31 @@
     });
     return out;
   }
+  function noticesOf(P){return (P&&P.sprint&&P.sprint.notices)||[];}
+  // the sprint notices; the ones with my personal line (the notice of a battle I played) go first, so the notice of another team of my clan against
+  // the same opponent cannot take my battle
+  function noteJoin(all,P){
+    return joinNotes(all,noticesOf(P).filter(function(n){return n&&n.kind!=="res";}),true,function(a,b){return (a.me==null?1:0)-(b.me==null?1:0)||a.t-b.t;});
+  }
+  // the notices with the promo resource of a battle («Результаты Вылазки»): they come for my own battles and carry no result
+  function resJoin(all,P){
+    return joinNotes(all,noticesOf(P).filter(function(n){return n&&n.kind==="res";}),false,function(a,b){return a.t-b.t;});
+  }
+  // the promo resource of the battles of a list: {sum, n} or null
+  function resSum(list){
+    var sum=0,n=0;
+    (list||[]).forEach(function(e){var c=e&&e.skRes&&e.skRes.resource;if(isNum(c)){sum+=c;n++;}});
+    return n?{sum:sum,n:n}:null;
+  }
+  // the cell of the promo resource of a battle; the tip names the parts the notice lists (the clan skill «Воодушевление»)
+  function resHtml(e){
+    var r=e&&e.skRes;
+    if(!r||!isNum(r.resource))return "";
+    var parts=(r.parts||[]).map(function(x){return grp(x[1]," ")+" "+x[0];}).join(", ");
+    var tip="Промресурс за бой по сообщению игры"+(r.mode?" («Результаты "+r.mode+"»)":"")+": "+grp(r.resource," ")+(parts?", в том числе "+parts:"");
+    return '<span title="'+escA(tip)+'">'+grp(r.resource,"&nbsp;")+'</span>';
+  }
+  function resText(e){return e&&e.skRes&&isNum(e.skRes.resource)?String(Math.round(e.skRes.resource)):"";}
   // the clan's points of the battles of a list as the game reports them: {sum, n} or null
   function noteSum(list){
     var sum=0,n=0;
@@ -339,6 +369,6 @@
     return '<span title="'+escA(noteTip(n))+'" style="color:'+(n.clan>0?"#8fac66":(n.clan<0?"#b9584a":"inherit"))+'">'+sgnTxt(n.clan,"&nbsp;")+'</span>';
   }
   function noteText(e){return e&&e.skNote&&isNum(e.skNote.clan)?sgnTxt(e.skNote.clan,""):"";}
-  window.SC_SK={noteJoin:noteJoin,noteSum:noteSum,noteClanHtml:noteClanHtml,noteText:noteText,sgnTxt:sgnTxt,eloDelta:eloDelta,eloPair:eloPair,MIN_BATTLES:MIN_BATTLES,isSk:isSk,allSk:allSk,sides:sides,annotate:annotate,summary:summary,pairHtml:pairHtml,pairText:pairText,fmt:fmt,
+  window.SC_SK={noteJoin:noteJoin,noteSum:noteSum,noteClanHtml:noteClanHtml,noteText:noteText,sgnTxt:sgnTxt,resJoin:resJoin,resSum:resSum,resHtml:resHtml,resText:resText,grp:grp,eloDelta:eloDelta,eloPair:eloPair,MIN_BATTLES:MIN_BATTLES,isSk:isSk,allSk:allSk,sides:sides,annotate:annotate,summary:summary,pairHtml:pairHtml,pairText:pairText,fmt:fmt,
     fameStage:fameStage,famePair:famePair,famePool:famePool,fameNeighbours:fameNeighbours,fameOf:fameOf,fameSum:fameSum,fameClanHtml:fameClanHtml,famePersonalHtml:famePersonalHtml,fameText:fameText};
 })();

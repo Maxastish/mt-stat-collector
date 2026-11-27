@@ -9,8 +9,10 @@ notice is changed later); this module wraps those two methods (the original is a
 
   * writes what it saw as ``data/debug/notifications.json`` (the last 300 different notices: class, type, topic, body as plain text, the raw
     html), so a notice of a kind nobody has seen yet can be read from the player's own data;
-  * parses the sprint notices (``parse_sprint``) into ``data/cache/sprint_notices.json`` - the page joins them to the Вылазка battles by the
-    opponent's tag, the result and the time.
+  * parses the sprint notices (``parse_sprint``) and the notice with the promo resource of a battle («Результаты Вылазки», ``parse_resource``)
+    into ``data/cache/sprint_notices.json`` - the page joins them to the Вылазка battles by the opponent's tag, the result (the sprint notice has
+    one) and the time. The notice of the player's own battle carries the personal points and comes with the resource notice; the clan's other
+    teams bring sprint notices without them (the player's own are kept long, the others only the newest ones).
 
 A notice that the client adds to a new collection again (the centre is rebuilt at every entry to the garage) is the same notice: it is told
 by its type, id and text, and counted once. Files are written 3 seconds after the last notice (a login adds a burst), never on every call.
@@ -35,7 +37,9 @@ except NameError:            # Python 3: the offline tests
     text_type = str
 
 DEBUG_KEEP = 300
-NOTICES_KEEP = 600
+PARSER_VERSION = 2            # 1: the sprint notices only; 2: and the promo resource. The notices of an older file are read again from the dump
+OTHERS_KEEP = 600            # the notices of the other members' battles (no personal line): the newest of them
+OWN_KEEP = 6000              # the notices of the player's own battles (the personal line or the promo resource): kept for long
 TEXT_MAX = 1500
 HTML_MAX = 1000
 FLUSH_DELAY = 3.0
@@ -142,13 +146,18 @@ def parse_sprint(topic, body):
             break
     lines = body_t.split(u"\n") if body_t else []
     i = 0
+    pending = u""
     while i < len(lines):
         ln = lines[i]
         i += 1
         if u":" not in ln:
+            # a line of words with no number and no colon is the start of a label the panel wrapped ("Начисление очков по механике" /
+            # "«Бонус за победу над лидером»:"): it belongs to the next line
+            pending = ln.strip() if parse_number(ln) is None else u""
             continue
         label, _sep, rest = ln.partition(u":")
-        label = label.strip()
+        label = (pending + u" " + label.strip()).strip() if pending else label.strip()
+        pending = u""
         rest = rest.strip()
         if not rest and i < len(lines) and u":" not in lines[i] and parse_number(lines[i]) is not None:
             rest = lines[i].strip()          # the value wrapped to the next line
@@ -175,6 +184,53 @@ def parse_sprint(topic, body):
         if len(rest_) == 1:
             out["me"] = rest_[0]
     return out
+
+
+# ------------------------------------------------------------------ the notice with the promo resource of a clan battle
+_PARTS = re.compile(u"^\\(\\s*(.+?)\\s*\\)$", re.U)
+
+
+def parse_resource(topic, body):
+    """«Результаты Вылазки»: "Противник: [TAG]" / "[OWNCLAN] получил промресурс: 1275" / "(294 за Воодушевление)" ->
+    {"mode": "Вылазки", "enemy": tag, "own": the player's clan tag, "resource": 1275, "parts": [["за Воодушевление", 294]], "topic": plain topic};
+    None when the text has no promo resource. It comes for the player's own battles only (not for the other members of the clan)."""
+    topic_t = strip_html(topic).replace(u"\n", u" ")
+    body_t = strip_html(body)
+    if u"промресурс" not in (topic_t + u" " + body_t).lower():
+        return None
+    out = {"mode": None, "enemy": None, "own": None, "resource": None, "parts": [], "topic": topic_t}
+    m = re.match(u"\\s*Результаты\\s+(.+?)\\s*$", topic_t, re.U | re.I)
+    if m:
+        out["mode"] = m.group(1)
+    lines = body_t.split(u"\n") if body_t else []
+    i = 0
+    while i < len(lines):
+        ln = lines[i]
+        i += 1
+        low = ln.lower()
+        if low.startswith(u"противник") and u":" in ln:
+            m = _TAG_IN_BRACKETS.search(ln.partition(u":")[2])
+            out["enemy"] = (m.group(1) if m else ln.partition(u":")[2].strip(u"[] ")) or None
+        elif u"промресурс" in low and u":" in ln:
+            label, _sep, rest = ln.partition(u":")
+            m = _TAG_IN_BRACKETS.search(label)
+            if m:
+                out["own"] = m.group(1)
+            rest = rest.strip()
+            if not rest and i < len(lines) and parse_number(lines[i]) is not None:
+                rest = lines[i].strip()          # the value wrapped to the next line
+                i += 1
+            n = parse_number(rest)
+            if n is not None:
+                out["resource"] = n
+        else:
+            m = _PARTS.match(ln.strip())
+            if m:
+                inner = m.group(1)
+                n = parse_number(inner)
+                if n is not None:
+                    out["parts"].append([_NUM.sub(u"", inner, 1).strip(), n])        # "(294 за Воодушевление)" -> ["за Воодушевление", 294]
+    return out if out["resource"] is not None else None
 
 
 # ------------------------------------------------------------------ one item of the centre -> a plain row
@@ -294,6 +350,39 @@ def _load():
             for n in _notices:
                 if n.get("k"):
                     _notice_keys.add(n["k"])
+            if (data.get("v") if isinstance(data, dict) else 0) != PARSER_VERSION:
+                _backfill_from_dump()
+
+
+def _backfill_from_dump():
+    """The notice file was written by an older parser (or does not exist yet): read the dump again with the current one - what the older parser
+    did not know (the promo resource of 27.11) is in the dump as raw text. Written at once, so it happens once."""
+    added = 0
+    try:
+        for row in _debug_rows or []:
+            k = row.get("k")
+            if not k or k in _notice_keys:
+                continue
+            rec = _notice_record(row, k, row.get("t") or 0.0, row.get("topic"), row.get("html"), acc=None, log=False)
+            if rec is not None:
+                _notice_keys.add(k)
+                _notices.append(rec)
+                added += 1
+        if added:
+            _trim_notices()
+        _write(cache_file(), {"items": list(_notices), "v": PARSER_VERSION})
+        logs.note("notice_tap: {0} notices read again from the dump (parsers v{1})", added, PARSER_VERSION)
+    except Exception:
+        logs.exception("notice_tap: backfill")
+    return added
+
+
+def ready():
+    """Loads the files now (a notice file of an older parser is completed from the dump at this moment)."""
+    try:
+        _load()
+    except Exception:
+        logs.exception("notice_tap: ready")
 
 
 def reset_for_tests():
@@ -328,7 +417,7 @@ def _flush():
         _dirty["debug"] = _dirty["notices"] = False
     if dbg is not None:
         _write(debug_file(), dbg)
-    if ntc is not None and _write(cache_file(), {"items": ntc}):
+    if ntc is not None and _write(cache_file(), {"items": ntc, "v": PARSER_VERSION}):
         _refresh_report()
 
 
@@ -359,8 +448,42 @@ def _wanted():
         return True
 
 
+def _notice_record(row, key, arrived, topic_raw, body_raw, acc=False, log=True):
+    """The record of a notice worth keeping - a sprint notice or the one with the promo resource of a battle - or None. ``acc`` False: the
+    account that is logged in now (a notice read again from the dump has no known owner: None, it belongs to every account)."""
+    base = {"k": key, "nid": u"%s:%s" % (row.get("type"), row.get("id")), "acc": accounts.current_id() if acc is False else acc, "t": arrived,
+            "text": row.get("text")}
+    p = parse_sprint(topic_raw, body_raw)
+    if p is not None:
+        base.update({"res": p["res"], "enemy": p["enemy"], "clan": p["clan"], "lb": p["lb"], "me": p["me"], "pairs": p["pairs"]})
+        if log:
+            logs.note("notice_tap: sprint notice {0} vs {1}: clan {2}, leader bonus {3}, mine {4}", p["res"], p["enemy"], p["clan"], p["lb"], p["me"])
+        return base
+    p = parse_resource(topic_raw, body_raw)
+    if p is not None:
+        base.update({"kind": "res", "mode": p["mode"], "enemy": p["enemy"], "own": p["own"], "resource": p["resource"], "parts": p["parts"]})
+        if log:
+            logs.note("notice_tap: promo resource {0} vs {1}: {2} {3}", p["mode"], p["enemy"], p["resource"], p["parts"])
+        return base
+    return None
+
+
+def _is_own(n):
+    """A notice of the player's own battle: the one with the promo resource, or the sprint notice with the personal line (the clan's other
+    teams bring the sprint notices without it)."""
+    return n.get("kind") == "res" or n.get("me") is not None
+
+
+def _trim_notices():
+    own = [i for i, n in enumerate(_notices) if _is_own(n)]
+    oth = [i for i, n in enumerate(_notices) if not _is_own(n)]
+    drop = set(oth[:max(0, len(oth) - OTHERS_KEEP)]) | set(own[:max(0, len(own) - OWN_KEEP)])
+    if drop:
+        _notices[:] = [n for i, n in enumerate(_notices) if i not in drop]
+
+
 def note_item(item, added=True):
-    """Records one centre item (see the module doc). Returns the new sprint notice (a dict) or None."""
+    """Records one centre item (see the module doc). Returns the new notice that was kept (a dict) or None."""
     row = describe(item)
     topic_raw = row.pop("_topic_raw", None)
     body_raw = row.pop("_body_raw", None)
@@ -391,18 +514,13 @@ def note_item(item, added=True):
                         del _debug_rows[:-DEBUG_KEEP]
                 _dirty["debug"] = True
             if key not in _notice_keys and _wanted():
-                parsed = parse_sprint(topic_raw, body_raw)
-                if parsed is not None:
+                rec = _notice_record(row, key, arrived, topic_raw, body_raw)
+                if rec is not None:
                     _notice_keys.add(key)
-                    rec = {"k": key, "nid": u"%s:%s" % (row.get("type"), row.get("id")), "acc": accounts.current_id(), "t": arrived,
-                           "res": parsed["res"], "enemy": parsed["enemy"], "clan": parsed["clan"], "lb": parsed["lb"], "me": parsed["me"],
-                           "pairs": parsed["pairs"], "text": row.get("text")}
                     _notices.append(rec)
-                    del _notices[:-NOTICES_KEEP]
+                    _trim_notices()
                     _dirty["notices"] = True
                     made = rec
-                    logs.note("notice_tap: sprint notice {0} vs {1}: clan {2}, leader bonus {3}, mine {4}",
-                              parsed["res"], parsed["enemy"], parsed["clan"], parsed["lb"], parsed["me"])
             if _dirty["debug"] or _dirty["notices"]:
                 _schedule_flush()
     except Exception:
@@ -410,15 +528,34 @@ def note_item(item, added=True):
     return made
 
 
+def _items_of_centre():
+    """Every item of the centre now: [] while the centre is not there or not set up yet (a collection that was never ``default()``-ed has no list
+    for a type: the garage is being built, as it is a few seconds after a return from a battle)."""
+    from notification import NotificationMVC
+    model = NotificationMVC.g_instance.getModel()
+    if model is None:
+        return []
+    coll = model.collection
+    try:
+        from notification.settings import NOTIFICATION_TYPE
+        kinds = list(getattr(NOTIFICATION_TYPE, "RANGE", None) or [])
+    except Exception:
+        kinds = []
+    items = []
+    for kind in kinds or [None]:
+        try:
+            items.extend(list(coll.getListIterator((kind,)) if kind is not None else coll.getListIterator()))
+        except KeyError:
+            continue
+    return items
+
+
 def scan_existing():
-    """The notices already in the centre when the tap is installed late (the garage had started before the mod did)."""
+    """The notices already in the centre when the tap is installed late (the garage had started before the mod did). A notice that was counted
+    before is counted once."""
     n = 0
     try:
-        from notification import NotificationMVC
-        model = NotificationMVC.g_instance.getModel()
-        if model is None:
-            return 0
-        for item in list(model.collection.getListIterator()):
+        for item in _items_of_centre():
             note_item(item, added=False)
             n += 1
     except Exception:
@@ -497,9 +634,9 @@ def remove():
 
 # ------------------------------------------------------------------ for the page
 def notices_for(acc):
-    """The sprint notices of one account (the ones whose account is not known belong to every account) for the page, oldest first:
-    [{t, res, enemy, clan, lb, me, pairs}]. An update of a notice (same type and id, same result and opponent, a few minutes apart) is
-    one notice: the later text is kept, the earlier arrival time."""
+    """The notices of one account (the ones whose account is not known belong to every account) for the page, oldest first: the sprint ones
+    {t, res, enemy, clan, lb, me, pairs} and the promo-resource ones {t, kind: "res", enemy, own, resource, parts, mode}. An update of a
+    notice (same type and id, same result and opponent, a few minutes apart) is one notice: the later text is kept, the earlier arrival time."""
     try:
         _load()
         want = accounts.norm(acc) or accounts.UNKNOWN
@@ -512,7 +649,8 @@ def notices_for(acc):
             who = accounts.norm(n.get("acc"))
             if who and who != want:
                 continue
-            item = dict((k, n.get(k)) for k in ("t", "res", "enemy", "clan", "lb", "me", "pairs") if n.get(k) is not None)
+            item = dict((k, n.get(k)) for k in ("t", "kind", "res", "enemy", "clan", "lb", "me", "pairs", "own", "resource", "parts", "mode")
+                        if n.get(k) is not None)
             nid = n.get("nid")
             prev = last_by_nid.get(nid) if nid else None
             if (prev is not None and prev.get("res") == item.get("res") and prev.get("enemy") == item.get("enemy")

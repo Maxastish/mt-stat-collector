@@ -228,6 +228,35 @@ class Text(unittest.TestCase):
         battle_pass = notice_tap.parse_sprint(TOPIC, base + u"Очки боевого пропуска: +11")
         self.assertIsNone(battle_pass["me"])                  # no word about glory: not a glory point
 
+    def test_the_real_notices_of_the_game_value_on_the_next_line_and_a_wrapped_label(self):
+        # as the client of 27.11 wrote them: the value is on its own line, the label of the leader bonus is split over two lines
+        win = notice_tap.parse_sprint(
+            u"Вылазки (Спринт): Победа!",
+            u"\nПротивник: <font color=\"#17fd01\">[ZG-V]</font>\nВсего клановых очков славы за бой:<br><font color=\"#7AB300\">103\xa0384</font>\n"
+            u"Начисление очков по механике<br>«Бонус за победу над лидером»:<br><font color=\"#7AB300\">74\xa0786</font>\n"
+            u"Личные очки славы за бой:<br><font color=\"#7AB300\">433</font>\n")
+        self.assertEqual((win["res"], win["enemy"], win["clan"], win["lb"], win["me"]), ("win", u"ZG-V", 103384, 74786, 433))
+        self.assertEqual(win["pairs"][1][0], u"Начисление очков по механике «Бонус за победу над лидером»")
+        self.assertEqual([x[1] for x in win["pairs"]], [103384, 74786, 433])
+        lose = notice_tap.parse_sprint(
+            u"Вылазки (Спринт): Поражение!",
+            u"\nПротивник: <font color=\"#1d98f7\">[163TB]</font>\nВсего клановых очков славы за бой:<br><font color=\"#FF2717\">-14\xa0784</font>\n"
+            u"Списание очков по механике «Бонус за победу над лидером»:<br><font color=\"#FF2717\">-15\xa0274</font>\n")
+        self.assertEqual((lose["res"], lose["clan"], lose["lb"], lose["me"]), ("lose", -14784, -15274, None))
+
+    def test_the_promo_resource_notice_of_a_battle(self):
+        topic = u"Результаты Вылазки"
+        body = (u"\nПротивник: <font color=\"#c00000\">[LATAR]</font>\n<font color=\"#f0f91f\">[PIK4Y]</font> получил промресурс: "
+                u"<font color=\"#C9C9B6\">1275</font>\n(<font color=\"#C9C9B6\">294</font> за Воодушевление)")
+        p = notice_tap.parse_resource(topic, body)
+        self.assertEqual((p["mode"], p["enemy"], p["own"], p["resource"]), (u"Вылазки", u"LATAR", u"PIK4Y", 1275))
+        self.assertEqual(p["parts"], [[u"за Воодушевление", 294]])
+        plain = notice_tap.parse_resource(topic, u"Противник: [XAWK]\n[PIK4Y] получил промресурс: 1\xa0038")
+        self.assertEqual((plain["enemy"], plain["resource"], plain["parts"]), (u"XAWK", 1038, []))
+        self.assertIsNone(notice_tap.parse_resource(topic, u"Противник: [X]"))        # no resource: not this notice
+        self.assertIsNone(notice_tap.parse_resource(None, None))
+        self.assertIsNone(notice_tap.parse_sprint(topic, body))                       # and it is no sprint notice
+
     def test_a_value_wrapped_to_the_next_line(self):
         p = notice_tap.parse_sprint(TOPIC, u"Противник: [X]<br/>Всего клановых очков славы за бой:<br/>-12 000")
         self.assertEqual(p["clan"], -12000)
@@ -315,6 +344,35 @@ class Tap(unittest.TestCase):
         self.assertIn("<b>", dbg[1]["html"])                  # the raw html stays for the research
         self.assertEqual(dbg[0]["topic"], u"Вылазки (Спринт): Поражение!")
 
+    def test_the_resource_notice_of_a_battle_is_kept_as_a_second_kind(self):
+        notice_tap.install()
+        coll = self.cls()
+        coll.addItem(PopUp(21, FakeEntity(u"Результаты Вылазки", u"Противник: [LATAR]<br/>[PIK4Y] получил промресурс: 1275<br/>(294 за Воодушевление)")))
+        coll.addItem(sprint_popup(22, me=u"+384"))
+        _dbg, ntc = self._files()
+        self.assertEqual([n.get("kind") for n in ntc], ["res", None])
+        out = notice_tap.notices_for("1001")
+        self.assertEqual((out[0]["kind"], out[0]["resource"], out[0]["enemy"], out[0]["own"]), ("res", 1275, "LATAR", "PIK4Y"))
+        self.assertEqual(out[0]["parts"][0][1], 294)
+        self.assertNotIn("kind", out[1])                      # a sprint notice carries no kind
+
+    def test_the_players_own_notices_outlive_the_others(self):
+        old = (notice_tap.OTHERS_KEEP, notice_tap.OWN_KEEP)
+        notice_tap.OTHERS_KEEP, notice_tap.OWN_KEEP = 2, 3
+        try:
+            notice_tap.install()
+            coll = self.cls()
+            coll.addItem(sprint_popup(1, clan=u"+1", me=u"+10"))                 # own (the personal line)
+            for i in range(2, 7):
+                coll.addItem(sprint_popup(i, clan=u"+%d" % (100 + i)))           # the other teams of the clan
+            for i in range(7, 10):
+                coll.addItem(sprint_popup(i, clan=u"+%d" % (200 + i), me=u"+%d" % i))       # own again
+            _dbg, ntc = self._files()
+            self.assertEqual([n["clan"] for n in ntc if n.get("me") is None], [105, 106])           # only the newest two of the others
+            self.assertEqual([n["me"] for n in ntc if n.get("me") is not None], [7, 8, 9])         # the oldest own went over its limit
+        finally:
+            notice_tap.OTHERS_KEEP, notice_tap.OWN_KEEP = old
+
     def test_a_new_sprint_notice_asks_for_a_new_report_and_other_notices_do_not(self):
         notice_tap.install()
         coll = self.cls()
@@ -391,8 +449,8 @@ class Tap(unittest.TestCase):
         self.assertEqual((len(dbg), len(ntc)), (1, 1))
 
     def test_the_dump_is_trimmed_and_the_notices_too(self):
-        old = (notice_tap.DEBUG_KEEP, notice_tap.NOTICES_KEEP)
-        notice_tap.DEBUG_KEEP, notice_tap.NOTICES_KEEP = 5, 3
+        old = (notice_tap.DEBUG_KEEP, notice_tap.OTHERS_KEEP)
+        notice_tap.DEBUG_KEEP, notice_tap.OTHERS_KEEP = 5, 3
         try:
             notice_tap.install()
             coll = self.cls()
@@ -402,7 +460,7 @@ class Tap(unittest.TestCase):
             self.assertEqual(len(dbg), 5)
             self.assertEqual([n["clan"] for n in ntc], [1007, 1008, 1009])
         finally:
-            notice_tap.DEBUG_KEEP, notice_tap.NOTICES_KEEP = old
+            notice_tap.DEBUG_KEEP, notice_tap.OTHERS_KEEP = old
 
     def test_scan_existing_reads_what_was_in_the_centre_before_the_tap(self):
         class _Coll(object):
@@ -429,6 +487,42 @@ class Tap(unittest.TestCase):
             self.assertEqual(len(ntc), 1)
         finally:
             sys.modules.pop("notification.NotificationMVC", None)
+
+    def test_scan_existing_while_the_centre_is_not_set_up_is_quiet(self):
+        # the real client 27.11: a few seconds after a return from a battle the collection exists but was never default()-ed: KeyError: 1
+        errors = []
+        old = logs.exception
+        logs.exception = lambda *a, **k: errors.append(a)
+
+        class _Coll(object):
+            def getListIterator(self, kinds=None):
+                for kind in (kinds or (1, 3)):
+                    if kind == 1:
+                        raise KeyError(1)
+                    yield sprint_popup(1)
+
+        class _Model(object):
+            collection = _Coll()
+
+        class _Inst(object):
+            def getModel(self):
+                return _Model()
+
+        mvc = types.ModuleType("notification.NotificationMVC")
+        mvc.g_instance = _Inst()
+        settings = types.ModuleType("notification.settings")
+        settings.NOTIFICATION_TYPE = types.ModuleType("NT")
+        settings.NOTIFICATION_TYPE.RANGE = (1, 3)
+        sys.modules["notification.NotificationMVC"] = mvc
+        sys.modules["notification.settings"] = settings
+        sys.modules["notification"].NotificationMVC = mvc
+        try:
+            self.assertEqual(notice_tap.scan_existing(), 1)       # the type that is there is read, the missing one is skipped
+            self.assertEqual(errors, [])                          # and nothing is logged as an error
+        finally:
+            logs.exception = old
+            sys.modules.pop("notification.NotificationMVC", None)
+            sys.modules.pop("notification.settings", None)
 
     def test_scan_existing_without_a_model_is_quiet(self):
         class _Inst(object):
@@ -495,6 +589,27 @@ class Export(unittest.TestCase):
             {"k": "c", "nid": "3:1", "acc": "1", "t": 5000.0, "res": "win", "enemy": "X", "clan": 8, "me": 9, "pairs": []}])    # much later, the id came again
         out = notice_tap.notices_for("1")
         self.assertEqual([(n["t"], n["clan"], n["me"]) for n in out], [(100.0, 5, 7), (5000.0, 8, 9)])
+
+    def test_a_notice_file_of_an_older_parser_is_completed_from_the_dump_once(self):
+        def raw(k, nid, topic, html, t):
+            return {"k": k, "cls": "PopUp", "type": 4, "id": nid, "topic": topic, "text": notice_tap.strip_html(html), "html": html, "t": t, "n": 1}
+        dump = [
+            raw("s1", 1, u"Вылазки (Спринт): Победа!", u"Противник: [AAA]<br>Всего клановых очков славы за бой:<br>1 000<br>Личные очки славы за бой:<br>400", 1000.0),
+            raw("r1", 2, u"Результаты Вылазки", u"Противник: [AAA]<br>[PIK4Y] получил промресурс: 1 275<br>(294 за Воодушевление)", 1001.0),
+            raw("x1", 3, u"Бой окончен", u"Кредиты: +1 000", 1002.0)]
+        with open(notice_tap.debug_file(), "wb") as fh:
+            fh.write(json.dumps(dump).encode("utf-8"))
+        self._store([{"k": "s1", "nid": "4:1", "acc": "1001", "t": 1000.0, "res": "win", "enemy": "AAA", "clan": 1000, "me": 400, "pairs": []}])    # the old file: no version
+        out = notice_tap.notices_for("1001")
+        self.assertEqual([(n.get("kind"), n["enemy"]) for n in out], [(None, "AAA"), ("res", "AAA")])
+        self.assertEqual((out[1]["resource"], out[1]["own"], out[1]["parts"][0][1]), (1275, "PIK4Y", 294))
+        with open(notice_tap.cache_file(), "rb") as fh:
+            saved = json.loads(fh.read().decode("utf-8"))
+        self.assertEqual((saved["v"], len(saved["items"])), (notice_tap.PARSER_VERSION, 2))
+        notice_tap.reset_for_tests()                                             # the next start: nothing is added again
+        self.assertEqual(len(notice_tap.notices_for("1001")), 2)
+        with open(notice_tap.cache_file(), "rb") as fh:
+            self.assertEqual(len(json.loads(fh.read().decode("utf-8"))["items"]), 2)
 
     def test_no_file_no_notices(self):
         self.assertEqual(notice_tap.notices_for("1"), [])

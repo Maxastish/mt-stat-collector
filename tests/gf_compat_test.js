@@ -183,6 +183,10 @@ check('class icon size is ONE variable used in longhands', /\.cls-icon\{[^}]*wid
     check('Вылазка: readings of the portal bring the old two columns, not the notice one', ids(rows3).includes('skfame') && ids(rows3).includes('skpfame') && !ids(rows3).includes('sknote'));
     check('Вылазка: the cells of the notice (the clan total in colour, my points exact)', /−5/.test(sb4.__t.skCell(rows1[0], 'note')) && /\+10/.test(sb4.__t.skCell(rows2[0], 'pfame')) && sb4.__t.skCell(rows0[0], 'note') === '');
     check('Вылазка: a column of the notice sorts by the number', sb4.__t.BT_COLS.find(c => c.id === 'sknote').k === 'skNoteClan');
+    const rows4 = [row({ skRes: { resource: 1275, parts: [['за Воодушевление', 294]], mode: 'Вылазки' } })];
+    check('Вылазка: the promo resource column only for a list that has a resource notice, sorted by the number, last in the row',
+      !ids(rows0).includes('skres') && !ids(rows1).includes('skres') && ids(rows4).includes('skres') && ids(rows4).indexOf('skres') === ids(rows4).length - 1 &&
+      sb4.__t.BT_COLS.find(c => c.id === 'skres').k === 'skResN' && /1&nbsp;275/.test(sb4.__t.skCell(rows4[0], 'res')) && sb4.__t.skCell(rows0[0], 'res') === '', ids(rows4).join());
   }
 }
 // configurable columns (gear, task 11): the pure state logic of the shared helper, run from the dashboard's own source

@@ -230,6 +230,7 @@ def _make_plan():
             sprint_ss = u""
         try:
             from statcollector import notice_tap
+            notice_tap.ready()      # a file of an older parser is completed (and so changed) before its signature is taken
             notices_ss = _stat_sig(notice_tap.cache_file()) or u""
         except Exception:
             notices_ss = u""

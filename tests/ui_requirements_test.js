@@ -11,7 +11,7 @@ check('the columns of the battle list are found', cols.length >= 20, cols.length
 check('every column has a title', cols.every(c => c.title.length > 0));
 const abbr = c => c.title.length <= 3 || /[A-Z]{2,}/.test(c.title);      // a sign or an abbreviation: № / Ур / WN8 ...
 check('an abbreviated title has the full name for the hover', cols.filter(abbr).every(c => !!c.name), cols.filter(c => abbr(c) && !c.name).map(c => c.id).join());
-check('the columns of the Вылазка have a long name each (they are new and not obvious)', cols.filter(c => /^sk/.test(c.id)).length === 5 && cols.filter(c => /^sk/.test(c.id)).every(c => c.name && c.name.length > 20));
+check('the columns of the Вылазка have a long name each (they are new and not obvious)', cols.filter(c => /^sk/.test(c.id)).length === 6 && cols.filter(c => /^sk/.test(c.id)).every(c => c.name && c.name.length > 20));
 // the header cells carry that name as the hover text
 check('the header cell shows the full name on hover', /\(c\.name\?' title="'\+esc\(c\.name\)\+'"':''\)/.test(html));
 // requirement 2: the settings sections have a title
