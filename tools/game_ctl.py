@@ -6,6 +6,8 @@
     status                 game / debug port / dashboard state
     start                  launch the game through Lesta Game Center (PLAY), wait for the hangar and the debug port
     close                  close the game gracefully (WM_CLOSE, never a kill) and wait for it
+    replay [file]          start the game straight into a replay, no login (default: replays/replay_last_battle.mtreplay); the mod treats it
+                           like a battle: afterwards drop the row it added to data/playtime.json and data/live/<arena>.json
     dash [open|close]      open (default) / close the dashboard (F10); waits until it really is so
     tab <id>               switch the open dashboard to a tab (home, summary, battles, maps, tanks, players, marks, lbz, ...)
     eval <js | @file.js>   run JS in the in-game dashboard page and print the result
@@ -232,6 +234,18 @@ def start():
     print("hangar ready")
 
 
+def replay(path=None):
+    """What a double click on a .mtreplay does: Tanki.exe "<file>". The working directory must be the game folder (the mod keeps its data
+    relative to it). A real battle scene without a battle: spotting, the countdown, the mod's own capture - for measuring hitches."""
+    if pids("Tanki.exe"):
+        sys.exit("the game is already running")
+    path = os.path.abspath(path) if path else os.path.join(GAME, "replays", "replay_last_battle.mtreplay")
+    if not os.path.isfile(path):
+        sys.exit("no such replay: %s" % path)
+    subprocess.Popen([os.path.join(GAME, "win64", "Tanki.exe"), path], cwd=GAME)
+    print("replay started: %s" % path)
+
+
 def close():
     pid, hwnd = game_window()
     if not pid:
@@ -321,6 +335,8 @@ def main(argv):
         start()
     elif cmd == "close":
         close()
+    elif cmd == "replay":
+        replay(a[0] if a else None)
     elif cmd == "dash":
         dash(a[0] if a else "open")
     elif cmd == "tab":

@@ -73,6 +73,10 @@ DEFAULTS = {
     "capture_shells": True,           # shell kinds, ammo at start / end, which shell each shot used
     "capture_equipment": True,        # mounted consumables / optional devices and when consumables were used
     "capture_ping_fps": True,         # ping and FPS aggregated per 5 s
+    # diagnostic, off: single-frame stalls of the game's main thread during a battle (hitch_probe.py): the gap of every frame, a watchdog that takes
+    # the stacks of all threads when a frame is late, written to data/debug/hitches_*.json. A per-frame callback and a thread are a cost of their own.
+    "hitch_probe": False,
+    "hitch_probe_stacks": True,
     # rebuild index.html after every battle so an open dashboard tab shows it on
     # a plain F5. Off by default: that rebuild was the single heaviest thing the
     # mod did (whole-history JSON, seconds of CPU with the GIL contended) and it

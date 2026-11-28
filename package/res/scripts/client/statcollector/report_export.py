@@ -39,6 +39,7 @@ import zlib
 
 from statcollector import VERSION
 from statcollector import accounts
+from statcollector import battle_gate
 from statcollector import cache
 from statcollector import config
 from statcollector import game_icons
@@ -69,6 +70,11 @@ _MANIFEST_NAME = ".manifest.json"
 _SLICE = 0.02
 _REST = 0.015
 _PLAYERS_CHUNK = 150
+
+# No rebuild runs beside a battle (battle_gate.py has the measurements): one that is asked for meanwhile waits and starts this many
+# seconds after the player is back in the garage, the lazy generator pauses between two small steps while a battle is on.
+_BATTLE_END_DELAY = 20.0
+_held = [False]             # a rebuild was asked for during a battle
 
 _DAY_RE = re.compile(r"^\d{4}-\d{2}-\d{2}\.js$")
 _ACH_RE = re.compile(r'"achievements":(\[[^\]]*\])')
@@ -480,10 +486,22 @@ def _collect_achievements(raw, ach):
 _slice_start = [0.0]
 
 
+def _wait_out_battle(throttle):
+    """The background generator does nothing while a battle is on: it waits here, between two small steps, until the player is back in
+    the garage (a synchronous run - the game is closing, the dashboard was asked for - never waits)."""
+    if not throttle or not battle_gate.in_battle():
+        return
+    logs.note("report_export: a battle is on, the lazy files wait for its end")
+    while battle_gate.in_battle():
+        time.sleep(0.5)
+    _slice_start[0] = time.time()
+
+
 def _pace(throttle):
     """Call between small steps of work; yields the GIL once a slice is used up."""
     if not throttle:
         return
+    _wait_out_battle(throttle)
     now = time.time()
     if now - _slice_start[0] > _SLICE:
         time.sleep(_REST)
@@ -685,6 +703,7 @@ def _generate(plan, throttle):
         written = 0
         last_manifest = time.time()
         for kind, key in tasks:
+            _wait_out_battle(throttle)
             with _state_lock:
                 if _pending_plan[0] is not None:
                     break  # a newer plan is waiting - restart from it
@@ -833,17 +852,48 @@ _delayed = [None]
 def write_report_delayed(seconds=12.0):
     """Rebuild the report ``seconds`` from now on a background thread; calls within that time collapse into one. The
     report file is what a browser opened outside the game shows, so it is brought up to date after every battle (a bit
-    later, so it never competes with the results screen / the next load) and at game exit (flush_report)."""
+    later, so it never competes with the results screen / the next load) and at game exit (flush_report).
+    During a battle nothing is started: the rebuild waits for the end of the battle (_after_battle)."""
     try:
         old = _delayed[0]
         if old is not None:
             old.cancel()
-        t = threading.Timer(seconds, write_report)
+            _delayed[0] = None
+        if battle_gate.in_battle():
+            _hold()
+            return
+        t = threading.Timer(seconds, _delayed_fire)
         t.setDaemon(True)
         _delayed[0] = t
         t.start()
     except Exception:
         logs.exception("report_export: could not schedule the report refresh")
+
+
+def _hold():
+    if not _held[0]:
+        _held[0] = True
+        logs.note("report_export: a battle is on, the report rebuild waits for its end")
+
+
+def _delayed_fire():
+    """The end of the timer: a battle that began meanwhile holds the rebuild back again."""
+    _delayed[0] = None
+    if battle_gate.in_battle():
+        _hold()
+        return
+    write_report()
+
+
+def _after_battle():
+    """The player is out of the battle: the rebuild that was asked for during it starts a little later (the garage is loading)."""
+    if _held[0]:
+        _held[0] = False
+        logs.note("report_export: the battle is over, the held-back report rebuild starts in {0} s", int(_BATTLE_END_DELAY))
+        write_report_delayed(_BATTLE_END_DELAY)
+
+
+battle_gate.on_leave(_after_battle)
 
 
 def flush_report():
@@ -855,6 +905,7 @@ def flush_report():
         if old is not None:
             old.cancel()
             _delayed[0] = None
+        _held[0] = False
         path = write_report(background=False)
         logs.note("report_export: report flushed at exit in {0}s ({1})", "%.2f" % (time.time() - t0), "ok" if path else "failed")
         return path

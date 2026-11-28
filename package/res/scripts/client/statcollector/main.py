@@ -8,11 +8,13 @@ from statcollector import VERSION
 from statcollector import accounts
 from statcollector import backup
 from statcollector import battle_capture
+from statcollector import battle_gate
 from statcollector import collect
 from statcollector import config
 from statcollector import debug
 from statcollector import expected
 from statcollector import gameface_widget
+from statcollector import hitch_probe
 from statcollector import hotkey
 from statcollector import ingame_dashboard
 from statcollector import kttc_api
@@ -52,6 +54,7 @@ def start():
     logs.note("=== Stat Collector {0} starting ===", VERSION)
 
     config.load()
+    battle_gate.install()           # background rebuilds of the report wait while a battle is on (battle_gate.py)
     storage.maybe_rebuild()
     try:
         if storage.reindex_missing():
@@ -74,6 +77,7 @@ def start():
     except Exception:
         logs.exception("main: sprint_fame start")
     battle_capture.install()
+    hitch_probe.install()
     _install_notice_tap(False)
     _subscribe_results()
     _subscribe_lobby()
@@ -131,6 +135,7 @@ def stop():
         return
     _started = False
     try:
+        battle_gate.remove()           # first: a generator that waits for the end of a battle must not hold up the flush below
         missing.on_shutdown()
         if config.get("report_after_battle", True):
             report_export.flush_report()   # whoever opens the page in a browser after the game is closed sees every battle
@@ -138,6 +143,7 @@ def stop():
         _unsubscribe_hangar_notice()
         _unsubscribe_battle_start()
         battle_capture.remove()
+        hitch_probe.remove()
         notice_tap.remove()
         hotkey.remove()
         gameface_widget.remove()
@@ -340,6 +346,21 @@ def _unsubscribe_hangar_notice():
 _missions_scheduled = False
 
 
+def _outside_battle(fn):
+    """A one-shot job that is heavy for the game thread (the quests, the research dump) is due some seconds after the hangar is up; a player
+    who is quick to start a battle must not get it in the middle of the loading or the fight: it waits for the end of the battle."""
+    def run():
+        try:
+            if battle_gate.in_battle():
+                import BigWorld
+                BigWorld.callback(20.0, run)
+                return
+        except Exception:
+            pass
+        fn()
+    return run
+
+
 def _schedule_missions(first=25.0):
     """Once per run: copy the personal missions into the data folder (twice: the quests sync a little after the hangar is up) and make
     the research dump of lbz_probe. ``first`` is the delay of the first read; the others follow from it."""
@@ -350,10 +371,10 @@ def _schedule_missions(first=25.0):
     try:
         import BigWorld
         from statcollector import missions
-        BigWorld.callback(first, missions.run)
-        BigWorld.callback(first + 95.0, missions.run)
+        BigWorld.callback(first, _outside_battle(missions.run))
+        BigWorld.callback(first + 95.0, _outside_battle(missions.run))
         from statcollector import lbz_probe
-        BigWorld.callback(first + 15.0, lbz_probe.run)   # a research dump (config lbz_probe), once per run
+        BigWorld.callback(first + 15.0, _outside_battle(lbz_probe.run))   # a research dump (config lbz_probe), once per run
     except Exception:
         logs.exception("main: missions schedule")
 
