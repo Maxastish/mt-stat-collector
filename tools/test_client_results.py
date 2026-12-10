@@ -203,6 +203,44 @@ class Pending(Base):
         self.assertEqual(len(cr.pending([], OWNER, self.dst)[0]), 3)
 
 
+class Wanted(Base):
+    def write(self, obj):
+        import json
+        if not os.path.isdir(self.dst):
+            os.makedirs(self.dst)
+        with open(os.path.join(self.dst, cr._WANTED), "wb") as fh:
+            fh.write(json.dumps(obj).encode("utf-8"))
+
+    def test_the_numbers_of_this_account_that_are_not_stored(self):
+        self.write({"accounts": {OWNER: [UID_A, UID_B, UID_C, UID_A, "junk", 12345], u"Е6аНаТ": ["999"]}})
+        self.assertEqual(cr.wanted_arenas([UID_B], OWNER, self.dst), [UID_A, UID_C, "12345"])
+        self.assertEqual(cr.wanted_arenas([], u"Е6аНаТ", self.dst), ["999"])
+        self.assertEqual(cr.wanted_arenas([], u"nobody", self.dst), [])
+        self.assertEqual(cr.wanted_arenas([], None, self.dst), [])
+
+    def test_a_number_that_was_asked_for_three_times_is_left_alone(self):
+        self.write({"accounts": {OWNER: [UID_A, UID_B]}})
+        for _ in range(cr.MAX_TRIES):
+            cr.note_failure(UID_A, self.dst)
+        self.assertEqual(cr.wanted_arenas([], OWNER, self.dst), [UID_B])
+
+    def test_no_file_or_a_broken_one_is_an_empty_list(self):
+        self.assertEqual(cr.wanted_arenas([], OWNER, self.dst), [])
+        self.write(["not", "a", "dict"])
+        self.assertEqual(cr.wanted_arenas([], OWNER, self.dst), [])
+        with open(os.path.join(self.dst, cr._WANTED), "wb") as fh:
+            fh.write(b"{broken")
+        self.assertEqual(cr.wanted_arenas([], OWNER, self.dst), [])
+
+    def test_the_file_is_not_taken_for_a_battle_and_the_tries_of_stored_battles_are_forgotten(self):
+        self.write({"accounts": {OWNER: [UID_A]}})
+        cr.note_failure(UID_A, self.dst)
+        cr.note_failure(UID_B, self.dst)
+        self.assertEqual(cr.pending([], OWNER, self.dst)[0], [])
+        cr.prune([UID_A], self.dst)
+        self.assertEqual(cr._load_state(self.dst)["tries"], {UID_B: 1})
+
+
 class Prune(Base):
     def age(self, path, days):
         t = time.time() - days * 86400
@@ -463,6 +501,34 @@ class Wiring(Base):
         self.assertEqual((main._cache_import["done"], main._cache_import["failed"]), (0, 1))
         self.assertNotIn(int(UID_A), main._seen_arenas)                             # _handle took it back: the next delivery may save it
         self.assertEqual(self.toasts, [])
+
+    def write_wanted(self, uids, name=OWNER):
+        import json
+        if not os.path.isdir(self.keep):
+            os.makedirs(self.keep)
+        with open(os.path.join(self.keep, cr._WANTED), "wb") as fh:
+            fh.write(json.dumps({"accounts": {name: uids}}).encode("utf-8"))
+
+    def test_battles_known_only_by_their_number_are_asked_from_the_server_a_few_starts_in_a_row(self):
+        asked = []
+        self.patch(main, "_try_pull_battle_results", lambda uid: asked.append(uid))
+        self.write_wanted([UID_A, UID_B])
+        self.saved_ids.append(UID_B)                                              # stored: not asked
+        for _ in range(cr.MAX_TRIES + 2):
+            main._import_cached_results()
+            self.drain()
+        self.assertEqual(asked, [int(UID_A)] * cr.MAX_TRIES)                      # one ask per start, then it is left alone
+        self.assertEqual(cr._load_state(self.keep)["tries"], {UID_A: cr.MAX_TRIES})
+        self.assertTrue([l for l in LOG if l[0] == "note" and "asking the server for 1 battle(s)" in l[1] and UID_A in l[1]])
+
+    def test_the_numbers_of_another_account_are_not_asked_for(self):
+        asked = []
+        self.patch(main, "_try_pull_battle_results", lambda uid: asked.append(uid))
+        self.write_wanted([UID_A], name=u"Е6аНаТ")
+        main._import_cached_results()
+        self.drain()
+        self.assertEqual(asked, [])
+        self.assertEqual(cr._load_state(self.keep)["tries"], {})
 
     def test_what_is_stored_or_already_seen_is_not_imported(self):
         self.kept(UID_A, UID_B, UID_C)

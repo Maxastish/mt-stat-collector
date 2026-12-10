@@ -32,6 +32,7 @@ from statcollector import paths
 
 _DAT = ".dat"
 _STATE = "_state.json"
+_WANTED = "wanted.json"
 _FOLDER_RX = re.compile(r"^[A-Z2-7]+=*$")      # base32 of "name;day": nothing else in the folder is ours to copy
 _MAX_DAT = 2 * 1024 * 1024                      # a real file is 5-8 KB; anything big is not a results file
 MAX_TRIES = 3                                   # a file that does not import this many times is left alone
@@ -247,6 +248,29 @@ def pending(stored_ids, account_name, dst=None):
         return [], counts
 
 
+def wanted_arenas(stored_ids, account_name, dst=None):
+    """Arena numbers of battles that are known only by their number (taken from a log), for the server's results cache to be asked:
+    <keep dir>/wanted.json = {"accounts": {"<login name>": ["25340854304104942", ...]}}. -> the ones of this account whose battle is not stored
+    and that were asked for fewer than MAX_TRIES times (main.py counts a try when it asks)."""
+    try:
+        if not account_name:
+            return []
+        with io.open(os.path.join(dst or keep_dir(), _WANTED), "r", encoding="utf-8") as fh:
+            d = json.load(fh)
+        ids = [str(x) for x in ((d.get("accounts") or {}).get(account_name) or []) if str(x).isdigit()]
+    except Exception:
+        return []
+    stored = set(str(x) for x in (stored_ids or ()))
+    tries = _load_state(dst).get("tries", {})
+    seen = set()
+    out = []
+    for u in ids:
+        if u not in stored and u not in seen and tries.get(u, 0) < MAX_TRIES:
+            seen.add(u)
+            out.append(u)
+    return out
+
+
 def load_full(path):
     """The full-form results dict of one kept file made by the client's own ``convertToFullForm`` (what ``battleResultsCache.get`` returns),
     None when the file cannot be read or is of another cache version."""
@@ -296,6 +320,14 @@ def prune(stored_ids, dst=None, now=None):
                 d = os.path.join(dst, folder)
                 if _FOLDER_RX.match(folder) and os.path.isdir(d) and not os.listdir(d):
                     os.rmdir(d)
+        except Exception:
+            pass
+        try:
+            d = _load_state(dst)
+            left = dict((u, n) for u, n in d["tries"].items() if u not in stored)
+            if len(left) != len(d["tries"]):
+                d["tries"] = left
+                _save_state(d, dst)
         except Exception:
             pass
         if gone:

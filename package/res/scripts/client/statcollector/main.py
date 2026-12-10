@@ -608,6 +608,7 @@ def _import_cached_results():
         todo, counts = client_results.pending(ids, name)
         logs.note("main: client results cache: {0} battle(s) not stored yet, {1} already stored, {2} of other accounts, {3} given up",
                   len(todo), counts["stored"], counts["foreign"], counts["gave_up"])
+        _ask_server_for_wanted(ids, name)
         if not todo:
             client_results.prune(ids)
             return
@@ -616,6 +617,22 @@ def _import_cached_results():
     except Exception:
         _cache_import["running"] = False
         logs.exception("main: _import_cached_results")
+
+
+def _ask_server_for_wanted(ids, name):
+    """Battles known only by their number (client_results.wanted_arenas: a list the owner's data folder holds, taken from a log): the server keeps
+    the results of a battle for some days, so it is asked for them through the same one-at-a-time pull the abandoned battles use; the answer is
+    saved by _handle like any live battle. Every ask counts as a try (an answer that never comes must not be asked for ever)."""
+    try:
+        todo = client_results.wanted_arenas(ids, name)
+        if not todo:
+            return
+        logs.note("main: client results cache: asking the server for {0} battle(s) known by their number: {1}", len(todo), ", ".join(todo))
+        for uid in todo:
+            client_results.note_failure(uid)
+            _try_pull_battle_results(int(uid))
+    except Exception:
+        logs.exception("main: _ask_server_for_wanted")
 
 
 def _import_next_cached():
