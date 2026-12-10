@@ -9,6 +9,7 @@ from statcollector import accounts
 from statcollector import backup
 from statcollector import battle_capture
 from statcollector import battle_gate
+from statcollector import client_results
 from statcollector import collect
 from statcollector import config
 from statcollector import debug
@@ -55,6 +56,7 @@ def start():
 
     config.load()
     battle_gate.install()           # background rebuilds of the report wait while a battle is on (battle_gate.py)
+    client_results.snapshot()       # the client deletes its results cache at the login that follows: keep a copy first (client_results.py)
     storage.maybe_rebuild()
     try:
         if storage.reindex_missing():
@@ -497,6 +499,9 @@ def _on_account_show_gui(*args):
         try:
             import BigWorld
             BigWorld.callback(20.0, _pull_journaled_arenas)
+            if _my_account_id not in _cache_import["asked"]:
+                _cache_import["asked"].add(_my_account_id)
+                BigWorld.callback(14.0, _import_cached_results)     # once per account and run: battles that were played while the mod was not loaded
         except Exception:
             pass
         if _service_pending:
@@ -573,6 +578,88 @@ def _pull_journaled_arenas():
             _try_pull_battle_results(num)
     except Exception:
         logs.exception("main: _pull_journaled_arenas")
+
+
+_cache_import = {"asked": set(), "todo": [], "done": 0, "failed": 0, "running": False, "tries": 0}
+_CACHE_IMPORT_GAP = 1.5     # seconds between two imported battles (each is a parse, a file write and the derived stores)
+
+
+def _import_cached_results():
+    """Battles that the client's own results cache holds and the mod never stored (played while the mod was not loaded: the game update of
+    2026-12-02 left it in the old version folder). client_results.snapshot() copied the client's folder before the login deleted it; here, in
+    the garage, what is not stored yet is read back with the client's own convertToFullForm and goes through the normal _handle, one battle
+    every _CACHE_IMPORT_GAP seconds, never during a battle. One toast and one report rebuild at the end."""
+    try:
+        if _cache_import["running"] or not _started:
+            return
+        if battle_gate.in_battle() or not ingame_dashboard._in_lobby():
+            _schedule(30.0, _import_cached_results)         # a battle is loading or on: later
+            return
+        name = client_results.current_account_name()
+        ids = missing._index_ids()
+        if not name or ids is None:
+            _cache_import["tries"] += 1
+            if _cache_import["tries"] <= 4:
+                _schedule(15.0, _import_cached_results)       # the account or the index is not readable yet
+            else:
+                logs.warn("main: client results cache: account name {0}, index {1} - not importing this run",
+                          "known" if name else "unknown", "readable" if ids is not None else "unreadable")
+            return
+        todo, counts = client_results.pending(ids, name)
+        logs.note("main: client results cache: {0} battle(s) not stored yet, {1} already stored, {2} of other accounts, {3} given up",
+                  len(todo), counts["stored"], counts["foreign"], counts["gave_up"])
+        if not todo:
+            client_results.prune(ids)
+            return
+        _cache_import.update(todo=todo, done=0, failed=0, running=True)
+        _schedule(0.5, _import_next_cached)
+    except Exception:
+        _cache_import["running"] = False
+        logs.exception("main: _import_cached_results")
+
+
+def _import_next_cached():
+    try:
+        st = _cache_import
+        if not _started:
+            st["running"] = False
+            return
+        if battle_gate.in_battle():
+            _schedule(30.0, _import_next_cached)            # a battle started meanwhile: the rest waits for its end
+            return
+        if not st["todo"]:
+            _finish_cached_import()
+            return
+        uid, path = st["todo"].pop(0)
+        num = int(uid)
+        ok = num in _seen_arenas                            # the live path saved it a moment ago
+        if not ok:
+            full = client_results.load_full(path)
+            if full:
+                ok = bool(_handle(results_mod.normalize_payload(full), imported=True))
+        if ok:
+            st["done"] += 1
+            client_results.forget_tries(uid)
+        else:
+            st["failed"] += 1
+            client_results.note_failure(uid)
+            logs.warn("main: client results cache: battle {0} could not be imported ({1})", uid, path)
+        _schedule(_CACHE_IMPORT_GAP, _import_next_cached)
+    except Exception:
+        logs.exception("main: _import_next_cached")
+        _cache_import["running"] = False
+
+
+def _finish_cached_import():
+    st = _cache_import
+    st["running"] = False
+    logs.note("main: client results cache: {0} battle(s) imported, {1} failed", st["done"], st["failed"])
+    if st["done"]:
+        _notify(u"из кэша клиента добавлено боёв, сыгранных без мода: {0}".format(st["done"]))
+        _refresh_report_soon(5.0)
+    ids = missing._index_ids()
+    if ids is not None:
+        client_results.prune(ids)
 
 
 def _check_abandoned_battle():
@@ -793,7 +880,9 @@ def _is_replay_playback():
         return False
 
 
-def _handle(payload):
+def _handle(payload, imported=False):
+    """Save the battle of a results dict -> True when it was saved now. ``imported`` = a battle of the past read back from the client's results
+    cache (see _import_cached_results): no toast for each, no report rebuild, no MoE reading of its tank - the caller does one summary."""
     try:
         if _is_replay_playback():
             logs.note("main: battle-results fired during replay playback - "
@@ -826,24 +915,28 @@ def _handle(payload):
                 _seen_arenas.discard(uid)
             logs.error("main: battle {0} could not be saved - will retry on the next delivery", uid)
             return
-        _remember_moe_tank(record)
-        # keep the report file current for a browser opened outside the game (a few seconds later, incremental)
-        _refresh_report_soon()
+        if not imported:
+            _remember_moe_tank(record)
+            # keep the report file current for a browser opened outside the game (a few seconds later, incremental)
+            _refresh_report_soon()
 
         m = record.get("map", {})
         res = {"win": u"победа", "lose": u"поражение", "draw": u"ничья"}.get(record.get("result"), u"?")
         p = record.get("personal", {})
-        _notify(u"бой записан · {0} · {1} · урон {2} · WN8 {3}".format(
-            m.get("name") or u"?", res, p.get("damage") or 0,
-            int(p["wn8"]) if p.get("wn8") is not None else u"—"))
+        if not imported:
+            _notify(u"бой записан · {0} · {1} · урон {2} · WN8 {3}".format(
+                m.get("name") or u"?", res, p.get("damage") or 0,
+                int(p["wn8"]) if p.get("wn8") is not None else u"—"))
 
         account_ids = _collect_account_ids(record)
         kttc_api.enrich_accounts(account_ids)
 
         if uid:
             battle_capture.forget(uid)
+        return True
     except Exception:
         logs.exception("main: _handle")
+    return False
 
 
 def _notify(text, good=True):
