@@ -690,7 +690,7 @@
      margin to spare, so nothing gets cut in half like the old square crop
      did (e.g. Germany's Iron Cross, UK's Union Jack, USA's star field were
      all sliced down the middle by the previous 20x20 square box) */
-  .nation-flag{display:inline-block;vertical-align:middle;width:40px;height:20px;overflow:hidden;background:var(--panel2);border:1px solid var(--line)}
+  .nation-flag{display:inline-block;vertical-align:middle;width:40px;height:20px;overflow:hidden;background:#1b1d24;border:1px solid var(--line)}
   .nation-flag img{width:100%;height:100%;object-fit:cover;object-position:left center;display:block}
   .mastery-icon-lg{height:48px;width:48px;object-fit:contain;vertical-align:middle;filter:drop-shadow(0 0 1px rgba(0,0,0,.6))}
   /* bumped from 21px per real feedback (2026-09) - too small to read the
@@ -922,7 +922,7 @@
   .gear-btn.help-btn.on{color:var(--accent-ink);border-color:var(--accent);background-color:var(--accent)}
   .gear-btn.edit-btn{padding:0 12px;color:var(--fg)}
   /* the switch of the two sides of the page: the ready dashboards / the raw data (a prominent two-part button in the header) */
-  .mode-switch{display:flex;border:1px solid var(--accent)}
+  .mode-switch{display:flex;border:1px solid var(--accent);overflow:hidden}
   .mode-switch button{height:30px;background-color:transparent;color:var(--fg);border:0;padding:0 14px;font-size:13px;font-weight:600;font-family:var(--font-head);cursor:pointer}
   .mode-switch button.on{background-color:var(--accent);color:var(--accent-ink)}
   .mode-switch button:hover{filter:brightness(1.15)}
@@ -1108,29 +1108,42 @@
   .bbe-sec-h{display:flex;align-items:center;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;margin:0 0 4px 0}
   .bbe-dot{display:block;width:10px;height:10px;margin-right:6px;border-radius:2px}
   .bbe-pis{display:flex;flex-wrap:wrap}
-  .bbe-pi{margin:0 4px 4px 0;padding:4px 8px;min-height:28px;font:inherit;font-size:13px;color:var(--fg);background-color:var(--panel2);
-    border:1px solid var(--line);border-left-width:4px;border-radius:4px;cursor:grab;text-align:left}
+  .bbe-pi{margin:0 6px 6px 0;padding:5px 10px;min-height:28px;font:inherit;font-size:13px;font-weight:500;color:var(--fg);background-color:var(--panel2);
+    border:1px solid var(--line);border-left-width:6px;border-radius:8px;cursor:grab;text-align:left}
   .bbe-pi:hover{border-color:var(--accent)}
   .bbe-pi.on{font-weight:700;border-color:var(--accent);background-color:var(--panel)}
   .bbe-pis select{margin:0 0 4px 0}
-  .bbe-blk{border:1px solid var(--line);border-left-width:4px;border-radius:4px;background-color:var(--panel2);padding:4px 8px;margin:0 0 8px 0}
+  .bbe-blk{position:relative;border:1px solid var(--line);border-left-width:6px;border-radius:8px;background-color:var(--panel2);padding:6px 10px 8px 10px;margin:0 0 12px 0}
+  .bbe-blk::after{content:"";position:absolute;left:22px;bottom:-6px;width:28px;height:6px;border-radius:0 0 4px 4px;background-color:var(--line);pointer-events:none}
+  .bbe-blk.bbe-c-source::after{background-color:var(--bb-source)}
+  .bbe-blk.bbe-c-filter::after{background-color:var(--bb-filter)}
+  .bbe-blk.bbe-c-group::after{background-color:var(--bb-group)}
+  .bbe-blk.bbe-c-metric::after{background-color:var(--bb-metric)}
+  .bbe-blk.bbe-c-order::after{background-color:var(--bb-order)}
+  .bbe-blk.bbe-c-viz::after{display:none}
   .bbe-pi.bbe-c-source,.bbe-blk.bbe-c-source{border-left-color:var(--bb-source)}
   .bbe-pi.bbe-c-filter,.bbe-blk.bbe-c-filter{border-left-color:var(--bb-filter)}
   .bbe-pi.bbe-c-group,.bbe-blk.bbe-c-group{border-left-color:var(--bb-group)}
   .bbe-pi.bbe-c-metric,.bbe-blk.bbe-c-metric{border-left-color:var(--bb-metric)}
   .bbe-pi.bbe-c-order,.bbe-blk.bbe-c-order{border-left-color:var(--bb-order)}
   .bbe-pi.bbe-c-viz,.bbe-blk.bbe-c-viz{border-left-color:var(--bb-viz)}
+  .bbe-blk.bbe-c-source .bbe-blk-name{color:var(--bb-source)}
+  .bbe-blk.bbe-c-filter .bbe-blk-name{color:var(--bb-filter)}
+  .bbe-blk.bbe-c-group .bbe-blk-name{color:var(--bb-group)}
+  .bbe-blk.bbe-c-metric .bbe-blk-name{color:var(--bb-metric)}
+  .bbe-blk.bbe-c-order .bbe-blk-name{color:var(--bb-order)}
+  .bbe-blk.bbe-c-viz .bbe-blk-name{color:var(--bb-viz)}
   .bbe-dot.bbe-c-source{background-color:var(--bb-source)}
   .bbe-dot.bbe-c-filter{background-color:var(--bb-filter)}
   .bbe-dot.bbe-c-group{background-color:var(--bb-group)}
   .bbe-dot.bbe-c-metric{background-color:var(--bb-metric)}
   .bbe-dot.bbe-c-order{background-color:var(--bb-order)}
   .bbe-dot.bbe-c-viz{background-color:var(--bb-viz)}
-  .bbe-blk-h{display:flex;align-items:center;margin-bottom:4px}
+  .bbe-blk-h{display:flex;align-items:center;margin-bottom:6px}
   .bbe-grip{display:flex;flex:none;align-items:center;justify-content:center;width:20px;min-height:24px;margin-right:4px;cursor:grab;color:var(--muted)}
   .bbe-blk-name{flex:1 1 auto;min-width:0;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.05em}
   .bbe-tools{display:flex;flex:none}
-  .bbe-tool{width:28px;height:28px;margin-left:4px;padding:0;font:inherit;font-size:12px;color:var(--muted);background:transparent;border:1px solid var(--line);cursor:pointer}
+  .bbe-tool{width:28px;height:28px;margin-left:4px;padding:0;font:inherit;font-size:12px;color:var(--muted);background:transparent;border:1px solid var(--line);border-radius:4px;cursor:pointer}
   .bbe-tool:hover{color:var(--fg);border-color:var(--accent)}
   .bbe-blk-b{display:flex;flex-wrap:wrap;align-items:center}
   .bbe-blk-b>*{margin:0 4px 4px 0}
@@ -1158,12 +1171,12 @@
   .bbe-file{position:relative;cursor:pointer}
   .bbe-file input{position:absolute;left:0;top:0;width:100%;height:100%;opacity:0;cursor:pointer}
   .bbe-tree{margin:4px 0 8px 0}
-  .bbe-node{display:flex;flex-wrap:wrap;align-items:center;border:1px solid var(--line);border-left-width:4px;border-radius:4px;background-color:var(--panel);padding:4px;margin:2px 4px 2px 0}
+  .bbe-node{display:flex;flex-wrap:wrap;align-items:center;border:1px solid var(--line);border-left-width:5px;border-radius:16px;background-color:var(--panel);padding:5px 10px;margin:3px 6px 3px 0}
   .bbe-node>*{margin:2px 4px 2px 0}
   .bbe-n-field{border-left-color:var(--bb-metric)}
   .bbe-n-num{border-left-color:var(--bb-source)}
   .bbe-n-op{border-left-color:var(--bb-group)}
-  .bbe-n-if{border-left-color:var(--bb-filter)}
+  .bbe-n-if{border-left-color:var(--bb-filter);border-left-width:6px;border-radius:8px}
   .bbe-n-round{border-left-color:var(--bb-order)}
   .bbe-stats{font-size:13px;margin:8px 0}
   @media(max-width:1279px){
@@ -9397,7 +9410,8 @@ document.addEventListener("click",function(e){
 // a page with no block switched on says what to do; the game window cannot edit, so there it names the place where that is done
 function sumBareHtml(){
   return '<div class="card"><div class="empty">На этой странице пока нет блоков.<br>'+
-    (window.GF?'Страница настраивается в браузере: клавиша F9, кнопка «Настроить вид».':'Готовый набор выбирается кнопками выше, отдельные блоки включаются кнопкой «Настроить вид».')+'</div></div>';
+    (window.GF?'Страница настраивается в браузере: клавиша F9, кнопка «Настроить вид».':'Готовый набор выбирается кнопками выше, отдельные блоки включаются кнопкой «Настроить вид».')+'</div>'+
+    (window.GF?'':'<div style="margin-top:10px;text-align:center"><button type="button" class="btn" data-bb-new="'+(typeof TAB!=="undefined"?(typeof esc==="function"?esc(TAB):String(TAB)):"")+'" style="width:auto">+ Собрать карточку из блоков</button></div>')+'</div>';
 }
 // pure: ordered visible block ids + the set of half-width ids -> rows [[id] | [id,id]]. Two neighbouring half blocks share a
 // row; a half block with no half neighbour gets a full-width row of its own (never half a row left empty).
@@ -14077,7 +14091,7 @@ function openPlayer(aid,fromHistory){
   // ---- the events ----------------------------------------------------------------------------------------------------------------------------
   function act(name,a,value){
     a=a||{};
-    if(name==="new"){open(blank(),true,a.tab,"");return true;}
+    if(name==="new"){open(blank(),true,a.putOn||a.tab||"",a.back||"");return true;}
     if(name==="edit"){var card=B.getCard(a.card);if(!card)return false;open(card,false,"",a.back);return true;}
     if(has(LIST_ACTS,name))return LIST_ACTS[name](a,value);
     if(has(FIELD_ACTS,name))return FIELD_ACTS[name](a,value);
@@ -14170,14 +14184,22 @@ function openPlayer(aid,fromHistory){
     fit(box);
   }
 
-  // the button «Изменить» on a card of an own page opens the editor in the data area and brings back afterwards
+  // the buttons «Изменить» / «+ Собрать карточку из блоков» on an own page open the editor in the data area and bring back afterwards
   if(typeof document!=="undefined"&&document.addEventListener){
     document.addEventListener("click",function(e){
       var n=up(e.target,document,"data-bb-edit");
-      if(!n)return;
-      var back=typeof TAB!=="undefined"?TAB:"";
-      if(!act("edit",{card:n.getAttribute("data-bb-edit"),back:back}))return;
-      if(typeof window.hubOpen==="function")window.hubOpen("d_dash");
+      if(n){
+        var back=typeof TAB!=="undefined"?TAB:"";
+        if(!act("edit",{card:n.getAttribute("data-bb-edit"),back:back}))return;
+        if(typeof window.hubOpen==="function")window.hubOpen("d_dash");
+        return;
+      }
+      var nw=up(e.target,document,"data-bb-new");
+      if(nw){
+        var tabId=nw.getAttribute("data-bb-new")||(typeof TAB!=="undefined"?TAB:"");
+        act("new",{putOn:tabId,back:tabId});
+        if(typeof window.hubOpen==="function")window.hubOpen("d_dash");
+      }
     },false);
   }
 
@@ -14618,7 +14640,7 @@ function openPlayer(aid,fromHistory){
   function modelRows(){var out=[];MODEL.forEach(function(s){s.subs.forEach(function(u){u.rows.forEach(function(r){out.push(r);});});});return out;}
 
   // ---- the state of the area ---------------------------------------------------------------------------------------------------------------
-  var STATE={open:null,last:"d_data",prevTab:null,mode:"dash",sqlResult:null,sqlError:null,fieldMsg:"",fieldPreview:null};
+  var STATE={open:null,last:"d_dash",prevTab:null,mode:"dash",sqlResult:null,sqlError:null,fieldMsg:"",fieldPreview:null};
   function loadOpen(){if(STATE.open)return STATE.open;STATE.open={};arr(readJson(OPEN_KEY,["always","battle"])).forEach(function(id){STATE.open[String(id)]=true;});return STATE.open;}
   function saveOpen(){lsSet(OPEN_KEY,JSON.stringify(Object.keys(loadOpen())));}
 
@@ -15127,7 +15149,7 @@ function openPlayer(aid,fromHistory){
     if(mode==="data"){
       if(typeof TAB!=="undefined"&&TAB.indexOf("d_")!==0)STATE.prevTab=TAB;
       var last=ls(LAST_KEY);
-      var id=HUB_TABS.some(function(t){return t.id===last;})?last:"d_data";
+      var id=HUB_TABS.some(function(t){return t.id===last;})?last:"d_dash";
       if(typeof navGo==="function")navGo(id);
       sync(id);
     }else{

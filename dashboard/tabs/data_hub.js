@@ -162,7 +162,7 @@
   function modelRows(){var out=[];MODEL.forEach(function(s){s.subs.forEach(function(u){u.rows.forEach(function(r){out.push(r);});});});return out;}
 
   // ---- the state of the area ---------------------------------------------------------------------------------------------------------------
-  var STATE={open:null,last:"d_data",prevTab:null,mode:"dash",sqlResult:null,sqlError:null,fieldMsg:"",fieldPreview:null};
+  var STATE={open:null,last:"d_dash",prevTab:null,mode:"dash",sqlResult:null,sqlError:null,fieldMsg:"",fieldPreview:null};
   function loadOpen(){if(STATE.open)return STATE.open;STATE.open={};arr(readJson(OPEN_KEY,["always","battle"])).forEach(function(id){STATE.open[String(id)]=true;});return STATE.open;}
   function saveOpen(){lsSet(OPEN_KEY,JSON.stringify(Object.keys(loadOpen())));}
 
@@ -671,7 +671,7 @@
     if(mode==="data"){
       if(typeof TAB!=="undefined"&&TAB.indexOf("d_")!==0)STATE.prevTab=TAB;
       var last=ls(LAST_KEY);
-      var id=HUB_TABS.some(function(t){return t.id===last;})?last:"d_data";
+      var id=HUB_TABS.some(function(t){return t.id===last;})?last:"d_dash";
       if(typeof navGo==="function")navGo(id);
       sync(id);
     }else{

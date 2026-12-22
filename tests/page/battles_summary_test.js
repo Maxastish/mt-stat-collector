@@ -48,7 +48,7 @@ check('a profile without a saved set stays without one: it follows the defaults'
   const m = { window: {} }; vm.createContext(m); vm.runInContext(fn('sumBareHtml'), m);
   const web = m.sumBareHtml(); m.window.GF = {};
   const game = m.sumBareHtml();
-  check('an own page without blocks says what to do; the game window sends to the browser and offers no buttons', /пока нет блоков/.test(web) && /«Настроить вид»/.test(web) && /F9/.test(game) && !/кнопками выше/.test(game) && !/<button/.test(web + game));
+  check('an own page without blocks says what to do; the browser offers the block builder button, the game window sends to the browser and offers no buttons', /пока нет блоков/.test(web) && /«Настроить вид»/.test(web) && /data-bb-new/.test(web) && /F9/.test(game) && !/кнопками выше/.test(game) && !/<button/.test(game));
   check('the tools of an own page are drawn in the edit mode, on an empty page and while a question of theirs is open', /TABID!=="summary"&&\(vb\.edit\|\|bare\|\|CT_RENAME\|\|CT_CONFIRM_DEL\)\?ctToolsHtml\(TABID\):""/.test(src) && /if\(bare&&!vb\.edit\)h\+=sumBareHtml\(\);/.test(src));
 }
 {

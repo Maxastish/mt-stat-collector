@@ -727,7 +727,7 @@
   // ---- the events ----------------------------------------------------------------------------------------------------------------------------
   function act(name,a,value){
     a=a||{};
-    if(name==="new"){open(blank(),true,a.tab,"");return true;}
+    if(name==="new"){open(blank(),true,a.putOn||a.tab||"",a.back||"");return true;}
     if(name==="edit"){var card=B.getCard(a.card);if(!card)return false;open(card,false,"",a.back);return true;}
     if(has(LIST_ACTS,name))return LIST_ACTS[name](a,value);
     if(has(FIELD_ACTS,name))return FIELD_ACTS[name](a,value);
@@ -820,14 +820,22 @@
     fit(box);
   }
 
-  // the button «Изменить» on a card of an own page opens the editor in the data area and brings back afterwards
+  // the buttons «Изменить» / «+ Собрать карточку из блоков» on an own page open the editor in the data area and bring back afterwards
   if(typeof document!=="undefined"&&document.addEventListener){
     document.addEventListener("click",function(e){
       var n=up(e.target,document,"data-bb-edit");
-      if(!n)return;
-      var back=typeof TAB!=="undefined"?TAB:"";
-      if(!act("edit",{card:n.getAttribute("data-bb-edit"),back:back}))return;
-      if(typeof window.hubOpen==="function")window.hubOpen("d_dash");
+      if(n){
+        var back=typeof TAB!=="undefined"?TAB:"";
+        if(!act("edit",{card:n.getAttribute("data-bb-edit"),back:back}))return;
+        if(typeof window.hubOpen==="function")window.hubOpen("d_dash");
+        return;
+      }
+      var nw=up(e.target,document,"data-bb-new");
+      if(nw){
+        var tabId=nw.getAttribute("data-bb-new")||(typeof TAB!=="undefined"?TAB:"");
+        act("new",{putOn:tabId,back:tabId});
+        if(typeof window.hubOpen==="function")window.hubOpen("d_dash");
+      }
     },false);
   }
 
