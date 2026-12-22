@@ -8,7 +8,7 @@
 
 Мод для «Мира танков» (Lesta), который записывает подробную статистику каждого боя и показывает её в локальном дашборде. Открыть его можно в обычном браузере по **F9** или окном прямо поверх игры по **F10**. Вся история хранится только на компьютере игрока. Настройка страниц, сборка своих карточек из блоков и управление сбором данных работают в браузере (F9) и автоматически синхронизируются с игрой, а окно F10 открывается в режиме просмотра.
 
-**[Интерактивное демо на обезличенных реальных боях](https://maxastish.github.io/mt-stat-collector/)** (заработает после перевода репозитория в Public и включения GitHub Pages на ветке `gh-pages`) · **[Последний релиз](https://github.com/Maxastish/mt-stat-collector/releases/latest)**
+**[Интерактивное демо на обезличенных реальных боях](https://maxastish.github.io/mt-stat-collector/)** · **[Последний релиз](https://github.com/Maxastish/mt-stat-collector/releases/latest)**
 
 *In English: Stat Collector is an open-source (GPL-3.0) client mod for World of Tanks (Lesta / RU). It records detailed telemetry for every battle (results, both rosters, movement routes, kills, spotting, FPS, and ping) and displays it in a local dashboard either in the system browser (F9) or inside the game client (F10). The mod targets the client's embedded Python 2.7 and is tested on both Python 2.7 and 3.x; the dashboard is plain ES5 JavaScript with zero build step. Editing and visual block-based card building happen in the browser and sync to the mod over loopback HTTP, while the in-game Gameface view stays read-only. No personal battle history leaves the machine.*
 
