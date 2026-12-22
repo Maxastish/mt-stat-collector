@@ -6,145 +6,121 @@
 ![game](https://img.shields.io/badge/Мир%20танков-.mtmod-F58220)
 ![platform](https://img.shields.io/badge/platform-Windows-0078D6?logo=windows&logoColor=white)
 
-Мод для «Мира танков» (Lesta): записывает подробные данные о каждом бое и показывает их в дашборде.
-Дашборд открывается в браузере по **F9** или окном поверх игры по **F10**. Все данные остаются на компьютере игрока.
-Настройка дашбордов и вкладок делается в браузере (**F9**); окно в игре (**F10**) работает в режиме просмотра.
+Мод для «Мира танков» (Lesta), который записывает подробную статистику каждого боя и показывает её в локальном дашборде. Открыть его можно в обычном браузере по **F9** или окном прямо поверх игры по **F10**. Вся история хранится только на компьютере игрока. Настройка страниц, сборка своих карточек из блоков и управление сбором данных работают в браузере (F9) и автоматически синхронизируются с игрой, а окно F10 открывается в режиме просмотра.
 
-**[Открыть интерактивное демо (обезличенные реальные бои)](https://maxastish.github.io/mt-stat-collector/)** · **[Скачать последний релиз](https://github.com/Maxastish/mt-stat-collector/releases/latest)**
+**[Интерактивное демо на обезличенных реальных боях](https://maxastish.github.io/mt-stat-collector/)** (заработает после перевода репозитория в Public и включения GitHub Pages на ветке `gh-pages`) · **[Последний релиз](https://github.com/Maxastish/mt-stat-collector/releases/latest)**
 
-*In English: an open-source (GPL-3.0) client mod for World of Tanks (the Lesta / RU version). It records every battle (results, both rosters,
-routes, kills, spotting, FPS and ping) and shows the history in a local dashboard, in the browser (F9) or inside
-the game client (F10). The mod runs on the game's embedded Python 2.7 (tested on both 2.7 and 3.x); the dashboard is plain ES5 JavaScript without
-a bundler. Customization happens in the browser (synced to the mod over loopback HTTP); the in-game view is read-only.
-Nothing is sent anywhere except public stat lookups of other players.*
+*In English: Stat Collector is an open-source (GPL-3.0) client mod for World of Tanks (Lesta / RU). It records detailed telemetry for every battle (results, both rosters, movement routes, kills, spotting, FPS, and ping) and displays it in a local dashboard either in the system browser (F9) or inside the game client (F10). The mod targets the client's embedded Python 2.7 and is tested on both Python 2.7 and 3.x; the dashboard is plain ES5 JavaScript with zero build step. Editing and visual block-based card building happen in the browser and sync to the mod over loopback HTTP, while the in-game Gameface view stays read-only. No personal battle history leaves the machine.*
 
-![Главная: разбор последнего боя, сессия, цели](docs/images/dashboard-home.png)
+![Главная: разбор последнего боя и текущая сессия](docs/images/dashboard-home.png)
 
-Неофициальный мод, с разработчиками игры не связан. Лицензия: [GPL-3.0](LICENSE). Готовые сборки и установщик:
-[Releases](https://github.com/Maxastish/mt-stat-collector/releases/latest).
+Проект неофициальный и не связан с разработчиками игры. Распространяется под лицензией [GNU GPL-3.0](LICENSE). Готовые сборки `.mtmod` и установщик для Windows лежат в [Releases](https://github.com/Maxastish/mt-stat-collector/releases/latest).
 
-## Что умеет
+## Возможности
 
-- **Каждый бой, а не только профиль:** карта, режим, результат, сторона и координаты респа, урон, фраги, ассист,
-  заблокировано, засвет, опыт, серебро, WN8 за бой, награды, отметка на орудии.
-- **Оба состава:** танки, уровни, классы, WN8 и процент побед игроков (данные kttc.ru), кто убил вас и кого убили вы.
-- **Ход боя:** маршруты, смерти, убийства, засветы, полученный и нанесённый урон на карте, тепловые карты по картам,
-  здоровье по времени, просадки FPS и пинга.
-- **Шесть разделов дашборда:** Главная, Бои, Танки (гараж и отметки, ЛБЗ, мой вклад), Карты (тепловая карта, респы, бан карт,
-  точки результата), Игроки (встречи, кланы и Вылазки), Аналитика (обзор, время боя, мета, FPS и пинг, удача, виджеты) и свои
-  страницы. Фильтры собраны в одну панель, справка открывается кнопкой `?`. Раздел «Данные» (в браузере): редактор страниц,
-  свои поля и SQL-движок.
-- **Несколько аккаунтов** на одном компьютере, фильтры по карте, танку, уровню, нации, сессии, респу, дате и времени суток.
-- **В ангаре:** сообщение о записанном бое, небольшой виджет (экспериментально).
+- **Подробная запись каждого боя:** карта, режим, исход, сторона и координаты респа, урон, фраги, ассист, заблокированный урон, засвет, опыт, чистое серебро, WN8 за бой, медали, очки боевого пропуска и прогресс отметки на орудии.
+- **Полные составы обеих команд:** техника, уровни, классы, личная статистика игроков с `kttc.ru` (WN8 и процент побед), кто кого уничтожил.
+- **Ход боя на карте:** собственный маршрут, маршруты союзников, места засветов противника, точки попаданий и выстрелов, тепловые карты по картам, график прочности и секундные логи FPS/пинга.
+- **Шесть разделов вместо громоздкого меню:** «Главная», «Бои», «Танки» (гараж и отметки, ЛБЗ, личный вклад), «Карты» (тепловые карты, респы, бан карт, точки результата), «Игроки» (встречи, кланы и Вылазки), «Аналитика» (обзор, время боя, мета, FPS и пинг, удача, виджеты). Шапка компактная, в две строки, все фильтры убраны в выдвижную панель, справка открывается кнопкой `?`.
+- **Свои дашборды и блочный конструктор (в браузере):** карточки и пользовательские поля собираются из визуальных блоков в духе Scratch и DataLens, без кода и ручных формул. Есть общие фильтры-селекторы на страницу, импорт и экспорт дашбордов файлом, а для продвинутых пользователей оставлена вкладка SQL.
+- **Несколько аккаунтов и гибкий сбор данных:** бои раскладываются по аккаунтам автоматически, а в разделе «Данные» можно отключать тяжёлые слои записи, если они не используются на дашбордах.
+- **Обратная связь в ангаре:** уведомление после записанного боя и экспериментальный компактный виджет.
 
 | Аналитика | Карты |
 |---|---|
 | ![Аналитика: обзор](docs/images/dashboard-summary.png) | ![Тепловая карта](docs/images/dashboard-maps.png) |
 
-![Игроки, с которыми пересекались](docs/images/dashboard-players.png)
+![Игроки, с которыми пересекались в боях](docs/images/dashboard-players.png)
 
 ## Как это устроено
 
 ```
-игровой клиент (встроенный Python 2.7, пакет statcollector)
-   события боя   -> battle_capture.py   запись по ходу боя: маршрут, урон, засветы
-                    capture_extras.py   дополнительно: FPS, пинг, поле зрения
-   итоги боя     -> results.py          разбор итогов в собственную запись боя
-        |
-   storage.py                           запись боя (JSON, gzip), индекс index.json, агрегаты
-        |
-   report_export.py                     data/report/index.html и отдельные файлы с данными по аккаунтам
-        |
-   дашборд: один HTML, вкладки на ES5 JavaScript без сборки
-        |-- браузер по F9 (hotkey.py): открывается через 127.0.0.1, настройки пишутся в ui_prefs.json
-        '-- окно в игре по F10 (ingame_dashboard.py): встроенный браузер клиента + слой совместимости gf_*.js (только просмотр)
+Клиент игры (встроенный Python 2.7, пакет statcollector)
+  события в бою   battle_capture.py   маршрут, урон, засветы, убийства
+                  capture_extras.py   FPS, пинг, снаряды, расходники, угол обзора
+  итоги боя       results.py          преобразование ответа сервера в единую схему
+       |
+  storage.py                          атомарная запись (JSON + gzip), индекс и агрегаты
+       |
+  report_export.py                    data/report/index.html и ленивые JS-файлы по дням и картам
+       |
+  Дашборд (один HTML-файл, ES5 JavaScript без сборщика)
+       |-- F9: браузер (hotkey.py) через 127.0.0.1, настройки пишутся в ui_prefs.json
+       '-- F10: окно в игре (ingame_dashboard.py), Gameface + слой gf_*.js (только просмотр)
 ```
 
-- **Мод** написан на Python, совместимом с 2.7 (это интерпретатор клиента) и с 3.x: `tests/selftest.py` и `tests/python/` проходят на обоих.
-  Установка собирается в чистый `.mtmod`: код компилируется в `.pyc` под 2.7 (`build.py`).
-- **Дашборд** собирается из файлов вкладок `dashboard/tabs/*.js` скриптом `tools/inline_tabs.py` в один
-  `dashboard.html`, который можно открыть и без игры.
-- **Окно в игре** использует встроенный браузер клиента (Gameface / Cohtml): он поддерживает не весь CSS и JavaScript,
-  поэтому страница проходит через слой совместимости (`package/res/gui/gameface/mods/StatCollector/gf_*.js`),
-  а его правила проверяются тестами (`tests/page/gf_compat_test.js` и соседние).
+- **Серверная часть мода** написана на Python, совместимом одновременно с 2.7 (интерпретатор клиента) и 3.x. Перед упаковкой в `.mtmod` исходники компилируются в `.pyc` под Python 2.7 скриптом `build.py`.
+- **Фронтенд дашборда** разбит на модули в `dashboard/tabs/*.js` и собирается скриптом `tools/inline_tabs.py` в единый шаблон `package/res/statcollector_data/dashboard.html`.
+- **Внутриигровое окно** работает на встроенном движке Gameface (Cohtml), который поддерживает не весь CSS и JavaScript. За совместимость отвечает слой `package/res/gui/gameface/mods/StatCollector/gf_*.js`, прикрытый автотестами.
 
-## Что оказалось сложным
+## Подводные камни клиента
 
-Подробности и подтверждённые факты лежат в [docs/KNOWLEDGE.md](docs/KNOWLEDGE.md). Коротко:
+Подробный разбор найденных особенностей «Мира танков» собран в [docs/KNOWLEDGE.md](docs/KNOWLEDGE.md). Если коротко:
 
-- **Недокументированные внутренности клиента.** Итоги боя приходят событием `onBattleResultsReceived`, а не тем,
-  что описано в документации; ключи данных бывают то `accountDBID`, то `vehicleID`, и сравнивать их напрямую нельзя.
-- **Состояние камеры подменяет «свой танк».** После гибели клиент меняет свойства игрока на данные наблюдаемого танка,
-  и код, который доверяет им, начинает записывать чужую телеметрию как свою. Свой танк определяется отдельно.
-- **Просмотр реплея вызывает те же события, что и настоящий бой.** Без проверки в базу попадали чужие бои.
-- **Данные нельзя терять.** Запись атомарная (временный файл и переименование), для боёв, из которых вышли до конца,
-  запись собирается по сервисному сообщению игры и помечается как неполная, а `missing.py` ищет пропущенные бои и
-  ведёт журнал.
-- **Несколько аккаунтов.** Бой принадлежит тому, кто был в игре в момент его загрузки; старые данные одним
-  проходом раскладываются по аккаунтам (`accounts.py`, `migrate_accounts.py`).
+- Итоги боя приходят через `onBattleResultsReceived`, а не через методы, описанные в старых гайдах. В ответе перемешаны ключи `accountDBID` и `vehicleID`, сравнивать их напрямую нельзя.
+- После гибели камера переходит в режим наблюдателя и подменяет «свой» танк в стандартных свойствах клиента. Без отдельной привязки к `accountDBID` мод начинал бы писать чужую телеметрию как свою.
+- Просмотр реплея запускает те же события, что и живой бой. Перед сохранением обязательно проверяется `BattleReplay.g_replayCtrl.isPlaying`.
+- Чтобы не терять бои, файлы пишутся атомарно через временный файл и переименование. Бои, из которых игрок вышел до финала, дособираются по сервисным сообщениям и помечаются как неполные, а пропущенные записи ищет `missing.py`.
+- Если на одном ПК играют с нескольких аккаунтов, каждый бой привязывается к текущему пользователю, а старый архив раскладывается по папкам аккаунтов автоматически.
 
 ## Тесты и CI
 
-- `tests/selftest.py`: около 500 проверок логики мода без игры, на Python 2.7 и 3.x.
-- `tests/python/test_*.py`: 22 файла модульных тестов (проходят на Python 2.7 и 3.x).
-- `tests/page/*_test.js`: 24 теста страницы и слоя совместимости Gameface (Node.js).
-- `tests/tabs/test_*.js`: 21 тест вкладок дашборда (Node.js).
-- GitHub Actions (`.github/workflows/ci.yml`): `selftest` и `tests/python/` на Python 3.9, 3.11 и 3.13, проверка совместимости с
-  Python 2.7 в Docker, JavaScript-тесты и сборка `.mtmod`.
+- `tests/selftest.py`: около 500 проверок логики мода без запуска игры (Python 2.7 и 3.x).
+- `tests/python/test_*.py`: 22 модульных теста (Python 2.7 и 3.x).
+- `tests/page/*_test.js`: 29 тестов вёрстки, логики страницы и слоя совместимости Gameface (Node.js).
+- `tests/tabs/test_*.js`: 25 тестов отдельных вкладок и блочного конструктора (Node.js).
+- GitHub Actions (`.github/workflows/ci.yml`): гоняет `selftest.py` и `tests/python/` на Python 3.9, 3.11 и 3.13, проверяет совместимость с Python 2.7 в Docker, запускает все JS-тесты и собирает `.mtmod`.
 
 ## Установка
 
-Проще всего установщик или готовый `stat_collector.mtmod` со страницы
-[Releases](https://github.com/Maxastish/mt-stat-collector/releases/latest). Вручную:
+Проще всего скачать установщик или готовый `stat_collector.mtmod` со страницы [Releases](https://github.com/Maxastish/mt-stat-collector/releases/latest).
 
-1. Положите `stat_collector.mtmod` в папку модов игры: `<папка игры>\mods\<версия игры>\`.
-2. Полностью перезапустите игру через лаунчер и зайдите в ангар: появится сообщение «Stat Collector загружен».
-3. **F9** открывает дашборд в браузере (с настройками), **F10** окном поверх игры (только просмотр).
+Вручную:
+1. Скопируйте `stat_collector.mtmod` в папку `<папка игры>\mods\<версия игры>\`.
+2. Полностью перезапустите игру через лаунчер и зайдите в ангар: появится сообщение о загрузке мода.
+3. Нажмите **F9**, чтобы открыть дашборд в браузере (там же доступны все настройки и редактор), или **F10** для окна поверх игры.
 
-Мод проверялся на клиенте 1.47 (Lesta, RU), Windows. Настройки лежат в
-`<папка игры>\mods\configs\statcollector\config.json` (клавиши `hotkey` и `ingame_dashboard_hotkey`, имена вида
-`KEY_F9`), данные в `<папка игры>\mods\configs\statcollector\data\` и при обновлении мода не удаляются.
+Мод проверен на клиенте 1.47 (Lesta, RU) под Windows. Конфиг хранится в `<папка игры>\mods\configs\statcollector\config.json` (клавиши `hotkey` и `ingame_dashboard_hotkey`, формат вида `KEY_F9`), а накопленные бои лежат в подпапке `data\` и не затираются при обновлении.
 
-## Сборка и проверка
+## Сборка и запуск тестов
 
-```
-python tests/selftest.py            # проверки логики, Python 3.x (то же самое проходит под 2.7)
-python tests/make_demo.py           # синтетические бои: demo/index.html для просмотра
-python tools/inline_tabs.py         # собрать dashboard.html из dashboard/tabs/*.js
-python build.py --py2 <путь к python2.7>     # dist/stat_collector.mtmod (чистая сборка)
-python installer/build_installer.py # dist/StatCollector-Setup-<ver>.exe
-node tests/page/gf_compat_test.js   # один из JavaScript-тестов (остальные запускаются так же)
+```bash
+python tests/selftest.py                        # офлайн-тесты мода (Python 2.7 / 3.x)
+python tests/make_demo.py                       # генерация демо на синтетических боях в demo/
+python tools/inline_tabs.py                     # пересборка dashboard.html из dashboard/tabs/*.js
+python build.py --py2 <путь к python2.7>        # чистая сборка dist/stat_collector.mtmod
+python installer/build_installer.py             # сборка dist/StatCollector-Setup-<ver>.exe
+node tests/page/gf_compat_test.js               # запуск любого JS-теста напрямую
 ```
 
-Параметры `build.py`: `--wotmod` дополнительно собирает `.wotmod`, `--keep-source` оставляет `.py` рядом с `.pyc`.
-`tools/dev_install.py all` собирает мод и копирует его в папки модов закрытой игры.
-`tools/build_pages_demo.py --source <data.zip> --out <dir>` собирает обезличенное статическое демо для GitHub Pages.
+Дополнительные флаги `build.py`: `--wotmod` собирает также классический `.wotmod`, `--keep-source` кладёт исходники `.py` рядом с `.pyc`. Скрипт `tools/dev_install.py all` собирает мод и копирует его в папки версий игры (удобно, когда клиент закрыт). Утилита `tools/build_pages_demo.py --source <data.zip> --out <dir>` готовит обезличенное статическое демо для GitHub Pages и автоматически проверяет, что ни один реальный ник или клан не просочился в выходные файлы.
 
 ## Структура репозитория
 
 ```
-package/res/scripts/client/statcollector/    логика мода (Python 2.7 / 3.x)
-package/res/statcollector_data/              dashboard.html и справочные данные (таблица WN8, названия наград)
-package/res/gui/gameface/mods/StatCollector/ страница и слой совместимости для окна в игре
-dashboard/tabs/                              вкладки дашборда (ES5 JavaScript)
-installer/                                   установщик под Windows (C#)
+package/res/scripts/client/statcollector/    ядро мода (Python 2.7 / 3.x)
+package/res/statcollector_data/              шаблон dashboard.html и справочники (WN8, награды)
+package/res/gui/gameface/mods/StatCollector/ загрузчик и слой совместимости для окна F10
+dashboard/tabs/                              модули вкладок, блочный конструктор и SQL-движок (ES5)
+installer/                                   установщик под Windows (C#) и текст соглашения
 tests/selftest.py                            комплексный офлайн-тест мода
-tests/python/                                модульные тесты на Python (2.7 / 3.x)
-tests/page/                                  тесты страницы и Gameface-слоя (Node.js)
-tests/tabs/                                  тесты вкладок дашборда (Node.js)
-tests/fixtures/                              фикстуры данных для тестов
-tools/                                       сборка, служебные скрипты и генератор демо
-docs/                                        заметки о клиенте, каталог данных, требования к интерфейсу, исследования
+tests/python/                                модульные тесты Python (2.7 / 3.x)
+tests/page/                                  тесты страницы и Gameface (Node.js)
+tests/tabs/                                  тесты вкладок и конструктора (Node.js)
+tests/fixtures/                              тестовые фикстуры
+tools/                                       скрипты сборки, установки, аудита UI и генерации демо
+docs/                                        технические заметки, каталог данных, гайды и исследования
 build.py                                     сборка .mtmod / .wotmod
 LICENSE                                      лицензия GNU GPL-3.0
 ```
 
-## Данные и сеть
+## Приватность и сеть
 
-Бои хранятся только на компьютере игрока. Мод обращается к: `kttc.ru` (WN8 и процент побед других игроков, ключ не
-нужен), `static.modxvm.com` (таблица ожидаемых значений WN8), `api.github.com` (проверка новой версии, отключается
-параметром `update_check`), публичным страницам клановых рейтингов на `lesta.ru` и `tanki.su` (Elo клана и очки
-Спринта в режиме «Вылазка») и к локальному адресу `127.0.0.1` для браузера (F9) и окна в игре (F10). Страница дашборда подгружает иконки с CDN игры (`glossary-static-cdn.lesta.ru`).
-Каталог всего, что записывается, лежит в [docs/DATA_CATALOG.md](docs/DATA_CATALOG.md).
+История боёв хранится локально. В интернет мод обращается только за справочной и публичной информацией:
+- `kttc.ru` — статистика других игроков (WN8 и процент побед, без ключа API);
+- `static.modxvm.com` — таблица ожидаемых значений WN8;
+- `api.github.com` — проверка новых версий (отключается параметром `update_check`);
+- `lesta.ru` и `tanki.su` — публичные клановые рейтинги (Эло и очки Спринта в Вылазках);
+- `127.0.0.1` — локальный сервер мода для связи с браузером (F9) и окном в игре (F10).
 
-Сторонние компоненты: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Иконки техники, медалей и миникарт страница дашборда загружает с CDN игры (`glossary-static-cdn.lesta.ru`). Полный список того, что записывается на диск, описан в [docs/DATA_CATALOG.md](docs/DATA_CATALOG.md). Сторонние компоненты перечислены в [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
