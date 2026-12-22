@@ -23,26 +23,28 @@ check('no word "шум" in the texts', user.length === 0, user.slice(0, 2).join(
 // requirement 13 (the game): a plain space at the start of a piece of text that goes into an inline element is dropped by the engine
 check('the count line of the players keeps its space before "показано" (non-breaking)', /return chunk>0\?'\u00a0· показано '/.test(html));
 check('the number fields of the players tab explain themselves on hover', /<label title="[^"]+">Встреч от/.test(html) && /<label title="[^"]+">% побед в общих боях от/.test(html));
-// the voice of the texts: impersonal, never «ты»; no jargon of statistics or of the client's code. The constructor and the data screen (block_*, sqlcore,
-// data_hub, collect) are left out: they are written elsewhere and have their own wording
+// the voice of the texts: impersonal or «вы», never «ты», in every file; no jargon of statistics or of the client's code (the constructor and the data screen,
+// block_*, sqlcore, data_hub, collect, are left out of the second one: names of fields and of SQL are their subject)
 const path = require('path'), dir = path.join(__dirname, '..', '..', 'dashboard', 'tabs'), skip = /^(block_|sqlcore|data_hub|collect)/;
 const L = '[а-яёА-ЯЁ]', word = w => new RegExp('(?<!' + L + ')(?:' + w + ')(?!' + L + ')', 'i');
 const YOU = word('ты|тебя|тебе|тобой|твой|твоя|тво[её]|твои|твоих|твоей|твоего|твоим|выбери|проверь|посмотри|укажи|нажми|сними|расширь|добавь|открой|сыграй|зайди|включи|перетащи|введи|попробуй|кликни|создай|убери');
 const JARGON = /п\. ?п\.|Δ|σ|квадратичн|склон кривой|BigWorld|statPing|\(p = |[^a-z-]n = \d/i;
 const core = html.slice(0, html.indexOf('/* ===EXT_TABS_BEGIN===')) + html.slice(html.indexOf('/* ===EXT_TABS_END==='));
-const texts = [['dashboard.html', core]].concat(fs.readdirSync(dir).filter(f => /\.js$/.test(f) && !skip.test(f)).map(f => [f, fs.readFileSync(path.join(dir, f), 'utf8')]));
-const found = rx => {
+const texts = [['dashboard.html', core]].concat(fs.readdirSync(dir).filter(f => /\.js$/.test(f)).map(f => [f, fs.readFileSync(path.join(dir, f), 'utf8')]));
+const found = (rx, not) => {
   const out = [];
-  texts.forEach(([f, t]) => t.split('\n').forEach((l, i) => {
+  texts.forEach(([f, t]) => (not && not.test(f)) || t.split('\n').forEach((l, i) => {
     if (/^\s*(\/\/|\/?\*)/.test(l)) return;
     (l.replace(/\s\/\/ .*$/, '').match(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|>[^<>]+</g) || []).forEach(q => { if (/[а-яА-Я]/.test(q) && rx.test(q)) out.push(f + ':' + (i + 1) + ' ' + q.slice(0, 90)); });
   }));
   return out;
 };
-const you = found(YOU), jar = found(JARGON);
+const you = found(YOU), jar = found(JARGON, skip);
+const former = found(/«?(Сводк[аиеу]|Окружение|Производительность)»?(?![а-я])/).filter(x => !/Сводк[аи] (FPS|по )/.test(x));
 texts.forEach(([f, t]) => t.split('\n').forEach((l, i) => { if (!/^\s*\/\//.test(l) && />[np] = ?'/.test(l)) jar.push(f + ':' + (i + 1) + ' ' + l.trim().slice(0, 90)); }));   // a sign glued to a number
 check('the check of the voice sees the texts (it is not empty)', texts.length > 12 && found(/боев|боёв/).length > 100);
 check('no «ты» and no orders in the texts for the player', you.length === 0, you.slice(0, 5).join(' | '));
+check('the screens are called by their present names everywhere', former.length === 0, former.slice(0, 5).join(' | '));
 check('no jargon in the texts for the player', jar.length === 0, jar.slice(0, 5).join(' | '));
 console.log(bad ? 'FAILED ' + bad : 'ALL OK');
 process.exit(bad ? 1 : 0);

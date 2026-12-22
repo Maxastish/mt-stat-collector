@@ -12417,11 +12417,11 @@ function openPlayer(aid,fromHistory){
     if(depth>8||++count.n>80)fail("Слишком много вложенных блоков");
     if(!n||typeof n!=="object"||n.t==="empty")fail("Заполни пустые места в блоках","incomplete");
     function sub(x){return compileNode(x,ctx,depth+1,count);}
-    if(n.t==="num"){if(numOf(n.v)===null)fail("Впиши число","incomplete");return sqlNum(n.v);}
-    if(n.t==="str"){if(typeof n.v!=="string"||n.v==="")fail("Выбери значение","incomplete");return sqlStr(n.v);}
+    if(n.t==="num"){if(numOf(n.v)===null)fail("Впишите число","incomplete");return sqlNum(n.v);}
+    if(n.t==="str"){if(typeof n.v!=="string"||n.v==="")fail("Выберите значение","incomplete");return sqlStr(n.v);}
     if(n.t==="field"){
       var f=ctx.get(n.f);
-      if(!f)fail(n.f?"Поле «"+n.f+"» не найдено: возможно, оно удалено":"Выбери поле","incomplete");
+      if(!f)fail(n.f?"Поле «"+n.f+"» не найдено: возможно, оно удалено":"Выберите поле","incomplete");
       return sqlRef(f);
     }
     if(n.t==="op"){
@@ -12432,10 +12432,10 @@ function openPlayer(aid,fromHistory){
     if(n.t==="if"){
       var left=sub(n.a),cond;
       if(n.cmp==="contains"){
-        if(!n.b||n.b.t!=="str"||!n.b.v)fail("Выбери значение","incomplete");
+        if(!n.b||n.b.t!=="str"||!n.b.v)fail("Выберите значение","incomplete");
         cond="FIND("+sqlStr(String(n.b.v).toLowerCase())+", LOWER("+left+")) IS NOT NULL";
       }else{
-        if(!SQL_OP[n.cmp])fail("Выбери сравнение","incomplete");
+        if(!SQL_OP[n.cmp])fail("Выберите сравнение","incomplete");
         cond=left+" "+SQL_OP[n.cmp]+" "+sub(n.b);
       }
       return "(CASE WHEN "+cond+" THEN "+sub(n.then)+" ELSE "+sub(n.els)+" END)";
@@ -12569,7 +12569,7 @@ function openPlayer(aid,fromHistory){
     if(m.agg==="SURVIVAL")return "ROUND(AVG(survived) * 100, 1)";
     if(m.agg==="COUNT"&&(!m.field||m.field==="*"))return "COUNT(*)";
     var f=ctx.get(m.field);
-    if(!f)fail(m.field&&m.field!=="*"?"Поле «"+m.field+"» не найдено: возможно, оно удалено":"Выбери поле показателя");
+    if(!f)fail(m.field&&m.field!=="*"?"Поле «"+m.field+"» не найдено: возможно, оно удалено":"Выберите поле показателя");
     if(m.agg!=="COUNT"&&f.type==="text")fail("«"+f.label+"» это текст: из него можно только посчитать бои");
     return m.agg+"("+sqlRef(f)+")";
   }
@@ -12596,7 +12596,7 @@ function openPlayer(aid,fromHistory){
   function compileParts(card,ctx,extra){
     var src=SOURCES[card.source];
     if(!src||!src.ready)fail("Этот источник появится позже","no-source");
-    if(!card.metrics.length)fail("Выбери показатель","no-metric");
+    if(!card.metrics.length)fail("Выберите показатель","no-metric");
     var dims=dimsOf(card),p={dims:dims,dimSql:[],metricSql:[],where:"",having:"",order:"",limit:0};
     dims.forEach(function(d){
       var f=ctx.get(d);
@@ -12905,7 +12905,7 @@ function openPlayer(aid,fromHistory){
       '<div class="bb-center"><b>'+E(add?fmtValue(total,m):fmtNum(total,0))+'</b><span>'+(add?"всего":battlesWord(total))+'</span></div></div><div class="bb-legend">'+legend+'</div></div>';
   }
   function stateHtml(model){
-    if(model.state==="no-metric")return '<div class="empty">Выбери показатель: зеленые блоки в палитре.</div>';
+    if(model.state==="no-metric")return '<div class="empty">Выберите показатель: зеленые блоки в палитре.</div>';
     if(model.state==="incomplete")return '<div class="empty">'+E(model.msg)+'</div>';
     if(model.state==="empty")return '<div class="empty">'+E(model.msg)+'. Ослабь условия или общие фильтры.</div>';
     return '<div class="empty bb-err">'+E(model.msg||"Не получилось посчитать")+'</div>';
@@ -12914,7 +12914,7 @@ function openPlayer(aid,fromHistory){
     if(model.state!=="ok")return stateHtml(model);
     var v=model.card.viz;
     if((v==="bar"||v==="line"||v==="donut")&&!model.dims.length)
-      return '<div class="bb-cap">Для этого вида нужна группировка: добавь фиолетовый блок.</div>'+kpiHtml(model);
+      return '<div class="bb-cap">Для этого вида нужна группировка: добавьте фиолетовый блок.</div>'+kpiHtml(model);
     if(v==="kpi")return kpiHtml(model);
     if(v==="bar")return barHtml(model);
     if(v==="line")return lineHtml(model,opts);
@@ -13022,7 +13022,7 @@ function openPlayer(aid,fromHistory){
   // ---- the store -------------------------------------------------------------------------------------------------------------
   function store(key,value){
     var s=JSON.stringify(value);
-    if(s.length>MAX_STORE)return "Слишком много данных для хранения: удали лишние карточки или поля.";
+    if(s.length>MAX_STORE)return "Слишком много данных для хранения: удалите лишние карточки или поля.";
     return lsSet(key,s)?"":"Не получилось сохранить в хранилище страницы.";
   }
   function loadCards(){
@@ -13444,7 +13444,7 @@ function openPlayer(aid,fromHistory){
   }
   function paletteHtml(d){
     var c=ctx(),dims=B.dimsOf(d);
-    var h='<div class="card bbe-pal"><h3>Блоки</h3><div class="bbe-note">Нажми на блок или перетащи его в карточку.</div>';
+    var h='<div class="card bbe-pal"><h3>Блоки</h3><div class="bbe-note">Нажмите на блок или перетащите его в карточку.</div>';
     h+=palSection("source","Источник",SOURCE_IDS.map(function(s){return palItem("source","source",s,B.SOURCES[s].label,d.source===s);}).join(""));
     h+=palSection("filter","Фильтр",QUICK_FILTERS.map(function(n){return palItem("filter","filter-add",n,c.get(n).label,false);}).join("")+otherSelect("filter-add",fieldOptions()));
     h+=palSection("group","Группировка",QUICK_GROUPS.map(function(n){return palItem("group","group-toggle",n,c.get(n).label,dims.indexOf(n)>=0,"group-add");}).join("")+otherSelect("group-add",fieldOptions(isDim)));
@@ -13470,7 +13470,7 @@ function openPlayer(aid,fromHistory){
   function findValue(list,v){for(var i=0;i<list.length;i++)if(list[i]===v||String(list[i])===String(v))return i;return -1;}
   // one of the real values of the field
   function valueSelect(flt,f,dom,cur,i){
-    var opts=[["","- выбери -"]],pick="",chosen=cur!==null&&cur!==undefined&&cur!=="";
+    var opts=[["","- выберите -"]],pick="",chosen=cur!==null&&cur!==undefined&&cur!=="";
     dom.forEach(function(x,j){opts.push([j,B.fmtDim(f,x.v)+" ("+x.n+")"]);if(chosen&&String(x.v)===String(cur))pick=j;});
     if(chosen&&pick===""){opts.push(["keep",B.fmtDim(f,cur)+" (нет боев)"]);pick="keep";}
     return selectHtml('data-bbe-change="filter-value" data-id="'+E(flt.id)+'"'+(i>=0?' data-i="'+i+'"':''),opts,pick,flt.id+"-val"+i);
@@ -13502,7 +13502,7 @@ function openPlayer(aid,fromHistory){
     if(flt.op==="contains"){
       var words=B.wordsOf(dom);
       if(flt.value&&words.indexOf(flt.value)<0)words.unshift(flt.value);
-      return selectHtml('data-bbe-change="filter-value" '+at,[["","- выбери слово -"]].concat(words.map(function(w){return [w,w];})),flt.value||"",k);
+      return selectHtml('data-bbe-change="filter-value" '+at,[["","- выберите слово -"]].concat(words.map(function(w){return [w,w];})),flt.value||"",k);
     }
     var listed=f.type==="text"||f.enm||f.time;
     if(flt.op==="between"){
@@ -13515,7 +13515,7 @@ function openPlayer(aid,fromHistory){
   function filterBlock(d,flt,i,c){
     var f=c.get(flt.field),at='data-id="'+E(flt.id)+'"';
     var body=selectHtml('data-bbe-change="filter-field" '+at,fieldOptions(),flt.field,flt.id+"-field");
-    if(!f)body+='<span class="bbe-warn">поле не найдено: убери блок или выбери другое</span>';
+    if(!f)body+='<span class="bbe-warn">поле не найдено: уберите блок или выберите другое</span>';
     else body+=selectHtml('data-bbe-change="filter-op" '+at,B.opsFor(f),flt.op,flt.id+"-op")+valueHtml(flt,f);
     return blockHtml("filter","Фильтр","filter:"+flt.id,body,toolsHtml("filter",flt.id,i,d.filters.length));
   }
@@ -13538,7 +13538,7 @@ function openPlayer(aid,fromHistory){
         selectHtml('data-bbe-change="group-set" data-i="'+i+'"',fieldOptions(isDim),g,"g"+i),toolsHtml("group",i,i,d.groupBy.length));
     });
     d.metrics.forEach(function(m,i){h+=metricBlock(d,m,i,c);});
-    if(!d.metrics.length)h+='<div class="bbe-empty">Добавь показатель: зеленые блоки.</div>';
+    if(!d.metrics.length)h+='<div class="bbe-empty">Добавьте показатель: зеленые блоки.</div>';
     if(d.having){
       var opts=[["n","Боев в группе"]].concat(d.metrics.map(function(m){return [m.id,m.label||B.autoLabel(m,c)];}));
       h+=blockHtml("order","Только группы, где",null,
@@ -13616,7 +13616,7 @@ function openPlayer(aid,fromHistory){
   var CARD_ACTS={
     cancel:function(){var back=ED.back;close();if(back)goTo(back);return true;},
     save:function(d){
-      if(!d.metrics.length){ED.msg="Добавь показатель: без него карточке нечего показать.";ED.bad=true;return true;}
+      if(!d.metrics.length){ED.msg="Добавьте показатель: без него карточке нечего показать.";ED.bad=true;return true;}
       var c=B.normalizeCard(d);
       if(!c.title)c.title=autoTitle(c);
       var why=B.upsertCard(c);
@@ -13816,7 +13816,7 @@ function openPlayer(aid,fromHistory){
     h+='<div class="bbe-row-b bbe-top">'+btnHtml("new","","+ Новая карточка из блоков","btn","new")+
       '<label class="btn ghost bbe-file">Загрузить дашборд из файла<input type="file" accept=".json,application/json" data-bbe-change="import"'+key("import")+'></label></div>';
     if(LIST.msg)h+='<div class="bbe-msg'+(LIST.bad?' bbe-warn':'')+'">'+E(LIST.msg)+'</div>';
-    if(!cards.length)h+='<div class="empty">Карточек пока нет. Нажми «+ Новая карточка из блоков».</div>';
+    if(!cards.length)h+='<div class="empty">Карточек пока нет. Нажмите «+ Новая карточка из блоков».</div>';
     cards.forEach(function(c){
       var on=list.filter(function(t){return dash[t.id]&&dash[t.id].cards.indexOf(c.id)>=0;});
       var at='data-card="'+E(c.id)+'"';
@@ -13845,7 +13845,7 @@ function openPlayer(aid,fromHistory){
   }
 
   // ---- own fields: the block tree -------------------------------------------------------------------------------------------------------
-  var KINDS=[["empty","- выбери блок -"],["field","Поле"],["num","Число"],["op","Действие"],["if","Если, то, иначе"],["round","Округлить"]];
+  var KINDS=[["empty","- выберите блок -"],["field","Поле"],["num","Число"],["op","Действие"],["if","Если, то, иначе"],["round","Округлить"]];
   var OPS=[["+","+"],["-","−"],["*","×"],["/","÷"],["%","% от"]];
   var CMP=[["eq","="],["ne","≠"],["lt","<"],["lte","≤"],["gt",">"],["gte","≥"]];
   var CMP_TEXT=[["eq","равно"],["ne","не равно"],["contains","содержит"]];
@@ -13961,7 +13961,7 @@ function openPlayer(aid,fromHistory){
   // "" when the field can be saved, else why not
   function fieldProblem(){
     var d=FLD.draft,name=trim(d.name);
-    if(!name)return "Дай полю название.";
+    if(!name)return "Дайте полю название.";
     if(/["`]/.test(name))return "Название без кавычек.";
     if(has(takenNames(d.id),name.toLowerCase()))return "Такое название уже занято.";
     if(refsSelf(d.ast,d.id,B.loadBlockFields()))return "Поле ссылается само на себя.";
@@ -14056,7 +14056,7 @@ function openPlayer(aid,fromHistory){
     h+='<div class="bbe-row-b bbe-top">'+btnHtml("field-new","","+ Новое поле из блоков","btn","field-new")+
       B.FIELD_PRESETS.map(function(p,i){return chipHtml("field-preset",'data-v="'+i+'"',p.name,false,"preset-"+i);}).join("")+'</div>';
     if(FLD.listMsg)h+='<div class="bbe-msg">'+E(FLD.listMsg)+'</div>';
-    if(!list.length&&!formulas.length)h+='<div class="empty">Своих полей пока нет. Начни с готового или собери свое.</div>';
+    if(!list.length&&!formulas.length)h+='<div class="empty">Своих полей пока нет. Начните с готового или соберите свое.</div>';
     list.forEach(function(f){
       var used=usedBy(f.id),at='data-id="'+E(f.id)+'"';
       h+='<div class="bbe-row"><div class="bbe-row-t"><b>'+E(f.name)+'</b><div class="bbe-row-s">'+E(B.describeNode(f.ast,c))+'</div>'+
@@ -14227,15 +14227,15 @@ function openPlayer(aid,fromHistory){
   // what each part of the dashboards needs. kind "tab" = a whole tab; kind "part" = a part of the battle page (shown when the Бои tab is)
   var CARDS=[
     {id:"tab:home",kind:"tab",tab:"home",title:"Главная",needs:["snapshots"]},
-    {id:"tab:summary",kind:"tab",tab:"summary",title:"Сводка",needs:["snapshots"]},
+    {id:"tab:summary",kind:"tab",tab:"summary",title:"Аналитика: обзор",needs:["snapshots"]},
     {id:"tab:battles",kind:"tab",tab:"battles",title:"Бои (список)",needs:["clan_elo","sprint_fame","sprint_notices"]},
     {id:"tab:maps",kind:"tab",tab:"maps",title:"Карты (тепловая карта)",needs:["heatmaps","route","kills","ally_routes","enemy_spots","dmg_events"]},
     {id:"tab:tanks",kind:"tab",tab:"tanks",title:"Танки",needs:["moe"]},
     {id:"tab:players",kind:"tab",tab:"players",title:"Игроки",needs:["players_seen","kttc_stats"]},
-    {id:"tab:meta",kind:"tab",tab:"meta",title:"Окружение",needs:["kills"]},
-    {id:"tab:perf",kind:"tab",tab:"perf",title:"Производительность",needs:["perf_1s","perf_5s","dmg_events","shots","kills"]},
+    {id:"tab:meta",kind:"tab",tab:"meta",title:"Мета",needs:["kills"]},
+    {id:"tab:perf",kind:"tab",tab:"perf",title:"FPS и пинг",needs:["perf_1s","perf_5s","dmg_events","shots","kills"]},
     {id:"tab:spawn",kind:"tab",tab:"spawn",title:"Респы",needs:["route","ally_routes","kills"]},
-    {id:"tab:form",kind:"tab",tab:"form",title:"Вклад",needs:[]},
+    {id:"tab:form",kind:"tab",tab:"form",title:"Мой вклад",needs:[]},
     {id:"tab:timing",kind:"tab",tab:"timing",title:"Время боя",needs:["dmg_events","hp_series","kills"]},
     {id:"tab:lbz",kind:"tab",tab:"lbz",title:"ЛБЗ",needs:["missions"]},
     {id:"tab:banmap",kind:"tab",tab:"banmap",title:"Бан карт",needs:[]},
@@ -14592,7 +14592,7 @@ function openPlayer(aid,fromHistory){
       ]},
       {id:"gun",title:"Оружие и снаряды",rows:[["item","shells"]]},
       {id:"equip",title:"Оборудование и экипаж",rows:[["item","equipment"],["possible","crew"]]},
-      {id:"perf",title:"Производительность",rows:[["item","perf_5s"],["item","perf_1s"],["possible","ping_per_server"],["possible","crashes"]]}
+      {id:"perf",title:"FPS и пинг",rows:[["item","perf_5s"],["item","perf_1s"],["possible","ping_per_server"],["possible","crashes"]]}
     ]},
     {id:"players",title:"Игроки",subs:[
       {id:"seen",title:"Справочник игроков",rows:[["item","players_seen"],["item","kttc_stats"],["item","clan_elo"],["item","sprint_fame"],["item","sprint_notices"]]}
@@ -14603,7 +14603,7 @@ function openPlayer(aid,fromHistory){
       {id:"missions",title:"ЛБЗ",rows:[["item","missions"]]}
     ]},
     {id:"service",title:"Справочники и служебное",subs:[
-      {id:"derived",title:"Производные данные",rows:[["item","heatmaps"],["core","aggregate","Суммы по аккаунту","Основа вкладок «Сводка» и «Главная».",""],["possible","patch_dates"]]},
+      {id:"derived",title:"Производные данные",rows:[["item","heatmaps"],["core","aggregate","Суммы по аккаунту","Основа разделов «Аналитика» и «Главная».",""],["possible","patch_dates"]]},
       {id:"refs",title:"Справочники",rows:[
         ["core","wn8_table","Таблица ожидаемых значений WN8","Скачивается раз в неделю.",""],
         ["core","replay_index","Реплеи","Какому бою соответствует какой файл реплея.",""]
@@ -14719,7 +14719,7 @@ function openPlayer(aid,fromHistory){
       })),groups[g].length);
     });
     var fs=loadFields(),S2=window.SC_SQL;
-    h+=refBlock("vars:custom","Кастомные поля","Поля, которые ты собрал сам из других: работают как обычные столбцы.",
+    h+=refBlock("vars:custom","Кастомные поля","Поля, собранные из других полей: работают как обычные столбцы.",
       fs.length?tbl(['№','Название','Формула','Пример'],fs.map(function(f,i){
         return refTr(target,f.name,'Своё поле: '+f.expr,[String(COLUMNS.length+i),E(f.name),'<span style="font-family:monospace">'+E(f.expr)+'</span>',
           exampleOf(function(r){return S2?S2.evalExpr(f.expr,r,schemaForSql(),fs):null;})]);
@@ -14870,7 +14870,7 @@ function openPlayer(aid,fromHistory){
       '<div style="margin-top:8px"><b>Сейчас:</b> записывается '+effL.length+' из '+K.ITEMS.length+' пунктов, один бой занимает примерно '+K.perBattleKb(effL)+' КБ (все пункты: '+K.perBattleKb(K.itemIds())+' КБ).'+
       (n?' Боёв в списке: '+n+', их файлы занимают примерно '+Math.round(n*K.perBattleKb(effL)/102.4)/10+' МБ.':'')+'</div>'+
       '<div style="margin-top:8px;display:flex;flex-wrap:wrap">'+K.chip(!all,'data-col-mode="auto"','Нужное дашбордам и мои галочки','margin:0 8px 6px 0')+K.chip(all,'data-col-mode="all"','Всё подряд','margin:0 8px 6px 0')+'</div>'+
-      '<div class="muted" style="margin-top:4px">Изменения действуют с ближайшего боя; уже записанное не удаляется.'+(window.__SC_KV_SYNC?' Настройки синхронизируются с модом и сразу появятся в игре (F10).':' Открой дашборд по F9 при запущенной игре, чтобы настройки сразу синхронизировались с модом.')+'</div></div>';
+      '<div class="muted" style="margin-top:4px">Изменения действуют с ближайшего боя; уже записанное не удаляется.'+(window.__SC_KV_SYNC?' Настройки синхронизируются с модом и сразу появятся в игре (F10).':' Откройте дашборд по F9 при запущенной игре, чтобы настройки сразу синхронизировались с модом.')+'</div></div>';
     h+=alwaysHtml(open);
     MODEL.forEach(function(sec){
       var counts={item:0,possible:0,on:0};
@@ -14899,7 +14899,7 @@ function openPlayer(aid,fromHistory){
     });}
     h+='</div>';
     var tabs=(typeof CUSTOM_TABS!=="undefined"&&CUSTOM_TABS)?CUSTOM_TABS:[];
-    h+='<div class="card"><h3>Свои страницы</h3><div class="muted" style="margin-bottom:6px">Страница из блоков «Сводки» и карточек из блоков: набор меняется в «Редакторе дашбордов».</div>';
+    h+='<div class="card"><h3>Свои страницы</h3><div class="muted" style="margin-bottom:6px">Страница из блоков «Аналитики» и карточек из блоков: набор меняется в «Редакторе дашбордов».</div>';
     if(!tabs.length)h+='<div class="muted" style="margin-bottom:6px">Своих страниц пока нет.</div>';
     tabs.forEach(function(t,i){
       h+='<div style="display:flex;flex-wrap:wrap;align-items:center;margin:0 0 6px 0"><input type="text" id="hub-pn-'+E(t.id)+'" value="'+E(t.name)+'" maxlength="30" style="width:220px;margin-right:6px">'+
@@ -14956,10 +14956,10 @@ function openPlayer(aid,fromHistory){
   function dashHtml(){
     var Ed=window.SC_BLOCK_EDITOR;
     if(Ed&&Ed.isOpen())return Ed.editorHtml();
-    var places=[{place:"sum_blocks",title:"Сводка"}];
+    var places=[{place:"sum_blocks",title:"Аналитика: обзор"}];
     ((typeof CUSTOM_TABS!=="undefined"&&CUSTOM_TABS)||[]).forEach(function(t){places.push({place:ctPlace(t.id),title:t.name});});
     var cur=STATE.dashPlace&&places.some(function(p){return p.place===STATE.dashPlace;})?STATE.dashPlace:"sum_blocks";
-    var h=(Ed?Ed.listHtml():'')+'<div class="card"><h3>Дашборды</h3><div class="muted" style="margin-bottom:8px">Дашборд это набор блоков на странице. Здесь видно, какие блоки стоят на странице «Сводка» и на своих страницах, их можно включить и выключить; порядок меняется перетаскиванием в режиме «Настроить вид».</div>'+
+    var h=(Ed?Ed.listHtml():'')+'<div class="card"><h3>Дашборды</h3><div class="muted" style="margin-bottom:8px">Дашборд это набор блоков на странице. Здесь видно, какие блоки стоят на странице «Аналитика: обзор» и на своих страницах, их можно включить и выключить; порядок меняется перетаскиванием в режиме «Настроить вид».</div>'+
       '<div style="display:flex;flex-wrap:wrap">'+places.map(function(p){return '<button type="button" class="chip'+(p.place===cur?' on':'')+'" data-hub="dash-place" data-id="'+E(p.place)+'" style="margin:0 6px 6px 0">'+E(p.title)+'</button>';}).join("")+'</div></div>';
     var K=C(),own=null,cardTitle={};
     ((typeof CUSTOM_TABS!=="undefined"&&CUSTOM_TABS)||[]).forEach(function(t){if(ctPlace(t.id)===cur)own=t;});

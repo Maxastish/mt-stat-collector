@@ -95,7 +95,7 @@
   }
   function paletteHtml(d){
     var c=ctx(),dims=B.dimsOf(d);
-    var h='<div class="card bbe-pal"><h3>Блоки</h3><div class="bbe-note">Нажми на блок или перетащи его в карточку.</div>';
+    var h='<div class="card bbe-pal"><h3>Блоки</h3><div class="bbe-note">Нажмите на блок или перетащите его в карточку.</div>';
     h+=palSection("source","Источник",SOURCE_IDS.map(function(s){return palItem("source","source",s,B.SOURCES[s].label,d.source===s);}).join(""));
     h+=palSection("filter","Фильтр",QUICK_FILTERS.map(function(n){return palItem("filter","filter-add",n,c.get(n).label,false);}).join("")+otherSelect("filter-add",fieldOptions()));
     h+=palSection("group","Группировка",QUICK_GROUPS.map(function(n){return palItem("group","group-toggle",n,c.get(n).label,dims.indexOf(n)>=0,"group-add");}).join("")+otherSelect("group-add",fieldOptions(isDim)));
@@ -121,7 +121,7 @@
   function findValue(list,v){for(var i=0;i<list.length;i++)if(list[i]===v||String(list[i])===String(v))return i;return -1;}
   // one of the real values of the field
   function valueSelect(flt,f,dom,cur,i){
-    var opts=[["","- выбери -"]],pick="",chosen=cur!==null&&cur!==undefined&&cur!=="";
+    var opts=[["","- выберите -"]],pick="",chosen=cur!==null&&cur!==undefined&&cur!=="";
     dom.forEach(function(x,j){opts.push([j,B.fmtDim(f,x.v)+" ("+x.n+")"]);if(chosen&&String(x.v)===String(cur))pick=j;});
     if(chosen&&pick===""){opts.push(["keep",B.fmtDim(f,cur)+" (нет боев)"]);pick="keep";}
     return selectHtml('data-bbe-change="filter-value" data-id="'+E(flt.id)+'"'+(i>=0?' data-i="'+i+'"':''),opts,pick,flt.id+"-val"+i);
@@ -153,7 +153,7 @@
     if(flt.op==="contains"){
       var words=B.wordsOf(dom);
       if(flt.value&&words.indexOf(flt.value)<0)words.unshift(flt.value);
-      return selectHtml('data-bbe-change="filter-value" '+at,[["","- выбери слово -"]].concat(words.map(function(w){return [w,w];})),flt.value||"",k);
+      return selectHtml('data-bbe-change="filter-value" '+at,[["","- выберите слово -"]].concat(words.map(function(w){return [w,w];})),flt.value||"",k);
     }
     var listed=f.type==="text"||f.enm||f.time;
     if(flt.op==="between"){
@@ -166,7 +166,7 @@
   function filterBlock(d,flt,i,c){
     var f=c.get(flt.field),at='data-id="'+E(flt.id)+'"';
     var body=selectHtml('data-bbe-change="filter-field" '+at,fieldOptions(),flt.field,flt.id+"-field");
-    if(!f)body+='<span class="bbe-warn">поле не найдено: убери блок или выбери другое</span>';
+    if(!f)body+='<span class="bbe-warn">поле не найдено: уберите блок или выберите другое</span>';
     else body+=selectHtml('data-bbe-change="filter-op" '+at,B.opsFor(f),flt.op,flt.id+"-op")+valueHtml(flt,f);
     return blockHtml("filter","Фильтр","filter:"+flt.id,body,toolsHtml("filter",flt.id,i,d.filters.length));
   }
@@ -189,7 +189,7 @@
         selectHtml('data-bbe-change="group-set" data-i="'+i+'"',fieldOptions(isDim),g,"g"+i),toolsHtml("group",i,i,d.groupBy.length));
     });
     d.metrics.forEach(function(m,i){h+=metricBlock(d,m,i,c);});
-    if(!d.metrics.length)h+='<div class="bbe-empty">Добавь показатель: зеленые блоки.</div>';
+    if(!d.metrics.length)h+='<div class="bbe-empty">Добавьте показатель: зеленые блоки.</div>';
     if(d.having){
       var opts=[["n","Боев в группе"]].concat(d.metrics.map(function(m){return [m.id,m.label||B.autoLabel(m,c)];}));
       h+=blockHtml("order","Только группы, где",null,
@@ -267,7 +267,7 @@
   var CARD_ACTS={
     cancel:function(){var back=ED.back;close();if(back)goTo(back);return true;},
     save:function(d){
-      if(!d.metrics.length){ED.msg="Добавь показатель: без него карточке нечего показать.";ED.bad=true;return true;}
+      if(!d.metrics.length){ED.msg="Добавьте показатель: без него карточке нечего показать.";ED.bad=true;return true;}
       var c=B.normalizeCard(d);
       if(!c.title)c.title=autoTitle(c);
       var why=B.upsertCard(c);
@@ -467,7 +467,7 @@
     h+='<div class="bbe-row-b bbe-top">'+btnHtml("new","","+ Новая карточка из блоков","btn","new")+
       '<label class="btn ghost bbe-file">Загрузить дашборд из файла<input type="file" accept=".json,application/json" data-bbe-change="import"'+key("import")+'></label></div>';
     if(LIST.msg)h+='<div class="bbe-msg'+(LIST.bad?' bbe-warn':'')+'">'+E(LIST.msg)+'</div>';
-    if(!cards.length)h+='<div class="empty">Карточек пока нет. Нажми «+ Новая карточка из блоков».</div>';
+    if(!cards.length)h+='<div class="empty">Карточек пока нет. Нажмите «+ Новая карточка из блоков».</div>';
     cards.forEach(function(c){
       var on=list.filter(function(t){return dash[t.id]&&dash[t.id].cards.indexOf(c.id)>=0;});
       var at='data-card="'+E(c.id)+'"';
@@ -496,7 +496,7 @@
   }
 
   // ---- own fields: the block tree -------------------------------------------------------------------------------------------------------
-  var KINDS=[["empty","- выбери блок -"],["field","Поле"],["num","Число"],["op","Действие"],["if","Если, то, иначе"],["round","Округлить"]];
+  var KINDS=[["empty","- выберите блок -"],["field","Поле"],["num","Число"],["op","Действие"],["if","Если, то, иначе"],["round","Округлить"]];
   var OPS=[["+","+"],["-","−"],["*","×"],["/","÷"],["%","% от"]];
   var CMP=[["eq","="],["ne","≠"],["lt","<"],["lte","≤"],["gt",">"],["gte","≥"]];
   var CMP_TEXT=[["eq","равно"],["ne","не равно"],["contains","содержит"]];
@@ -612,7 +612,7 @@
   // "" when the field can be saved, else why not
   function fieldProblem(){
     var d=FLD.draft,name=trim(d.name);
-    if(!name)return "Дай полю название.";
+    if(!name)return "Дайте полю название.";
     if(/["`]/.test(name))return "Название без кавычек.";
     if(has(takenNames(d.id),name.toLowerCase()))return "Такое название уже занято.";
     if(refsSelf(d.ast,d.id,B.loadBlockFields()))return "Поле ссылается само на себя.";
@@ -707,7 +707,7 @@
     h+='<div class="bbe-row-b bbe-top">'+btnHtml("field-new","","+ Новое поле из блоков","btn","field-new")+
       B.FIELD_PRESETS.map(function(p,i){return chipHtml("field-preset",'data-v="'+i+'"',p.name,false,"preset-"+i);}).join("")+'</div>';
     if(FLD.listMsg)h+='<div class="bbe-msg">'+E(FLD.listMsg)+'</div>';
-    if(!list.length&&!formulas.length)h+='<div class="empty">Своих полей пока нет. Начни с готового или собери свое.</div>';
+    if(!list.length&&!formulas.length)h+='<div class="empty">Своих полей пока нет. Начните с готового или соберите свое.</div>';
     list.forEach(function(f){
       var used=usedBy(f.id),at='data-id="'+E(f.id)+'"';
       h+='<div class="bbe-row"><div class="bbe-row-t"><b>'+E(f.name)+'</b><div class="bbe-row-s">'+E(B.describeNode(f.ast,c))+'</div>'+

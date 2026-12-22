@@ -147,7 +147,7 @@ check('many groups: the small ones are put together', /Остальные \(\d+\
 h = html({ viz: 'donut', groupBy: ['nation'], filters: [f('nation', 'eq', 'ussr')], metrics: [{ id: 'm1', agg: 'COUNT', field: '*' }] });
 check('a single slice is a whole ring', /<circle [^>]*stroke-width="34"/.test(h) && !/<path /.test(h), h);
 check('a view that needs groups says so and shows the plates', /нужна группировка/.test(html({ viz: 'bar' })) && /class="kpi"/.test(html({ viz: 'bar' })));
-check('the states are explained', /Выбери показатель/.test(html({ metrics: [] })) && /Ослабь условия/.test(html({ filters: [f('dmg', 'gt', 99999)] })) && /не найдено/.test(html({ groupBy: ['nope'] })));
+check('the states are explained', /Выберите показатель/.test(html({ metrics: [] })) && /Ослабь условия/.test(html({ filters: [f('dmg', 'gt', 99999)] })) && /не найдено/.test(html({ groupBy: ['nope'] })));
 h = html({ title: '<img src=x onerror=alert(1)>', groupBy: ['mapName'], metrics: [{ id: 'm1', agg: 'COUNT', field: '*', label: '<b>x</b>' }] });
 check('texts of a card are shown as texts', !/<img/.test(h) && !/<b>x<\/b>/.test(h) && /&lt;img/.test(h));
 check('the card says what is chosen and how many battles', (() => { const x = html({ filters: [f('battleType', 'eq', 'Натиск'), { id: 'f2', field: 'tier', op: 'gte', value: 8 }] }); return /Боев в выборке: 8/.test(x) && /Тип боя: Натиск, Уровень не меньше/.test(x); })(), html({ filters: [f('battleType', 'eq', 'Натиск')] }));

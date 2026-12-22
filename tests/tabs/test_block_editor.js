@@ -46,9 +46,9 @@ check('a new card opens the editor in the dashboard tab: palette, stack, preview
 check('the palette has the six categories', ['Источник', 'Фильтр', 'Группировка', 'Показатель', 'Порядок и топ N', 'Вид графика'].every(n => h.indexOf('</i>' + n + '</div>') >= 0));
 check('the palette blocks can be dragged and clicked', /draggable="true" data-bbe-drag="add:metric-add:0" data-bbe="metric-add" data-v="0"/.test(h) && /data-bbe-drag="add:group-add:mapName" data-bbe="group-toggle"/.test(h));
 check('no text field but the name of the card', (h.match(/type="text"/g) || []).length === 1 && !/<textarea/.test(h));
-check('without an indicator the preview says what to do', /Выбери показатель/.test(preview()) && /Добавь показатель/.test(h));
+check('without an indicator the preview says what to do', /Выберите показатель/.test(preview()) && /Добавьте показатель/.test(h));
 check('the SQL is folded away', /Показать SQL/.test(h) && !/class="bbe-sql"/.test(h));
-check('saving without an indicator is refused with words', act('save') === true && Ed.isOpen() && /Добавь показатель: без него/.test(Ed.editorHtml()) && B.loadCards().length === 0);
+check('saving without an indicator is refused with words', act('save') === true && Ed.isOpen() && /Добавьте показатель: без него/.test(Ed.editorHtml()) && B.loadCards().length === 0);
 
 act('metric-add', { v: '0' });
 check('an indicator appears in the stack and the number in the preview', d().metrics.length === 1 && /class="bbe-blk bbe-c-metric" data-bbe-item="metric:m1"/.test(Ed.editorHtml()) && />40</.test(preview()), preview().slice(0, 300));
@@ -79,7 +79,7 @@ check('«один из» is a row of chips with the chosen marked', d().filters[
 act('filter-toggle', { id: 'f2', v: '0' });
 act('filter-op', { id: 'f2' }, 'contains');
 st = Ed.editorHtml();
-check('«содержит» picks a word of the values, nothing is typed', d().filters[1].value === null && /- выбери слово -/.test(st) && /<option value="ИС">ИС<\/option>/.test(st));
+check('«содержит» picks a word of the values, nothing is typed', d().filters[1].value === null && /- выберите слово -/.test(st) && /<option value="ИС">ИС<\/option>/.test(st));
 act('logic', { v: 'OR' });
 check('all or any of the conditions', d().filterLogic === 'OR');
 act('filter-down', { id: 'f1' });
@@ -232,7 +232,7 @@ act('field-save');
 check('a name taken by a column is refused', Ed.fieldState.open && /занято/.test(Ed.fieldState.msg), Ed.fieldState.msg);
 act('field-name', {}, '  ');
 act('field-save');
-check('an empty name is refused', /Дай полю название/.test(Ed.fieldState.msg));
+check('an empty name is refused', /Дайте полю название/.test(Ed.fieldState.msg));
 act('field-cancel');
 act('field-new');
 act('field-name', {}, 'крупный бой');

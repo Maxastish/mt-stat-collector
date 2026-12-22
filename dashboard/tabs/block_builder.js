@@ -194,11 +194,11 @@
     if(depth>8||++count.n>80)fail("Слишком много вложенных блоков");
     if(!n||typeof n!=="object"||n.t==="empty")fail("Заполни пустые места в блоках","incomplete");
     function sub(x){return compileNode(x,ctx,depth+1,count);}
-    if(n.t==="num"){if(numOf(n.v)===null)fail("Впиши число","incomplete");return sqlNum(n.v);}
-    if(n.t==="str"){if(typeof n.v!=="string"||n.v==="")fail("Выбери значение","incomplete");return sqlStr(n.v);}
+    if(n.t==="num"){if(numOf(n.v)===null)fail("Впишите число","incomplete");return sqlNum(n.v);}
+    if(n.t==="str"){if(typeof n.v!=="string"||n.v==="")fail("Выберите значение","incomplete");return sqlStr(n.v);}
     if(n.t==="field"){
       var f=ctx.get(n.f);
-      if(!f)fail(n.f?"Поле «"+n.f+"» не найдено: возможно, оно удалено":"Выбери поле","incomplete");
+      if(!f)fail(n.f?"Поле «"+n.f+"» не найдено: возможно, оно удалено":"Выберите поле","incomplete");
       return sqlRef(f);
     }
     if(n.t==="op"){
@@ -209,10 +209,10 @@
     if(n.t==="if"){
       var left=sub(n.a),cond;
       if(n.cmp==="contains"){
-        if(!n.b||n.b.t!=="str"||!n.b.v)fail("Выбери значение","incomplete");
+        if(!n.b||n.b.t!=="str"||!n.b.v)fail("Выберите значение","incomplete");
         cond="FIND("+sqlStr(String(n.b.v).toLowerCase())+", LOWER("+left+")) IS NOT NULL";
       }else{
-        if(!SQL_OP[n.cmp])fail("Выбери сравнение","incomplete");
+        if(!SQL_OP[n.cmp])fail("Выберите сравнение","incomplete");
         cond=left+" "+SQL_OP[n.cmp]+" "+sub(n.b);
       }
       return "(CASE WHEN "+cond+" THEN "+sub(n.then)+" ELSE "+sub(n.els)+" END)";
@@ -346,7 +346,7 @@
     if(m.agg==="SURVIVAL")return "ROUND(AVG(survived) * 100, 1)";
     if(m.agg==="COUNT"&&(!m.field||m.field==="*"))return "COUNT(*)";
     var f=ctx.get(m.field);
-    if(!f)fail(m.field&&m.field!=="*"?"Поле «"+m.field+"» не найдено: возможно, оно удалено":"Выбери поле показателя");
+    if(!f)fail(m.field&&m.field!=="*"?"Поле «"+m.field+"» не найдено: возможно, оно удалено":"Выберите поле показателя");
     if(m.agg!=="COUNT"&&f.type==="text")fail("«"+f.label+"» это текст: из него можно только посчитать бои");
     return m.agg+"("+sqlRef(f)+")";
   }
@@ -373,7 +373,7 @@
   function compileParts(card,ctx,extra){
     var src=SOURCES[card.source];
     if(!src||!src.ready)fail("Этот источник появится позже","no-source");
-    if(!card.metrics.length)fail("Выбери показатель","no-metric");
+    if(!card.metrics.length)fail("Выберите показатель","no-metric");
     var dims=dimsOf(card),p={dims:dims,dimSql:[],metricSql:[],where:"",having:"",order:"",limit:0};
     dims.forEach(function(d){
       var f=ctx.get(d);
@@ -682,7 +682,7 @@
       '<div class="bb-center"><b>'+E(add?fmtValue(total,m):fmtNum(total,0))+'</b><span>'+(add?"всего":battlesWord(total))+'</span></div></div><div class="bb-legend">'+legend+'</div></div>';
   }
   function stateHtml(model){
-    if(model.state==="no-metric")return '<div class="empty">Выбери показатель: зеленые блоки в палитре.</div>';
+    if(model.state==="no-metric")return '<div class="empty">Выберите показатель: зеленые блоки в палитре.</div>';
     if(model.state==="incomplete")return '<div class="empty">'+E(model.msg)+'</div>';
     if(model.state==="empty")return '<div class="empty">'+E(model.msg)+'. Ослабь условия или общие фильтры.</div>';
     return '<div class="empty bb-err">'+E(model.msg||"Не получилось посчитать")+'</div>';
@@ -691,7 +691,7 @@
     if(model.state!=="ok")return stateHtml(model);
     var v=model.card.viz;
     if((v==="bar"||v==="line"||v==="donut")&&!model.dims.length)
-      return '<div class="bb-cap">Для этого вида нужна группировка: добавь фиолетовый блок.</div>'+kpiHtml(model);
+      return '<div class="bb-cap">Для этого вида нужна группировка: добавьте фиолетовый блок.</div>'+kpiHtml(model);
     if(v==="kpi")return kpiHtml(model);
     if(v==="bar")return barHtml(model);
     if(v==="line")return lineHtml(model,opts);
@@ -799,7 +799,7 @@
   // ---- the store -------------------------------------------------------------------------------------------------------------
   function store(key,value){
     var s=JSON.stringify(value);
-    if(s.length>MAX_STORE)return "Слишком много данных для хранения: удали лишние карточки или поля.";
+    if(s.length>MAX_STORE)return "Слишком много данных для хранения: удалите лишние карточки или поля.";
     return lsSet(key,s)?"":"Не получилось сохранить в хранилище страницы.";
   }
   function loadCards(){

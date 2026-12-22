@@ -137,7 +137,7 @@
       ]},
       {id:"gun",title:"Оружие и снаряды",rows:[["item","shells"]]},
       {id:"equip",title:"Оборудование и экипаж",rows:[["item","equipment"],["possible","crew"]]},
-      {id:"perf",title:"Производительность",rows:[["item","perf_5s"],["item","perf_1s"],["possible","ping_per_server"],["possible","crashes"]]}
+      {id:"perf",title:"FPS и пинг",rows:[["item","perf_5s"],["item","perf_1s"],["possible","ping_per_server"],["possible","crashes"]]}
     ]},
     {id:"players",title:"Игроки",subs:[
       {id:"seen",title:"Справочник игроков",rows:[["item","players_seen"],["item","kttc_stats"],["item","clan_elo"],["item","sprint_fame"],["item","sprint_notices"]]}
@@ -148,7 +148,7 @@
       {id:"missions",title:"ЛБЗ",rows:[["item","missions"]]}
     ]},
     {id:"service",title:"Справочники и служебное",subs:[
-      {id:"derived",title:"Производные данные",rows:[["item","heatmaps"],["core","aggregate","Суммы по аккаунту","Основа вкладок «Сводка» и «Главная».",""],["possible","patch_dates"]]},
+      {id:"derived",title:"Производные данные",rows:[["item","heatmaps"],["core","aggregate","Суммы по аккаунту","Основа разделов «Аналитика» и «Главная».",""],["possible","patch_dates"]]},
       {id:"refs",title:"Справочники",rows:[
         ["core","wn8_table","Таблица ожидаемых значений WN8","Скачивается раз в неделю.",""],
         ["core","replay_index","Реплеи","Какому бою соответствует какой файл реплея.",""]
@@ -264,7 +264,7 @@
       })),groups[g].length);
     });
     var fs=loadFields(),S2=window.SC_SQL;
-    h+=refBlock("vars:custom","Кастомные поля","Поля, которые ты собрал сам из других: работают как обычные столбцы.",
+    h+=refBlock("vars:custom","Кастомные поля","Поля, собранные из других полей: работают как обычные столбцы.",
       fs.length?tbl(['№','Название','Формула','Пример'],fs.map(function(f,i){
         return refTr(target,f.name,'Своё поле: '+f.expr,[String(COLUMNS.length+i),E(f.name),'<span style="font-family:monospace">'+E(f.expr)+'</span>',
           exampleOf(function(r){return S2?S2.evalExpr(f.expr,r,schemaForSql(),fs):null;})]);
@@ -415,7 +415,7 @@
       '<div style="margin-top:8px"><b>Сейчас:</b> записывается '+effL.length+' из '+K.ITEMS.length+' пунктов, один бой занимает примерно '+K.perBattleKb(effL)+' КБ (все пункты: '+K.perBattleKb(K.itemIds())+' КБ).'+
       (n?' Боёв в списке: '+n+', их файлы занимают примерно '+Math.round(n*K.perBattleKb(effL)/102.4)/10+' МБ.':'')+'</div>'+
       '<div style="margin-top:8px;display:flex;flex-wrap:wrap">'+K.chip(!all,'data-col-mode="auto"','Нужное дашбордам и мои галочки','margin:0 8px 6px 0')+K.chip(all,'data-col-mode="all"','Всё подряд','margin:0 8px 6px 0')+'</div>'+
-      '<div class="muted" style="margin-top:4px">Изменения действуют с ближайшего боя; уже записанное не удаляется.'+(window.__SC_KV_SYNC?' Настройки синхронизируются с модом и сразу появятся в игре (F10).':' Открой дашборд по F9 при запущенной игре, чтобы настройки сразу синхронизировались с модом.')+'</div></div>';
+      '<div class="muted" style="margin-top:4px">Изменения действуют с ближайшего боя; уже записанное не удаляется.'+(window.__SC_KV_SYNC?' Настройки синхронизируются с модом и сразу появятся в игре (F10).':' Откройте дашборд по F9 при запущенной игре, чтобы настройки сразу синхронизировались с модом.')+'</div></div>';
     h+=alwaysHtml(open);
     MODEL.forEach(function(sec){
       var counts={item:0,possible:0,on:0};
@@ -444,7 +444,7 @@
     });}
     h+='</div>';
     var tabs=(typeof CUSTOM_TABS!=="undefined"&&CUSTOM_TABS)?CUSTOM_TABS:[];
-    h+='<div class="card"><h3>Свои страницы</h3><div class="muted" style="margin-bottom:6px">Страница из блоков «Сводки» и карточек из блоков: набор меняется в «Редакторе дашбордов».</div>';
+    h+='<div class="card"><h3>Свои страницы</h3><div class="muted" style="margin-bottom:6px">Страница из блоков «Аналитики» и карточек из блоков: набор меняется в «Редакторе дашбордов».</div>';
     if(!tabs.length)h+='<div class="muted" style="margin-bottom:6px">Своих страниц пока нет.</div>';
     tabs.forEach(function(t,i){
       h+='<div style="display:flex;flex-wrap:wrap;align-items:center;margin:0 0 6px 0"><input type="text" id="hub-pn-'+E(t.id)+'" value="'+E(t.name)+'" maxlength="30" style="width:220px;margin-right:6px">'+
@@ -501,10 +501,10 @@
   function dashHtml(){
     var Ed=window.SC_BLOCK_EDITOR;
     if(Ed&&Ed.isOpen())return Ed.editorHtml();
-    var places=[{place:"sum_blocks",title:"Сводка"}];
+    var places=[{place:"sum_blocks",title:"Аналитика: обзор"}];
     ((typeof CUSTOM_TABS!=="undefined"&&CUSTOM_TABS)||[]).forEach(function(t){places.push({place:ctPlace(t.id),title:t.name});});
     var cur=STATE.dashPlace&&places.some(function(p){return p.place===STATE.dashPlace;})?STATE.dashPlace:"sum_blocks";
-    var h=(Ed?Ed.listHtml():'')+'<div class="card"><h3>Дашборды</h3><div class="muted" style="margin-bottom:8px">Дашборд это набор блоков на странице. Здесь видно, какие блоки стоят на странице «Сводка» и на своих страницах, их можно включить и выключить; порядок меняется перетаскиванием в режиме «Настроить вид».</div>'+
+    var h=(Ed?Ed.listHtml():'')+'<div class="card"><h3>Дашборды</h3><div class="muted" style="margin-bottom:8px">Дашборд это набор блоков на странице. Здесь видно, какие блоки стоят на странице «Аналитика: обзор» и на своих страницах, их можно включить и выключить; порядок меняется перетаскиванием в режиме «Настроить вид».</div>'+
       '<div style="display:flex;flex-wrap:wrap">'+places.map(function(p){return '<button type="button" class="chip'+(p.place===cur?' on':'')+'" data-hub="dash-place" data-id="'+E(p.place)+'" style="margin:0 6px 6px 0">'+E(p.title)+'</button>';}).join("")+'</div></div>';
     var K=C(),own=null,cardTitle={};
     ((typeof CUSTOM_TABS!=="undefined"&&CUSTOM_TABS)||[]).forEach(function(t){if(ctPlace(t.id)===cur)own=t;});
