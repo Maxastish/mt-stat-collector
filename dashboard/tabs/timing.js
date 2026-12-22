@@ -4,7 +4,7 @@
 // (the same rule as storage._died_at, so the minute of a death agrees with the "Цена смерти" block, which is drawn here by the page's
 // own priceOfDeathHtml). Blocks: HP by the minute, the first-hit histogram, the death price, the first three deaths.
 (function(){
-  var TM_MIN_N=5;          // fewer battles in a group = "шум"
+  var TM_MIN_N=5;          // fewer battles in a group = too few to tell
   var TM_MAXM=15;          // minutes shown at most
   var TM_TOK=0;            // render counter: a slow load must not paint over a newer render
   var TM_CACHE={};         // battle id -> extracted numbers
@@ -305,13 +305,14 @@
 
   function hoursTable(A){
     var pts=A.hp.filter(function(h){return h.alive>0;});
+    function dim(h){return h.n<TM_MIN_N?' style="opacity:.5"':'';}      // a minute few battles live to is dimmed and says so, once per column
     if(!pts.length)return "";
     var head='<tr><th>Минута боя</th>'+pts.map(function(h){return '<th>'+h.m+':00</th>';}).join("")+'</tr>';
-    var r1='<tr><td>Боёв, где танк ещё жив</td>'+pts.map(function(h){return '<td>'+h.alive+'</td>';}).join("")+'</tr>';
+    var r1='<tr><td>Боёв, где танк ещё жив</td>'+pts.map(function(h){return '<td'+dim(h)+'>'+h.alive+(h.n<TM_MIN_N?'<br><span class="tag">мало боев</span>':'')+'</td>';}).join("")+'</tr>';
     var r2='<tr><td>Типичное HP</td>'+pts.map(function(h){
-      return h.n?'<td'+(h.n<TM_MIN_N?' style="opacity:.5"':'')+'>'+Math.round(h.med*100)+'%'+(h.n<TM_MIN_N?' <span class="tag">мало боёв</span>':'')+'</td>':'<td>—</td>';}).join("")+'</tr>';
+      return h.n?'<td'+dim(h)+'>'+Math.round(h.med*100)+'%</td>':'<td>—</td>';}).join("")+'</tr>';
     var r3='<tr><td>Где лежит основная половина боёв (HP, %)</td>'+pts.map(function(h){
-      return h.n?'<td'+(h.n<TM_MIN_N?' style="opacity:.5"':'')+'>'+Math.round(h.q1*100)+'-'+Math.round(h.q3*100)+'</td>':'<td>—</td>';}).join("")+'</tr>';
+      return h.n?'<td'+dim(h)+'>'+Math.round(h.q1*100)+'-'+Math.round(h.q3*100)+'</td>':'<td>—</td>';}).join("")+'</tr>';
     return '<div class="scroll" style="margin-top:8px"><table><thead>'+head+'</thead><tbody>'+r1+r2+r3+'</tbody></table></div>';
   }
 
@@ -374,7 +375,7 @@
         kpi("Первое попадание по мне",mh!=null?fmtT(mh):"—",mh!=null?"типично, "+A.hit.times.length+" "+battlesWord(A.hit.times.length):"мало данных")+
         kpi("HP на 3:00",hp3?Math.round(hp3.med*100)+"%":"—",hp3?"типично, ещё в бою "+hp3.n:"мало боёв")+'</div>';
     }
-    h+='<div class="card"><h3>Время боя</h3><div class="muted">Время считается от начала движения.</div>'+kp+'</div>';
+    h+='<div class="card"><h3>Время боя</h3><div class="muted" style="margin-bottom:8px">Время считается от начала движения.</div>'+kp+'</div>';
 
     // HP by the minute + the first hit
     var svg=hoursSvg(A,W),hist=hitHistHtml(A,W);

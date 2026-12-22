@@ -428,6 +428,7 @@
     colours();
     var labW=Math.min(250,Math.round(W*0.34)),rightW=118,pw=Math.max(80,W-labW-rightW),RH=34,top=6;
     var maxT=360,i;
+    rows=rows.filter(function(r){return r.vals.length>0;});      // an event no battle has a time for is not a row
     rows.forEach(function(r){var q3=quant(r.vals,0.75);if(q3!=null&&q3*1.15>maxT)maxT=q3*1.15;});
     maxT=Math.ceil(maxT/60)*60;
     var H=top+rows.length*RH+24;
@@ -440,14 +441,13 @@
     rows.forEach(function(r,idx){
       var y=top+idx*RH,yc=y+RH/2,n=r.vals.length;
       s+='<text x="'+(labW-10)+'" y="'+(yc+4)+'" font-size="13" fill="'+fg()+'" text-anchor="end">'+E(r.label)+'</text>';
-      if(!n){s+='<text x="'+(labW+6)+'" y="'+(yc+4)+'" font-size="12" fill="'+mu()+'">нет данных</text>';return;}
       var q1=quant(r.vals,0.25),q3=quant(r.vals,0.75),m=med(r.vals),op=n<NOISE_N?0.3:0.8;
       var xa=labW+pw*Math.max(0,q1)/maxT,xb=labW+pw*Math.max(0,q3)/maxT,xm=labW+pw*Math.max(0,m)/maxT;
       s+='<rect x="'+f1(xa)+'" y="'+(y+8)+'" width="'+f1(Math.max(2,xb-xa))+'" height="'+(RH-16)+'" fill="'+r.color+'" fill-opacity="'+op+'"><title>'+
         E(r.label+": типично "+mmss(m)+", 25-75 %: "+mmss(q1)+" - "+mmss(q3)+", боёв "+n)+'</title></rect>';
       s+='<line x1="'+f1(xm)+'" y1="'+(y+4)+'" x2="'+f1(xm)+'" y2="'+(y+RH-4)+'" stroke="'+fg()+'" stroke-width="3"/>';
       s+='<text x="'+(labW+pw+12)+'" y="'+(yc-1)+'" font-size="14" fill="'+fg()+'">'+mmss(m)+'</text>';
-      s+='<text x="'+(labW+pw+12)+'" y="'+(yc+13)+'" font-size="11" fill="'+mu()+'">n = '+n+(n<NOISE_N?' · мало боёв':'')+'</text>';
+      s+='<text x="'+(labW+pw+12)+'" y="'+(yc+13)+'" font-size="11" fill="'+mu()+'">'+n+' '+words(n)+(n<NOISE_N?' · мало боев':'')+'</text>';
     });
     s+='</svg>';
     return s;
@@ -553,6 +553,7 @@
   }
 
   /* ------------------------------------------------------------------ the blocks */
+  var clockAll=false,CLOCK_FIRST=8;       // the table by maps: the most played first, the rest on a click
   function blockClock(P,W,mapSel,allP){
     var h='<div class="card"><h3>Когда в бою что происходит</h3>';
     var withEv=P.filter(function(p){return p.hasStream;});
@@ -585,16 +586,18 @@
       if(p.spawnSide)g.sides[p.spawnSide]=(g.sides[p.spawnSide]||0)+1;
     });
     var gs=order.map(function(k){return groups[k];}).sort(function(a,b){return b.P.length-a.P.length;});
-    var shown=gs.filter(function(g){return mapSel||g.P.length>=MAP_ROW_N;}).slice(0,mapSel?2:30);
+    var known=gs.filter(function(g){return mapSel||g.P.length>=MAP_ROW_N;}).slice(0,mapSel?2:30);
+    var shown=mapSel||clockAll?known:known.slice(0,CLOCK_FIRST);
     head=[mapSel?"Респ":"Карта","Боёв","Первый засвет","Первая кровь","Пик боя","Я погиб (типично)"];
     shown.forEach(function(g){
       var n=g.P.length,sd=modeSide(g.sides);
       function c(key){var a=collect(g.P,key);return a.length?mmss(med(a))+' <span class="muted">('+a.length+')</span>':"—";}
-      rowsHtml.push(row([E(g.name)+(mapSel&&sd?' <span class="muted">· '+E(sd)+'</span>':'')+tag(n),String(n),c("firstSpot"),c("firstBlood"),c("peak"),c("myDeath")],dimStyle(n)));
+      rowsHtml.push(row([E(g.name)+(mapSel&&sd?' <span class="muted">· '+E(sd)+'</span>':'')+(n<NOISE_N?' <span class="tag">мало боев</span>':''),String(n),c("firstSpot"),c("firstBlood"),c("peak"),c("myDeath")],dimStyle(n)));
     });
-    h+='<div style="margin-top:12px"><b>'+(mapSel?'По респам этой карты':'По картам')+'</b> <span class="muted">— время типичное (середина по всем боям); число в скобках - в скольких боях это событие вообще случилось: чем оно меньше, тем меньше верить времени. На карту нужно около 15-30 боёв.</span></div>'+
+    h+='<div style="margin-top:12px"><b>'+(mapSel?'По респам этой карты':'По картам')+'</b> <span class="muted">· типичное время; в скобках - в скольких боях это событие было</span></div>'+
       table(head,rowsHtml);
-    if(gs.length>shown.length)h+='<div class="muted">ещё '+(gs.length-shown.length)+' карт с меньшим числом боёв</div>';
+    if(!mapSel&&known.length>CLOCK_FIRST)h+='<div style="margin-top:6px"><button type="button" class="btn ghost" style="width:auto" data-sp-clock="'+(clockAll?0:1)+'">'+(clockAll?'Свернуть':'Показать все карты ('+known.length+')')+'</button></div>';
+    if(gs.length>known.length)h+='<div class="muted" style="margin-top:4px">Остальных карт: '+(gs.length-known.length)+', на каждой меньше '+MAP_ROW_N+' боев.</div>';
     // my first shot by class of my tank: only classes with enough battles, a plain table with a bar
     var byCls={};
     withEv.forEach(function(p){if(isNum(p.myShot)&&p.cls)(byCls[p.cls]||(byCls[p.cls]=[])).push(p.myShot);});
@@ -724,7 +727,7 @@
     if(!any)return h+noData("Нет карт, где с одного респа набралось "+minB+" "+words(minB)+" со строем команды.");
     // the maps where the team splits about in half: apart from the columns above
     if(splits.length){
-      h+='<div style="margin-top:12px"><b>Команда расходится пополам</b> <span class="muted">— здесь нет одного любимого фланга: рамками отмечены оба, подписано, как делятся бои</span></div><div style="display:flex;flex-wrap:wrap;margin-top:6px">'+
+      h+='<div style="margin-top:12px"><b>Команда расходится пополам</b> <span class="muted">· здесь нет одного любимого фланга: рамками отмечены оба, подписано, как делятся бои</span></div><div style="display:flex;flex-wrap:wrap;margin-top:6px">'+
         splits.map(function(x){
           var A=x.sp[0],B=x.sp[1];
           return thumbHtml(x.r,A.s,[A.l,B.l],Math.round(100*A.s)+" / "+Math.round(100*B.s)+" %");
@@ -766,7 +769,7 @@
       var wr=g.n?100*g.w/g.n:null,wl=wilson(g.w,g.n);
       return row([E(nm)+tag(g.n),String(g.n),String(g.w),g.n?('<span style="color:'+(relColor(wr/100,tfAvg)||fg())+'">'+Math.round(wr)+'%</span>'+(wl?' <span class="muted">('+Math.round(100*wl[0])+'-'+Math.round(100*wl[1])+'%)</span>':'')):"—"],dimStyle(g.n));
     });
-    h+='<div style="margin-top:12px"><b>Куда пошла команда и чем кончился бой</b> <span class="muted">— в скобках диапазон, в который результат попал бы и случайно</span></div>'+
+    h+='<div style="margin-top:12px"><b>Куда пошла команда и чем кончился бой</b> <span class="muted">· в скобках диапазон, в который результат попал бы и случайно</span></div>'+
       table(["Куда пошла большая часть команды","Боёв","Побед","% побед"],trows);
     var mf=myFlankResult(withF);
     var mfAvg=pooledShare(mf.map(function(g){return [g.w,g.n];}));
@@ -800,7 +803,7 @@
       var ss=a.map(function(d){return d.s;});
       return row([E(CLS_NAME[c]),'<b>'+Math.round(100*med(ss))+' %</b>',rangeBar(quant(ss,0.25),med(ss),quant(ss,0.75),CLS_COL[c]),String(a.length)]);
     }).filter(function(x){return x;});
-    if(rows.length>=2)h+='<div style="margin-top:10px"><b>Где погибает танк каждого класса</b> <span class="muted">— типичное место смерти в % пути от респа до базы врага; полоса - 25-75 % смертей, чёрточка - типичное значение</span></div>'+
+    if(rows.length>=2)h+='<div style="margin-top:10px"><b>Где погибает танк каждого класса</b> <span class="muted">· типичное место смерти в % пути от респа до базы врага; полоса - 25-75 % смертей, чёрточка - типичное значение</span></div>'+
       table(["Класс","Типично","0 % - респ, 100 % - база","Смертей"],rows);
     return h+'</div>';
   }
@@ -903,7 +906,7 @@
     groupsM.sort(function(a2,b2){return b2.b-a2.b||b2.n-a2.n;});
     var limM=mapSel?2:8,shownM=groupsM.slice(0,limM);
     if(shownM.length){
-      h+='<div style="margin-top:12px"><b>По респу</b> <span class="muted">— цветом закрашено, где стояли танки каждого класса на 60-90 секундах боя (чем гуще, тем чаще), белая точка - респ, под картой доля классов</span></div>'+
+      h+='<div style="margin-top:12px"><b>По респу</b> <span class="muted">· цветом закрашено, где стояли танки каждого класса на 60-90 секундах боя (чем гуще, тем чаще), белая точка - респ, под картой доля классов</span></div>'+
         '<div style="display:flex;flex-wrap:wrap;margin-top:8px">'+shownM.map(mixThumb).join("")+'</div>';
       if(groupsM.length>shownM.length)h+='<div class="muted">ещё '+(groupsM.length-shownM.length)+' респов (остальные видны при выборе одной карты в фильтре страницы)</div>';
     }
@@ -916,7 +919,7 @@
       var frows=cl.map(function(c){
         var a=fw.all.adv[c],m=med(a);
         return row([E(CLS_NAME[c]),'<b>'+(m>=0?"":"−")+Math.abs(Math.round(m))+' м</b>',fillBar(m,mxA,CLS_COL[c]),String(a.length)]);});
-      if(frows.length>=2)h+='<div style="margin-top:12px"><b>Насколько каждый класс уходит вперёд</b> <span class="muted">— на сколько метров танк к 90-й секунде боя впереди линии респа (типично)</span></div>'+table(["Класс","Вперёд","","Танков"],frows);
+      if(frows.length>=2)h+='<div style="margin-top:12px"><b>Насколько каждый класс уходит вперёд</b> <span class="muted">· на сколько метров танк к 90-й секунде боя впереди линии респа (типично)</span></div>'+table(["Класс","Вперёд","","Танков"],frows);
     }
     return h+'</div>';
   }
@@ -994,12 +997,12 @@
     var W=Math.max(320,Math.round((box.clientWidth||1000)/(typeof SK==="function"?(SK()||1):1))-48);
     var withSpawn=LM.filter(function(e){return e.spawnTeam||e.spawnUV;}).length;
     var h='';
-    h+='<div class="card"><h3>Респ</h3>';
-    if(ty.order.length>1&&ty.auto!==null)h+='<div class="muted" style="margin-bottom:6px">Показаны бои типа «'+E(ty.cur||"все")+'»: в разных режимах время и позиции несравнимы. Другой тип боя выбирается в фильтрах.</div>';
-    if(selMap)h+='<div class="muted" style="margin-bottom:6px">Карта: <b>'+E(mapName[selMap])+'</b> (по фильтру страницы)</div>';
-    h+='<div class="muted" style="margin-top:6px;font-size:12px">Боёв в выборке: '+LM.length+', с полной записью хода: '+PM.length+'. Блоки ниже считаются только по боям, где нужные данные записаны.</div>';
-    if(selMap&&LM.length<FEW_N)h+='<div class="muted" style="margin-top:8px">На этой карте сейчас '+LM.length+' '+words(LM.length)+': нужно около 15-30, чтобы цифры стали надёжными. Для сравнения есть «Все карты».</div>';
-    h+='</div>';
+    // what the numbers are about, only when it is not plain from the filters: another type of battle taken, battles without a record, a map with few battles
+    var say=[];
+    if(ty.order.length>1&&ty.auto!==null)say.push('Показаны бои типа «'+E(ty.cur||"все")+'»: в разных режимах время и позиции несравнимы. Другой тип боя выбирается в фильтрах.');
+    if(PM.length<LM.length)say.push('С полной записью хода боя: '+PM.length+' из '+LM.length+'.');
+    if(selMap&&LM.length<FEW_N)say.push('На карте «'+E(mapName[selMap])+'» пока мало боев: '+LM.length+'. Надежные цифры получаются примерно с '+FEW_N+'.');
+    if(say.length)h+='<div class="card"><div class="muted">'+say.join("<br>")+'</div></div>';
     h+=blockClock(PM,W,selMap,P);
     h+=blockFlank(PM,W,selMap);
     h+=blockDeath(PM,W,selMap);
@@ -1007,6 +1010,9 @@
     h+=blockSide(Lt,selMap,ty.cur===""&&ty.order.length>1);
     box.innerHTML=h;
     // bind
+    Array.prototype.forEach.call(box.querySelectorAll("[data-sp-clock]"),function(b){
+      b.onclick=function(){clockAll=b.getAttribute("data-sp-clock")==="1";draw(box,ctx,prepped);};
+    });
     Array.prototype.forEach.call(box.querySelectorAll("[data-sp-all]"),function(b){
       b.onclick=function(){dirAll=b.getAttribute("data-sp-all")==="1";draw(box,ctx,prepped);};
     });

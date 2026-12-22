@@ -40,6 +40,7 @@ const found = rx => {
   return out;
 };
 const you = found(YOU), jar = found(JARGON);
+texts.forEach(([f, t]) => t.split('\n').forEach((l, i) => { if (!/^\s*\/\//.test(l) && />[np] = ?'/.test(l)) jar.push(f + ':' + (i + 1) + ' ' + l.trim().slice(0, 90)); }));   // a sign glued to a number
 check('the check of the voice sees the texts (it is not empty)', texts.length > 12 && found(/боев|боёв/).length > 100);
 check('no «ты» and no orders in the texts for the player', you.length === 0, you.slice(0, 5).join(' | '));
 check('no jargon in the texts for the player', jar.length === 0, jar.slice(0, 5).join(' | '));

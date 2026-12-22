@@ -86,7 +86,7 @@ var box = {innerHTML: "", querySelectorAll: function(){ return []; }};
 var list = items.map(function(it){ return Object.assign({day: "d"}, it.e); });
 registered.fn(box, {list: list, all: list});
 Promise.resolve().then(function(){ return null; }).then(function(){ return null; }).then(function(){
-  if(box.innerHTML.indexOf("Обзор выбранных боёв") < 0) throw new Error("tab did not render: " + box.innerHTML.slice(0, 100));
+  if(box.innerHTML.indexOf("Танки: кто встречается чаще") < 0) throw new Error("tab did not render: " + box.innerHTML.slice(0, 100));
   console.log("render OK, html", box.innerHTML.length);
   if(/не причины|совпадение|не доказывает|остаётся в «Сводке»/.test(box.innerHTML)) throw new Error("filler text is back");
   // a record with missing fields must not throw

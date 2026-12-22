@@ -251,14 +251,10 @@
   }
 
   function html(c, total){
-    var h = '<div class="card"><h3>Обзор выбранных боёв</h3><div class="muted" style="margin-bottom:8px">Вкладка считается только по боям, записанным целиком (с составами команд и событиями боя).</div><div class="kpis">' +
-      kpi("Боёв записано целиком", String(c.n), "из " + total + " в выборке") +
-      kpi("% побед выборки", pct(c.wr), c.w + " побед, " + c.l + " поражений" + (c.d ? ", " + c.d + " ничьих" : ""), wrColor(c.wr)) +
-      kpi("Разных танков у противника", String(c.enemyTanksSeen), "встретилось в этих боях") +
-      '</div>' +
-      '</div>';
-    h += '<div class="card"><h3>Танки: кто встречается чаще</h3>' +
-      chips("data-meta-tsort", VIEW.tankSort, [["freq", "встречаются чаще всего"], ["hard", "против них мой % ниже"], ["easy", "против них мой % выше"]]) + '</div>';
+    // the order of both lists of tanks; the share of recorded battles is told only when some are missing
+    var h = '<div class="card"><h3>Танки: кто встречается чаще</h3>' +
+      (c.n < total ? '<div class="muted" style="margin-bottom:8px">Не везде есть полная запись: посчитано ' + c.n + ' из ' + total + '.</div>' : '') +
+      chips("data-meta-tsort", VIEW.tankSort, [["freq", "встречаются чаще всего"], ["hard", "против них % побед ниже"], ["easy", "против них % побед выше"]]) + '</div>';
     h += '<div class="grid2">' + tanksCard(c, "ally") + tanksCard(c, "enemy") + '</div>';
     h += mapsCard(c);
     h += '<div class="grid2">' + killersCard(c) + tankKillersCard(c) + '</div>';
