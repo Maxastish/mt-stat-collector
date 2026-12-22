@@ -14,7 +14,7 @@ ev = expected.load()
 
 MAPS = [("10_hills", u"Рудники", "ctf"), ("05_prohorovka", u"Прохоровка", "ctf"),
         ("35_steppes", u"Степи", "domination"), ("01_karelia", u"Карелия", "assault"),
-        ("18_cliff", u"Утёс", "ctf"), ("north_america", u"Малиновка", "ctf")]
+        ("18_cliff", u"Утёс", "ctf"), ("02_malinovka", u"Малиновка", "ctf")]
 TANKS = [("ussr:R80_KV-1", u"КВ-1", 5, "heavyTank"), ("germany:G80_Tiger", u"Tiger", 7, "heavyTank"),
          ("usa:A45_M46_Patton", u"M46 Patton", 9, "mediumTank"), ("ussr:R100_ST_I", u"СТ-I", 9, "heavyTank"),
          ("france:F65_ELC_AMX", u"ELC AMX", 5, "lightTank"), ("uk:GB68_FV4005", u"FV4005", 10, "AT-SPG")]

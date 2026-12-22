@@ -1138,6 +1138,59 @@
 
 <script>
 "use strict";
+// Browser (F9) loopback HTTP sync with ui_prefs.json (shared with the in-game F10 view and collect.py).
+// Only active outside Gameface when opened from http://127.0.0.1 or http://localhost.
+(function(){
+  if(typeof window==="undefined"||window.GF||typeof location==="undefined")return;
+  if(location.protocol!=="http:"||(location.hostname!=="127.0.0.1"&&location.hostname!=="localhost"))return;
+  var base=location.pathname.replace(/[^\/]*$/,"");
+  try{
+    var xr=new XMLHttpRequest();
+    xr.open("GET",base+"kv",false);
+    xr.send();
+    if(xr.status===200&&xr.responseText){
+      var obj=JSON.parse(xr.responseText);
+      if(obj&&typeof obj==="object"&&!Array.isArray(obj)){
+        window.__SC_KV_SYNC=true;
+        var st=window.localStorage;
+        if(st){
+          var keys=Object.keys(obj);
+          for(var i=0;i<keys.length;i++){
+            try{st.setItem(keys[i],String(obj[keys[i]]));}catch(e0){}
+          }
+          var sendKv=function(k,v){
+            try{
+              var px=new XMLHttpRequest();
+              px.open("POST",base+"kv",true);
+              px.setRequestHeader("Content-Type","application/json");
+              px.send(JSON.stringify({k:String(k),v:v===null?null:String(v)}));
+            }catch(e1){}
+          };
+          if(typeof Storage!=="undefined"&&Storage.prototype&&!Storage.prototype.__scKvWrapped){
+            Storage.prototype.__scKvWrapped=true;
+            var origSet=Storage.prototype.setItem,origRem=Storage.prototype.removeItem;
+            Storage.prototype.setItem=function(k,v){
+              origSet.call(this,k,v);
+              if(this===window.localStorage)sendKv(k,v);
+            };
+            Storage.prototype.removeItem=function(k){
+              origRem.call(this,k);
+              if(this===window.localStorage)sendKv(k,null);
+            };
+          }
+        }
+      }
+    }
+  }catch(e){}
+})();
+// In-game view (F10 / Gameface) is read-only: hide dashboard editing & Data area controls without changing static HTML.
+(function(){
+  if(typeof window==="undefined"||!window.GF||typeof document==="undefined")return;
+  ["mode-switch","edit-btn","edit-ribbon","ct-panel"].forEach(function(id){
+    var el=document.getElementById(id);
+    if(el)el.style.display="none";
+  });
+})();
 var D = window.__DATA__ || {index:[],accounts:[],byAccount:{},moeSnapshots:[],achievementsRu:{},lazy:{days:{},heat:{},players:{}}};
 // ---------- accounts (Wave 5) ----------
 // One report carries every account of the user, but the page NEVER mixes them: everything below (Бои, Сводка, Карты,
@@ -2665,6 +2718,7 @@ function ccTitle(placeId,id){
 }
 function ccSetEdit(placeId,on){
   on=!!on;
+  if(typeof window!=="undefined"&&window.GF&&on)return;
   if(!CC[placeId]||!!CC_EDIT[placeId]===on)return;
   ccDragStop(true);
   if(on)CC_EDIT[placeId]=true;else delete CC_EDIT[placeId];
@@ -2731,6 +2785,7 @@ function ccToolsInner(placeId){
 function ccGearHtml(placeId,label){
   var c=CC[placeId];
   if(c&&label)c.label=label;
+  if(typeof window!=="undefined"&&window.GF)return "";
   return '<span class="cc-tools" data-cc-tools="'+esc(placeId)+'">'+ccToolsInner(placeId)+'</span>';
 }
 function ccSyncTools(placeId){
@@ -2744,6 +2799,7 @@ function ccGearClick(placeId){ccSetEdit(placeId,!CC_EDIT[placeId]);}
 // ONE switch for everything that can be arranged by hand (blocks, columns, tiles; not the settings drawer)
 var CC_GLOBAL=false;
 function ccGlobalEdit(on){
+  if(typeof window!=="undefined"&&window.GF&&on)return;
   CC_GLOBAL=!!on;
   ccDragStop(true);
   Object.keys(CC).forEach(function(pid){if(CC_GLOBAL)CC_EDIT[pid]=true;else delete CC_EDIT[pid];});
@@ -8998,11 +9054,14 @@ function ctNavRender(){
     var b=document.createElement("button");
     b.className="ct-btn"+(TAB===t.id?" active":"");b.setAttribute("data-tab",t.id);b.textContent=t.name;add(b);
   });
-  var plus=document.createElement("button");
-  plus.className="ct-plus";plus.setAttribute("data-act","ct-add");plus.setAttribute("title","Новая вкладка");plus.textContent="+";add(plus);
+  if(typeof window==="undefined"||!window.GF){
+    var plus=document.createElement("button");
+    plus.className="ct-plus";plus.setAttribute("data-act","ct-add");plus.setAttribute("title","Новая вкладка");plus.textContent="+";add(plus);
+  }
 }
 var CT_NEW_PRESET="stat";
 function ctPanelToggle(){
+  if(typeof window!=="undefined"&&window.GF)return;
   var box=document.getElementById("ct-panel");
   if(!box)return;
   if(box.innerHTML){box.innerHTML="";return;}
@@ -9026,6 +9085,7 @@ function ctPanelToggle(){
 var CT_RENAME=false,CT_CONFIRM_DEL=false;
 // the strip next to the gear on a custom tab: rename, move, delete, start over from a preset
 function ctToolsHtml(id){
+  if(typeof window!=="undefined"&&window.GF)return "";
   var t=ctFind(id);if(!t)return "";
   var i=CUSTOM_TABS.indexOf(t);
   var h='<span class="ct-tools">';
@@ -11729,7 +11789,7 @@ function openPlayer(aid,fromHistory){
   renderProfile();
 }
 
-/* ===EXT_TABS_BEGIN=== (tools/inline_tabs.py fills this; edit tools/dashboard_tabs/*.js, not this block) */
+/* ===EXT_TABS_BEGIN=== (tools/inline_tabs.py fills this; edit dashboard/tabs/*.js, not this block) */
 /* ---- banmap.js ---- */
 /* Tab «Бан карт» (task 27, first version): which maps to ban, depending on what the player wants from the battle.
    Source: the index of the battles (result, damage, assist, blocked damage, kills, spotted, WN8). For every goal the maps are ranked by
@@ -12530,7 +12590,7 @@ function openPlayer(aid,fromHistory){
       '<div style="margin-top:8px"><b>Сейчас:</b> записывается '+effL.length+' из '+K.ITEMS.length+' пунктов, один бой занимает примерно '+K.perBattleKb(effL)+' КБ (все пункты: '+K.perBattleKb(K.itemIds())+' КБ).'+
       (n?' Боёв в списке: '+n+', их файлы занимают примерно '+Math.round(n*K.perBattleKb(effL)/102.4)/10+' МБ.':'')+'</div>'+
       '<div style="margin-top:8px;display:flex;flex-wrap:wrap">'+K.chip(!all,'data-col-mode="auto"','Нужное дашбордам и мои галочки','margin:0 8px 6px 0')+K.chip(all,'data-col-mode="all"','Всё подряд','margin:0 8px 6px 0')+'</div>'+
-      '<div class="muted" style="margin-top:4px">Изменения действуют с ближайшего боя; уже записанное не удаляется.'+(window.GF?'':' В обычном браузере настройка записывается в хранилище страницы и может не дойти до мода: меняй её в игре (F10).')+'</div></div>';
+      '<div class="muted" style="margin-top:4px">Изменения действуют с ближайшего боя; уже записанное не удаляется.'+(window.__SC_KV_SYNC?' Настройки синхронизируются с модом и сразу появятся в игре (F10).':' Открой дашборд по F9 при запущенной игре, чтобы настройки сразу синхронизировались с модом.')+'</div></div>';
     h+=alwaysHtml(open);
     MODEL.forEach(function(sec){
       var counts={item:0,possible:0,on:0};
@@ -12758,6 +12818,7 @@ function openPlayer(aid,fromHistory){
   function modeButtons(){return document.querySelectorAll("#mode-switch button[data-mode]");}
   function hubSetMode(mode){
     mode=mode==="data"?"data":"dash";
+    if(window.GF&&mode==="data")return;
     if(STATE.mode===mode)return;
     STATE.mode=mode;
     try{document.body.className=(document.body.className||"").replace(/\bmode-data\b/g,"").replace(/\s+$/,"")+(mode==="data"?" mode-data":"");}catch(e){}
@@ -12779,6 +12840,7 @@ function openPlayer(aid,fromHistory){
     if(typeof barsResize==="function")barsResize();
   }
   function hubOpen(tab){
+    if(window.GF)return;
     if(STATE.mode!=="data")hubSetMode("data");
     if(tab&&typeof navGo==="function"){navGo(tab);sync(tab);}
   }

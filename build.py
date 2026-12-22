@@ -13,18 +13,13 @@ sample (``players_online.mtmod``):
 
 Run with Python 3 (it shells out to Python 2.7 to compile):
 
-    python build.py [--py2 "C:\\Python27\\python.exe"] [--wotmod] [--keep-source] [--no-protect]
+    python build.py [--py2 "C:\\Python27\\python.exe"] [--wotmod] [--keep-source] [--protect]
 
 ``--wotmod``      also emit a classic ``dist/stat_collector.wotmod`` with a
                   ``meta.xml`` and ``.py`` sources (for older WoT clients).
 ``--keep-source`` include ``.py`` next to ``.pyc`` in the .mtmod.
-``--no-protect``  skip obfuscating ``statcollector/*.py`` - it's ON by
-                  default (see protect_helper.py's own docstring for
-                  exactly what this does and doesn't buy; verified end to
-                  end by running the full selftest.py suite against a
-                  protected+compiled build under real Python 2.7 before
-                  this became the default). Use this flag to get a plain,
-                  directly-readable build back for debugging.
+``--protect``     optionally obfuscate ``statcollector/*.py`` before compiling
+                  (OFF by default; requires a local ``protect_helper.py``).
 """
 
 import os
@@ -122,6 +117,8 @@ def compile_tree_py2(py2, src_scripts, dst_scripts, protect=False):
     generate_assets(os.path.join(dst_scripts, "statcollector"))
     if protect:
         helper = os.path.join(HERE, "protect_helper.py")
+        if not os.path.isfile(helper):
+            raise SystemExit("--protect requested, but protect_helper.py was not found locally.")
         rc = subprocess.call([py2, helper, os.path.join(dst_scripts, "statcollector")])
         if rc != 0:
             raise SystemExit("protect_helper.py failed (rc={0})".format(rc))
@@ -215,7 +212,7 @@ def main():
         explicit_py2 = args[args.index("--py2") + 1]
     keep_source = "--keep-source" in args
     also_wotmod = "--wotmod" in args
-    protect = "--no-protect" not in args
+    protect = ("--protect" in args) and ("--no-protect" not in args)
 
     if not os.path.isdir(OUT_DIR):
         os.makedirs(OUT_DIR)
@@ -228,8 +225,8 @@ def main():
             "Python 2.7 not found. Install it (winget install Python.Python.2) "
             "or pass --py2 <path to python2.7>.")
     print("using Python 2.7: {0}".format(py2))
-    print("obfuscating statcollector/*.py before compiling"
-          if protect else "--no-protect: plain, directly-readable build")
+    print("--protect: obfuscating statcollector/*.py before compiling"
+          if protect else "clean build (no obfuscation)")
     build_mtmod(py2, keep_source, protect=protect)
     if also_wotmod:
         build_wotmod()

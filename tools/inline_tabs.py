@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Inline the extra dashboard tabs into dashboard.html.
 
-Each tab lives in its own file tools/dashboard_tabs/<id>.js (ES5, registers itself with registerTab(...)). The page is one
+Each tab lives in its own file dashboard/tabs/<id>.js (ES5, registers itself with registerTab(...)). The page is one
 HTML file, so before a build this script puts every such file between the two marker comments of dashboard.html
 (replacing what was there). Run:  python tools/inline_tabs.py
 """
@@ -12,7 +12,7 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 HTML = os.path.join(ROOT, "package", "res", "statcollector_data", "dashboard.html")
-BEGIN = u"/* ===EXT_TABS_BEGIN=== (tools/inline_tabs.py fills this; edit tools/dashboard_tabs/*.js, not this block) */"
+BEGIN = u"/* ===EXT_TABS_BEGIN=== (tools/inline_tabs.py fills this; edit dashboard/tabs/*.js, not this block) */"
 END = u"/* ===EXT_TABS_END=== */"
 
 
@@ -24,7 +24,7 @@ def main():
         print("markers not found in dashboard.html")
         return 1
     parts = []
-    for p in sorted(glob.glob(os.path.join(ROOT, "tools", "dashboard_tabs", "*.js"))):
+    for p in sorted(glob.glob(os.path.join(ROOT, "dashboard", "tabs", "*.js"))):
         name = os.path.basename(p)
         if name.startswith("test_"):
             continue

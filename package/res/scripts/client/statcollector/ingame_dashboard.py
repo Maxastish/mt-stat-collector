@@ -696,7 +696,13 @@ def open_app_window(path, acc=None):
         logs.note("ingame_dashboard: no Edge/Chrome found, opening the default browser")
         return False
     import subprocess
-    cmd = _app_command(exe, _file_url(path, acc), _window_geometry())
+    try:
+        url = local_url("index.html")
+        if acc and str(acc).isdigit():
+            url += "?acc=" + str(acc)
+    except Exception:
+        url = _file_url(path, acc)
+    cmd = _app_command(exe, url, _window_geometry())
     logs.note("ingame_dashboard: app window: {0}", cmd)
     subprocess.Popen(cmd, close_fds=True)
     return True

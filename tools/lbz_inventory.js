@@ -3,9 +3,9 @@ const fs = require("fs");
 global.registerTab = function () {};
 global.esc = s => String(s); global.num = n => String(n);
 global.localStorage = { getItem: () => null, setItem: () => {} };
-eval(fs.readFileSync(__dirname + "/dashboard_tabs/lbz.js", "utf8"));
+eval(fs.readFileSync(__dirname + "/../dashboard/tabs/lbz.js", "utf8"));
 const C = window.__tab_lbz_calc;
-const data = JSON.parse(fs.readFileSync(__dirname + "/dashboard_tabs/fixtures/missions_main.json", "utf8"));
+const data = JSON.parse(fs.readFileSync(__dirname + "/../tests/fixtures/missions_main.json", "utf8"));
 const unk = {}, approx = {}, total = data.quests.length;
 let fullyMeasured = 0;
 data.quests.forEach(q => {

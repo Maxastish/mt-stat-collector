@@ -235,30 +235,48 @@ def _default_browser_command(url):
         return None
 
 
+def _local_dashboard_url(acc=None):
+    """Loopback HTTP URL of the dashboard (so the browser shares ui_prefs.json with the mod over /kv), or None."""
+    try:
+        url = ingame_dashboard.local_url("index.html")
+        if acc and str(acc).isdigit():
+            url += "?acc=" + str(acc)
+        return url
+    except Exception:
+        logs.exception("hotkey: local dashboard server unavailable, falling back to file://")
+        return None
+
+
+def _open_url_in_browser(url):
+    try:
+        cmd = _default_browser_command(url.decode("utf-8") if isinstance(url, bytes) else url)
+        if cmd:
+            import subprocess
+            import sys
+            if not isinstance(cmd, str):   # Python 2: the Windows API wants bytes in the ANSI code page
+                cmd = cmd.encode(sys.getfilesystemencoding() or "mbcs", "replace")
+            subprocess.Popen(cmd, close_fds=True)
+            return True
+    except Exception:
+        logs.exception("hotkey: could not start the default browser with URL")
+    try:
+        import webbrowser
+        if webbrowser.open(url):
+            return True
+    except Exception:
+        logs.exception("hotkey: could not open the dashboard URL")
+    return False
+
+
 def _open(path, acc=None):
-    """Open the report in the default browser. With ``acc`` (the logged-in account, text dbid) the page is opened by URL
-    with ``?acc=<id>`` so it shows that account - os.startfile(path) cannot carry a query. Tried in this order: the
-    default browser's own command line, webbrowser, and finally the plain file as before (the page then falls back to
-    its own default account: the last chosen one / the logged-in one the report names)."""
+    """Open the report in the default browser. Prefer the mod's loopback HTTP server (so edits in the browser sync back
+    to ui_prefs.json and show up in-game on F10). Fall back to file:// with ?acc= and then plain os.startfile(path)."""
+    http_url = _local_dashboard_url(acc)
+    if http_url and _open_url_in_browser(http_url):
+        return
     if acc and str(acc).isdigit():
-        url = ingame_dashboard._file_url(path, acc)
-        try:
-            cmd = _default_browser_command(url.decode("utf-8") if isinstance(url, bytes) else url)
-            if cmd:
-                import subprocess
-                import sys
-                if not isinstance(cmd, str):   # Python 2: the Windows API wants bytes in the ANSI code page
-                    cmd = cmd.encode(sys.getfilesystemencoding() or "mbcs", "replace")
-                subprocess.Popen(cmd, close_fds=True)
-                return
-        except Exception:
-            logs.exception("hotkey: could not start the default browser with ?acc=")
-        try:
-            import webbrowser
-            if webbrowser.open(url):
-                return
-        except Exception:
-            logs.exception("hotkey: could not open the dashboard URL with ?acc=")
+        if _open_url_in_browser(ingame_dashboard._file_url(path, acc)):
+            return
     try:
         os.startfile(path)
         return

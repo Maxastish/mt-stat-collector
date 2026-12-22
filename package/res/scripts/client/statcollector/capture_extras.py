@@ -227,7 +227,7 @@ def shell_info(descr, pierce):
         except Exception:
             cal = None
     gold = 1 if getattr(descr, "isGold", False) else 0
-    return [kind if isinstance(kind, (str, unicode)) else None, cal, dmg, pierce, gold]
+    return [kind if isinstance(kind, (str, type(u""))) else None, cal, dmg, pierce, gold]
 
 
 def _fps_of(raw):

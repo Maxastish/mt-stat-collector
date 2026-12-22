@@ -29,7 +29,14 @@ jobs:
             package/res/scripts/client/statcollector/*.py
 
       - name: Run selftest
-        run: python selftest.py
+        run: python tests/selftest.py
+
+      - name: Run unit tests (tests/python/)
+        run: |
+          for t in tests/python/test_*.py; do
+            echo "== $t"
+            python "$t" || exit 1
+          done
 
   python27-compat:
     # the game client runs Python 2.7 - the mod must import and pass selftest
@@ -50,11 +57,11 @@ jobs:
               package/res/scripts/client/gui/mods
 
       - name: Run selftest under Python 2.7
-        run: docker run --rm -v "$PWD":"$PWD" -w "$PWD" python:2.7-slim python selftest.py
+        run: docker run --rm -v "$PWD":"$PWD" -w "$PWD" python:2.7-slim python tests/selftest.py
 
-      - name: Run the unit tests of tools/ under Python 2.7
+      - name: Run the unit tests of tests/python/ under Python 2.7
         run: |
-          for t in tools/test_*.py; do
+          for t in tests/python/test_*.py; do
             echo "== $t"
             docker run --rm -v "$PWD":"$PWD" -w "$PWD" python:2.7-slim python "$t" || exit 1
           done
@@ -69,16 +76,16 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Run the node tests
+      - name: Run the page tests
         run: |
-          for t in tests/*_test.js; do
+          for t in tests/page/*_test.js; do
             echo "== $t"
             node "$t" || exit 1
           done
 
       - name: Run the dashboard tab tests
         run: |
-          for t in tools/dashboard_tabs/test_*.js; do
+          for t in tests/tabs/test_*.js; do
             echo "== $t"
             node "$t" || exit 1
           done

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Builds tools/dashboard_tabs/fixtures/missions_<name>.json from a lbz_probe.json dump (a real client dump), through the
+"""Builds tests/fixtures/missions_<name>.json from a lbz_probe.json dump (a real client dump), through the
 mod's own missions.quest_row, so the tab test runs on the real shape.   usage: python tools/make_missions_fixture.py <probe.json> <out.json>"""
 import io, json, os, sys, types
 
