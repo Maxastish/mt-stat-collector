@@ -57,5 +57,13 @@ check('a profile without a saved set stays without one: it follows the defaults'
   check('small groups: one line under the table, only when there is such a row', /мало боев \(меньше 8\)/.test(m.fewNote([20, 3, 2])) && m.fewNote([20, 0, 8]) === '' && m.fewNote([]) === '');
   check('the tables of the overview use it: by level, by class, by mode and by weekday', /fewRow\(b\.n\)/.test(fn('bucketTable')) && /fewNote\(/.test(fn('bucketTable')) && /fewRow\(b\.n\)/.test(fn('weekdayDonutHtml')) && /fewNote\(/.test(fn('weekdayDonutHtml')));
 }
+{
+  // the tiles of the battle page: what this battle does not have takes no room, the edit mode keeps its place
+  const tiles = { dmg: () => '<i>dmg</i>', bonds: () => '' }, m = { BV_KPI: tiles, kpi: (l, v, s) => '<i>' + l + v + s + '</i>', ccTitle: (a, id) => id, ccItemHtml: (v, id, h) => h, edit: false };
+  m.ccView = () => ({ ids: ['dmg', 'bonds'], edit: m.edit }); vm.createContext(m); vm.runInContext(fn('bvKpiHtml'), m);
+  const usual = m.bvKpiHtml(); m.edit = true;
+  check('battle page: an empty tile is not drawn, in the edit mode it is there to be moved', !/bonds/.test(usual) && /dmg/.test(usual) && /bonds/.test(m.bvKpiHtml()));
+  check('battle page: no tile for missing bonds and for a gun mark nobody knows', /bonds:function\(\)\{return !p\.bonds\?"":/.test(src) && /gunmark:function\(\)\{return isRandom&&\(marksShown!=null\|\|moeNow\)\?/.test(src));
+}
 console.log(bad ? 'FAILED ' + bad : 'ALL OK');
 process.exit(bad ? 1 : 0);

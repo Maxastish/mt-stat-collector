@@ -7873,7 +7873,7 @@ function bvPerfNote(st){
 }
 function bvKpiHtml(){
   var v=ccView("battle_kpi");
-  return '<div class="grid3">'+v.ids.map(function(id){
+  return '<div class="kpis">'+v.ids.map(function(id){
     var h=BV_KPI&&BV_KPI[id]?BV_KPI[id]():"";
     // edit mode: a tile that has nothing to show in this battle (Натиск points in a random battle) is still there to be moved
     if(v.edit&&!h)h=kpi(ccTitle("battle_kpi",id),"—","нет в этом бою");
@@ -7960,7 +7960,8 @@ function renderBattleView(id,highlightAid){
     spotted:function(){return kpi("Засвет",num(p.spotted),null,null,"spot");},
     credits:function(){return kpi("Серебро",num(p.credits),creditsSub,p.credits<0?"#e2604f":null,"credits");},
     xp:function(){return kpi("Опыт",num(p.xp),"чистый: "+num(p.originalXP),tankValColor(p.wn8),"xp");},
-    bonds:function(){return kpi("Боны",num(p.bonds),null,null,"bonds");},
+    // no tile for what this battle does not have (the edit mode still shows its place)
+    bonds:function(){return !p.bonds?"":kpi("Боны",num(p.bonds),null,null,"bonds");},
     wn8:function(){if(!isRandom)return "";return kpi("WN8 за бой",p.wn8==null?"—":num(p.wn8),p.wn8==null?"не посчитан: для этого танка нет эталонных значений (подарочный или коллекционный)":null,wn8Color(p.wn8));},
     // Натиск (comp7) rating points - bug report (2026-10-01, "в Натиске
     // не показываются очки"), only present on that mode's battles.
@@ -7968,9 +7969,9 @@ function renderBattleView(id,highlightAid){
       "рейтинг: "+num(p.comp7.rating),btDeltaColor(p.comp7.ratingDelta),"comp7"):"";},
     // WN8, the mastery badge and the gun mark exist only in random battles (2026-10-21)
     mastery:function(){return isRandom?kpi("Знак классности",masteryBadge(p.markOfMastery,false,true)):"";},
-    gunmark:function(){return isRandom?kpi("Отметка на орудии",gmValue,gmSub):"";}
+    gunmark:function(){return isRandom&&(marksShown!=null||moeNow)?kpi("Отметка на орудии",gmValue,gmSub):"";}
   };
-  h+='<div class="sum-tools">'+ccGearHtml("battle_kpi","Плитки")+'</div><div id="bv-kpis">'+bvKpiHtml()+'</div>';
+  h+='<div class="sum-tools">'+ccGearHtml("battle_kpi","Плитки")+'</div><div id="bv-kpis" style="margin-bottom:16px">'+bvKpiHtml()+'</div>';
 
   var pAchievements=(p.achievements||[]).filter(function(a){return !isNoisyAchievement(a);});
   if(pAchievements.length)
