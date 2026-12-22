@@ -71,37 +71,36 @@
      panels re-wrapping) as the browser window is resized - the page always
      reads the same regardless of how wide the window is, only the empty
      margin on either side changes. */
-  header,nav,main,#upd-bar,#typebar,#acct-strip,#edit-ribbon{max-width:1320px;margin-left:auto;margin-right:auto}
+  header,nav,main,#upd-bar,#ct-panel,#subnav,#page-foot,#edit-ribbon{max-width:1320px;margin-left:auto;margin-right:auto}
   /* UX2: never display:none - the game's engine does not resolve the auto side margins of an element that was hidden when the
      page was laid out (the plate stuck to the left edge); it stays an empty block, the padding comes with the content */
   #upd-bar{padding:0}
-  header{padding:14px 20px;border-bottom:1px solid var(--line);display:flex;gap:16px;align-items:baseline;flex-wrap:wrap}
-  header .title{font-family:var(--font-head);font-size:18px;font-weight:700;text-transform:uppercase;letter-spacing:.04em}
-  header .title .logo{width:30px;height:30px;margin-right:10px;vertical-align:middle;border-radius:5px}
-  header .meta{color:var(--muted);font-size:12px;font-family:var(--font-head)}
-  /* the right group of the top bar: sync button, account switcher, support logos, the ONE settings gear (margin:auto is not
-     understood by the game's engine, so the group simply takes the free width and pushes its content to the right) */
-  /* the title line wraps at ANY width (task 19): the buttons drop to their own line instead of running out of the window or under the
-     rows below. The text of the title line (.meta) has a small basis, so the buttons wrap only when even that does not fit. */
+  /* the top bar is two lines (docs/DESIGN_GUIDE.md section 5): line 1 = the title, the account in short, the buttons; line 2 = the six
+     sections, the user's own tabs, the filters, the account. Everything else lives on the page (sub-tabs), in the filter drawer or in the
+     footer. Both lines wrap at ANY width (task 19): what does not fit goes to the next line instead of running out of the window. */
+  header{padding:8px 20px;display:flex}
+  header .title{font-family:var(--font-head);font-size:16px;font-weight:700;text-transform:uppercase;letter-spacing:.04em}
+  header .title .logo{width:28px;height:28px;margin-right:8px;vertical-align:middle;border-radius:5px}
   header{align-items:center;flex-wrap:wrap;row-gap:6px}
-  header .title{flex:0 0 auto;white-space:nowrap}
-  /* the line with the version, the time of the report and the counts is information: it is never cut with an ellipsis, it takes its own line
-     under the title and the buttons (docs/DESIGN_GUIDE.md: what does not fit wraps) */
-  header .meta{flex:1 0 100%;min-width:0;white-space:normal;line-height:1.35}      /* after the buttons in the markup: the game has no flex order */
+  header .title{flex:0 0 auto;white-space:nowrap;margin-right:12px}
+  /* the right group of the top bar (margin:auto is not understood by the game's engine, so the group simply takes the free width and
+     pushes its content to the right) */
   header .hdr-right{flex:1 0 auto;display:flex;flex-wrap:wrap;row-gap:6px;align-items:center;justify-content:flex-end;max-width:100%}
-  header .hdr-right>*{margin-left:10px}
-  /* the top bar (title line + tabs line) stays on top while the page scrolls; the account chips live on the tabs line */
-  #topbar{position:sticky;top:0;z-index:30;background-color:var(--bg)}
+  header .hdr-right>*{margin-left:8px}
+  /* the top bar stays on top while the page scrolls */
+  #topbar{position:sticky;top:0;z-index:30;background-color:var(--bg);border-bottom:1px solid var(--line)}
   .nav-sp{flex:1 1 auto}
   nav .acc-switch{margin-bottom:0}
-  @media(max-width:700px){header .meta{white-space:normal}}
   /* the bar at the bottom: what the filters select (count, wins, top 3 tanks); the page keeps room for it */
   #sel-bar{display:none;position:fixed;left:0;right:0;bottom:0;z-index:50;padding:8px 20px;font-size:13px;
     background-color:var(--bg);border-top:1px solid var(--line);color:var(--fg)}
   #sel-bar .sb-in{max-width:1320px;margin:0 auto}
   #sel-bar b{font-weight:600}
   #sel-bar .sb-sep{color:var(--muted);margin:0 8px}
-  main{padding-bottom:56px}
+  /* the end of the page: the version, the age of the report, the counts and the links of the project (they used to stand in the header); the
+     padding keeps room for the bar at the bottom of the Бои tab */
+  .page-foot{display:flex;flex-wrap:wrap;align-items:center;padding:8px 20px 56px}
+  .page-foot .meta{flex:1 1 320px;min-width:0;margin-right:16px;color:var(--muted);font-size:12px;font-family:var(--font-head);white-space:normal;line-height:1.4}
   /* account switcher: chips (2+ accounts) or just the name (one) - flex divs and buttons, margins instead of gap */
   .acc-switch{display:flex;flex-wrap:wrap;align-items:center}
   .acc-switch .acc-label{color:var(--muted);font-size:12px;font-family:var(--font-head);margin-right:8px}
@@ -119,7 +118,7 @@
   .acc-item{display:block;width:100%;text-align:left;white-space:nowrap;background:transparent;color:var(--muted);border:0;padding:6px 12px;cursor:pointer;font-size:12px;font-family:var(--font-head)}
   .acc-item:hover{background:var(--panel2);color:var(--fg)}
   .acc-item.on{color:var(--accent);font-weight:600}
-  /* social / support links in the header (B2, 2026-10-07): five official logos as inline SVG (SOCIAL_LINKS in the script is the
+  /* social / support links in the footer (B2, 2026-10-07): five official logos as inline SVG (SOCIAL_LINKS in the script is the
      ONE place that holds the URLs). Three looks, chosen by localStorage sc_logo_style, applied as a class on the container:
      soc-bw (black and white = the text colour), soc-mono (one colour like the dashboard's buttons: --muted, --accent on
      hover), soc-color (the brand colours; GitHub follows the text colour because its black is invisible on a dark page).
@@ -150,19 +149,57 @@
   .seg-btn:hover{border-color:var(--accent);color:var(--fg)}
   .seg-btn.on{background:var(--accent);color:var(--accent-ink);font-weight:600;border-color:var(--accent)}
   .seg-btn.on:hover{color:var(--accent-ink)}
-  nav{display:flex;gap:6px;padding:10px 20px 0;flex-wrap:wrap}
+  /* a name in a list that opens a page (the help) */
+  .linklike{flex:0 0 190px;margin:0 12px 0 0;padding:0;background-color:transparent;border:0;color:var(--accent);font:inherit;font-weight:600;text-align:left;cursor:pointer}
+  .linklike:hover{color:var(--fg);text-decoration:underline}
+  nav{display:flex;align-items:center;gap:6px;padding:0 20px 8px;flex-wrap:wrap}
   nav button{background:transparent;color:var(--muted);border:1px solid var(--line);
-    padding:8px 11px;cursor:pointer;font-size:12px;font-family:var(--font-head);
+    padding:0 13px;height:32px;cursor:pointer;font-size:13px;font-family:var(--font-head);
     text-transform:uppercase;letter-spacing:.05em}
   nav button.active{background:var(--accent);color:var(--accent-ink);font-weight:600;border-color:var(--accent)}
-  /* FE1: the battle type is a row of tabs under the page tabs (instead of a filter); every tab keeps its own filters */
-  /* the account summary as one thin line right under the title (it used to be the big "Аккаунт целиком" card of the Сводка) */
-  .acct-strip{display:flex;flex-wrap:wrap;gap:2px 20px;padding:2px 20px 6px;font-size:12px;color:var(--muted);align-items:baseline}
-  .acct-strip:empty{padding:0}
-  .acct-strip .as-g{white-space:nowrap}
-  .acct-strip .as-t{margin-right:5px}
-  .acct-strip b{color:var(--fg);font-weight:600;font-family:var(--font-head)}
-  .acct-strip .as-s{opacity:.75;margin:0 4px}
+  /* the account names keep their own letters; after the rule above on purpose (the later rule wins in the game's engine) */
+  nav .acc-cur,nav .acc-item{text-transform:none;letter-spacing:0;font-size:13px}
+  nav .acc-item{height:auto}
+  /* «Фильтры»: opens the drawer; the number says how many filters are set */
+  nav button.f-toggle{display:flex;align-items:center;margin-right:8px;text-transform:none;letter-spacing:0;color:var(--fg)}
+  nav button.f-toggle.on{border-color:var(--accent);background-color:var(--panel2)}
+  nav button.f-toggle.f-off{display:none}
+  .f-toggle svg{display:block;margin-right:7px}
+  .f-badge{display:block;min-width:18px;height:18px;box-sizing:border-box;margin-left:8px;padding:0 5px;border-radius:9px;background-color:var(--accent);
+    color:var(--accent-ink);font-size:12px;font-weight:600;line-height:18px;text-align:center}
+  .f-badge.f-none{display:none}
+  /* the screens of the open section and the filters that are set now: the first line of the PAGE (it scrolls away with it). The padding comes with
+     the content: an empty line has no height, and it is never display:none (see #upd-bar) */
+  .sn-in{display:flex;flex-wrap:wrap;align-items:center;padding:12px 20px 0}
+  .sn-seg{display:flex;flex-wrap:wrap;margin-right:16px}
+  .sn-b{height:32px;padding:0 14px;margin:0 6px 4px 0;font-size:13px;font-family:var(--font-head);cursor:pointer;background-color:transparent;color:var(--muted);
+    border:1px solid var(--line)}
+  .sn-b:hover{border-color:var(--accent);color:var(--fg)}
+  .sn-b.on{background-color:var(--panel2);border-color:var(--accent);color:var(--fg);font-weight:600}
+  .fl-line{display:flex;flex-wrap:wrap;align-items:center;flex:1 1 280px;min-width:0;font-size:13px;color:var(--muted)}
+  .fl-chip{display:flex;align-items:center;margin:0 6px 4px 0;border:1px solid var(--line);background-color:var(--panel2)}
+  .fl-chip button{height:26px;background-color:transparent;border:0;color:var(--fg);font-family:var(--font-head);font-size:12px;cursor:pointer;white-space:nowrap}
+  .fl-chip .fl-t{padding:0 2px 0 10px}
+  .fl-chip .fl-x{padding:0 9px 0 7px;color:var(--muted);font-size:14px}
+  .fl-chip .fl-t:hover,.fl-chip .fl-x:hover{color:var(--accent)}
+  .fl-line .fl-reset{height:26px;margin:0 10px 4px 0;padding:0 4px;background-color:transparent;border:0;color:var(--accent);font-family:var(--font-head);font-size:12px;cursor:pointer}
+  .fl-line .fl-n{margin:0 0 4px 4px}
+  .fl-line .fl-n b{color:var(--fg);font-weight:600}
+  /* the account in short, right after the title: the share of wins and the WN8 of all time; a click shows the 30 days and the last session */
+  .acct-strip{flex:0 1 auto;min-width:0;position:relative}
+  .ak-btn{display:flex;align-items:center;height:32px;padding:0 10px;background-color:transparent;border:1px solid transparent;color:var(--muted);
+    font-family:var(--font-head);font-size:13px;cursor:pointer;white-space:nowrap}
+  .ak-btn:hover,.ak-btn.on{border-color:var(--line);color:var(--fg)}
+  .ak-btn b{color:var(--fg);font-weight:600;margin:0 4px}
+  .ak-btn .ak-sep{margin:0 6px;opacity:.6}
+  .ak-btn svg{display:block;margin-left:6px}
+  .ak-pop{position:absolute;left:0;top:100%;margin-top:4px;z-index:80;width:400px;padding:10px 14px;background-color:var(--panel);border:1px solid var(--accent);font-size:13px;color:var(--fg)}
+  .ak-row{display:flex;padding:4px 0;border-top:1px solid var(--line)}
+  .ak-row.ak-h{border-top:0;color:var(--muted);font-size:12px}
+  .ak-row .ak-n{flex:1 1 0;min-width:0;color:var(--muted)}
+  .ak-row .ak-v{flex:none;width:88px;text-align:right}
+  .ak-row .ak-v b{font-weight:600}
+  .ak-note{margin-top:6px;font-size:12px;color:var(--muted)}
   /* the contents list at the left of the column: every block of the page, a click scrolls to it */
   .toc{display:none;position:fixed;z-index:25;width:168px;font-size:12px;line-height:1.35}
   .toc .toc-h{font-family:var(--font-head);font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:0 0 6px 8px}
@@ -194,20 +231,18 @@
   .lbz-g td{padding-top:12px;border-bottom:1px solid var(--line);font-size:13px}
   .lbz-bar{height:6px;background:rgba(255,255,255,.08);margin:6px 0 2px;max-width:220px}
   .lbz-bar i{display:block;height:6px;background:var(--accent)}
-  .typebar{display:flex;gap:6px;padding:8px 20px 0;flex-wrap:wrap}
   .ct-panel{padding:0}
-  .ct-panel .card{margin:8px 0 0}
+  .ct-panel .card{margin:8px 20px 0}
   .ct-panel input[type=text]{background:var(--panel2);color:var(--fg);border:1px solid var(--line);padding:6px 10px;width:260px}
   .ct-tools{display:inline-flex;gap:6px;align-items:center;margin-left:10px;flex-wrap:wrap}
   .ct-tools .btn{padding:3px 10px;font-size:12px;width:auto;flex:0 0 auto}
-  nav button.ct-plus{padding:8px 12px}
-  .typebar .tb-sub{display:flex;flex-wrap:wrap;width:100%;margin-top:2px;align-items:center}
-  .typebar .tb-sub button{margin:0 6px 6px 0}
-  .typebar:empty{padding:0}   /* not display:none: the engine would leave the auto margins unresolved (see #upd-bar) */
-  .typebar button{background:transparent;color:var(--muted);border:1px solid var(--line);padding:5px 12px;cursor:pointer;
-    font-size:12px;font-family:var(--font-head);letter-spacing:.04em}
+  nav button.ct-plus{padding:0 12px}
+  /* FE1: the battle type and its modes stand at the top of the filter drawer; every type keeps its own set of filters */
+  .typebar .tb-row{display:flex;flex-wrap:wrap;margin:0 0 8px 0}
+  .typebar button{margin:0 4px 4px 0;background:transparent;color:var(--muted);border:1px solid var(--line);padding:5px 10px;cursor:pointer;
+    font-size:12px;font-family:var(--font-head)}
   .typebar button.active{background:var(--panel2);color:var(--fg);font-weight:600;border-color:var(--accent)}
-  main{padding:16px 20px 60px}
+  main{padding:12px 20px 16px}
 
   /* the corner-bracket motif (indigo top-left / sage bottom-right tick marks)
      plus a barely-visible diagonal border gradient - the one shared accent
@@ -263,8 +298,6 @@
   .btn:hover{filter:brightness(1.15)}
   .btn.ghost:hover{border-color:var(--accent);color:var(--fg)}
   nav button{transition:border-color .12s,color .12s,filter .12s}
-  nav button.nav-hide{display:none}
-  nav button.nav-hide.active{display:block}
   nav button:hover{border-color:var(--accent);color:var(--fg)}
   nav button.active:hover{filter:brightness(1.1)}
   /* the tank filter: a list like the game's (small picture, name, level), one tank per row */
@@ -273,25 +306,22 @@
   .chip-tico{width:62px;height:16px;margin-right:6px;flex:none}
   .chip-tank .ct-tier{width:30px;flex:none;font-size:12px;opacity:.7}
   .chip-tank .ct-name{flex:1 1 0;min-width:0;overflow:hidden}
-  /* the filter block docked at the left of the column (like the contents list was); the page column keeps its own width */
-  .fdock{display:none;position:fixed;z-index:26;width:300px;box-sizing:border-box}
-  .fdock .card{margin-bottom:0}
-  /* the head of the dock (the reset button and the count) is pinned: only the body under it scrolls */
-  .fdock-head{display:flex;align-items:center;padding:6px 8px;margin-bottom:6px;background-color:var(--panel2);border:1px solid var(--line)}
-  .fdock-head>div{display:flex;align-items:center}
+  /* the filter drawer: one box for everything that narrows the selection. Closed by default; at the right of the page column when the window is
+     wide enough, over the right side of the page when it is not (fdockLayout); the page column keeps its own width */
+  .fdock{display:none;position:fixed;z-index:26;width:300px;box-sizing:border-box;padding:0 0 8px 0;background-color:var(--panel);border:1px solid var(--line)}
+  .fdock.fd-over{border-color:var(--accent);box-shadow:-10px 0 28px rgba(0,0,0,.45)}
+  /* the head of the drawer (its name, the reset button, the count) is pinned: only the body under it scrolls */
+  .fdock-head{display:flex;flex-wrap:wrap;align-items:center;padding:8px 8px 8px 12px;margin-bottom:8px;background-color:var(--panel2);border-bottom:1px solid var(--line)}
+  .fdock-head .fd-title{flex:1 1 0;font-family:var(--font-head);font-size:14px;font-weight:600}
+  .fdock-head .fd-x{flex:none;width:28px;height:28px;padding:0;background-color:transparent;border:0;color:var(--muted);font-size:20px;line-height:26px;text-align:center;cursor:pointer}
+  .fdock-head .fd-x:hover{color:var(--fg)}
+  .fdock-tools{display:flex;align-items:center;width:100%;margin-top:4px}
+  .fdock-tools>div{display:flex;align-items:center}
   .fdock .fdock-head .btn{padding:4px 12px;width:auto;margin:0 10px 0 0}
   .fdock-head .muted{font-size:12px}
+  .fdock-body{padding:0 12px}
   .fdock .filter-divider{margin:10px 0}
   .fdock .rangepair{gap:8px}
-  /* «Ещё»: the tabs that did not fit are a list under the button (laid over the page, own markup: divs, so no nav-button look applies) */
-  .more-dd{position:relative;display:inline-block}
-  nav button.more-open{border-color:var(--accent);color:var(--fg)}
-  .more-arrow{display:inline-block;margin-left:7px;vertical-align:middle}
-  .more-menu{position:absolute;left:0;top:100%;margin-top:2px;min-width:100%;z-index:80;background:var(--panel);border:1px solid var(--accent);padding:2px}
-  .more-item{display:block;white-space:nowrap;color:var(--muted);padding:7px 14px;cursor:pointer;font-size:12px;
-    font-family:var(--font-head);text-transform:uppercase;letter-spacing:.05em}
-  .more-item:hover{background:var(--panel2);color:var(--fg)}
-  .more-item.on{color:var(--accent);font-weight:600}
   .mappicker{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
   /* map tile (feedback 2026-10): nothing is drawn over the minimap any
      more except the yellow spawn dot - the name and the numbers sit in their
@@ -348,8 +378,6 @@
     justify-content:flex-start;font-variant-numeric:tabular-nums}
   .range-trigger-icon{font-size:13px}
   .chipgrid{display:grid;grid-template-columns:repeat(5,1fr);gap:8px 12px;margin-bottom:6px}
-  /* the groups of the filter block docked at the left: 2 columns (after .chipgrid on purpose: the later rule wins in the game's engine) */
-  .fchipgrid{display:grid;grid-template-columns:repeat(1,1fr);gap:6px 0}
   /* every field of the dock has its label above it (docs/DESIGN_GUIDE.md section 6): the hint inside an empty field is not a label */
   .fdock .flabel,.fdock .chipgroup>label,.fdock .session-filter-label{display:block;margin:0 0 4px 0;font-size:12px;line-height:1.2;color:var(--muted);
     font-family:var(--font-head);text-transform:uppercase;letter-spacing:.04em}
@@ -364,7 +392,6 @@
   .phint-m{height:auto;white-space:normal;align-items:flex-start;line-height:17px}
   .fdock .rangepair{display:block}
   .fdock .rangefield{margin-bottom:12px}
-  .fdock .session-filter-box{display:block;margin:0 0 12px 0}
   /* the map tiles in the dock: a compact list - a small picture, the name and the numbers in one line (the 104 px tiles were a column of
      big pictures in a 300 px box). The rows are the same elements, only their look differs. */
   .fdock .mappicker{display:flex;flex-direction:column;flex-wrap:nowrap;margin-top:4px;max-height:300px;overflow-y:auto}   /* explicit: in the game a plain block lays the rows out in several columns */
@@ -387,9 +414,8 @@
   .fdock .mappicker.noimg .mt-img{display:none}
   .fdock .mappicker.noimg .maptile{width:100%;min-width:0;padding:5px 8px}
   .fdock .map-legend{margin-top:4px;font-size:12px}
-  /* the Карты tab keeps the maps and the respawns only; after the rules above on purpose (the later rule wins in the game's engine) */
+  /* the Танки tab has its own list of tanks; after the rules above on purpose (the later rule wins in the game's engine) */
   .f-notank .tank-group,.f-notank .f-div-a{display:none}
-  .f-mapsonly .rangepair,.f-mapsonly .session-filter-box,.f-mapsonly .chipgrid,.f-mapsonly .tank-group,.f-mapsonly .f-div-a{display:none}
   /* feedback (2026-09, "про дизайнерскую часть"): the filter card was
      one long undifferentiated stack (когда/урон, техника/бой/результат,
      танк, карта are four genuinely different kinds of filter) - a plain
@@ -410,6 +436,8 @@
     border:1px dashed var(--line);border-radius:4px}
   .session-filter-label{font-size:12px;font-weight:700;letter-spacing:.03em;
     text-transform:uppercase;color:var(--muted);font-family:var(--font-head);white-space:nowrap}
+  /* in the drawer every field stands alone under its own label: no box around it (after the rule above: the later rule wins in the game's engine) */
+  .fdock .session-filter-box{display:block;margin:0 0 12px 0;padding:0;background:transparent;border:0}
   .chipgroup label{display:block;font-size:12px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;
     color:var(--muted);margin-bottom:4px;font-family:var(--font-head)}
   .chiprow{display:flex;flex-wrap:wrap;gap:3px}
@@ -853,23 +881,24 @@
   /* printing / PDF of the shown page (task 32): the interactive chrome is left out, the page keeps its own colours, a card is not cut across pages */
   @media print{
     html,body{background:var(--bg)!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-    #fdock,#f-bar,#sel-bar,#upd-bar,#toc,#ct-panel,#nav,#typebar,#acct-strip,.hdr-right,#theme-drawer,#theme-backdrop,#bg-layer{display:none!important}
+    #fdock,#f-bar,#sel-bar,#upd-bar,#toc,#ct-panel,#nav,#subnav,#page-foot,#typebar,#acct-strip,.hdr-right,#theme-drawer,#theme-backdrop,#bg-layer{display:none!important}
     #topbar{position:static}
     .card{break-inside:avoid;page-break-inside:avoid}
     .scroll{overflow:visible!important}
     main,#main{max-width:none!important}
   }
-  .gear-btn{margin-left:auto;background:transparent;color:var(--muted);border:1px solid var(--line);
-    padding:6px 10px;cursor:pointer;font-size:14px;align-self:center}
+  .gear-btn{display:flex;align-items:center;justify-content:center;box-sizing:border-box;height:32px;min-width:36px;background:transparent;color:var(--muted);border:1px solid var(--line);
+    padding:0 10px;cursor:pointer;font-size:13px;font-family:var(--font-head)}
   .gear-btn:hover{color:var(--fg);border-color:var(--accent)}
-  .gear-btn.edit-btn{margin-left:0;margin-right:8px;display:flex;align-items:center;padding:7px 14px;color:var(--fg);border-color:var(--muted);
-    font-size:13px;font-weight:600;letter-spacing:.03em;text-transform:uppercase}
+  .gear-btn.help-btn{font-size:16px;font-weight:700}
+  .gear-btn.help-btn.on{color:var(--accent-ink);border-color:var(--accent);background-color:var(--accent)}
+  .gear-btn.edit-btn{padding:0 12px;color:var(--fg)}
   /* the switch of the two sides of the page: the ready dashboards / the raw data (a prominent two-part button in the header) */
-  .mode-switch{display:flex;margin-right:10px;border:1px solid var(--accent)}
-  .mode-switch button{background-color:transparent;color:var(--fg);border:0;padding:7px 16px;font-size:13px;font-weight:600;cursor:pointer;letter-spacing:.03em;text-transform:uppercase}
+  .mode-switch{display:flex;border:1px solid var(--accent)}
+  .mode-switch button{height:30px;background-color:transparent;color:var(--fg);border:0;padding:0 14px;font-size:13px;font-weight:600;font-family:var(--font-head);cursor:pointer}
   .mode-switch button.on{background-color:var(--accent);color:var(--accent-ink)}
   .mode-switch button:hover{filter:brightness(1.15)}
-  body.mode-data #typebar,body.mode-data #acct-strip{display:none}
+  body.mode-data #acct-strip{display:none}
   .col-core{cursor:default;opacity:.85}
   .col-lock{flex:none;display:block;width:16px;height:16px;margin:2px 10px 0 0;background-color:rgba(158,158,158,.35);
     border-top:1px solid var(--muted);border-right:1px solid var(--muted);border-bottom:1px solid var(--muted);border-left:1px solid var(--muted)}
@@ -961,6 +990,9 @@
   html:not([data-style="square"]) input, html:not([data-style="square"]) select,
   html:not([data-style="square"]) textarea, html:not([data-style="square"]) .dmg-suggest,
   html:not([data-style="square"]) .donate-links a, html:not([data-style="square"]) .theme-swatch,
+  html:not([data-style="square"]) .gear-btn, html:not([data-style="square"]) .mode-switch,
+  html:not([data-style="square"]) .sn-b, html:not([data-style="square"]) .fl-chip,
+  html:not([data-style="square"]) .fdock, html:not([data-style="square"]) .ak-pop, html:not([data-style="square"]) .ak-btn,
   html:not([data-style="square"]) .theme-tpl{border-radius:var(--r,8px)}
   html[data-style="rounded"]{--r:8px}
   html[data-style="glass"]{--r:14px;--card-bg:rgba(255,255,255,.07)}
@@ -993,37 +1025,46 @@
 <div id="topbar">
 <header>
   <span class="title"><img class="logo" id="hdr-logo" alt="" style="display:none">Stat Collector</span>
+  <div id="acct-strip" class="acct-strip"></div>
   <div class="hdr-right">
-    <div class="donate-links soc-mono" id="donate-links"></div>
     <span class="mode-switch" id="mode-switch" title="Готовые дашборды или сырые данные: редакторы страниц и дашбордов, данные, кастомные поля, SQL"><button type="button" data-mode="dash" class="on">Дашборды</button><button type="button" data-mode="data">Данные</button></span>
     <button type="button" class="gear-btn edit-btn" id="edit-btn" title="Настроить вид страниц: скрыть или переставить столбцы и блоки"><span id="edit-btn-t">Настроить вид</span></button>
-    <button type="button" class="gear-btn" id="pdf-btn" title="Сохранить эту страницу в PDF: откроется окно печати, выбери «Сохранить как PDF» и папку (браузер запомнит её). В игровом окне недоступно: открой дашборд в браузере (F9)."><span>PDF</span></button>
+    <button type="button" class="gear-btn" id="pdf-btn" title="Сохранить эту страницу в PDF: откроется окно печати, в нем выбирается «Сохранить как PDF» и папка (браузер ее запомнит)."><span>PDF</span></button>
+    <button type="button" class="gear-btn help-btn" id="help-btn" title="Справка: что где искать и что значат показатели"><span>?</span></button>
     <button type="button" class="gear-btn" id="theme-gear" title="Настройки и оформление"><svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" fill-rule="evenodd" d="M8.48 5.60 L8.66 1.73 L15.34 1.73 L15.52 5.60 L17.00 6.68 L20.74 5.65 L22.80 12.00 L19.17 13.37 L18.61 15.11 L20.74 18.35 L15.34 22.27 L12.91 19.24 L11.09 19.24 L8.66 22.27 L3.26 18.35 L5.39 15.11 L4.83 13.37 L1.20 12.00 L3.26 5.65 L7.00 6.68 Z M8.80 12.00 a3.20 3.20 0 1 0 6.40 0 a3.20 3.20 0 1 0 -6.40 0 Z"/></svg></button>
   </div>
-  <span class="meta" id="meta"></span>
 </header>
+<nav id="nav">
+  <button data-tab="home">Главная</button>
+  <button data-tab="battles">Бои</button>
+  <button data-tab="tanks">Танки</button>
+  <button data-tab="maps">Карты</button>
+  <button data-tab="players">Игроки</button>
+  <button data-tab="summary" class="active">Аналитика</button>
+  <div class="nav-sp"></div>
+  <button type="button" class="f-toggle" id="f-toggle" data-act="filters" title="Тип боя, даты, техника, карты: какие бои считать"><svg viewBox="0 0 14 14" width="14" height="14"><path fill="#9aa0ab" d="M1 2h12L8.4 7.6V12L5.6 13V7.6z"/></svg><span>Фильтры</span><span class="f-badge f-none" id="f-badge"></span></button>
+  <div class="acc-switch" id="acc-switch"></div>
+</nav>
 <div id="edit-ribbon" class="edit-ribbon" style="display:none">
   <div class="er-txt"><b>Настройка вида.</b> Глаз у столбца или блока скрывает его и возвращает обратно. Чтобы поменять порядок, потяните заголовок мышью. Всё сохраняется сразу.</div>
   <button type="button" class="btn" id="edit-done">Готово</button>
   <button type="button" class="btn ghost" id="edit-reset">Вернуть стандартный вид</button>
 </div>
-<div id="acct-strip" class="acct-strip"></div>
-<nav id="nav">
-  <button data-tab="summary" class="active">Сводка</button>
-  <button data-tab="battles">Бои</button>
-  <button data-tab="maps">Карты</button>
-  <button data-tab="players">Игроки</button>
-  <div class="nav-sp"></div>
-  <div class="acc-switch" id="acc-switch"></div>
-</nav>
-<div id="typebar" class="typebar"></div>
 <div id="ct-panel" class="ct-panel"></div>
 </div>
 <div id="sel-bar"></div>
 <div id="toc" class="toc"></div>
-<div id="fdock" class="fdock"></div>
+<div id="fdock" class="fdock">
+  <div id="fdock-head" class="fdock-head"><span class="fd-title">Фильтры</span><button type="button" class="fd-x" id="fdock-x" title="Закрыть">×</button><div id="fdock-tools" class="fdock-tools"></div></div>
+  <div id="fdock-body" class="fdock-body"><div id="typebar" class="typebar"></div><div id="fdock-bar"></div></div>
+</div>
 <div id="upd-bar"></div>
+<div id="subnav"></div>
 <main id="main"></main>
+<footer id="page-foot" class="page-foot">
+  <div class="meta" id="meta"></div>
+  <div class="donate-links soc-mono" id="donate-links"></div>
+</footer>
 
 <div class="theme-backdrop" id="theme-backdrop"></div>
 <div class="theme-drawer" id="theme-drawer">
@@ -4064,7 +4105,7 @@ function viewMounted(tab,sig){
 // the bar is a child of #main, or of the wrapper that the Сводка edit mode puts around the filter block (a child of #main)
 function viewBarIn(bar,main){
   var p=bar&&bar.parentNode;
-  if(p&&p.id==="fdock")return true;       // docked at the left of the column (fdockSync)
+  if(p&&(p.id==="fdock"||p.id==="fdock-bar"))return true;       // in the filter drawer (fdockSync)
   if(p&&p!==main&&p.getAttribute&&p.getAttribute("data-cc-place")&&p.parentNode===main)p=main;
   return !!p&&p===main;
 }
@@ -4153,7 +4194,7 @@ function filtersBar(){
   TANK_POOL={};
   applyFilters(poolIdx(),{skipTanks:true}).forEach(tankPoolAdd);
 
-  var html='<div class="card" id="f-bar">'+
+  var html='<div class="fbar" id="f-bar">'+
     '<div class="rangepair">'+
       '<div class="rangefield" style="position:relative"><span class="flabel">Даты</span><div class="rangefield-inputs">'+
         '<button type="button" class="btn ghost range-trigger" id="f-daterange-btn" '+
@@ -4180,7 +4221,7 @@ function filtersBar(){
       '</div>'+
     '</div>'+
     '<div class="filter-divider f-div-a"></div>'+
-    '<div class="chipgrid">'+
+    '<div class="fchipgrid">'+
       '<div class="chipgroup"><label>Уровень</label><div class="chiprow" data-group="tier">'+chipRow("tier",tiers,roman,F.tiers)+'</div></div>'+
       '<div class="chipgroup"><label>Тип техники</label><div class="chiprow" data-group="class">'+chipRow("class",classes,classRu,F.classes)+'</div></div>'+
       '<div class="chipgroup"><label>Нация</label><div class="chiprow" data-group="nation">'+chipRow("nation",nations,nationRu,F.nations)+'</div></div>'+
@@ -4213,15 +4254,15 @@ function filtersBar(){
     '</div><div class="muted" id="f-count" style="margin-top:8px"></div></div>';
   return html;
 }
-// A new view builds its own filter bar in the page while the docked bar of the previous view still sits in the dock: both carry the same ids and
-// the dock comes first in the document, so getElementById in bindFilters() found the OLD controls and the new ones got no handlers (a map
+// A new view builds its own filter bar in the page while the bar of the previous view still sits in the drawer: both carry the same ids and
+// the drawer comes first in the document, so getElementById in bindFilters() found the OLD controls and the new ones got no handlers (a map
 // or a tank could not be picked after switching tabs). The stale bar goes first; its scroll offsets are kept for the new one.
 var FDOCK_KEPT=null;
 function fdockDropStale(){
-  var dock=document.getElementById("fdock"),main=document.getElementById("main");
-  if(!dock||!main||!dock.querySelector("#f-bar")||!main.querySelector("#f-bar"))return;
+  var slot=document.getElementById("fdock-bar"),main=document.getElementById("main");
+  if(!slot||!main||!slot.querySelector("#f-bar")||!main.querySelector("#f-bar"))return;
   FDOCK_KEPT=fdockScrollGet();
-  dock.innerHTML="";dock.style.display="none";
+  slot.innerHTML="";fdockHeadFill(null);
 }
 function bindFilters(rerender){
   fdockDropStale();
@@ -4649,9 +4690,6 @@ function applyNavState(st){
   // history entries remember the account they were made in: going back across a switch switches back
   if(st.acc&&String(st.acc)!==ACC&&accInfo(st.acc))setAccount(String(st.acc));
   TAB=st.tab||"summary";
-  Array.prototype.forEach.call(document.getElementById("nav").children,function(x){
-    x.classList.toggle("active",x.dataset.tab===TAB);
-  });
   if(st.battleId)openBattle(st.battleId,true);
   else if(st.playerId)openPlayer(st.playerId,true);
   else{
@@ -4873,28 +4911,32 @@ document.addEventListener("click",function(e){
 document.getElementById("nav").addEventListener("click",function(e){
   var b=e.target.closest("button");if(!b)return;
   if(b.dataset.act==="ct-add"){ctPanelToggle();return;}
-  if(b.dataset.navmore){this.classList.toggle("more-open");navMoreSync();return;}
+  if(b.dataset.act==="filters"){fdrawerToggle();return;}
   if(!b.dataset.tab)return;
-  navGo(b.dataset.tab);
+  navGo(navOpenId(b.dataset.tab));
 });
+(function(){
+  var sn=document.getElementById("subnav"),hb=document.getElementById("help-btn");
+  if(sn)sn.addEventListener("click",function(e){
+    var b=e.target.closest("button");if(!b)return;
+    if(b.hasAttribute("data-sub-tab"))navGo(b.getAttribute("data-sub-tab"));
+    else if(b.hasAttribute("data-fopen"))fdrawerSet(true);
+    else if(b.hasAttribute("data-fclear"))filterClear(b.getAttribute("data-fclear"));
+  });
+  // «?»: the help; a second click goes back to where the reader came from
+  if(hb)hb.addEventListener("click",function(){
+    if(TAB==="help"&&NAV_STACK.length)navBackClick();
+    else navGo("help");
+  });
+})();
 function navGo(tab){
-  var nav=document.getElementById("nav");
-  Array.prototype.forEach.call(nav.children,function(x){x.classList.toggle("active",!!(x.dataset&&x.dataset.tab===tab));});
   rememberScroll();
+  fdrawerLeave();
   TAB=tab;OPEN_BATTLE_ID=null;OPEN_PLAYER_ID=null;
   startRemember(tab);
   var y=SCROLL_POS[TAB]||0;
   render();pushNavState();restoreListScroll(y);
-  navMoreClose();
 }
-(function(){
-  document.addEventListener("click",function(e){
-    var t=e.target,b=t&&t.closest?t.closest("[data-moretab]"):null;
-    if(b){navGo(b.getAttribute("data-moretab"));return;}
-    // a click anywhere outside the list closes it
-    if(!(t&&t.closest&&t.closest("#nav-more-dd")))navMoreClose();
-  },false);
-})();
 
 // How old the data of this page is. The report file is rewritten by the mod ~12 s after every saved battle and flushed when
 // the game exits, so a page opened in a browser after playing is current (a reload of the page re-reads the files).
@@ -5037,72 +5079,91 @@ function collToggle(el){
 // calls renderFn(box, {list, all}) with box = an empty element under it, list = the battles of the current selection, all = IDX.
 // (new analysis tabs - Время боя, Форма, Составы, Респ, ... - are built on this, each in its own marked block of this file)
 var EXT_TABS={};
-// opts: first = the button goes before the others; makeDefault = the page opens on this tab (unless a tab was restored);
-// noFilters = no filter bar above the tab's content
-// the order of the tabs; the ones after «more» are behind the «Ещё» button (the current one always shows)
-var NAV_ORDER=["home","summary","battles","maps","tanks","players","more","lbz","banmap","topally","luck","widgets","spawn","timing","meta","form","perf","help"];
-var NAV_MORE={lbz:1,spawn:1,timing:1,meta:1,form:1,perf:1,help:1};
-// tabs the user switched off (settings «Что собирать»: a tab nobody looks at needs no data): not in the bar, not under «Ещё»
+// opts: makeDefault = the page opens on this tab (unless a tab was restored); noFilters = no filter acts on it (the «Фильтры» button is not
+// shown); noNav = the tab is opened from somewhere else (the area «Данные»), it has no button
+//
+// THE SECTIONS. The top bar has six buttons; the screens of a section are switched by the row of buttons at the top of the page (#subnav). The id
+// of a screen is the id its tab has always had, and TAB holds it: the saved settings (start tab, folded blocks, switched-off tabs), the links of
+// the hangar widgets and navGo("lbz") / navGo("spawn") keep working and open the right section on the right screen.
+var NAV_SECTIONS=[
+  {id:"home",title:"Главная",subs:[["home","Главная"]]},
+  {id:"battles",title:"Бои",subs:[["battles","Бои"]]},
+  {id:"tanks",title:"Танки",subs:[["tanks","Гараж и статистика"],["lbz","ЛБЗ"],["form","Мой вклад"]]},
+  {id:"maps",title:"Карты",subs:[["maps","Тепловая карта"],["spawn","Респы"],["banmap","Бан карт"],["topally","Точки результата"]]},
+  {id:"players",title:"Игроки",subs:[["players","Встречи"],["skirmish","Кланы и Вылазки"]]},
+  {id:"summary",title:"Аналитика",subs:[["summary","Обзор"],["timing","Время боя"],["meta","Мета"],["perf","FPS и пинг"],["luck","Удача"],["widgets","Виджеты"]]}
+];
+// the screen a section was left on (this visit of the page): its button opens it again
+var NAV_LAST={};
+function navSection(id){for(var i=0;i<NAV_SECTIONS.length;i++){if(NAV_SECTIONS[i].id===id)return NAV_SECTIONS[i];}return null;}
+// the section a screen belongs to ("" for the help, the user's own tabs and the area «Данные»)
+function navParent(id){
+  for(var i=0;i<NAV_SECTIONS.length;i++){
+    for(var k=0;k<NAV_SECTIONS[i].subs.length;k++)if(NAV_SECTIONS[i].subs[k][0]===id)return NAV_SECTIONS[i].id;
+  }
+  return "";
+}
+// tabs the user switched off (settings «Что собирать»: a tab nobody looks at needs no data): their screens are not offered, a section without a
+// single screen left has no button
 var NAV_OFF={};
 function navLoadOff(){
   NAV_OFF={};
   try{var a=JSON.parse(localStorage.getItem("sc_tabs_off")||"[]");if(Object.prototype.toString.call(a)==="[object Array]")a.forEach(function(id){NAV_OFF[String(id)]=true;});}catch(e){}
 }
 navLoadOff();
+// the screens of a section that can be opened now: [[id, title]]
+function navSubs(secId){
+  var s=navSection(secId);
+  return s?s.subs.filter(function(x){return !NAV_OFF[x[0]]&&tabValid(x[0]);}):[];
+}
+// what a click on a button of the top bar opens: the screen the section was left on, else its first one (a tab of the user: itself)
+function navOpenId(id){
+  if(!navSection(id))return id;
+  var subs=navSubs(id),last=NAV_LAST[id];
+  for(var i=0;i<subs.length;i++)if(subs[i][0]===last)return last;
+  return subs.length?subs[0][0]:id;
+}
 function navApplyOff(){
   navLoadOff();
-  var nav=document.getElementById("nav");
-  if(!nav)return;
-  Array.prototype.forEach.call(nav.querySelectorAll("button[data-tab]"),function(b){
-    b.style.display=NAV_OFF[b.getAttribute("data-tab")]?"none":"";
-  });
-  navMoreSync();
+  navSync();
   barsResize();
-  if(NAV_OFF[TAB]){   // the open tab was switched off: go to the first one that is left
-    var id=null;
-    Array.prototype.forEach.call(nav.querySelectorAll("button[data-tab]"),function(b){if(!id&&!NAV_OFF[b.getAttribute("data-tab")])id=b.getAttribute("data-tab");});
+  if(NAV_OFF[TAB]){   // the open screen was switched off: go to the first one that is left (its own section first)
+    var own=navSubs(navParent(TAB)),id=own.length?own[0][0]:null;
+    NAV_SECTIONS.forEach(function(s){if(!id){var x=navSubs(s.id);if(x.length)id=x[0][0];}});
     if(id&&typeof navGo==="function")navGo(id);
   }
 }
-function navArrange(){
-  var nav=document.getElementById("nav");
-  if(!nav)return;
-  var sp=nav.querySelector(".nav-sp"),dd=document.getElementById("nav-more-dd");
-  if(!dd){
-    dd=document.createElement("span");dd.id="nav-more-dd";dd.className="more-dd";
-    dd.innerHTML='<button type="button" id="nav-more-btn" data-navmore="1"></button><div class="more-menu" id="nav-more-menu" style="display:none"></div>';
-  }
-  NAV_ORDER.forEach(function(id){
-    var b=id==="more"?dd:nav.querySelector('button[data-tab="'+id+'"]');
-    if(!b)return;
-    if(id!=="more"&&NAV_MORE[id])b.classList.add("nav-hide");
-    if(id!=="more")b.style.display=NAV_OFF[id]?"none":"";
-    nav.insertBefore(b,sp||null);
+// the ONE place that marks where the user is: the button of the section (or of the user's own tab), the «?», the row of the section's screens.
+// render(), openBattle() and openPlayer() call it, so nobody else has to touch the buttons
+function navSync(){
+  var sec=navParent(TAB),nav=document.getElementById("nav"),hb=document.getElementById("help-btn");
+  if(sec)NAV_LAST[sec]=TAB;
+  if(nav)Array.prototype.forEach.call(nav.children,function(x){
+    var id=x.getAttribute?x.getAttribute("data-tab"):"";
+    if(!id)return;
+    x.classList.toggle("active",id===(sec||TAB));
+    if(navSection(id))x.style.display=navSubs(id).length?"":"none";
   });
-  navMoreSync();   // the button's caption and arrow are drawn here, not only on a click
+  if(hb)hb.classList.toggle("on",TAB==="help");
+  subnavDraw();
 }
-// the tabs behind «Ещё» are a list under the button, laid over the page (it does not move the content; a wrapped nav row confused the game's layout)
-function navMoreSync(){
-  var nav=document.getElementById("nav"),mb=document.getElementById("nav-more-btn"),menu=document.getElementById("nav-more-menu");
-  if(!nav||!mb||!menu)return;
-  var open=nav.classList.contains("more-open");
-  var d=open?"M1.5 6.5L5 3L8.5 6.5":"M1.5 3.5L5 7L8.5 3.5";
-  mb.className=open?"more-open":"";
-  mb.innerHTML='Ещё<span class="more-arrow"><svg viewBox="0 0 10 10" width="10" height="10" style="width:10px;height:10px"><path d="'+d+'" fill="none" stroke="#9aa0ab" stroke-width="1.6"/></svg></span>';
+var SUBNAV_HTML=null;
+function subnavHtml(){
+  if(OPEN_BATTLE_ID!=null)return "";                       // the page of one battle: no screens, no filters
+  var h="",subs=OPEN_PLAYER_ID==null?navSubs(navParent(TAB)):[];
+  if(subs.length>1)h+='<div class="sn-seg">'+subs.map(function(s){
+    return '<button type="button" class="sn-b'+(s[0]===TAB?' on':'')+'" data-sub-tab="'+esc(s[0])+'">'+esc(s[1])+'</button>';
+  }).join("")+'</div>';
+  h+=filterLineHtml();
+  return h?'<div class="sn-in">'+h+'</div>':"";
+}
+function subnavDraw(){
+  var box=document.getElementById("subnav");
+  if(!box)return;
   var h="";
-  if(open){
-    NAV_ORDER.forEach(function(id){
-      if(!NAV_MORE[id]||NAV_OFF[id])return;
-      var b=nav.querySelector('button[data-tab="'+id+'"]');
-      if(b)h+='<div class="more-item'+(TAB===id?' on':'')+'" data-moretab="'+id+'">'+esc(b.textContent)+'</div>';
-    });
-  }
-  menu.innerHTML=h;
-  menu.style.display=open?"block":"none";
-}
-function navMoreClose(){
-  var nav=document.getElementById("nav");
-  if(nav&&nav.classList.contains("more-open")){nav.classList.remove("more-open");navMoreSync();}
+  try{h=subnavHtml();}catch(e){h="";}
+  if(h!==SUBNAV_HTML){SUBNAV_HTML=h;box.innerHTML=h;}      // the same line is not built again: the focus stays, nothing blinks in the game
+  filterBtnSync();
 }
 // in the game the top bar is fixed over the page with a spacer of its height: tell it when the bar changed its height
 function barsResize(){
@@ -5112,24 +5173,9 @@ function barsResize(){
 function registerTab(id,title,renderFn,opts){
   opts=opts||{};
   EXT_TABS[id]={id:id,title:title,render:renderFn,noFilters:!!opts.noFilters};
-  var nav=document.getElementById("nav");
-  if(nav&&!opts.noNav&&!nav.querySelector('button[data-tab="'+id+'"]')){
-    var b=document.createElement("button");
-    b.setAttribute("data-tab",id);b.textContent=title;
-    var sp=nav.querySelector(".nav-sp");
-    if(opts.first){
-      var first=nav.querySelector("button[data-tab]");
-      if(first)nav.insertBefore(b,first);else nav.appendChild(b);
-      Array.prototype.forEach.call(nav.children,function(x){x.classList.remove("active");});
-    }
-    else if(sp)nav.insertBefore(b,sp);else nav.appendChild(b);
-    navArrange();
-  }
-  if(opts.makeDefault&&TAB==="summary"&&!HOME_TOUCHED){
-    TAB=id;
-    var btn=nav&&nav.querySelector('button[data-tab="'+id+'"]');
-    if(btn)btn.classList.add("active");
-  }
+  // a screen that no section names (a module added later) goes to the end of «Аналитика»: it must be reachable
+  if(!opts.noNav&&id!=="help"&&!navParent(id))navSection("summary").subs.push([id,title]);
+  if(opts.makeDefault&&TAB==="summary"&&!HOME_TOUCHED)TAB=id;
 }
 var HOME_TOUCHED=false;
 function renderExtTab(root,t){
@@ -5149,66 +5195,150 @@ function renderExtTab(root,t){
   try{t.render(box,{list:list,all:IDX});}
   catch(err){box.innerHTML='<div class="card"><div class="muted">Вкладка «'+esc(t.title)+'» не построилась: '+esc(String(err&&err.message||err))+'</div></div>';}
 }
-// the account summary line under the title: win rate and WN8 (all time / 30 days / session), the Натиск points, the play hours
+// the account in short in the top line: the share of wins and the WN8 of all time; a click opens the small table with the 30 days, the last session
+// and the Натиск rating (they used to fill a line of their own on every tab)
+var AK_OPEN=false;
 function acctStripHtml(){
   var S=SUMMARY||{};
   function g(o,k){return o&&o[k]!=null?o[k]:null;}
-  function trio(vals,fmt,col,ns){
-    return [["всего",vals[0],ns&&ns[0]],["30 дн",vals[1],ns&&ns[1]],["сессия",vals[2],ns&&ns[2]]].map(function(x){
-      var c=col?col(x[1]):"";
-      return '<span class="as-s">'+x[0]+'</span><b'+(c?' style="color:'+c+'"':'')+'>'+fmt(x[1])+'</b>'+(x[2]?' <span class="as-s">('+x[2]+')</span>':'');
-    }).join('<span class="as-s">·</span>');
-  }
-  var h='<span class="as-g"><span class="as-t">Победы</span>'+trio([g(S.overall,"winRate"),g(S.month,"winRate"),g(S.session,"winRate")],pct,wrColor,[null,g(S.month,"battles"),g(S.session,"battles")])+'</span>';
+  function val(v,fmt,col){var c=col&&v!=null?col(v):"";return '<b'+(c?' style="color:'+c+'"':'')+'>'+fmt(v)+'</b>';}
+  function wtxt(v){return v==null?"—":num(v);}
+  var wrAll=g(S.overall,"winRate"),wnAll=g(S.overall,"wn8"),rt=comp7Rating(),pm=g(S.month,"pts"),ps=g(S.session,"pts");
+  if(wrAll==null&&wnAll==null&&rt==null)return "";                   // nothing is known yet: no row of dashes
   // WN8 is a number of random battles: the 30 days and the session are averaged here over the random battles only
   function wn8Of(list){var n=0,t=0;list.forEach(function(e){if(e.battleType==="Случайный бой"&&e.wn8!=null){n++;t+=e.wn8;}});return n?t/n:null;}
   var since=Date.now()/1000-30*86400,wMonth=wn8Of(IDX.filter(function(e){return (e.ts||0)>=since;})),wSess=null;
   try{var sd=sessionData();if(sd&&sd.sessions&&sd.sessions.length)wSess=wn8Of(sd.sessions[sd.sessions.length-1].battles||[]);}catch(eW){}
-  h+='<span class="as-g" title="только случайные бои"><span class="as-t">WN8</span>'+trio([g(S.overall,"wn8"),wMonth,wSess],function(v){return v==null?"—":num(v);},wn8Color)+'</span>';
-  var rt=comp7Rating(),pm=g(S.month,"pts");
-  if(rt!=null||pm!=null)h+='<span class="as-g"><span class="as-t">Рейтинг Натиска</span><b>'+(rt!=null?num(rt):"—")+'</b>'+(pm!=null?' <span class="as-s">('+ptsFmt(pm)+' за 30 дн)</span>':'')+'</span>';
-  return h;
+  var parts=[];
+  if(wrAll!=null)parts.push('<span>'+val(wrAll,pct,wrColor)+'побед</span>');
+  if(wnAll!=null)parts.push('<span>WN8'+val(wnAll,wtxt,wn8Color)+'</span>');
+  if(!parts.length)parts.push('<span>Натиск'+val(rt,wtxt)+'</span>');
+  function row(name,a,cls){return '<div class="ak-row'+(cls||"")+'"><span class="ak-n">'+name+'</span>'+a.map(function(x){return '<span class="ak-v">'+x+'</span>';}).join("")+'</div>';}
+  function cnt(n){return n==null?"—":num(n);}
+  var pop=row("",["всего","30 дней","сессия"]," ak-h")+
+    row("Боев",[cnt(g(S.overall,"battles")),cnt(g(S.month,"battles")),cnt(g(S.session,"battles"))])+
+    row("Победы",[val(wrAll,pct,wrColor),val(g(S.month,"winRate"),pct,wrColor),val(g(S.session,"winRate"),pct,wrColor)])+
+    row("WN8 (случайные бои)",[val(wnAll,wtxt,wn8Color),val(wMonth,wtxt,wn8Color),val(wSess,wtxt,wn8Color)]);
+  if(rt!=null||pm!=null)pop+=row("Рейтинг Натиска",[val(rt,wtxt),pm!=null?ptsFmt(pm):"—",ps!=null?ptsFmt(ps):"—"]);
+  return '<button type="button" class="ak-btn'+(AK_OPEN?' on':'')+'" data-ak="1" title="За все время. Нажатие показывает 30 дней и последнюю сессию">'+parts.join('<span class="ak-sep">·</span>')+
+    '<svg viewBox="0 0 10 10" width="10" height="10"><path d="M1.5 3.5L5 7L8.5 3.5" fill="none" stroke="#9aa0ab" stroke-width="1.6"/></svg></button>'+
+    '<div class="ak-pop" style="display:'+(AK_OPEN?'block':'none')+'">'+pop+'</div>';
 }
 function renderAcctStrip(){
   var box=document.getElementById("acct-strip");
   if(!box)return;
   try{box.innerHTML=acctStripHtml();}catch(e){box.innerHTML="";}
 }
-// FE1: the row of battle-type tabs ("Все бои" + the types this account has, the most played first)
-// the tabs on which no filter applies: the row of battle types is not drawn there (a control that does nothing is a lie) - the missions
+document.addEventListener("click",function(e){
+  var t=e.target,inBox=!!(t&&t.closest&&t.closest("#acct-strip")),btn=inBox&&t.closest("[data-ak]");
+  if(btn)AK_OPEN=!AK_OPEN;
+  else if(!AK_OPEN||inBox)return;
+  else AK_OPEN=false;
+  renderAcctStrip();
+},false);
+// FE1: the battle types at the top of the filter drawer ("Все бои" + the types this account has, the most played first)
+// the tabs on which no filter applies: neither the battle types nor the «Фильтры» button are shown there (a control that does nothing is a lie) - the missions
 // do not depend on the type of battle, the home page and the help show the whole account. Every tab registered with {noFilters:true}
-// (and without noNav) must stand here: tests/no_filter_tabs_test.js
-var NO_FILTER_TABS={home:1,lbz:1,help:1,widgets:1};
+// (and without noNav) must stand here: tests/page/no_filter_tabs_test.js
+var NO_FILTER_TABS={home:1,lbz:1,help:1,widgets:1,skirmish:1};
+// does any filter act on what is on screen now? (the page of one battle, the tabs of the list above and the area «Данные»: no)
+function filtersAct(){
+  if(OPEN_BATTLE_ID!=null||NO_FILTER_TABS[TAB])return false;
+  var t=OPEN_PLAYER_ID==null?EXT_TABS[TAB]:null;
+  return !(t&&t.noFilters);
+}
+// the filters that are set now, in the order of the drawer: [{k: what to clear, t: the text of the chip}]. The badge of the «Фильтры» button is
+// their number, the chips stand over the page: a closed drawer must not hide WHY the numbers are what they are
+function filterList(){
+  var out=[];
+  if(!filtersAct())return out;
+  function names(arr,fn){return arr.length>2?arr.slice(0,2).map(fn).join(", ")+" и еще "+(arr.length-2):arr.map(fn).join(", ");}
+  function add(k,arr,fn,pre){if(arr&&arr.length)out.push({k:k,t:(pre||"")+names(arr,fn)});}
+  if(TYPE_TAB){
+    var all=typeVariantsOf(TYPE_TAB),sel=tabTypes();
+    out.push({k:"type",t:TYPE_TAB+(sel.length<all.length?": "+names(sel,function(v){return subLabel(v,TYPE_TAB);}):"")});
+  }
+  if(TAB==="players"&&OPEN_PLAYER_ID==null)return out;                // the list of players has filters of its own, only the battle type is shared
+  if(F.from||F.to)out.push({k:"dates",t:dateRangeLabel()});
+  if(F.timeFrom||F.timeTo)out.push({k:"time",t:timeRangeLabel()});
+  if(F.dmgMin!==""||F.dmgMax!=="")out.push({k:"dmg",t:"Урон"+(F.dmgMin!==""?" от "+num(+F.dmgMin):"")+(F.dmgMax!==""?" до "+num(+F.dmgMax):"")});
+  if(F.session!=="")out.push({k:"session",t:"Сессия "+String(sessionDisplayText(F.session)).split(" · ")[0]});
+  add("tiers",F.tiers,roman,F.tiers.length>1?"Уровни ":"Уровень ");
+  add("classes",F.classes,classRu);
+  add("nations",F.nations,nationRu);
+  add("results",F.results,function(r){return {win:"Победы",lose:"Поражения",draw:"Ничьи"}[r]||r;});
+  if(TAB!=="tanks")add("tanks",F.tanks,function(k){return TANK_POOL[k]||tankNameOf(k);});
+  add("maps",F.maps,geoName);
+  add("spawns",F.spawns,function(s){return s;},"Респ ");
+  return out;
+}
+var TANK_NAMES=null;
+function tankNameOf(k){
+  if(!TANK_NAMES||TANK_NAMES.n!==IDX_ALL.length){TANK_NAMES={n:IDX_ALL.length,m:{}};IDX_ALL.forEach(function(e){if(e.tank)TANK_NAMES.m[e.tank]=e.tankName||e.tank;});}
+  return TANK_NAMES.m[k]||k;
+}
+function filterLineHtml(){
+  if(!filtersAct())return "";
+  var list=filterList(),own=list.filter(function(x){return x.k!=="type";});
+  var h=list.map(function(x){
+    return '<span class="fl-chip"><button type="button" class="fl-t" data-fopen="1" title="Открыть фильтры">'+esc(x.t)+'</button><button type="button" class="fl-x" data-fclear="'+x.k+'" title="Убрать этот фильтр">×</button></span>';
+  }).join("");
+  if(own.length>1)h+='<button type="button" class="fl-reset" data-fclear="all">Сбросить все</button>';
+  // how many battles stand behind the page; the Бои tab says it in the bar at its bottom, the list of players counts players
+  if(TAB!=="battles"&&TAB!=="players"&&OPEN_PLAYER_ID==null){
+    var all=IDX.length,cur=applyFilters(IDX.slice()).length;
+    h+='<span class="fl-n">'+(cur===all?'<b>'+num(all)+'</b> '+ruBattlesWord(all):'<b>'+num(cur)+'</b> из '+num(all)+' '+ruBattlesWord(all))+'</span>';
+  }
+  return h?'<div class="fl-line">'+h+'</div>':"";
+}
+// a click on the cross of a chip: that filter goes, the rest stays («all» = everything but the battle type)
+function filterClear(k){
+  if(k==="type"){setTypeTab("");return;}
+  if(k==="all"){F=emptyFilters();TANKQ="";}
+  else if(k==="dates"){F.from="";F.to="";}
+  else if(k==="time"){F.timeFrom="";F.timeTo="";}
+  else if(k==="dmg"){F.dmgMin="";F.dmgMax="";}
+  else if(k==="session")F.session="";
+  else if(F[k])F[k]=[];
+  saveFilters();FB_SIG="";
+  (OPEN_PLAYER_ID!=null&&FILTERS_RERENDER?FILTERS_RERENDER:render)();
+}
+// the «Фильтры» button: only where a filter acts, with the number of the filters that are set
+function filterBtnSync(){
+  var b=document.getElementById("f-toggle"),bd=document.getElementById("f-badge");
+  if(!b)return;
+  var act=filtersAct(),n=0;
+  try{n=act?filterList().length:0;}catch(e){n=0;}
+  b.className="f-toggle"+(act?"":" f-off")+(act&&FDRAWER?" on":"");
+  if(bd){bd.textContent=n?String(n):"";bd.className="f-badge"+(n?"":" f-none");}
+}
 function renderTypeBar(){
   var box=document.getElementById("typebar");
   if(!box)return;
   if(NO_FILTER_TABS[TAB]){box.innerHTML="";return;}
+  if(!filtersAct()){box.innerHTML="";return;}
   var cnt={};IDX.forEach(function(e){var t=e.battleType||"";cnt[t]=(cnt[t]||0)+1;});
   var bases=Object.keys(cnt).sort(function(a,b){return cnt[b]-cnt[a]||a.localeCompare(b,"ru");});
   if(bases.length<2&&!TYPE_TAB){box.innerHTML="";return;}
-  // at most four types in the row (those with 20+ battles); the rest, and the chosen one if it is among them, sit under "Ещё"
+  // at most four types at once (those with 20+ battles); the rest, and the chosen one if it is among them, sit under "Еще"
   var main=bases.filter(function(t){return cnt[t]>=20;}).slice(0,4),more=bases.filter(function(t){return main.indexOf(t)<0;});
-  var h='<button type="button" data-type=""'+(TYPE_TAB===""?' class="active"':'')+'>Все бои · '+IDX.length+'</button>'+
+  var h='<span class="flabel">Тип боя</span><div class="tb-row"><button type="button" data-type=""'+(TYPE_TAB===""?' class="active"':'')+'>Все бои · '+IDX.length+'</button>'+
     main.map(function(t){return '<button type="button" data-type="'+esc(t)+'"'+(TYPE_TAB===t?' class="active"':'')+'>'+esc(t)+' · '+cnt[t]+'</button>';}).join("");
   if(more.length){
     var inMore=more.indexOf(TYPE_TAB)>=0;
-    h+='<button type="button" data-more="1"'+(inMore?' title="Выбрано: '+esc(TYPE_TAB)+' · '+cnt[TYPE_TAB]+'"':'')+(inMore?' class="active"':'')+'>Ещё '+(TYPE_MORE?'▴':'▾')+'</button>';
+    h+='<button type="button" data-more="1"'+(inMore?' title="Выбрано: '+esc(TYPE_TAB)+' · '+cnt[TYPE_TAB]+'"':'')+(inMore?' class="active"':'')+'>Еще '+(TYPE_MORE?'▴':'▾')+'</button>';
   }
   if(TYPE_MORE&&more.length){
-    h+='<div class="tb-sub">'+more.map(function(t){return '<button type="button" data-type="'+esc(t)+'"'+(TYPE_TAB===t?' class="active"':'')+'>'+esc(t)+' · '+cnt[t]+'</button>';}).join("")+'</div>';
+    h+=more.map(function(t){return '<button type="button" data-type="'+esc(t)+'"'+(TYPE_TAB===t?' class="active"':'')+'>'+esc(t)+' · '+cnt[t]+'</button>';}).join("");
   }
+  h+='</div>';
   var vars=TYPE_TAB?typeVariantsOf(TYPE_TAB):[];
   if(vars.length>1){
     var sel=tabTypes(),vc={};IDX.forEach(function(e){if((e.battleType||"")===TYPE_TAB){var v=combinedType(e);vc[v]=(vc[v]||0)+1;}});
-    h+='<div class="tb-sub"><span class="muted" style="margin-right:6px">Режим:</span><button type="button" data-sub=""'+(sel.length===vars.length?' class="active"':'')+'>Все</button>'+
+    h+='<span class="flabel">Режим</span><div class="tb-row"><button type="button" data-sub=""'+(sel.length===vars.length?' class="active"':'')+'>Все</button>'+
       vars.sort(function(a,b){return vc[b]-vc[a];}).map(function(v){return '<button type="button" data-sub="'+esc(v)+'"'+(sel.length<vars.length&&sel.indexOf(v)>=0?' class="active"':'')+'>'+esc(subLabel(v,TYPE_TAB))+' · '+vc[v]+'</button>';}).join("")+'</div>';
   }
   box.innerHTML=h;
-  barsResize();
-  try{   // the game's engine can leave the auto side margins of this row unresolved: take the resolved ones of the main column
-    var mm=getComputedStyle(document.getElementById("main")).marginLeft;
-    if(mm&&mm!=="auto"&&parseFloat(mm)>0){box.style.marginLeft=mm;box.style.marginRight=mm;}
-  }catch(err){}
 }
 // ---- card hints: a small "i" in the top right corner of a card; a click opens a short plain description of THAT card. The long grey
 // explanatory lines of a card (technical notes, how a number is counted) are taken out of the card and live in the
@@ -5240,6 +5370,10 @@ var CARD_HINTS=[
   ["Тепловая карта","Где проходят бои на выбранной карте. Слои включаются кнопками: маршрут, места гибели и убийств, маршруты союзников, где был засвечен противник, полученный и нанесённый урон."],
   ["Место по урону в команде и результат","Как итог боя связан с местом по урону в своей команде. Серая полоса - диапазон, в который результат попал бы случайно при таком числе боёв; внутри неё разницу считать нельзя."],
   ["Танки: факт против ожидания","Каждый танк в сравнении со всем аккаунтом (первая строка): WN8, средний урон и процент побед и насколько они выше или ниже средних значений."],
+  ["Вылазки","Итоги всех записанных Вылазок: победы, средний урон, Эло клана, промресурс и очки славы."],
+  ["Соперники","Кланы, против которых шли Вылазки. Эло соперника показано на сегодня, а в списке боев - на момент боя."],
+  ["Карты Вылазок","Победы и средний урон в Вылазках по картам."],
+  ["Кланы встреченных игроков","Кланы игроков из всех боев, своих и чужих. Встреча - один игрок в одном бою. Процент побед - доля боев, которые выиграла команда этих игроков."],
   ["ЛБЗ","Личные боевые задачи: что в работе, что можно взять и на каком танке выполнить проще (по записанным боям). Рядом с танком указано число боёв, по которым это посчитано."],
   ["В работе","Начатые задания: сколько сделано и сколько осталось."],
   ["Что можно взять","Доступные сейчас задания и лучшие танки для них."],
@@ -5459,7 +5593,7 @@ function alignRows(){
     var mm=getComputedStyle(document.getElementById("main")).marginLeft,copy=!!(mm&&mm!=="auto"&&parseFloat(mm)>0);
     // no margin left on the column (a narrow window): the copy made in a wider window must go, or the rows stay squeezed to a narrow
     // strip in the middle (2026-11-18: the site on half of a 2K screen after it had been laid out in the full width)
-    ["typebar","upd-bar","ct-panel","acct-strip"].forEach(function(id){
+    ["upd-bar","ct-panel","subnav","page-foot","edit-ribbon"].forEach(function(id){
       var el=document.getElementById(id);
       if(el){el.style.marginLeft=copy?mm:"";el.style.marginRight=copy?mm:"";}
     });
@@ -5467,8 +5601,8 @@ function alignRows(){
 }
 window.addEventListener("resize",function(){setTimeout(alignRows,50);});
 // ---- the contents list ("оглавление") at the left of the column: the blocks of the current page, a click scrolls to the block.
-// It needs free room right of the 1320 px column (a wide window / the game's view); on a narrow window it stays hidden.
-// (the left side is the filter block's: fdockSync below; the contents were moved to the right, 2026-10-22)
+// It needs free room left of the 1320 px column (a wide window / the game's view); on a narrow window it stays hidden.
+// (the right side is the filter drawer's, under its button: fdockLayout below)
 var TOC_ITEMS=[],TOC_ON=-1,TOC_TIMER=0;
 function tocTitleOf(card){
   var h=card.querySelector&&card.querySelector("h3");
@@ -5516,11 +5650,11 @@ function sideBoxMaxH(top){
 function tocLayout(){
   var box=document.getElementById("toc"),main=document.getElementById("main");
   if(!box||!main||!TOC_ITEMS.length)return;
-  var r=main.getBoundingClientRect(),room=(window.innerWidth||0)-r.right;
-  if(room<190){box.style.display="none";return;}   // no room at the right of the column
+  var r=main.getBoundingClientRect(),room=r.left;
+  if(room<190){box.style.display="none";return;}   // no room at the left of the column
   box.style.display="block";
   gfHoist(box);
-  box.style.left=Math.round(r.right+14)+"px";
+  box.style.left=Math.max(6,Math.round(r.left-14-(box.offsetWidth||168)))+"px";
   var topPx=sideBoxTop();
   box.style.top=topPx+"px";
   box.style.maxHeight=Math.max(120,sideBoxMaxH(topPx)-20)+"px";box.style.overflow="hidden";
@@ -5560,15 +5694,54 @@ function tocSoon(){
     var first=TOC_ITEMS.length?TOC_ITEMS[0].el:null,mn=document.getElementById("main");
     if(mn&&(!first||!mn.contains(first)))tocBuild();
     tocMark();
-    // the bar can grow after the first layout (the rows of battle types): the side boxes follow its bottom edge
+    // the bar can grow after the first layout (its lines wrap): the side boxes follow its bottom edge
     var fd=document.getElementById("fdock");if(fd&&fd.style.display==="block")fdockLayout();
     if(box&&box.style.display==="block")tocLayout();}catch(e){}},250);
 })();
-// ---- the filter block docked at the left of the column when there is room (>= 270 px); otherwise it stays on top of the page
+// ---- the filter drawer («Фильтры»): everything that narrows the selection in one box - the battle type and its modes (#typebar) and the filter
+// bar of the page (#f-bar, built by filtersBar() for every view and moved in here by fdockSync). Closed by default. A wide window has room for it at the
+// right of the page column: it covers nothing there, so it stays open from tab to tab and is remembered (sc_filters_open). In a narrow window it lies
+// over the right side of the page and closes when another page opens.
+var FDRAWER_KEY="sc_filters_open",FDOCK_ROOM=270,FDRAWER=null;
 function fdockRoom(){
   var main=document.getElementById("main");
-  return main?main.getBoundingClientRect().left:0;
+  return main?(window.innerWidth||0)-main.getBoundingClientRect().right:0;
 }
+function fdrawerWide(){return fdockRoom()>=FDOCK_ROOM;}
+function fdrawerInit(){
+  if(FDRAWER!==null)return;
+  var saved="";try{saved=localStorage.getItem(FDRAWER_KEY)||"";}catch(e){}
+  FDRAWER=saved==="1"&&fdrawerWide();
+}
+function fdrawerSet(on){
+  FDRAWER=!!on;
+  try{localStorage.setItem(FDRAWER_KEY,FDRAWER?"1":"0");}catch(e){}
+  fdockShow();filterBtnSync();
+}
+function fdrawerToggle(){fdrawerInit();fdrawerSet(!FDRAWER);}
+// another page opens: the drawer that lies OVER the page goes away (the choice «open» is kept for a wide window)
+function fdrawerLeave(){if(FDRAWER&&!fdrawerWide())FDRAWER=false;}
+// shows / hides the drawer as the state says; the content is laid out when it becomes visible (the grids and the hints need real widths)
+function fdockShow(){
+  var dock=document.getElementById("fdock");
+  if(!dock)return;
+  fdrawerInit();
+  var on=FDRAWER&&filtersAct(),was=dock.style.display==="block";
+  dock.style.display=on?"block":"none";
+  if(!on)return;
+  if(!was){try{if(window.GF&&GF.post)GF.post(dock);}catch(e){}setTimeout(lazyScan,60);}
+  fdockLayout();
+}
+(function(){
+  var x=document.getElementById("fdock-x");
+  if(x)x.onclick=function(){fdrawerSet(false);};
+  // Escape closes the drawer that lies over the page (in the game Escape belongs to the window of the mod)
+  document.addEventListener("keydown",function(e){
+    if(window.GF||!FDRAWER||!(e.key==="Escape"||e.keyCode===27))return;
+    if(DLG||SETP||document.querySelector('body > [data-floating-popup][style*="display: block"]'))return;
+    if(!fdrawerWide())fdrawerSet(false);
+  },false);
+})();
 // The game's engine draws no placeholder text: an empty input box there showed nothing. Every text / number input and every text area with a
 // `placeholder` gets a hint laid over it (a plain text, hidden while the box has focus or a value; a click on the hint focuses the box).
 // Only in the game: a browser draws its own placeholder.
@@ -5642,68 +5815,37 @@ function fdockScrollPut(o){
   }
   put();setTimeout(put,60);setTimeout(put,300);
 }
-// the dock = a pinned head (the reset button and the count of the selection: always visible) + a body that scrolls (the bar)
-function fdockParts(){
-  var dock=document.getElementById("fdock"),head=document.getElementById("fdock-head"),body=document.getElementById("fdock-body");
-  if(!head||!body||head.parentNode!==dock){
-    dock.innerHTML='<div id="fdock-head" class="fdock-head"></div><div id="fdock-body"></div>';
-    head=document.getElementById("fdock-head");body=document.getElementById("fdock-body");
-  }
-  return {dock:dock,head:head,body:body};
-}
-function fdockHeadFill(bar,head){
-  var reset=bar.querySelector("#f-reset"),cnt=bar.querySelector("#f-count");
+// the reset button and the count of the selection of the bar go into the pinned head of the drawer: always visible
+function fdockHeadFill(bar){
+  var tools=document.getElementById("fdock-tools"),reset=bar?bar.querySelector("#f-reset"):null,cnt=bar?bar.querySelector("#f-count"):null;
+  if(!tools)return;
+  tools.innerHTML="";
   if(!reset||!reset.parentNode)return;
   var btns=reset.parentNode;
   btns.style.marginTop="0px";
-  head.appendChild(btns);
-  if(cnt){cnt.style.marginTop="0px";head.appendChild(cnt);}
+  tools.appendChild(btns);
+  if(cnt){cnt.style.marginTop="0px";tools.appendChild(cnt);}
 }
-function fdockHeadBack(bar){
-  var head=document.getElementById("fdock-head");
-  if(!head)return;
-  var btns=head.firstChild,cnt=head.lastChild;
-  if(btns&&btns.style)btns.style.marginTop="10px";
-  if(cnt&&cnt!==btns&&cnt.style)cnt.style.marginTop="8px";
-  while(head.firstChild)bar.appendChild(head.firstChild);
-}
+// the bar of the page on screen sits in the drawer, whether it is open or not
 function fdockSync(){
-  var dock=document.getElementById("fdock"),main=document.getElementById("main");
-  if(!dock||!main)return;
-  var fresh=main.querySelector("#f-bar"),docked=dock.querySelector("#f-bar"),room=fdockRoom();
-  if(fresh){                               // a bar was just built in the page: it replaces the docked one
+  var slot=document.getElementById("fdock-bar"),main=document.getElementById("main");
+  if(!slot||!main)return;
+  var fresh=main.querySelector("#f-bar"),docked=slot.querySelector("#f-bar");
+  if(fresh){                               // a bar was just built in the page: it replaces the one in the drawer
     var kept=FDOCK_KEPT||fdockScrollGet();
     FDOCK_KEPT=null;
-    dock.innerHTML="";
-    if(room>=270){
-      var P=fdockParts();
-      P.body.appendChild(fresh);fdockHeadFill(fresh,P.head);
-      dock.style.display="block";fdockGroups(true);fdockLayout();
-      fdockScrollPut(kept);
-    }else dock.style.display="none";
+    slot.innerHTML="";slot.appendChild(fresh);fdockHeadFill(fresh);
+    fdockShow();
+    fdockScrollPut(kept);
     return;
   }
-  if(docked){
-    if(docked!==VIEW.bar){dock.innerHTML="";dock.style.display="none";return;}    // the page shown now has no such bar
-    if(room>=270){dock.style.display="block";fdockLayout();}
-    else{fdockHeadBack(docked);fdockGroups(false);main.insertBefore(docked,main.firstChild);dock.style.display="none";}   // no room any more: back on top of the page
-    return;
-  }
-  dock.style.display="none";
-}
-// the groups (level / type / nation / result) are rows in the dock (no captions), 5 columns on top of the page
-function fdockGroups(on){
-  var g=document.querySelector("#f-bar .chipgrid");
-  if(!g)return;
-  var has=/(^|\s)fchipgrid(\s|$)/.test(g.className);
-  if(on&&!has)g.className=g.className+" fchipgrid";
-  else if(!on&&has)g.className=g.className.replace(/\s*fchipgrid/g,"");
-  try{if(window.GF&&GF.post){var bar=g.parentNode;if(bar)GF.post(bar);}}catch(e){}
+  if(docked&&docked!==VIEW.bar){slot.innerHTML="";fdockHeadFill(null);}    // the page shown now has no such bar
+  fdockShow();
 }
 function fdockLayout(){
   var dock=document.getElementById("fdock"),main=document.getElementById("main");
   try{gfPlaceholders();}catch(ePh){}
-  if(!dock||!main||dock.style.display==="none")return;
+  if(!dock||!main||dock.style.display!=="block")return;
   // in the game the engine's own wheel is inverted and tiny: the body of the dock (and the tank list in it) scroll with the same learned wheel as the page
   var body=document.getElementById("fdock-body"),head=document.getElementById("fdock-head");
   if(window.GF&&GF.installWheel){
@@ -5711,16 +5853,19 @@ function fdockLayout(){
     var lists=dock.querySelectorAll(".tank-list,.mappicker"),li;
     for(li=0;li<lists.length;li++)if(!lists[li].__gfWheel){try{GF.installWheel(lists[li],true);}catch(eW2){}}
   }
-  var r=main.getBoundingClientRect(),w=Math.max(250,Math.min(300,Math.round(r.left-22)));
+  // beside the column when the window is wide enough, else over its right side, against the edge of the window
+  var r=main.getBoundingClientRect(),vw=document.documentElement.clientWidth||window.innerWidth||0,wide=fdrawerWide();
+  var w=wide?Math.max(250,Math.min(320,Math.round(vw-r.right-20))):Math.min(320,vw-16);
   dock.style.width=w+"px";
-  dock.style.left=Math.max(6,Math.round(r.left-w-12))+"px";
+  dock.style.left=Math.round(wide?r.right+8:vw-w-8)+"px";
+  dock.className=wide?"fdock":"fdock fd-over";
   gfHoist(dock);
   var topPx=sideBoxTop();
-  dock.style.top=topPx+"px";             // under the bar as it is NOW (its height grows after the first layout)
-  // the filter block scrolls on its own, apart from the page (2026-10-22); the calendar pop-ups are moved to <body>
+  dock.style.top=(wide?topPx:topPx-6)+"px";             // under the bar as it is NOW (its height grows after the first layout)
+  // the drawer scrolls on its own, apart from the page (2026-10-22); the calendar pop-ups are moved to <body>
   // by openFloatingPopup, so the scroll box does not clip them
   dock.style.maxHeight="";dock.style.overflowY="";
-  if(body){body.style.maxHeight=Math.max(120,sideBoxMaxH(topPx)-(head?head.offsetHeight:0)-8)+"px";body.style.overflowY="auto";}
+  if(body){body.style.maxHeight=Math.max(120,sideBoxMaxH(topPx)-(head?head.offsetHeight:0)-24)+"px";body.style.overflowY="auto";}
 }
 window.addEventListener("resize",function(){setTimeout(function(){try{fdockSync();}catch(e){}},60);});
 function setTypeTab(t){
@@ -5728,8 +5873,9 @@ function setTypeTab(t){
   saveFilters();            // the tab we leave keeps its filters
   TYPE_TAB=t;saveTypeTab();TYPE_SUBS=loadTypeSubs();
   F=loadFilters();TANKQ="";MAPSEL=null;FB_SIG="";
-  OPEN_BATTLE_ID=null;OPEN_PLAYER_ID=null;
+  OPEN_BATTLE_ID=null;
   SESSION_CACHE=null;BT_MOE=null;
+  if(OPEN_PLAYER_ID!=null){renderTypeBar();openPlayer(OPEN_PLAYER_ID,true);return;}       // the profile stays, its list of shared battles is narrowed
   render();
 }
 // the variants of the current base type: "" / null = all, else the chosen ones
@@ -5737,6 +5883,7 @@ function setTypeSubs(arr){
   TYPE_SUBS=arr&&arr.length?arr:null;saveTypeSubs();
   F.types=tabTypes();saveFilters();FB_SIG="";
   SESSION_CACHE=null;BT_MOE=null;
+  if(OPEN_PLAYER_ID!=null){renderTypeBar();openPlayer(OPEN_PLAYER_ID,true);return;}
   render();
 }
 var TYPE_MORE=false;
@@ -5770,14 +5917,14 @@ function startTabApply(){
   if(mode==="last")want=startGet(START_LAST_KEY);
   else if(mode==="fixed")want=startGet(START_TAB_KEY);
   if(!want||String(want).indexOf("d_")===0||!tabValid(want))return;       // a missing / removed tab: the default one stays
-  TAB=want;
-  var nav=document.getElementById("nav");
-  if(nav)Array.prototype.forEach.call(nav.children,function(x){x.classList.toggle("active",!!(x.getAttribute&&x.getAttribute("data-tab")===want));});
+  TAB=want;                                                               // any screen of a section, also by its old id: navSync() marks the section
+  navSync();
 }
+// what can be chosen: the sections (and the user's own tabs) and, for the chosen section, its screens
 function startTabList(){
-  var out=[],nav=document.getElementById("nav");
-  if(!nav)return out;
-  Array.prototype.forEach.call(nav.querySelectorAll("button[data-tab]"),function(b){out.push({id:b.getAttribute("data-tab"),title:String(b.textContent||"").replace(/^\s+|\s+$/g,"")});});
+  var out=[];
+  NAV_SECTIONS.forEach(function(s){var x=navSubs(s.id);if(x.length)out.push({id:x[0][0],sec:s.id,title:s.title});});
+  CUSTOM_TABS.forEach(function(t){out.push({id:t.id,sec:t.id,title:t.name});});
   return out;
 }
 function startSecHtml(){
@@ -5787,11 +5934,17 @@ function startSecHtml(){
   });
   h+='</div>';
   if(mode==="fixed"){
+    var sec=navParent(cur)||cur,subs=navSubs(sec);
     h+='<div class="set-note" style="margin:8px 0 4px">Вкладка, на которой откроется страница:</div><div class="set-row">';
     startTabList().forEach(function(t){
-      h+='<button type="button" class="chip'+(cur===t.id?' on':'')+'" data-starttab="'+esc(t.id)+'">'+esc(t.title)+'</button>';
+      h+='<button type="button" class="chip'+(sec===t.sec?' on':'')+'" data-starttab="'+esc(t.id)+'">'+esc(t.title)+'</button>';
     });
     h+='</div>';
+    if(subs.length>1){
+      h+='<div class="set-note" style="margin:8px 0 4px">Экран этой вкладки:</div><div class="set-row">';
+      subs.forEach(function(s){h+='<button type="button" class="chip'+(cur===s[0]?' on':'')+'" data-starttab="'+esc(s[0])+'">'+esc(s[1])+'</button>';});
+      h+='</div>';
+    }
   }
   return h;
 }
@@ -5824,6 +5977,7 @@ function render(){
     }
   }catch(eMh){}
   if(!tabValid(TAB))TAB="summary";
+  navSync();
   try{renderTypeBar();}catch(e){}
   renderAcctStrip();
   setTimeout(alignRows,0);setTimeout(alignRows,400);
@@ -5835,7 +5989,7 @@ function render(){
     if(hg>0)playNote+=" · в игре "+playFmt(hg);
   }catch(e){}
   document.getElementById("meta").textContent =
-    "v"+(D.version||"?")+" · сформировано "+fmtDate(D.generatedAt)+" ("+ageText(D.generatedAt)+") · боёв: "+IDX.length+playNote+
+    "Stat Collector "+(D.version||"?")+" · отчет от "+fmtDate(D.generatedAt)+" ("+ageText(D.generatedAt)+") · боев: "+num(IDX.length)+playNote+
     SYNC_NOTE;
   var m=document.getElementById("main");
   if(TAB==="battles")renderBattles(m);
@@ -6198,7 +6352,7 @@ function insFatigueHtml(all,inSel){
   return '<div class="card"><h3>Усталость и серии</h3>'+
     '<div style="margin-bottom:8px'+(t.kind==="bad"?';color:var(--lose-t)':'')+'">'+esc(t.text)+'</div>'+
     (rows?'<div class="scroll"><table><thead><tr><th>Бой по счёту в сессии</th><th>Боёв</th><th>% побед</th></tr></thead><tbody>'+rows+'</tbody></table></div>':'')+
-    '<div class="muted" style="margin-top:6px">Сессия - игра без перерывов длиннее часа. Считаются бои под фильтрами слева; бои, из которых вышел раньше конца, не считаются.</div></div>';
+    '<div class="muted" style="margin-top:6px">Сессия - игра без перерывов длиннее часа. Считаются бои, выбранные фильтрами; бои, из которых вышли раньше конца, не считаются.</div></div>';
 }
 // players: seen = {id: {name, met, ally, enemy, wins, losses, draws}}, base = my overall win rate (0..1)
 function insPartners(seen,base){
@@ -6386,13 +6540,10 @@ function mapStatsHtml(list,cur){
   return h+'<div class="muted" style="margin-top:8px;font-size:12px">Список самих боёв - во вкладке «Бои».</div></div>';
 }
 function winsWord2(n){var m=n%100,k=n%10;return (m>10&&m<20)?"побед":k===1?"победа":(k>=2&&k<=4)?"победы":"побед";}
-// the Карты tab keeps only the map and respawn parts of the filter (the class tells the dock / the bar which ones to hide)
+// the class tells the drawer which parts of the filter to hide on this tab
 function fdockMark(tab){
   var bar=document.getElementById("f-bar");
   if(!bar)return;
-  var on=tab==="maps",has=/(^|\s)f-mapsonly(\s|$)/.test(bar.className);
-  if(on&&!has)bar.className=bar.className+" f-mapsonly";
-  else if(!on&&has)bar.className=bar.className.replace(/\s*f-mapsonly/g,"");
   // the Танки tab has its own list of tanks: the tank list of the filter is not shown there and does not narrow it (task 22)
   var no=tab==="tanks",hasNo=/(^|\s)f-notank(\s|$)/.test(bar.className);
   if(no&&!hasNo)bar.className=bar.className+" f-notank";
@@ -6425,7 +6576,6 @@ function renderMaps(root){
     viewMark("maps");
     bindFilters(render);
   }
-  fdockMark("maps");
   document.getElementById("f-count").textContent="В выборке: "+list.length+" из "+IDX.length;
   var box=document.getElementById("mapbox");
   if(!cur){
@@ -6449,7 +6599,7 @@ function renderMaps(root){
   }
   h+='</div>';
   if(!selMaps.length){
-    h+='<div class="muted" style="margin-bottom:8px">Карта не выбрана: показана самая частая. Выбрать карту можно в фильтре слева, в разделе «Карта».</div>';
+    h+='<div class="muted" style="margin-bottom:8px">Карта не выбрана: показана самая частая. Другая карта выбирается в фильтрах, раздел «Карта».</div>';
   }else if(selMaps.length>1){
     h+='<div class="muted" style="margin-bottom:8px">Выбрано карт: '+selMaps.length+'. Тепловая карта строится для одной (переключение кнопками выше), статистика ниже - по всем выбранным.</div>';
   }
@@ -6952,10 +7102,10 @@ function selBarInner(list){
   }
   return h;
 }
-// the bottom bar ("нижняя шапка"): shown on the Бои tab only, under the page column
+// the bottom bar ("нижняя шапка"): shown under the list of battles only, not on the page of one battle or of a player opened from it
 function selBarSync(list){
   var el=document.getElementById("sel-bar");if(!el)return;
-  if(TAB!=="battles"){el.style.display="none";return;}
+  if(TAB!=="battles"||OPEN_BATTLE_ID!=null||OPEN_PLAYER_ID!=null){el.style.display="none";return;}
   list=list||battlesFilteredSorted();
   el.innerHTML='<div class="sb-in">'+selBarInner(list)+'</div>';
   el.style.display="block";
@@ -7548,6 +7698,7 @@ function openBattle(id,fromHistory,highlightAid){
   var ie0=IDX_BY_ID[String(id)];
   if(ie0&&accOf(ie0)!==ACC&&accInfo(accOf(ie0))){setAccount(accOf(ie0));saveAccount(ACC);}
   OPEN_BATTLE_ID=id;OPEN_PLAYER_ID=null;
+  fdrawerLeave();navSync();selBarSync();fdockShow();
   if(!fromHistory)pushNavState();
   var epoch=++NAV_EPOCH;
   // a battle always starts at the very top - except when it was opened from a player's profile with a row to find
@@ -7555,7 +7706,7 @@ function openBattle(id,fromHistory,highlightAid){
   if(!highlightAid)applyScroll(0,epoch);
   function notSaved(){
     root.innerHTML='<button class="back">← назад</button><div class="empty">Полная запись этого боя не сохранена (хранятся только последние '+
-      FULL_COUNT+'). Сводные данные есть во вкладках «Бои» и «Сводка».</div>';
+      FULL_COUNT+'). Сводные данные есть во вкладках «Бои» и «Аналитика».</div>';
     root.querySelector(".back").onclick=navBackClick;
   }
   var ie=IDX_BY_ID[String(id)];
@@ -7597,7 +7748,7 @@ function bvPerfNote(st){
   if(ping.length)t+=', пинг обычно '+Math.round(medianOf(ping))+' мс';
   if((ex.lagAt||[]).length)t+=', красный индикатор пинга загорался '+ex.lagAt.length+' '+(ex.lagAt.length===1?"раз":"раз");
   if(fov.length)t+=', угол обзора обычно '+Math.round(medianOf(fov))+'°';
-  return '<div class="muted" style="margin-top:6px">'+t+'. Подробнее - во вкладке «Производительность».</div>';
+  return '<div class="muted" style="margin-top:6px">'+t+'. Подробнее: «Аналитика», экран «FPS и пинг».</div>';
 }
 function bvKpiHtml(){
   var v=ccView("battle_kpi");
@@ -9265,7 +9416,6 @@ function insOpen(code){
   if(a.timeFrom){F.timeFrom=a.timeFrom;F.timeTo=a.timeTo;}
   saveFilters();FB_SIG="";
   TAB="battles";OPEN_BATTLE_ID=null;OPEN_PLAYER_ID=null;
-  Array.prototype.forEach.call(document.getElementById("nav").children,function(b){b.classList.toggle("active",b.dataset&&b.dataset.tab===TAB);});
   VIEW.sig="#";render();pushNavState();
 }
 function renderSummary(root,opts){
@@ -11428,7 +11578,7 @@ function renderPlayers(root){
       myWr:metResults?(s.wins||0)/metResults*100:null,
       hidden:!!hidden[aid]});
   });
-  if(PQ)rows=rows.filter(function(r){return String(r.name).toLowerCase().indexOf(PQ.toLowerCase())>=0;});
+  if(PQ){var pq=PQ.toLowerCase().replace(/[\[\]]/g,"");rows=rows.filter(function(r){return String(r.name).toLowerCase().indexOf(pq)>=0||String(r.clan).toLowerCase().indexOf(pq)>=0;});}   // the nick or the tag of the clan
   rows=rows.filter(function(r){return PSHOW_HIDDEN?r.hidden:!r.hidden;});
   if(PLAYER_FILTERS.nations.length)rows=rows.filter(function(r){return PLAYER_FILTERS.nations.some(function(n){return r.nations[n];});});
   if(PLAYER_FILTERS.classes.length)rows=rows.filter(function(r){return PLAYER_FILTERS.classes.some(function(c){return r.classes[c];});});
@@ -11637,6 +11787,7 @@ function openPlayer(aid,fromHistory){
     // players.js (lazy) not loaded yet - e.g. a profile reached through
     // browser history right after a reload
     OPEN_PLAYER_ID=aid;OPEN_BATTLE_ID=null;
+    fdrawerLeave();navSync();selBarSync();fdockShow();
     if(!fromHistory)pushNavState();
     var epoch=++NAV_EPOCH;
     root.innerHTML='<button class="back">← назад</button>'+lazyPlaceholder("Загрузка профиля игрока…");
@@ -11652,6 +11803,7 @@ function openPlayer(aid,fromHistory){
     return;
   }
   var s=((PLAYERS&&PLAYERS.seen)||{})[aid];if(!s)return;
+  if(OPEN_PLAYER_ID!==aid)fdrawerLeave();
   OPEN_PLAYER_ID=aid;OPEN_BATTLE_ID=null;
   if(!fromHistory)pushNavState();
   var tanks=topList(s.tanks,10), servers=topList(s.servers,10);
@@ -11733,7 +11885,9 @@ function openPlayer(aid,fromHistory){
       box.innerHTML=lazyFailedHtml("боёв для списка совместных");
       bindLazyRetry(box,renderProfile);
     });
+    viewMark("#player");        // the bar of the profile goes into the drawer like the bar of any page (no tab has this name: the list is built again on the way back)
     bindFilters(renderProfile);
+    navSync();renderTypeBar();fdockSync();
     bindRepButtons(root);
 
     var noteEl=document.getElementById("player-note");
@@ -11872,7 +12026,7 @@ function openPlayer(aid,fromHistory){
   function saveSt(){try{localStorage.setItem(LS_KEY,JSON.stringify(ST));}catch(e){}}
 
   function tableHtml(r,goal){
-    if(!r.rows.length)return '<div class="muted">'+(r.skippedSk&&!r.n?'Бои Вылазки в рейтинг не входят (7 на 7, свой набор карт). Выбери сверху другой тип боёв, например «Случайный бой».':'Нет карт, на которых хватает боёв (нужно хотя бы '+MIN_LIST+'). Расширь выбор: сними часть фильтров.')+'</div>';
+    if(!r.rows.length)return '<div class="muted">'+(r.skippedSk&&!r.n?'Бои Вылазки в рейтинг не входят (7 на 7, свой набор карт). Другой тип боя выбирается в фильтрах, например «Случайный бой».':'Нет карт, на которых хватает боев (нужно хотя бы '+MIN_LIST+'). Расширь выбор: сними часть фильтров.')+'</div>';
     var top=r.rows.slice(0,TOP);
     var h='<div class="scroll"><table class="bm-tab no-sort"><thead><tr><th class="bt-l">Банить</th><th class="bt-l">Карта</th><th>Боёв</th><th>Среднее на карте</th><th>К среднему по выбору</th><th class="bt-l">Надёжность</th></tr></thead><tbody>';
     top.forEach(function(x,i){
@@ -13132,49 +13286,64 @@ function openPlayer(aid,fromHistory){
   }
 
   if(typeof window!=="undefined")window.__tab_form_calc={myPlace:myPlace,placeBlock:placeBlock,tanksBlock:tanksBlock,render:render,placeHtml:placeHtml,tanksHtml:tanksHtml};
-  registerTab("form","Вклад",render);
+  registerTab("form","Мой вклад",render);
 })();
 /* ---- help.js ---- */
-// Tab «Справка»: what the tabs are for and a short glossary of the words and signs of the dashboard (for a new player). Static text; the WN8 colour
-// scale is drawn with the page's own colour function. ES5, one IIFE; the content is exposed as window.__tab_help_calc for the node test.
+// Tab «Справка» (the «?» of the header): what stands where and a short glossary of the words and signs of the dashboard (for a new player). The names
+// of the sections and screens come from the page itself (NAV_SECTIONS), so the help cannot call a screen by an old name; a name opens its screen. The
+// WN8 colour scale is drawn with the page's own colour function. ES5, one IIFE; the content is exposed as window.__tab_help_calc for the node test.
 (function(){
   function E(s){return typeof esc==="function"?esc(s):String(s==null?"":s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
 
-  var TABS=[
-    ["Главная","Разбор последнего боя, итоги последней сессии, на что обратить внимание и ближайшие цели."],
-    ["Сводка","Общая статистика выбранных боёв: по часам суток, дням недели, танкам, уровням и серверам."],
-    ["Бои","Список всех боёв с фильтрами. Нажатие на бой открывает его целиком: команды, маршрут, таймлайн."],
-    ["Карты","Тепловые карты: где проходят бои, где происходят гибели и убийства, откуда наносится урон."],
-    ["Танки","Каждый танк отдельно: результаты, урон по боям, прогресс отметки на орудии."],
-    ["Игроки","Все встреченные игроки: сколько раз встречались, в одной команде или против."],
-    ["ЛБЗ","Личные боевые задачи: что можно взять и на каком танке выполнить проще."],
-    ["Респы","Откуда стартуют команды, куда уходят и где чаще происходят гибели."],
-    ["Бан карт","Какие карты банить под цель: победы, урон, танкование, засвет, ассист, фраги или WN8. Топ-5 с числом боёв и надёжностью."],
-    ["Точки результата","Где на каждой карте стоят три лучших союзника по урону, засвету или танкованию (тепловая сетка их путей)."],
-    ["Удача","Совпадают ли результаты боёв с тем, что дают составы команд: накопленная разница побед и полоса обычного разброса."],
-    ["Виджеты","Последние 5 боёв каждого режима, как их показывают виджеты в ангаре, и выбор того, что показывать в строке."],
-    ["Ход боя","Как проходит бой по минутам: первое попадание, потеря HP, порядок потерь."],
-    ["Окружение","Танки союзников и противников, карты и игроки, чаще всего убивавшие."],
-    ["Вклад","Место по урону в своей команде и сравнение каждого танка со средними по аккаунту."],
-    ["Производительность","FPS и пинг в бою и события, после которых они проседали."]
+  // what a screen is for, by its id
+  var ABOUT={
+    home:"Разбор последнего боя, итоги последней сессии и ближайшие цели.",
+    battles:"Список всех боев. Нажатие на бой открывает его целиком: команды, маршрут, ход боя по времени.",
+    tanks:"Каждый танк отдельно: результаты, урон по боям, отметки на орудии.",
+    lbz:"Личные боевые задачи: что можно взять и на каком танке выполнить проще.",
+    form:"Место по урону в своей команде и сравнение каждого танка со средними по аккаунту.",
+    maps:"Где на карте проходят бои, где происходят гибели и убийства, откуда наносится урон. Ниже краткая статистика карты.",
+    spawn:"Откуда стартуют команды, куда уходят и где чаще происходят гибели.",
+    banmap:"Какие карты банить под цель: победы, урон, танкование, засвет, ассист, фраги или WN8.",
+    topally:"Где на каждой карте стоят лучшие союзники по урону, засвету или танкованию.",
+    players:"Все встреченные игроки: сколько раз встречались, в одной команде или против.",
+    skirmish:"Вылазки: победы, Эло клана, промресурс, очки славы и кланы, с которыми были бои.",
+    summary:"Общая статистика выбранных боев: по часам суток, дням недели, сессиям, уровням и серверам.",
+    timing:"Как проходит бой по минутам: первое попадание, потеря прочности, порядок потерь.",
+    meta:"Какие танки, карты и игроки встречаются чаще всего и как против них идут бои.",
+    perf:"FPS и пинг в бою и события, после которых они проседали.",
+    luck:"Совпадают ли результаты боев с тем, что дают составы команд.",
+    widgets:"Последние 5 боев каждого режима, как их показывают виджеты в ангаре, и выбор того, что показывать в строке."
+  };
+  // where the controls are: [name, text, "web" = only in a browser (F9)]
+  var CONTROLS=[
+    ["Фильтры","Кнопка справа от вкладок: тип боя, режим, даты, танки, карты, уровни, респ. Число на кнопке показывает, сколько фильтров включено; сами фильтры видны над страницей, крестик убирает любой из них. На экранах, где фильтры ничего не меняют, кнопки нет."],
+    ["Победы и WN8 в шапке","Итог за все время. Нажатие показывает то же за 30 дней и за последнюю сессию."],
+    ["Значок «i»","В углу блока: что в нем показано и как это считается."],
+    ["Стрелка в углу блока","Сворачивает блок в одну строку. Выбор запоминается."],
+    ["Настроить вид","Скрыть или переставить столбцы, блоки и показатели.","web"],
+    ["Плюс после вкладок","Своя вкладка из любых блоков Аналитики.","web"],
+    ["Данные","Сырые данные, свои поля, SQL и список того, что записывает мод.","web"]
   ];
   var TERMS=[
-    ["WN8","Оценка результата боя с учётом танка: сравнивает урон, фраги и победу со средними по игре для этого танка. Выше 1 600 - уверенный результат, от 3 285 - очень высокий. Считается только для случайных боёв."],
-    ["Отметки на орудии","Прогресс на танке по среднему урону за последние бои (учитывается урон и помощь). 65 % - первая отметка, 85 % - вторая, 95 % - третья. Процент меняется медленно: для новых танков нужно около 150 боёв."],
+    ["WN8","Оценка результата боя с учетом танка: сравнивает урон, фраги и победу со средними по игре для этого танка. Выше 1 600 - уверенный результат, от 3 285 - очень высокий. Считается только для случайных боев."],
+    ["Отметки на орудии","Прогресс на танке по среднему урону за последние бои (учитывается урон и помощь). 65 % - первая отметка, 85 % - вторая, 95 % - третья. Процент меняется медленно: для новых танков нужно около 150 боев."],
     ["Знак классности","Награда за опыт в бою относительно других игроков на этом танке: 3 класс, 2, 1 класс и Мастер."],
     ["Сессия","Игра подряд: перерыв больше часа начинает новую сессию."],
     ["Респ","Место старта команды на карте. На большинстве карт их два."],
     ["Засвет","Обнаружение вражеской техники: засветивший делает противника видимым для всей команды."],
     ["Помощь (ассист)","Урон, который нанесли союзники по цели, засвеченной или обездвиженной данным игроком. Для отметок учитывается большее из двух: разведданные или сбитые гусеницы."],
-    ["Заблокировано","Урон, который не прошёл сквозь броню."],
-    ["Типично","Значение «посередине»: половина боёв выше, половина ниже. Меньше зависит от редких случайных боёв, чем среднее."],
-    ["Мало боёв","Данных пока не хватает, чтобы считать результат закономерностью. Такие строки показываются бледнее и без выводов."],
-    ["Серая полоса","Диапазон, куда результат попал бы случайно при таком числе боёв. Результат внутри полосы разницей не считается."],
-    ["●●● у советов","Насколько данные убедительны: три точки - уверенно, две - вероятно, одна - возможно, боёв мало."],
-    ["Случайный бой","Основной режим. WN8, отметки и знаки классности существуют только в нём."],
+    ["Заблокировано","Урон, который не прошел сквозь броню."],
+    ["Типично","Значение «посередине»: половина боев выше, половина ниже. Меньше зависит от редких случайных боев, чем среднее."],
+    ["Мало боев","Данных пока не хватает, чтобы считать результат закономерностью. Такие строки показываются бледнее и без выводов."],
+    ["Серая полоса","Диапазон, куда результат попал бы случайно при таком числе боев. Результат внутри полосы разницей не считается."],
+    ["●●● у советов","Насколько данные убедительны: три точки - уверенно, две - вероятно, одна - возможно, боев мало."],
+    ["Случайный бой","Основной режим. WN8, отметки и знаки классности существуют только в нем."],
     ["Рейтинг Натиска","Очки режима «Натиск»: показываются отдельно, на WN8 не влияют."],
-    ["Очки славы Спринта","Клановый сезон, Вылазки на технике X уровня: клан и каждый игрок получают очки славы за бои этапа (личные и клановые; за победу больше, чем за поражение, и чем выше уровень прогрессии клана, тем больше). В итогах боя самой игры этих очков нет, но игра показывает их в центре уведомлений сообщением «Вылазки (Спринт): Победа!» или «Поражение!»: противник, всего клановых очков за бой (с бонусом за победу над лидером) и, если вы играли сами, личные очки. Мод читает это сообщение, когда оно приходит: «Кл. за бой» - очки моего клана за бой, «Мои очки» - мои личные очки, числа точные; сообщение приходит и по боям, которые сыграли другие члены клана, их в списке нет. У боёв, сыгранных до этой версии, сообщения нет: личные очки там оценены по публичному рейтингу «Аллея славы» (мод читает его после боя, пока идёт этап): прирост моих очков в рейтинге (он обновляется раз в 5 минут) от конца этого боя до конца следующего боя этапа, у последнего боя - до самого позднего чтения; знак ≈ - в числе несколько боёв подряд, которые портал не успел пересчитать по отдельности. «Очки кл.» - очки моего клана / клана соперника на начало боя по тому же рейтингу (место и очки после боя - в подсказке): это состояние клана, а не очки за бой. Там же игра сообщает «Результаты Вылазки» с промресурсом за бой: столбец «Промресурс» (в подсказке - доля за клановый навык «Воодушевление»); сообщение приходит по вашим боям."],
-    ["Очки БП","Очки боевого пропуска за бой: 11 за бой (7 за поражение) и очки ежедневного задания, если оно закрыто в этом бою. Столбец «Очки БП» выключен по умолчанию, его можно включить в настройках таблицы боёв; пишется с 24.11.2026."],
+    ["Очки славы Спринта","Очки за бои клановых Вылазок на технике X уровня, пока идет сезон: у клана свои, у игрока свои. Мод берет их из уведомления, которое игра показывает после боя, такие числа точные. Если уведомления нет, личные очки оцениваются по публичной «Аллее славы»; знак ≈ значит, что в числе сразу несколько боев."],
+    ["Промресурс","Промышленный ресурс за бой Вылазки. Число берется из уведомления игры, только по своим боям."],
+    ["Эло клана","Рейтинг клана в Укрепрайоне (X уровень) с клановой страницы Lesta: растет за победы, падает за поражения."],
+    ["Очки БП","Очки боевого пропуска за бой: 11 за бой (7 за поражение) и очки ежедневного задания, если оно закрыто в этом бою. Столбец «Очки БП» выключен по умолчанию, записывается с 24.11.2026."],
     ["Знаки в таблицах игроков","🎯 - этот игрок уничтожен мной; 💀 - этот игрок уничтожил мой танк; 🕵 - игрок скрыл ник в бою (показан настоящий, в подсказке - ник из боя); ⋮ - меню действий над игроком; 👍 / 👎 - моя личная оценка игрока, хранится только в этом браузере."]
   ];
   function wn8Scale(){
@@ -13184,18 +13353,37 @@ function openPlayer(aid,fromHistory){
       return '<span style="display:inline-block;margin:0 8px 6px 0;padding:3px 10px;border:1px solid var(--line)"><b style="color:'+wn8Color(x[0])+'">●</b> <span class="muted">'+E(x[1])+'</span></span>';
     }).join("")+'</div>';
   }
+  // the sections with the screens that can be opened now: [{title, subs:[[id, title]]}]
+  function sections(){
+    var all=typeof NAV_SECTIONS!=="undefined"?NAV_SECTIONS:[];
+    return all.map(function(s){return {id:s.id,title:s.title,subs:typeof navSubs==="function"?navSubs(s.id):s.subs};}).filter(function(s){return s.subs.length;});
+  }
+  function row(name,text,go){
+    return '<div style="display:flex;padding:6px 0;border-top:1px solid var(--line);flex-wrap:wrap">'+
+      (go?'<button type="button" class="linklike" data-help-go="'+E(go)+'" title="Открыть">'+E(name)+'</button>':'<b style="flex:0 0 190px;margin-right:12px">'+E(name)+'</b>')+
+      '<span class="muted" style="flex:1 1 260px">'+E(text)+'</span></div>';
+  }
   function build(){
-    var h='<div class="card"><h3>Справка</h3><div class="muted">Для чего каждая вкладка и что означают слова и значки. Подсказка «i» в углу большинства блоков описывает именно этот блок.</div></div>';
-    h+='<div class="card"><h3>Вкладки</h3>'+TABS.map(function(t){
-      return '<div style="display:flex;padding:5px 0;border-top:1px solid var(--line);flex-wrap:wrap"><b style="flex:0 0 190px;margin-right:12px">'+E(t[0])+'</b><span class="muted" style="flex:1 1 260px">'+E(t[1])+'</span></div>';
-    }).join("")+'</div>';
-    h+='<div class="card"><h3>Слова и значки</h3>'+TERMS.map(function(t){
-      return '<div style="display:flex;padding:5px 0;border-top:1px solid var(--line);flex-wrap:wrap"><b style="flex:0 0 190px;margin-right:12px">'+E(t[0])+'</b><span class="muted" style="flex:1 1 260px">'+E(t[1])+'</span></div>';
-    }).join("")+'<div style="margin-top:10px"><b>Цвет WN8</b>'+wn8Scale()+'</div></div>';
+    var game=typeof window!=="undefined"&&!!window.GF,h='<div class="card"><h3>Что где искать</h3>';
+    sections().forEach(function(s){
+      // one screen in the section: the section is the screen
+      if(s.subs.length<2){h+=row(s.title,ABOUT[s.subs[0][0]]||"",s.subs[0][0]);return;}
+      h+='<div style="padding:10px 0 4px;border-top:1px solid var(--line)"><b>'+E(s.title)+'</b></div>'+
+        '<div style="padding-left:16px">'+s.subs.map(function(x){return row(x[1],ABOUT[x[0]]||"",x[0]);}).join("")+'</div>';
+    });
+    h+='</div><div class="card"><h3>Кнопки</h3>'+CONTROLS.filter(function(c){return !(game&&c[2]==="web");}).map(function(c){return row(c[0],c[1]);}).join("")+
+      (game?'<div class="muted" style="padding-top:8px;border-top:1px solid var(--line)">Настройка вида, свои вкладки и сырые данные есть в браузере (F9).</div>':'')+'</div>';
+    h+='<div class="card"><h3>Слова и значки</h3>'+TERMS.map(function(t){return row(t[0],t[1]);}).join("")+
+      '<div style="margin-top:10px"><b>Цвет WN8</b>'+wn8Scale()+'</div></div>';
     return h;
   }
-  if(typeof window!=="undefined")window.__tab_help_calc={build:build,TABS:TABS,TERMS:TERMS};
-  if(typeof registerTab==="function")registerTab("help","Справка",function(box){box.innerHTML=build();},{noFilters:true});
+  function render(box){
+    box.innerHTML=build();
+    if(!box.querySelectorAll)return;
+    Array.prototype.forEach.call(box.querySelectorAll("[data-help-go]"),function(b){b.onclick=function(){navGo(b.getAttribute("data-help-go"));};});
+  }
+  if(typeof window!=="undefined")window.__tab_help_calc={build:build,ABOUT:ABOUT,CONTROLS:CONTROLS,TERMS:TERMS};
+  if(typeof registerTab==="function")registerTab("help","Справка",render,{noFilters:true});
 })();
 /* ---- home.js ---- */
 // «Главная»: the page the dashboard opens on. It answers three things at once and links to the rest:
@@ -13568,13 +13756,11 @@ function openPlayer(aid,fromHistory){
       better.map(function(x){return row(x,"#4caf7d","Тут побед обычно больше, чем в среднем.");}).join("");
     if(!body)body='<div class="muted">В последней сессии ничего заметного: места, где шла игра, не выходят за обычный результат.</div>';
     return '<div class="card"><h3>Что стоит пересмотреть</h3><div class="muted" style="margin-bottom:4px">По последней сессии: '+sess.length+' '+bw(sess.length)+', сравнение с историей в случайных боях ('+r.hist+' '+bw(r.hist)+').</div>'+body+
-      '<div style="margin-top:8px"><button type="button" class="btn ghost" data-home-go="summary" style="width:auto">Весь список в Сводке</button></div></div>';
+      '<div style="margin-top:8px"><button type="button" class="btn ghost" data-home-go="summary" style="width:auto">Весь список в Аналитике</button></div></div>';
   }
   function go(tab){
     if(typeof tabValid==="function"&&!tabValid(tab))return;
-    TAB=tab;OPEN_BATTLE_ID=null;OPEN_PLAYER_ID=null;
-    Array.prototype.forEach.call(document.getElementById("nav").children,function(b){b.classList.toggle("active",!!(b.dataset&&b.dataset.tab===tab));});
-    VIEW.sig="#";window.render();pushNavState();
+    navGo(tab);
   }
 
   function lastBattleHtml(e,lines,state){
@@ -13625,7 +13811,7 @@ function openPlayer(aid,fromHistory){
   }
 
   if(typeof window!=="undefined")window.__tab_home_calc={sessionAdvice:sessionAdvice,groupByTank:groupByTank,topTanks:topTanks,markCands:markCands,pickMarks:pickMarks,debrief:debrief,aloneStretch:aloneStretch,standStretch:standStretch,actionStart:actionStart,goalFor:goalFor,damageFor:damageFor,movingAfter:movingAfter};
-  registerTab("home","Главная",renderHome,{first:true,makeDefault:true,noFilters:true});
+  registerTab("home","Главная",renderHome,{makeDefault:true,noFilters:true});
 })();
 /* ---- lbz.js ---- */
 /* Tab «ЛБЗ» (LBZ1): personal missions of the logged-in account (the data comes from the hangar: D.missions[acc], missions.py) and,
@@ -14691,7 +14877,7 @@ function openPlayer(aid,fromHistory){
 
   if(typeof window !== "undefined"){ window.__tab_meta_calc = calc; window.__tab_meta_html = html; }
 
-  registerTab("meta", "Окружение", function(box, ctx){
+  registerTab("meta", "Мета", function(box, ctx){
     var list = (ctx && ctx.list) || [];
     var withRec = list.filter(function(e){ return !!e.day; });
     if(!withRec.length){
@@ -15124,7 +15310,7 @@ function openPlayer(aid,fromHistory){
   }
 
   if(typeof window!=="undefined")window.__tab_perf_calc={byFov:byFov,extract:extract,aggregate:aggregate,buildHtml:buildHtml,eventsOf:eventsOf,seriesOf:seriesOf};
-  if(typeof registerTab==="function")registerTab("perf","Производительность",render,{});
+  if(typeof registerTab==="function")registerTab("perf","FPS и пинг",render,{});
 })();
 /* ---- skirmish.js ---- */
 // The Бои list under the filter «Вылазка» (gameplay assault2, 7 v 7, tier X): per battle and in the summary line
@@ -15142,6 +15328,8 @@ function openPlayer(aid,fromHistory){
 // (The average damage of the sides was built here too and taken out on 2026-11-03: there is no source of the players' statistics in
 // Вылазки, only the few battles this mod recorded with them.)
 // Pure functions, the page gives them the data (ES5, one IIFE, exposed as window.SC_SK).
+// The screen «Кланы и Вылазки» (the section «Игроки») is at the end of the file: the Вылазка battles in numbers, the clans met in them, their maps and the
+// clans whose players are met most often. Its calculations are pure too (window.__tab_skirmish_calc).
 (function(){
   var MIN_BATTLES=50;
   var MODE="assault2";
@@ -15500,6 +15688,162 @@ function openPlayer(aid,fromHistory){
   function noteText(e){return e&&e.skNote&&isNum(e.skNote.clan)?sgnTxt(e.skNote.clan,""):"";}
   window.SC_SK={noteJoin:noteJoin,noteSum:noteSum,noteClanHtml:noteClanHtml,noteText:noteText,sgnTxt:sgnTxt,resJoin:resJoin,resSum:resSum,resHtml:resHtml,resText:resText,grp:grp,eloDelta:eloDelta,eloPair:eloPair,MIN_BATTLES:MIN_BATTLES,isSk:isSk,allSk:allSk,sides:sides,annotate:annotate,summary:summary,pairHtml:pairHtml,pairText:pairText,fmt:fmt,
     fameStage:fameStage,famePair:famePair,famePool:famePool,fameNeighbours:fameNeighbours,fameOf:fameOf,fameSum:fameSum,fameClanHtml:fameClanHtml,famePersonalHtml:famePersonalHtml,fameText:fameText};
+
+  // ================================================================ the screen «Кланы и Вылазки»
+  var MIN_SHARE=5;          // a share of wins is shown from this number of battles on
+  var MET_SHARE=10;         // ... and of meetings with the players of a clan
+  var MET_MIN=3,ROWS=12;    // the clans met: from this number of meetings; rows before «Показать все»
+  var ST={clan:"",rivals:false,met:false};
+  function blank(key){return {key:key,n:0,w:0,l:0,dmg:0,dn:0,last:0,list:[]};}
+  function tally(o,e){
+    o.n++;
+    if(e.result==="win")o.w++;else if(e.result==="lose")o.l++;
+    if(isNum(e.dmg)){o.dmg+=e.dmg;o.dn++;}
+    if((e.ts||0)>o.last)o.last=e.ts||0;
+    o.list.push(e);
+  }
+  function group(list,keyOf){
+    var by={},k,out=[];
+    (list||[]).forEach(function(e){k=keyOf(e);if(k)tally(by[k]||(by[k]=blank(k)),e);});
+    for(k in by)if(Object.prototype.hasOwnProperty.call(by,k))out.push(by[k]);
+    out.sort(function(a,b){return b.n-a.n||b.last-a.last;});
+    return out;
+  }
+  // my clan = the clan of the newest Вылазка battle that has one
+  function myTag(list){
+    var best=null;
+    (list||[]).forEach(function(e){if(e.sk&&e.sk.c&&e.sk.c[0]&&(!best||(e.ts||0)>(best.ts||0)))best=e;});
+    return best?best.sk.c[0]:"";
+  }
+  // the opponents: the clans of the other side, the most frequent first; elo = their Elo now, diff = how far it is from mine
+  function rivals(list,P){
+    var mine=eloOf(P,myTag(list));
+    return group(list,function(e){return e.sk&&e.sk.c?e.sk.c[1]:"";}).map(function(o){
+      o.elo=eloOf(P,o.key);o.diff=o.elo!==null&&mine!==null?o.elo-mine:null;
+      return o;
+    });
+  }
+  function maps(list){return group(list,function(e){return e.mapName||e.map||"";});}
+  // the Elo of a clan now and its change since the first reading of the last 30 days: {now, diff, since} (diff is null with one reading), or null
+  function eloTrend(P,tag){
+    var now=eloOf(P,tag),c=tag&&P&&P.clans&&P.clans[tag],h=((c&&c.history)||[]).filter(function(r){return r&&isNum(r[0])&&isNum(r[1]);}),i,first=null;
+    if(now===null)return null;
+    if(h.length>1){
+      for(i=0;i<h.length-1&&!first;i++)if(h[i][0]>=h[h.length-1][0]-30*86400)first=h[i];
+    }
+    return {now:now,diff:first?now-first[1]:null,since:first?first[0]:null};
+  }
+  // the clans whose players were met in any battle: a meeting is one player in one battle; wins = the battles the player's team won
+  function metClans(seen,skip){
+    var by={},id,s,o,k,out=[];
+    for(id in seen||{})if(Object.prototype.hasOwnProperty.call(seen,id)){
+      s=seen[id];
+      if(!s||!s.clan||(skip&&skip[id]))continue;
+      o=by[s.clan]||(by[s.clan]={tag:s.clan,players:0,met:0,ally:0,enemy:0,wins:0,known:0});
+      o.players++;o.met+=s.met||0;o.ally+=s.ally||0;o.enemy+=s.enemy||0;
+      o.wins+=s.wins||0;o.known+=(s.wins||0)+(s.losses||0)+(s.draws||0);
+    }
+    for(k in by)if(Object.prototype.hasOwnProperty.call(by,k)&&by[k].met>=MET_MIN)out.push(by[k]);
+    out.sort(function(a,b){return b.met-a.met||b.players-a.players||(a.tag<b.tag?-1:1);});
+    return out;
+  }
+
+  // ---- drawing
+  function bw(n){return typeof ruBattlesWord==="function"?ruBattlesWord(n):"боев";}
+  function dayOf(ts){return ts&&typeof fmtDate==="function"?String(fmtDate(ts)).split(",")[0]:"—";}
+  function share(w,n,min){return n>=min?wrCell(100*w/n):'<span class="muted" title="мало боев">—</span>';}
+  function anyShare(rows,k,min){return rows.some(function(o){return o[k]>=min;});}      // a column of dashes says nothing: it is left out
+  function th(t,tip){return '<th'+(tip?' title="'+escA(tip)+'"':'')+'>'+t+'</th>';}
+  function resTxt(r){return r==="win"?'<span style="color:var(--win-t)">победа</span>':(r==="lose"?'<span style="color:var(--lose-t)">поражение</span>':"ничья");}
+  function numbersHtml(list,P,noClans){
+    var n=list.length,w=0,o=blank("");
+    list.forEach(function(e){tally(o,e);});w=o.w;
+    var tag=myTag(list),el=eloTrend(P,tag),res=resSum(list),mine=fameSum(list,P),clan=noteSum(list);
+    // only the tiles there is something to say in
+    var h=kpi("Вылазок",num(n),n<MIN_SHARE?"мало боев":"последняя "+dayOf(o.last))+
+      kpi("% побед",pct(100*w/n),w+" из "+n,typeof wrColor==="function"?wrColor(100*w/n):"");
+    if(o.dn)h+=kpi("Ср. урон",num(Math.round(o.dmg/o.dn)));
+    if(el)h+=kpi("Эло клана "+tag,num(Math.round(el.now)),el.diff!==null?sgnTxt(el.diff," ")+" с "+dayOf(el.since):"");
+    if(res)h+=kpi("Промресурс",num(res.sum),"за "+res.n+" "+bw(res.n));
+    if(mine)h+=kpi("Мои очки славы",num(mine.sum),"за "+mine.n+" "+bw(mine.n));
+    if(clan)h+=kpi("Очки славы клана",sgnTxt(clan.sum," "),"за "+clan.n+" "+bw(clan.n));
+    return '<div class="card"><h3>Вылазки</h3><div class="kpis" style="margin-bottom:12px">'+h+'</div>'+
+      '<button type="button" class="btn ghost" data-sk-open="1">Открыть список этих боев</button>'+
+      (noClans?'<div class="muted" style="margin-top:8px;font-size:12px">В записях этих боев нет кланов сторон. Соперники появятся здесь после следующей Вылазки.</div>':'')+'</div>';
+  }
+  function rivalsHtml(list,P){
+    var all=rivals(list,P);
+    if(!all.length)return "";
+    var shown=ST.rivals?all:all.slice(0,ROWS),wr=anyShare(shown,"n",MIN_SHARE);
+    var h='<div class="card"><h3>Соперники</h3><div class="scroll"><table><thead><tr>'+th("Клан")+th("Боев")+th("Побед")+(wr?th("% побед","показан от "+MIN_SHARE+" боев"):"")+
+      th("Эло","рейтинг клана в Укрепрайоне (X уровень) сейчас")+th("К моему клану","на сколько Эло соперника выше или ниже")+th("Последний бой")+'</tr></thead><tbody>'+
+      shown.map(function(o){
+        return '<tr class="clickable'+(ST.clan===o.key?' selected':'')+'" data-sk-clan="'+escA(o.key)+'"><td><b>'+escA(o.key)+'</b></td><td>'+o.n+'</td><td>'+o.w+'</td>'+(wr?'<td>'+share(o.w,o.n,MIN_SHARE)+'</td>':'')+
+          '<td>'+(o.elo!==null?num(Math.round(o.elo)):"—")+'</td><td>'+(o.diff!==null?sgnTxt(o.diff,"&nbsp;")||"0":"—")+'</td><td>'+dayOf(o.last)+'</td></tr>';
+      }).join("")+'</tbody></table></div>';
+    if(all.length>ROWS)h+='<button type="button" class="chip" data-sk-all="rivals" style="margin-top:8px">'+(ST.rivals?"Только самые частые":"Показать все ("+all.length+")")+'</button>';
+    var cur=all.filter(function(o){return o.key===ST.clan;})[0];
+    if(cur){
+      h+='<div style="font-weight:600;margin:14px 0 4px">Бои с кланом '+escA(cur.key)+'</div><div class="scroll"><table><thead><tr>'+th("Когда")+th("Карта")+th("Танк")+th("Итог")+th("Урон")+th("Эло: мой / соперник","на момент боя; рядом изменение за бой")+'</tr></thead><tbody>'+
+        cur.list.slice().sort(function(a,b){return (b.ts||0)-(a.ts||0);}).map(function(e){
+          var s=sides(e,P);
+          return '<tr class="clickable" data-sk-battle="'+escA(e.id)+'"><td>'+fmtDate(e.ts)+'</td><td>'+escA(e.mapName||e.map||"—")+'</td><td>'+escA(e.tankName||e.tank||"—")+'</td><td>'+resTxt(e.result)+'</td><td>'+num(e.dmg)+'</td>'+
+            '<td>'+(s?pairHtml(s.elo[0],s.elo[1],s.ed[0],s.ed[1]):"—")+'</td></tr>';
+        }).join("")+'</tbody></table></div>';
+    }else h+='<div class="muted" style="margin-top:8px;font-size:12px">Нажатие на клан показывает бои с ним.</div>';
+    return h+'</div>';
+  }
+  function mapsHtml(list){
+    var all=maps(list),wr=anyShare(all,"n",MIN_SHARE);
+    if(!all.length)return "";
+    return '<div class="card"><h3>Карты Вылазок</h3><div class="scroll"><table><thead><tr>'+th("Карта")+th("Боев")+th("Побед")+(wr?th("% побед","показан от "+MIN_SHARE+" боев"):"")+th("Ср. урон")+'</tr></thead><tbody>'+
+      all.map(function(o){return '<tr><td>'+escA(o.key)+'</td><td>'+o.n+'</td><td>'+o.w+'</td>'+(wr?'<td>'+share(o.w,o.n,MIN_SHARE)+'</td>':'')+'<td>'+(o.dn?num(Math.round(o.dmg/o.dn)):"—")+'</td></tr>';}).join("")+'</tbody></table></div></div>';
+  }
+  function metHtml(P){
+    var skip=typeof deletedPlayersSet==="function"?deletedPlayersSet():null,all=metClans(P&&P.seen,skip);
+    if(!all.length)return "";
+    var shown=ST.met?all:all.slice(0,ROWS);
+    var h='<div class="card"><h3>Кланы встреченных игроков</h3><div class="scroll"><table><thead><tr>'+th("Клан")+th("Игроков")+th("Встреч","один игрок в одном бою")+th("В моей команде")+th("Против меня")+
+      th("% побед его игроков","в боях со мной, вместе или против; показан от "+MET_SHARE+" встреч")+'</tr></thead><tbody>'+
+      shown.map(function(o){
+        return '<tr class="clickable" data-sk-met="'+escA(o.tag)+'"><td><b>'+escA(o.tag)+'</b></td><td>'+o.players+'</td><td>'+o.met+'</td><td>'+o.ally+'</td><td>'+o.enemy+'</td><td>'+share(o.wins,o.known,MET_SHARE)+'</td></tr>';
+      }).join("")+'</tbody></table></div>';
+    if(all.length>ROWS)h+='<button type="button" class="chip" data-sk-all="met" style="margin-top:8px">'+(ST.met?"Только самые частые":"Показать все ("+all.length+")")+'</button>';
+    return h+'<div class="muted" style="margin-top:8px;font-size:12px">Нажатие на клан показывает его игроков во «Встречах».</div></div>';
+  }
+  function build(all,P){
+    var list=(all||[]).filter(isSk);
+    if(list.length)annotate(list,P,all);
+    var riv=list.length?rivalsHtml(list,P):"",mp=mapsHtml(list);
+    return (list.length?numbersHtml(list,P,!riv)+(riv?'<div class="grid2" style="align-items:start">'+riv+mp+'</div>':mp):
+      '<div class="card"><h3>Вылазки</h3><div class="muted">Вылазок пока нет. После первого боя здесь появятся победы, Эло клана, промресурс и соперники.</div></div>')+metHtml(P);
+  }
+  function render(box,ctx){
+    var all=(ctx&&ctx.all)||[];
+    // the Elo of the clans and the players met are in a file of their own (players-<account>.js)
+    if(typeof playersPending==="function"&&playersPending()){
+      box.innerHTML=lazyPlaceholder("Загрузка кланов…");
+      var ep=NAV_EPOCH;
+      playersPromise().then(function(){if(ep===NAV_EPOCH&&TAB==="skirmish")render(box,ctx);},function(){
+        if(ep!==NAV_EPOCH)return;
+        box.innerHTML=lazyFailedHtml("данные о кланах");bindLazyRetry(box,function(){render(box,ctx);});
+      });
+      return;
+    }
+    box.innerHTML=build(all,PLAYERS);
+    function each(sel,fn){Array.prototype.forEach.call(box.querySelectorAll(sel),function(el){el.onclick=function(){fn(el);};});}
+    each("[data-sk-clan]",function(el){var t=el.getAttribute("data-sk-clan");ST.clan=ST.clan===t?"":t;render(box,ctx);});
+    each("[data-sk-battle]",function(el){openBattle(el.getAttribute("data-sk-battle"));});
+    each("[data-sk-all]",function(el){var k=el.getAttribute("data-sk-all");ST[k]=!ST[k];render(box,ctx);});
+    each("[data-sk-met]",function(el){PQ=el.getAttribute("data-sk-met");navGo("players");});
+    each("[data-sk-open]",function(){
+      var e=all.filter(isSk).pop();
+      if(e)setTypeTab(typeBaseOf(e.battleType||""));
+      navGo("battles");
+    });
+  }
+  window.__tab_skirmish_calc={group:group,myTag:myTag,rivals:rivals,maps:maps,eloTrend:eloTrend,metClans:metClans,build:build,render:render,ST:ST,MIN_SHARE:MIN_SHARE,ROWS:ROWS};
+  if(typeof registerTab==="function")registerTab("skirmish","Кланы и Вылазки",render,{noFilters:true});
 })();
 /* ---- spawn.js ---- */
 /* DB4 «Респ» (docs/research/spawn.md): часы старта, инерция фланга, полоса смерти от респа до базы, строй по классам и честная
@@ -16499,7 +16843,7 @@ function openPlayer(aid,fromHistory){
     var withSpawn=LM.filter(function(e){return e.spawnTeam||e.spawnUV;}).length;
     var h='';
     h+='<div class="card"><h3>Респ</h3>';
-    if(ty.order.length>1&&ty.auto!==null)h+='<div class="muted" style="margin-bottom:6px">Показаны бои типа «'+E(ty.cur||"все")+'»: в разных режимах время и позиции несравнимы. Другой режим выбирается во вкладках режимов выше.</div>';
+    if(ty.order.length>1&&ty.auto!==null)h+='<div class="muted" style="margin-bottom:6px">Показаны бои типа «'+E(ty.cur||"все")+'»: в разных режимах время и позиции несравнимы. Другой тип боя выбирается в фильтрах.</div>';
     if(selMap)h+='<div class="muted" style="margin-bottom:6px">Карта: <b>'+E(mapName[selMap])+'</b> (по фильтру страницы)</div>';
     h+='<div class="muted" style="margin-top:6px;font-size:12px">Боёв в выборке: '+LM.length+', с полной записью хода: '+PM.length+'. Блоки ниже считаются только по боям, где нужные данные записаны.</div>';
     if(selMap&&LM.length<FEW_N)h+='<div class="muted" style="margin-top:8px">На этой карте сейчас '+LM.length+' '+words(LM.length)+': нужно около 15-30, чтобы цифры стали надёжными. Для сравнения есть «Все карты».</div>';
@@ -18214,7 +18558,7 @@ function openPlayer(aid,fromHistory){
   }
 
   // ---- tab ----
-  registerTab("tanks","Танки",function(box,ctx){
+  registerTab("tanks","Гараж и статистика",function(box,ctx){
     var list=(ctx&&ctx.list)||[],all=(ctx&&ctx.all)||[];
     if(typeof svgColours==="function"){try{svgColours();}catch(err){}}
     var rows=tankRows(list);
@@ -18733,7 +19077,7 @@ function openPlayer(aid,fromHistory){
   }
 
   if(typeof window!=="undefined")window.__tab_timing_calc={extract:extract,aggregate:aggregate,startOf:startOf,buildHtml:buildHtml,deathPriceHtml:deathPriceHtml};
-  registerTab("timing","Ход боя",render);
+  registerTab("timing","Время боя",render);
 })();
 /* ---- topally.js ---- */
 /* Tab «Точки максимального результата» (task 28, first version): where on each map the most productive allies of my team stood.

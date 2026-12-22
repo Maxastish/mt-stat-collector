@@ -28,15 +28,15 @@ check("the switch CSS: a track with a knob, the label on the right, the row as w
 // ---- the edit mode: a labelled entry, a ribbon with the way out, the check mark
 check("the edit entry is a visible labelled button in the header", /id="edit-btn" title="[^"]+"><span id="edit-btn-t">Настроить вид<\/span>/.test(html) && !/id="edit-btn"[^>]*style="display:none"/.test(html));
 check("the ribbon says what the mode is and has «Готово» and the reset", /id="edit-ribbon"/.test(html) && /id="edit-done">Готово</.test(html) && /id="edit-reset">Вернуть стандартный вид</.test(html) && /<b>Настройка вида\.<\/b>/.test(html));
-check("the ribbon is in the page column and the reset asks twice", /#acct-strip,#edit-ribbon\{max-width:1320px/.test(html) && /function ccResetArm\(on\)/.test(html) && /Точно вернуть\? Нажмите ещё раз/.test(html));
+check("the ribbon is in the page column and the reset asks twice", /#page-foot,#edit-ribbon\{max-width:1320px/.test(html) && /function ccResetArm\(on\)/.test(html) && /Точно вернуть\? Нажмите ещё раз/.test(html));
 check("a ticked check box shows a check mark", /<span class="col-box'\+\(on\?' on':''\)\+'">'\+\(on\?tick\(\):''\)\+'<\/span>/.test(collectJs) && /function tick\(\)/.test(collectJs));
 
 // ---- the fields of the filter dock keep their labels (the hint inside an empty field is not a label)
 check("the labels of the filter dock are shown", !/\.fdock \.flabel,\.fdock \.chipgroup>label,\.fdock \.session-filter-label\{display:none\}/.test(html) && /\.fdock \.flabel,\.fdock \.chipgroup>label,\.fdock \.session-filter-label\{display:block/.test(html));
 check("the damage fields are named by the label, the hints are short", /placeholder="от"/.test(html) && /placeholder="до"/.test(html) && !/placeholder="Урон от"/.test(html));
 
-// ---- the info line of the header is never cut
-check("the info line of the header is not cut with an ellipsis", !/header \.meta\{[^}]*text-overflow:ellipsis/.test(html));
+// ---- the info line (the version, the age of the report, the counts) stands in the footer and is never cut
+check("the info line is not cut with an ellipsis", /\.page-foot \.meta\{/.test(html) && !/\.meta\{[^}]*text-overflow:ellipsis/.test(html));
 
 // ---- the text on the accent: the better of the two inks
 var a = html.indexOf("function relLuminance(c){"), z = html.indexOf("function applyTheme(){");

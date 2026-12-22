@@ -449,5 +449,5 @@
   }
 
   if(typeof window!=="undefined")window.__tab_timing_calc={extract:extract,aggregate:aggregate,startOf:startOf,buildHtml:buildHtml,deathPriceHtml:deathPriceHtml};
-  registerTab("timing","Ход боя",render);
+  registerTab("timing","Время боя",render);
 })();

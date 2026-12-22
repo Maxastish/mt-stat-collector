@@ -368,13 +368,11 @@
       better.map(function(x){return row(x,"#4caf7d","Тут побед обычно больше, чем в среднем.");}).join("");
     if(!body)body='<div class="muted">В последней сессии ничего заметного: места, где шла игра, не выходят за обычный результат.</div>';
     return '<div class="card"><h3>Что стоит пересмотреть</h3><div class="muted" style="margin-bottom:4px">По последней сессии: '+sess.length+' '+bw(sess.length)+', сравнение с историей в случайных боях ('+r.hist+' '+bw(r.hist)+').</div>'+body+
-      '<div style="margin-top:8px"><button type="button" class="btn ghost" data-home-go="summary" style="width:auto">Весь список в Сводке</button></div></div>';
+      '<div style="margin-top:8px"><button type="button" class="btn ghost" data-home-go="summary" style="width:auto">Весь список в Аналитике</button></div></div>';
   }
   function go(tab){
     if(typeof tabValid==="function"&&!tabValid(tab))return;
-    TAB=tab;OPEN_BATTLE_ID=null;OPEN_PLAYER_ID=null;
-    Array.prototype.forEach.call(document.getElementById("nav").children,function(b){b.classList.toggle("active",!!(b.dataset&&b.dataset.tab===tab));});
-    VIEW.sig="#";window.render();pushNavState();
+    navGo(tab);
   }
 
   function lastBattleHtml(e,lines,state){
@@ -425,5 +423,5 @@
   }
 
   if(typeof window!=="undefined")window.__tab_home_calc={sessionAdvice:sessionAdvice,groupByTank:groupByTank,topTanks:topTanks,markCands:markCands,pickMarks:pickMarks,debrief:debrief,aloneStretch:aloneStretch,standStretch:standStretch,actionStart:actionStart,goalFor:goalFor,damageFor:damageFor,movingAfter:movingAfter};
-  registerTab("home","Главная",renderHome,{first:true,makeDefault:true,noFilters:true});
+  registerTab("home","Главная",renderHome,{makeDefault:true,noFilters:true});
 })();

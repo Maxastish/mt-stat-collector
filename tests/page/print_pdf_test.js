@@ -9,7 +9,7 @@ check('the button opens the print dialog', /pb\.onclick=function\(\)\{try\{windo
 const m = /@media print\{([\s\S]*?)\n  \}/.exec(html);
 check('there is a print stylesheet', !!m);
 const css = m ? m[1] : '';
-check('it hides the controls: navigation, filters, bars, dock', ['#nav', '#f-bar', '#fdock', '#sel-bar', '#upd-bar', '.hdr-right', '#typebar'].every(s => css.indexOf(s) >= 0));
+check('it hides the controls: navigation, sub-tabs, filters, bars, drawer, footer', ['#nav', '#subnav', '#f-bar', '#fdock', '#sel-bar', '#upd-bar', '.hdr-right', '#typebar', '#page-foot'].every(s => css.indexOf(s) >= 0));
 check('it keeps the colours (the page is dark)', /print-color-adjust:exact/.test(css));
 check('a card is not cut across pages', /\.card\{break-inside:avoid/.test(css));
 console.log(bad ? 'FAILED ' + bad : 'ALL OK');

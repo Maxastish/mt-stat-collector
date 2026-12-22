@@ -993,13 +993,13 @@ check('maps css: dot ring is a border (box-shadow is dropped), tooltip is a body
   store.sc_logo_style = 'bw'; S.logoStyleApply();
   check('social: logoStyleApply() on load restores the saved look', box.className === 'donate-links soc-bw' && btns[0]._cl.has('on'));
   S.socialLinksRender();
-  check('social: the header holds the five logos only (the three-look control lives in the browser drawer / the game panel)',
+  check('social: the footer holds the five logos only (the three-look control lives in the browser drawer / the game panel)',
     (box.innerHTML.match(/data-logo-style=/g) || []).length === 0 && (box.innerHTML.match(/<a /g) || []).length === 5);
   sandbox.window.SC_SETTINGS_PANEL = {}; S.socialLinksRender();
-  check('social: with the settings panel present the header holds the logos only', (box.innerHTML.match(/data-logo-style=/g) || []).length === 0 && (box.innerHTML.match(/<a /g) || []).length === 5);
-  const hdr = html.slice(html.indexOf('<header>'), html.indexOf('</header>'));
-  check('social: the old header buttons (emoji, Ko-fi, DonationAlerts) are gone; the container exists and starts in the default look',
-    !/[\u{1F300}-\u{1FAFF}☕]/u.test(hdr) && !/ko-fi|donationalerts/i.test(hdr) && /<div class="donate-links soc-mono" id="donate-links"><\/div>/.test(hdr));
+  check('social: with the settings panel present the footer holds the logos only', (box.innerHTML.match(/data-logo-style=/g) || []).length === 0 && (box.innerHTML.match(/<a /g) || []).length === 5);
+  const hdr = html.slice(html.indexOf('<header>'), html.indexOf('</header>')), foot = html.slice(html.indexOf('<footer id="page-foot"'), html.indexOf('</footer>'));
+  check('social: the old header buttons (emoji, Ko-fi, DonationAlerts) are gone; the logos stand in the footer, not in the header, and start in the default look',
+    hdr.length > 100 && foot.length > 50 && !/[\u{1F300}-\u{1FAFF}☕]/u.test(hdr + foot) && !/ko-fi|donationalerts/i.test(hdr + foot) && !/donate-links/.test(hdr) && /<div class="donate-links soc-mono" id="donate-links"><\/div>/.test(foot));
   const rawCss2 = styles.join('\n');
   check('social css: three looks (bw / mono / color) + brand colours, GitHub follows the text colour; no shadow / filter / grid / inset on the new rules',
     /\.donate-links\.soc-bw a\.soc\{color:var\(--fg\)\}/.test(rawCss2) && /\.donate-links\.soc-mono a\.soc:hover\{color:var\(--accent\)/.test(rawCss2) &&

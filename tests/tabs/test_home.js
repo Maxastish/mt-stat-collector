@@ -13,7 +13,8 @@ sandbox.window=sandbox;
 vm.createContext(sandbox);
 vm.runInContext(fs.readFileSync(path.join(__dirname,"..","..","dashboard","tabs","home.js"),"utf8"),sandbox);
 var calc=sandbox.__tab_home_calc;
-if(!tabs.home||!tabs.home.o.first||!tabs.home.o.makeDefault)throw new Error("not registered as the first / default tab");
+// its place (the first section) is in NAV_SECTIONS of the page, see tests/page/nav_sections_test.js
+if(!tabs.home||!tabs.home.o.makeDefault||!tabs.home.o.noFilters)throw new Error("not registered as the default tab without the battle filters");
 function rec(e){var p=D+"battles/"+e.file;return JSON.parse(zlib.gunzipSync(fs.readFileSync(p)).toString("utf8"));}
 var last=idx.filter(function(e){return e.file&&fs.existsSync(D+"battles/"+e.file);}).sort(function(a,b){return b.ts-a.ts;}).slice(0,6);
 last.forEach(function(e){

@@ -185,5 +185,50 @@ check('no resource: an empty cell and an empty text', K.resHtml(RL[2]) === '' &&
 check('the summary adds the resource of the battles that have it', (() => { const s = K.summary(RL, RP); return s.res && s.res.sum === 1275 + 1038 && s.res.n === 2; })());
 check('no notices: no resource in the summary', K.summary(L, SP).res === null && K.resSum([]) === null && K.resSum(null) === null);
 check('a number is grouped by thousands with the given separator', K.grp(1275, ',') === '1,275' && K.grp(999, ',') === '999' && K.grp(-20568, ' ') === '20 568' && K.grp(0, ' ') === '0');
+// ---- the screen «Кланы и Вылазки» (the section «Игроки»): the numbers of all the Вылазка battles, the opponents, the maps, the clans met
+const C = global.__tab_skirmish_calc;
+const V0 = 1796000000, DAY = 86400;
+const vb = (id, day, res, foe, map, dmg, mine) => ({ id, mode: 'assault2', ts: V0 + day * DAY, duration: 300, result: res, dmg, mapName: map, tankName: 'T', battleType: 'Вылазка', sk: foe ? sk([mine || 'AAA', foe], ['me'], ['q1']) : null });
+const VL = [vb('v1', 0, 'win', 'BBB', 'Рудники', 2000), vb('v2', 1, 'lose', 'BBB', 'Рудники', 3000), vb('v3', 2, 'win', 'CCC', 'Прохоровка', null), vb('v4', 3, 'draw', 'BBB', 'Рудники', 1000), vb('v5', 4, 'win', null, 'Рудники', 4000)];
+const VP = { cache: {}, clans: { AAA: { esh10: 1300, history: [[V0 - 60 * DAY, 900], [V0 - DAY, 1240], [V0 + 4 * DAY, 1300]] }, BBB: { esh10: 1250.4 } }, sprint: null, seen: {
+  1: { name: 'a', clan: 'ZZ', met: 6, ally: 6, enemy: 0, wins: 4, losses: 2, draws: 0 }, 2: { name: 'b', clan: 'ZZ', met: 5, ally: 1, enemy: 4, wins: 2, losses: 2, draws: 1 },
+  3: { name: 'c', clan: 'YY', met: 2, ally: 2, enemy: 0, wins: 2, losses: 0, draws: 0 }, 4: { name: 'd', clan: '', met: 50, ally: 50, enemy: 0, wins: 50, losses: 0, draws: 0 }, 5: { name: 'e', clan: 'XX', met: 3, ally: 0, enemy: 3, wins: 1, losses: 2 } } };
+const RV = C.rivals(VL, VP);
+check('the opponents: the most frequent first, a battle without the clans is left out', RV.map(o => o.key + o.n + o.w).join() === 'BBB31,CCC11', RV.map(o => o.key + o.n + o.w).join());
+check('the Elo of an opponent against the Elo of my clan; an unknown one has neither', RV[0].elo === 1250.4 && Math.round(RV[0].diff) === -50 && RV[1].elo === null && RV[1].diff === null);
+check('my clan is the clan of the newest battle that has one', C.myTag(VL) === 'AAA' && C.myTag(VL.concat(vb('v6', 9, 'win', 'BBB', 'X', 1, 'NEW'))) === 'NEW' && C.myTag([VL[4]]) === '' && C.myTag([]) === '');
+check('the maps: battles, wins and the mean damage of the battles that have it', (() => { const m = C.maps(VL); return m[0].key === 'Рудники' && m[0].n === 4 && m[0].w === 2 && m[0].dmg === 10000 && m[0].dn === 4 && m[1].dn === 0; })());
+check('the change of the Elo is counted from the first reading of the last 30 days', (() => { const e = C.eloTrend(VP, 'AAA'); return e.now === 1300 && e.diff === 60 && e.since === V0 - DAY; })(), JSON.stringify(C.eloTrend(VP, 'AAA')));
+check('one reading: the Elo without a change; no clan: nothing', C.eloTrend(VP, 'BBB').diff === null && C.eloTrend(VP, 'QQQ') === null && C.eloTrend(null, 'AAA') === null);
+const MC = C.metClans(VP.seen);
+check('the clans met: their players are added up, a player without a clan and a clan met less than 3 times are left out', MC.map(o => [o.tag, o.players, o.met, o.ally, o.enemy].join(':')).join() === 'ZZ:2:11:7:4,XX:1:3:0:3', JSON.stringify(MC));
+check('the share of wins of a clan counts the known results only', MC[0].wins === 6 && MC[0].known === 11 && MC[1].known === 3);
+check('a player deleted from the list is not counted in the clan', C.metClans(VP.seen, { 1: true })[0].met === 5);
+// the page around it
+Object.assign(global, { kpi: (l, v, sub) => '[' + l + '=' + v + '|' + (sub || '') + ']', num: v => (v == null ? '—' : String(v)), pct: v => v.toFixed(1) + '%', wrCell: v => '<b>' + v.toFixed(1) + '%</b>', wrColor: () => '#fff', ruBattlesWord: () => 'боев',
+  fmtDate: ts => 'd' + Math.round((ts - V0) / DAY) + ', 10:00' });
+const H = C.build(VL.concat({ id: 'x', mode: 'ctf', result: 'win', ts: V0 }), VP);
+check('the numbers count only the Вылазка battles', /\[Вылазок=5\|последняя d4\]/.test(H) && /\[% побед=60\.0%\|3 из 5\]/.test(H) && /\[Ср\. урон=2500\|\]/.test(H), H.slice(0, 400));
+check('the Elo of my clan with its change; no tile for what is not known (the resource, the points)', /\[Эло клана AAA=1300\|\+60 с d-1\]/.test(H) && !/Промресурс|Очки славы|очки славы/.test(H));
+check('with fewer than 5 battles against every clan there is no column of dashes', !/% побед<\/th>/.test(H.slice(H.indexOf('Соперники'), H.indexOf('Карты Вылазок'))) && !/% побед<\/th>/.test(H.slice(H.indexOf('Карты Вылазок'), H.indexOf('Кланы встреченных'))));
+check('...with 5 the column is there', (() => { const L5 = VL.concat(vb('v7', 5, 'win', 'BBB', 'Рудники', 1), vb('v8', 6, 'win', 'BBB', 'Рудники', 1)), h = C.build(L5, VP); return /<b>60\.0%<\/b>/.test(h) && />% побед<\/th>/.test(h); })());
+C.ST.clan = 'BBB';
+check('a click on a clan lists the battles against it, the newest first', (() => { const h = C.build(VL, VP), ids = (h.match(/data-sk-battle="[^"]+"/g) || []).join(); return /Бои с кланом BBB/.test(h) && ids === 'data-sk-battle="v4",data-sk-battle="v2",data-sk-battle="v1"'; })());
+C.ST.clan = '';
+check('no Вылазка battles: the state says what will be here, the clans met stay', (() => { const h = C.build([{ id: 'x', mode: 'ctf' }], VP); return /Вылазок пока нет/.test(h) && /Кланы встреченных игроков/.test(h) && !/Карты Вылазок/.test(h); })());
+check('the battles have no clans in them: no empty card, one line says when they come', (() => { const h = C.build([VL[4]], VP); return !/<h3>Соперники/.test(h) && /нет кланов сторон/.test(h) && /Карты Вылазок/.test(h); })());
+check('no players file, no battles: nothing throws', /Вылазок пока нет/.test(C.build([], null)) && /Вылазок пока нет/.test(C.build(null, { seen: null })));
+check('a tag from a battle file is escaped', (() => { const h = C.build([vb('v9', 1, 'win', '<b>"', 'M', 1)], {}); return h.indexOf('<b>"') < 0 && /&lt;b&gt;&quot;/.test(h); })());
+check('long lists open in full by a button', (() => {
+  const seen = {}; for (let i = 0; i < 15; i++) seen[i] = { clan: 'K' + i, met: 20 - i, ally: 1, enemy: 1, wins: 0, losses: 0, draws: 0 };
+  const a = C.build([], { seen }), one = (a.match(/data-sk-met/g) || []).length; C.ST.met = true; const b = C.build([], { seen }), all = (b.match(/data-sk-met/g) || []).length; C.ST.met = false;
+  return one === C.ROWS && all === 15 && /Показать все \(15\)/.test(a) && /Только самые частые/.test(b);
+})());
+// it registers itself as a screen without the battle filters
+check('the module registers the screen «Кланы и Вылазки» without filters', (() => {
+  let got = null; global.registerTab = (id, title, fn, o) => { got = { id, title, fn, o }; };
+  delete require.cache[require.resolve('../../dashboard/tabs/skirmish.js')]; require('../../dashboard/tabs/skirmish.js');
+  return got && got.id === 'skirmish' && got.title === 'Кланы и Вылазки' && typeof got.fn === 'function' && got.o.noFilters === true;
+})());
 console.log(bad ? 'FAILED ' + bad : 'ALL OK');
 process.exit(bad ? 1 : 0);

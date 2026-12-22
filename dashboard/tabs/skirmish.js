@@ -13,6 +13,8 @@
 // (The average damage of the sides was built here too and taken out on 2026-11-03: there is no source of the players' statistics in
 // Вылазки, only the few battles this mod recorded with them.)
 // Pure functions, the page gives them the data (ES5, one IIFE, exposed as window.SC_SK).
+// The screen «Кланы и Вылазки» (the section «Игроки») is at the end of the file: the Вылазка battles in numbers, the clans met in them, their maps and the
+// clans whose players are met most often. Its calculations are pure too (window.__tab_skirmish_calc).
 (function(){
   var MIN_BATTLES=50;
   var MODE="assault2";
@@ -371,4 +373,160 @@
   function noteText(e){return e&&e.skNote&&isNum(e.skNote.clan)?sgnTxt(e.skNote.clan,""):"";}
   window.SC_SK={noteJoin:noteJoin,noteSum:noteSum,noteClanHtml:noteClanHtml,noteText:noteText,sgnTxt:sgnTxt,resJoin:resJoin,resSum:resSum,resHtml:resHtml,resText:resText,grp:grp,eloDelta:eloDelta,eloPair:eloPair,MIN_BATTLES:MIN_BATTLES,isSk:isSk,allSk:allSk,sides:sides,annotate:annotate,summary:summary,pairHtml:pairHtml,pairText:pairText,fmt:fmt,
     fameStage:fameStage,famePair:famePair,famePool:famePool,fameNeighbours:fameNeighbours,fameOf:fameOf,fameSum:fameSum,fameClanHtml:fameClanHtml,famePersonalHtml:famePersonalHtml,fameText:fameText};
+
+  // ================================================================ the screen «Кланы и Вылазки»
+  var MIN_SHARE=5;          // a share of wins is shown from this number of battles on
+  var MET_SHARE=10;         // ... and of meetings with the players of a clan
+  var MET_MIN=3,ROWS=12;    // the clans met: from this number of meetings; rows before «Показать все»
+  var ST={clan:"",rivals:false,met:false};
+  function blank(key){return {key:key,n:0,w:0,l:0,dmg:0,dn:0,last:0,list:[]};}
+  function tally(o,e){
+    o.n++;
+    if(e.result==="win")o.w++;else if(e.result==="lose")o.l++;
+    if(isNum(e.dmg)){o.dmg+=e.dmg;o.dn++;}
+    if((e.ts||0)>o.last)o.last=e.ts||0;
+    o.list.push(e);
+  }
+  function group(list,keyOf){
+    var by={},k,out=[];
+    (list||[]).forEach(function(e){k=keyOf(e);if(k)tally(by[k]||(by[k]=blank(k)),e);});
+    for(k in by)if(Object.prototype.hasOwnProperty.call(by,k))out.push(by[k]);
+    out.sort(function(a,b){return b.n-a.n||b.last-a.last;});
+    return out;
+  }
+  // my clan = the clan of the newest Вылазка battle that has one
+  function myTag(list){
+    var best=null;
+    (list||[]).forEach(function(e){if(e.sk&&e.sk.c&&e.sk.c[0]&&(!best||(e.ts||0)>(best.ts||0)))best=e;});
+    return best?best.sk.c[0]:"";
+  }
+  // the opponents: the clans of the other side, the most frequent first; elo = their Elo now, diff = how far it is from mine
+  function rivals(list,P){
+    var mine=eloOf(P,myTag(list));
+    return group(list,function(e){return e.sk&&e.sk.c?e.sk.c[1]:"";}).map(function(o){
+      o.elo=eloOf(P,o.key);o.diff=o.elo!==null&&mine!==null?o.elo-mine:null;
+      return o;
+    });
+  }
+  function maps(list){return group(list,function(e){return e.mapName||e.map||"";});}
+  // the Elo of a clan now and its change since the first reading of the last 30 days: {now, diff, since} (diff is null with one reading), or null
+  function eloTrend(P,tag){
+    var now=eloOf(P,tag),c=tag&&P&&P.clans&&P.clans[tag],h=((c&&c.history)||[]).filter(function(r){return r&&isNum(r[0])&&isNum(r[1]);}),i,first=null;
+    if(now===null)return null;
+    if(h.length>1){
+      for(i=0;i<h.length-1&&!first;i++)if(h[i][0]>=h[h.length-1][0]-30*86400)first=h[i];
+    }
+    return {now:now,diff:first?now-first[1]:null,since:first?first[0]:null};
+  }
+  // the clans whose players were met in any battle: a meeting is one player in one battle; wins = the battles the player's team won
+  function metClans(seen,skip){
+    var by={},id,s,o,k,out=[];
+    for(id in seen||{})if(Object.prototype.hasOwnProperty.call(seen,id)){
+      s=seen[id];
+      if(!s||!s.clan||(skip&&skip[id]))continue;
+      o=by[s.clan]||(by[s.clan]={tag:s.clan,players:0,met:0,ally:0,enemy:0,wins:0,known:0});
+      o.players++;o.met+=s.met||0;o.ally+=s.ally||0;o.enemy+=s.enemy||0;
+      o.wins+=s.wins||0;o.known+=(s.wins||0)+(s.losses||0)+(s.draws||0);
+    }
+    for(k in by)if(Object.prototype.hasOwnProperty.call(by,k)&&by[k].met>=MET_MIN)out.push(by[k]);
+    out.sort(function(a,b){return b.met-a.met||b.players-a.players||(a.tag<b.tag?-1:1);});
+    return out;
+  }
+
+  // ---- drawing
+  function bw(n){return typeof ruBattlesWord==="function"?ruBattlesWord(n):"боев";}
+  function dayOf(ts){return ts&&typeof fmtDate==="function"?String(fmtDate(ts)).split(",")[0]:"—";}
+  function share(w,n,min){return n>=min?wrCell(100*w/n):'<span class="muted" title="мало боев">—</span>';}
+  function anyShare(rows,k,min){return rows.some(function(o){return o[k]>=min;});}      // a column of dashes says nothing: it is left out
+  function th(t,tip){return '<th'+(tip?' title="'+escA(tip)+'"':'')+'>'+t+'</th>';}
+  function resTxt(r){return r==="win"?'<span style="color:var(--win-t)">победа</span>':(r==="lose"?'<span style="color:var(--lose-t)">поражение</span>':"ничья");}
+  function numbersHtml(list,P,noClans){
+    var n=list.length,w=0,o=blank("");
+    list.forEach(function(e){tally(o,e);});w=o.w;
+    var tag=myTag(list),el=eloTrend(P,tag),res=resSum(list),mine=fameSum(list,P),clan=noteSum(list);
+    // only the tiles there is something to say in
+    var h=kpi("Вылазок",num(n),n<MIN_SHARE?"мало боев":"последняя "+dayOf(o.last))+
+      kpi("% побед",pct(100*w/n),w+" из "+n,typeof wrColor==="function"?wrColor(100*w/n):"");
+    if(o.dn)h+=kpi("Ср. урон",num(Math.round(o.dmg/o.dn)));
+    if(el)h+=kpi("Эло клана "+tag,num(Math.round(el.now)),el.diff!==null?sgnTxt(el.diff," ")+" с "+dayOf(el.since):"");
+    if(res)h+=kpi("Промресурс",num(res.sum),"за "+res.n+" "+bw(res.n));
+    if(mine)h+=kpi("Мои очки славы",num(mine.sum),"за "+mine.n+" "+bw(mine.n));
+    if(clan)h+=kpi("Очки славы клана",sgnTxt(clan.sum," "),"за "+clan.n+" "+bw(clan.n));
+    return '<div class="card"><h3>Вылазки</h3><div class="kpis" style="margin-bottom:12px">'+h+'</div>'+
+      '<button type="button" class="btn ghost" data-sk-open="1">Открыть список этих боев</button>'+
+      (noClans?'<div class="muted" style="margin-top:8px;font-size:12px">В записях этих боев нет кланов сторон. Соперники появятся здесь после следующей Вылазки.</div>':'')+'</div>';
+  }
+  function rivalsHtml(list,P){
+    var all=rivals(list,P);
+    if(!all.length)return "";
+    var shown=ST.rivals?all:all.slice(0,ROWS),wr=anyShare(shown,"n",MIN_SHARE);
+    var h='<div class="card"><h3>Соперники</h3><div class="scroll"><table><thead><tr>'+th("Клан")+th("Боев")+th("Побед")+(wr?th("% побед","показан от "+MIN_SHARE+" боев"):"")+
+      th("Эло","рейтинг клана в Укрепрайоне (X уровень) сейчас")+th("К моему клану","на сколько Эло соперника выше или ниже")+th("Последний бой")+'</tr></thead><tbody>'+
+      shown.map(function(o){
+        return '<tr class="clickable'+(ST.clan===o.key?' selected':'')+'" data-sk-clan="'+escA(o.key)+'"><td><b>'+escA(o.key)+'</b></td><td>'+o.n+'</td><td>'+o.w+'</td>'+(wr?'<td>'+share(o.w,o.n,MIN_SHARE)+'</td>':'')+
+          '<td>'+(o.elo!==null?num(Math.round(o.elo)):"—")+'</td><td>'+(o.diff!==null?sgnTxt(o.diff,"&nbsp;")||"0":"—")+'</td><td>'+dayOf(o.last)+'</td></tr>';
+      }).join("")+'</tbody></table></div>';
+    if(all.length>ROWS)h+='<button type="button" class="chip" data-sk-all="rivals" style="margin-top:8px">'+(ST.rivals?"Только самые частые":"Показать все ("+all.length+")")+'</button>';
+    var cur=all.filter(function(o){return o.key===ST.clan;})[0];
+    if(cur){
+      h+='<div style="font-weight:600;margin:14px 0 4px">Бои с кланом '+escA(cur.key)+'</div><div class="scroll"><table><thead><tr>'+th("Когда")+th("Карта")+th("Танк")+th("Итог")+th("Урон")+th("Эло: мой / соперник","на момент боя; рядом изменение за бой")+'</tr></thead><tbody>'+
+        cur.list.slice().sort(function(a,b){return (b.ts||0)-(a.ts||0);}).map(function(e){
+          var s=sides(e,P);
+          return '<tr class="clickable" data-sk-battle="'+escA(e.id)+'"><td>'+fmtDate(e.ts)+'</td><td>'+escA(e.mapName||e.map||"—")+'</td><td>'+escA(e.tankName||e.tank||"—")+'</td><td>'+resTxt(e.result)+'</td><td>'+num(e.dmg)+'</td>'+
+            '<td>'+(s?pairHtml(s.elo[0],s.elo[1],s.ed[0],s.ed[1]):"—")+'</td></tr>';
+        }).join("")+'</tbody></table></div>';
+    }else h+='<div class="muted" style="margin-top:8px;font-size:12px">Нажатие на клан показывает бои с ним.</div>';
+    return h+'</div>';
+  }
+  function mapsHtml(list){
+    var all=maps(list),wr=anyShare(all,"n",MIN_SHARE);
+    if(!all.length)return "";
+    return '<div class="card"><h3>Карты Вылазок</h3><div class="scroll"><table><thead><tr>'+th("Карта")+th("Боев")+th("Побед")+(wr?th("% побед","показан от "+MIN_SHARE+" боев"):"")+th("Ср. урон")+'</tr></thead><tbody>'+
+      all.map(function(o){return '<tr><td>'+escA(o.key)+'</td><td>'+o.n+'</td><td>'+o.w+'</td>'+(wr?'<td>'+share(o.w,o.n,MIN_SHARE)+'</td>':'')+'<td>'+(o.dn?num(Math.round(o.dmg/o.dn)):"—")+'</td></tr>';}).join("")+'</tbody></table></div></div>';
+  }
+  function metHtml(P){
+    var skip=typeof deletedPlayersSet==="function"?deletedPlayersSet():null,all=metClans(P&&P.seen,skip);
+    if(!all.length)return "";
+    var shown=ST.met?all:all.slice(0,ROWS);
+    var h='<div class="card"><h3>Кланы встреченных игроков</h3><div class="scroll"><table><thead><tr>'+th("Клан")+th("Игроков")+th("Встреч","один игрок в одном бою")+th("В моей команде")+th("Против меня")+
+      th("% побед его игроков","в боях со мной, вместе или против; показан от "+MET_SHARE+" встреч")+'</tr></thead><tbody>'+
+      shown.map(function(o){
+        return '<tr class="clickable" data-sk-met="'+escA(o.tag)+'"><td><b>'+escA(o.tag)+'</b></td><td>'+o.players+'</td><td>'+o.met+'</td><td>'+o.ally+'</td><td>'+o.enemy+'</td><td>'+share(o.wins,o.known,MET_SHARE)+'</td></tr>';
+      }).join("")+'</tbody></table></div>';
+    if(all.length>ROWS)h+='<button type="button" class="chip" data-sk-all="met" style="margin-top:8px">'+(ST.met?"Только самые частые":"Показать все ("+all.length+")")+'</button>';
+    return h+'<div class="muted" style="margin-top:8px;font-size:12px">Нажатие на клан показывает его игроков во «Встречах».</div></div>';
+  }
+  function build(all,P){
+    var list=(all||[]).filter(isSk);
+    if(list.length)annotate(list,P,all);
+    var riv=list.length?rivalsHtml(list,P):"",mp=mapsHtml(list);
+    return (list.length?numbersHtml(list,P,!riv)+(riv?'<div class="grid2" style="align-items:start">'+riv+mp+'</div>':mp):
+      '<div class="card"><h3>Вылазки</h3><div class="muted">Вылазок пока нет. После первого боя здесь появятся победы, Эло клана, промресурс и соперники.</div></div>')+metHtml(P);
+  }
+  function render(box,ctx){
+    var all=(ctx&&ctx.all)||[];
+    // the Elo of the clans and the players met are in a file of their own (players-<account>.js)
+    if(typeof playersPending==="function"&&playersPending()){
+      box.innerHTML=lazyPlaceholder("Загрузка кланов…");
+      var ep=NAV_EPOCH;
+      playersPromise().then(function(){if(ep===NAV_EPOCH&&TAB==="skirmish")render(box,ctx);},function(){
+        if(ep!==NAV_EPOCH)return;
+        box.innerHTML=lazyFailedHtml("данные о кланах");bindLazyRetry(box,function(){render(box,ctx);});
+      });
+      return;
+    }
+    box.innerHTML=build(all,PLAYERS);
+    function each(sel,fn){Array.prototype.forEach.call(box.querySelectorAll(sel),function(el){el.onclick=function(){fn(el);};});}
+    each("[data-sk-clan]",function(el){var t=el.getAttribute("data-sk-clan");ST.clan=ST.clan===t?"":t;render(box,ctx);});
+    each("[data-sk-battle]",function(el){openBattle(el.getAttribute("data-sk-battle"));});
+    each("[data-sk-all]",function(el){var k=el.getAttribute("data-sk-all");ST[k]=!ST[k];render(box,ctx);});
+    each("[data-sk-met]",function(el){PQ=el.getAttribute("data-sk-met");navGo("players");});
+    each("[data-sk-open]",function(){
+      var e=all.filter(isSk).pop();
+      if(e)setTypeTab(typeBaseOf(e.battleType||""));
+      navGo("battles");
+    });
+  }
+  window.__tab_skirmish_calc={group:group,myTag:myTag,rivals:rivals,maps:maps,eloTrend:eloTrend,metClans:metClans,build:build,render:render,ST:ST,MIN_SHARE:MIN_SHARE,ROWS:ROWS};
+  if(typeof registerTab==="function")registerTab("skirmish","Кланы и Вылазки",render,{noFilters:true});
 })();

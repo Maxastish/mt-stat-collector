@@ -5,7 +5,7 @@ const a = src.indexOf('function alignRows(){'), b = src.indexOf('window.addEvent
 let bad = 0;
 function check(name, ok, info) { if (!ok) { bad++; console.log('FAIL ' + name + (info !== undefined ? ' -> ' + info : '')); } else console.log('ok   ' + name); }
 check('alignRows is found', a > 0 && b > a);
-const els = {}; ['typebar', 'upd-bar', 'ct-panel', 'acct-strip'].forEach(id => { els[id] = { style: { marginLeft: '', marginRight: '' } }; });
+const els = {}; ['upd-bar', 'ct-panel', 'subnav', 'page-foot', 'edit-ribbon'].forEach(id => { els[id] = { style: { marginLeft: '', marginRight: '' } }; });
 let mainMargin = '620px';
 const sb = { getComputedStyle: () => ({ marginLeft: mainMargin }), document: { getElementById: id => (id === 'main' ? {} : els[id] || null) } };
 vm.createContext(sb);

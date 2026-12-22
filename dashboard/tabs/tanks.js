@@ -649,7 +649,7 @@
   }
 
   // ---- tab ----
-  registerTab("tanks","Танки",function(box,ctx){
+  registerTab("tanks","Гараж и статистика",function(box,ctx){
     var list=(ctx&&ctx.list)||[],all=(ctx&&ctx.all)||[];
     if(typeof svgColours==="function"){try{svgColours();}catch(err){}}
     var rows=tankRows(list);

@@ -79,7 +79,7 @@
   function saveSt(){try{localStorage.setItem(LS_KEY,JSON.stringify(ST));}catch(e){}}
 
   function tableHtml(r,goal){
-    if(!r.rows.length)return '<div class="muted">'+(r.skippedSk&&!r.n?'Бои Вылазки в рейтинг не входят (7 на 7, свой набор карт). Выбери сверху другой тип боёв, например «Случайный бой».':'Нет карт, на которых хватает боёв (нужно хотя бы '+MIN_LIST+'). Расширь выбор: сними часть фильтров.')+'</div>';
+    if(!r.rows.length)return '<div class="muted">'+(r.skippedSk&&!r.n?'Бои Вылазки в рейтинг не входят (7 на 7, свой набор карт). Другой тип боя выбирается в фильтрах, например «Случайный бой».':'Нет карт, на которых хватает боев (нужно хотя бы '+MIN_LIST+'). Расширь выбор: сними часть фильтров.')+'</div>';
     var top=r.rows.slice(0,TOP);
     var h='<div class="scroll"><table class="bm-tab no-sort"><thead><tr><th class="bt-l">Банить</th><th class="bt-l">Карта</th><th>Боёв</th><th>Среднее на карте</th><th>К среднему по выбору</th><th class="bt-l">Надёжность</th></tr></thead><tbody>';
     top.forEach(function(x,i){

@@ -297,7 +297,7 @@
 
   if(typeof window !== "undefined"){ window.__tab_meta_calc = calc; window.__tab_meta_html = html; }
 
-  registerTab("meta", "Окружение", function(box, ctx){
+  registerTab("meta", "Мета", function(box, ctx){
     var list = (ctx && ctx.list) || [];
     var withRec = list.filter(function(e){ return !!e.day; });
     if(!withRec.length){

@@ -995,7 +995,7 @@
     var withSpawn=LM.filter(function(e){return e.spawnTeam||e.spawnUV;}).length;
     var h='';
     h+='<div class="card"><h3>Респ</h3>';
-    if(ty.order.length>1&&ty.auto!==null)h+='<div class="muted" style="margin-bottom:6px">Показаны бои типа «'+E(ty.cur||"все")+'»: в разных режимах время и позиции несравнимы. Другой режим выбирается во вкладках режимов выше.</div>';
+    if(ty.order.length>1&&ty.auto!==null)h+='<div class="muted" style="margin-bottom:6px">Показаны бои типа «'+E(ty.cur||"все")+'»: в разных режимах время и позиции несравнимы. Другой тип боя выбирается в фильтрах.</div>';
     if(selMap)h+='<div class="muted" style="margin-bottom:6px">Карта: <b>'+E(mapName[selMap])+'</b> (по фильтру страницы)</div>';
     h+='<div class="muted" style="margin-top:6px;font-size:12px">Боёв в выборке: '+LM.length+', с полной записью хода: '+PM.length+'. Блоки ниже считаются только по боям, где нужные данные записаны.</div>';
     if(selMap&&LM.length<FEW_N)h+='<div class="muted" style="margin-top:8px">На этой карте сейчас '+LM.length+' '+words(LM.length)+': нужно около 15-30, чтобы цифры стали надёжными. Для сравнения есть «Все карты».</div>';

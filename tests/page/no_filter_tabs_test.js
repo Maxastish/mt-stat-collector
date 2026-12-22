@@ -1,4 +1,4 @@
-// the tabs without filters do not draw the row of battle types, and every tab registered without filters is in that list
+// the screens without filters show neither the button «Фильтры» nor the drawer nor the row of battle types, and every screen registered without filters is in that list
 const fs = require('fs'), path = require('path');
 const root = path.join(__dirname, '..', '..');
 const html = fs.readFileSync(path.join(root, 'package/res/statcollector_data/dashboard.html'), 'utf8').replace(/\r\n/g, '\n');
@@ -7,8 +7,11 @@ function check(name, ok, info) { if (!ok) { bad++; console.log('FAIL ' + name + 
 const m = html.match(/var NO_FILTER_TABS=\{([^}]*)\}/);
 check('the list of tabs without filters is in the page', !!m);
 const listed = m ? m[1].split(',').map(x => x.split(':')[0].trim()).filter(Boolean) : [];
-check('home, the missions and the help are in it', ['home', 'lbz', 'help'].every(t => listed.indexOf(t) >= 0), listed.join());
+check('home, the missions, the help, the widgets and the clans are in it', ['home', 'lbz', 'help', 'widgets', 'skirmish'].every(t => listed.indexOf(t) >= 0), listed.join());
 check('the row of battle types is not drawn on those tabs', /if\(NO_FILTER_TABS\[TAB\]\)\{box\.innerHTML="";return;\}/.test(html));
+check('the button «Фильтры», the chips and the drawer ask the same list', /function filtersAct\(\)\{\s*if\(OPEN_BATTLE_ID!=null\|\|NO_FILTER_TABS\[TAB\]\)return false;/.test(html) && ['filterLineHtml', 'filterBtnSync', 'fdockShow', 'filterList'].every(f => {
+  const i = html.indexOf('\nfunction ' + f + '('); return i > 0 && /filtersAct\(\)/.test(html.slice(i, html.indexOf('\n}', i)));
+}));
 // every registerTab(id, title, fn, {... noFilters:true ...}) without noNav (the tabs of the area «Данные» have no battle filters either, their bar is hidden by the mode)
 const dir = path.join(root, 'dashboard/tabs');
 const found = [];

@@ -297,5 +297,5 @@
   }
 
   if(typeof window!=="undefined")window.__tab_perf_calc={byFov:byFov,extract:extract,aggregate:aggregate,buildHtml:buildHtml,eventsOf:eventsOf,seriesOf:seriesOf};
-  if(typeof registerTab==="function")registerTab("perf","Производительность",render,{});
+  if(typeof registerTab==="function")registerTab("perf","FPS и пинг",render,{});
 })();

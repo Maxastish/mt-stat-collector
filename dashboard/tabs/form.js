@@ -246,5 +246,5 @@
   }
 
   if(typeof window!=="undefined")window.__tab_form_calc={myPlace:myPlace,placeBlock:placeBlock,tanksBlock:tanksBlock,render:render,placeHtml:placeHtml,tanksHtml:tanksHtml};
-  registerTab("form","Вклад",render);
+  registerTab("form","Мой вклад",render);
 })();
