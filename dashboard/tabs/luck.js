@@ -68,16 +68,20 @@
   }
   // whole = all tanks together: the fit makes the final sum zero by construction, so the verdict looks at the biggest excursion on the way
   function verdict(c,whole){
-    if(whole&&c.n>=MIN_BATTLES){
-      if(Math.abs(c.peakZ)<2)return "В пределах случайного: на всём пути накопленная разница побед не выходила за обычный разброс (самое большое отклонение "+f1(Math.abs(c.peakZ)).replace(".",",")+" от среднего квадратичного).";
-      return (c.peakZ>0?"Был период лучше ожидаемого":"Был период хуже ожидаемого")+": к бою "+(c.peakAt+1)+" из "+c.n+" накопленная разница доходила до "+f1(Math.abs(c.peakZ)).replace(".",",")+" средних квадратичных. Составы оценены грубо, это не доказывает подкрутку: посмотри карты, танки и время суток этого периода.";
+    if(c.n<MIN_BATTLES)return "Боев с известными составами пока мало ("+c.n+"): нужно хотя бы "+MIN_BATTLES+".";
+    var CARE=" Составы оценены грубо, подкрутку это не доказывает: полезнее посмотреть на карты, танки и время суток.";
+    if(whole){
+      var pk=c.pts&&c.pts[c.peakAt],far=pk?" (самое большое отклонение "+signed(pk.s)+" при обычных ±"+one(pk.band)+")":"";
+      if(Math.abs(c.peakZ)<2)return "В пределах случайного: разница побед с ожидаемым по составам нигде не выходила за обычный разброс"+far+".";
+      return (c.peakZ>0?"Был период лучше ожидаемого":"Был период хуже ожидаемого")+": к бою "+(c.peakAt+1)+" из "+c.n+" разница побед вышла за обычный разброс"+far+"."+CARE;
     }
-    if(c.n<MIN_BATTLES)return "Боёв с известными составами пока мало ("+c.n+"): нужно хотя бы "+MIN_BATTLES+", чтобы что-то говорить.";
-    var wins=Math.round(c.S*10)/10,sg=(wins>0?"+":(wins<0?"−":""))+Math.abs(wins).toString().replace(".",",");
-    if(Math.abs(c.z)<2)return "В пределах случайного: побед "+sg+" к ожидаемому по составам, это обычный разброс (отклонение "+f1(Math.abs(c.z)).replace(".",",")+" от среднего квадратичного).";
-    if(c.z>0)return "Лучше ожидаемого: побед "+sg+" к ожидаемому по составам (отклонение "+f1(c.z).replace(".",",")+" от среднего квадратичного). Составы оценены грубо, поэтому это повод посмотреть на карты и танки, а не вывод.";
-    return "Хуже ожидаемого: побед "+sg+" к ожидаемому по составам (отклонение "+f1(Math.abs(c.z)).replace(".",",")+" от среднего квадратичного). Составы оценены грубо, это не доказывает подкрутку: проверь карты, танки и время суток.";
+    var diff=": побед "+signed(c.S)+" к ожидаемому по составам"+(c.sigma>0?" при обычном разбросе ±"+one(2*c.sigma):"")+".";
+    if(Math.abs(c.z)<2)return "В пределах случайного"+diff;
+    return (c.z>0?"Лучше ожидаемого":"Хуже ожидаемого")+diff+CARE;
   }
+  // a number of battles with one decimal, the comma and the sign: +3,2 / −1,5
+  function one(v){return (Math.round(Math.abs(v)*10)/10).toString().replace(".",",");}
+  function signed(v){var r=Math.round(v*10)/10;return (r>0?"+":r<0?"−":"")+one(r);}
 
   // ---------------------------------------------------------------- page
   var ST={tank:""};
@@ -125,11 +129,11 @@
       return '<button type="button" class="chip'+(ST.tank===k?' on':'')+'" data-lk-tank="'+fesc(k)+'">'+fesc(k)+' · '+tanks[k]+'</button>';
     }).join(" ");
     var h='<div class="card"><h3>Совпадает ли результат с составами</h3>'+
-      '<div class="muted" style="margin-bottom:8px">Для каждого случайного боя считается шанс победы по разнице среднего WN8 команд (по игрокам, чью статистику мод знает), потом шансы сравниваются с тем, что было. Линия - накопленная разница «побед сверх ожидаемого»; серая полоса - обычный разброс (два средних квадратичных отклонения).</div>'+
+      '<div class="muted" style="margin-bottom:8px">Шанс победы в каждом случайном бою считается по разнице среднего WN8 команд и сравнивается с тем, что было. Линия - накопленная разница: выше нуля побед больше ожидаемого, ниже меньше. Серая полоса - обычный разброс.</div>'+
       '<div class="chiprow" style="margin-bottom:10px">'+chips+'</div>'+
       '<div style="margin-bottom:8px"><b>'+fesc(verdict(c,!ST.tank))+'</b></div>'+
       (c.n>=2?chartSvg(c):'')+
-      '<div class="muted" style="margin-top:6px;font-size:12px">Учтено боёв: '+c.n+' '+battlesW(c.n)+(ctx&&ctx.list?' из '+ctx.list.filter(function(e){return e&&e.battleType==="Случайный бой";}).length+' случайных в выборке (нужны запись боя и WN8 хотя бы '+Math.round(100*MIN_KNOWN)+' % игроков каждой команды)':'')+'. Склон кривой: '+f1(model.b).replace(".",",")+' на 1000 WN8 разницы.</div></div>';
+      '<div class="muted" style="margin-top:6px;font-size:12px">Учтено боёв: '+c.n+' '+battlesW(c.n)+(ctx&&ctx.list?' из '+ctx.list.filter(function(e){return e&&e.battleType==="Случайный бой";}).length+' случайных в выборке (нужны запись боя и WN8 хотя бы '+Math.round(100*MIN_KNOWN)+' % игроков каждой команды)':'')+'.</div></div>';
     box.innerHTML=h;
     var btns=box.querySelectorAll("[data-lk-tank]"),i;
     for(i=0;i<btns.length;i++){(function(b){b.addEventListener("click",function(){ST.tank=b.getAttribute("data-lk-tank")||"";saveSt();draw(box,ctx,rows,model);},false);})(btns[i]);}

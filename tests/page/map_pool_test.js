@@ -6,6 +6,7 @@ let bad = 0;
 function check(name, ok, info) { if (!ok) { bad++; console.log('FAIL ' + name + (info ? ' ' + info : '')); } else { console.log('ok   ' + name); } }
 check('map pool block found', a > 0 && b > a);
 const sb = { esc: s => String(s), geoName: m => m, serverShort: k => String(k).replace(/^10/, ''), pad2: n => (n < 10 ? '0' + n : '' + n), Math };
+sb.num = n => String(n);
 vm.createContext(sb);
 vm.runInContext(src.slice(a, b) + '\nthis.__p={poolTest,poolGroups,poolPartOfDay,mapPoolHtml,POOL_MIN_GROUP};', sb);
 const P = sb.__p;

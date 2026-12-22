@@ -122,6 +122,11 @@
   }
 
   // ---- the text of a condition ----
+  // a medal by the name the game gives it; an unknown one is not written as its raw key
+  function medalTxt(tok){
+    var nm=tok&&typeof ACH!=="undefined"&&ACH?ACH[tok]:null;
+    return nm?"получить награду «"+nm+"»":"получить награду, указанную в условии задания";
+  }
   function pTxt(c){
     var g=c.goal,p=c.params||{},k=baseKey(c.key),gt=g!=null?fnum(g):"?",s;
     switch(k){
@@ -146,7 +151,7 @@
       case "baseCapture":s="набрать "+gt+" "+plural(g,"очко","очка","очков")+" захвата базы";break;
       case "dropCapture":s="набрать "+gt+" "+plural(g,"очко","очка","очков")+" сбития захвата";break;
       case "baseCaptureOrDropCapture":s="набрать "+gt+" "+plural(g,"очко","очка","очков")+" захвата или сбития захвата";break;
-      case "medal":s=p.markOfMastery?"получить знак мастерства "+p.markOfMastery+"-й степени и выше":"получить медаль «"+((p.medal&&p.medal[1])||"?")+"»";break;
+      case "medal":s=p.markOfMastery?"получить знак мастерства "+p.markOfMastery+"-й степени и выше":medalTxt(p.medal&&p.medal[1]);break;
       case "markOfMasteryI":case "markOfMasteryISeries":s="получить знак 1-й степени и выше";break;
       case "markOfMasteryMaster":case "markOfMasteryMasterSeries":s="получить «Мастера»";break;
       case "killsDiversity":s="уничтожить танки "+gt+" разных классов";break;

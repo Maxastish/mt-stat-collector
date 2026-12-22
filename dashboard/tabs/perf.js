@@ -197,7 +197,7 @@
         '<li>обычный FPS и пинг и доля времени, когда FPS был ниже 30;</li>'+
         '<li>после каких событий боя FPS падает чаще всего (выстрелы, попадания, гибели);</li>'+
         '<li>сколько раз и на сколько секунд загорался красный индикатор пинга;</li>'+
-        '<li>график FPS одного боя с отметками событий, и как FPS зависит от угла обзора (если ты его меняешь).</li></ul></div>';
+        '<li>график FPS одного боя с отметками событий, и как FPS зависит от угла обзора (если он менялся).</li></ul></div>';
     }
     var h='<div class="card"><h3>Просадки FPS и пинга</h3><div style="display:flex;flex-wrap:wrap;margin-right:-8px">'+
       tile("Боёв с FPS",String(A.battles),"из "+A.all+" в выборке")+
@@ -231,7 +231,7 @@
     // ping
     h+='<div class="card"><h3>Красный пинг</h3>';
     if(!A.pingBattles&&!A.lagBattles&&!A.lagN){
-      h+='<div class="muted">'+(ok.some(function(x){return x.hasPingSrc;})?'За записанные бои индикатор пинга не загорался.':'Клиент не отдал пинг в этих боях (его читает мод через BigWorld.statPing; причина пишется в запись боя).')+'</div>';
+      h+='<div class="muted">'+(ok.some(function(x){return x.hasPingSrc;})?'За записанные бои индикатор пинга не загорался.':'В этих боях игра не сообщила пинг.')+'</div>';
     }else{
       h+='<div style="display:flex;flex-wrap:wrap;margin-right:-8px">'+
         tile("Боёв с красным пингом",String(A.lagBattles),"из "+A.battles)+

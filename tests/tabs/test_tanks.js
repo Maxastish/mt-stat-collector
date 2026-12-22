@@ -31,7 +31,7 @@ global.gunMarksIcon=function(n,nation,style){return '<gm n="'+n+'" nation="'+nat
 global.kpi=function(l,v,sub,c){return '<div class="kpi">'+v+l+(sub||"")+'</div>';};
 var opened=[];global.openBattle=function(id){opened.push(id);};
 require("../../dashboard/tabs/tanks.js");
-assert(registered.tanks&&registered.tanks.title==="Танки");
+assert(registered.tanks&&registered.tanks.title==="Гараж и статистика");
 var C=global.__tab_tanks_calc;
 var rows=C.tankRows(idx);
 console.log("battles",idx.length,"tanks",rows.length);

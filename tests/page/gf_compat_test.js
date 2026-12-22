@@ -469,13 +469,13 @@ check('class icon size is ONE variable used in longhands', /\.cls-icon\{[^}]*wid
   win.__SC_PL_CHUNK = 100; P.setRows(rows.slice(), 0); P.plSortRows();
   let h1 = P.plTableHtml();
   check('chunk: 100 rows drawn, "Показано 100 из 250" and a "Показать ещё 100" button; the whole list stays in PL_ROWS',
-    (h1.match(/<tr class="clickable"/g) || []).length === 100 && /Показано 100 из 250/.test(h1) && /id="pl-more"[^>]*>Показать ещё 100</.test(h1) && sb.PL_ROWS.length === 250 && / показано 100/.test(P.plTopCount()));
+    (h1.match(/<tr class="clickable"/g) || []).length === 100 && /Показано 100 из 250/.test(h1) && /id="pl-next"[^>]*>Показать ещё 100</.test(h1) && sb.PL_ROWS.length === 250 && / показано 100/.test(P.plTopCount()));
   P.setRows(sb.PL_ROWS, 200); h1 = P.plTableHtml();
-  check('chunk: the last chunk shows what is left, then no button', /Показано 200 из 250/.test(h1) && /Показать ещё 50</.test(h1) && (P.setRows(sb.PL_ROWS, 300), !/pl-more/.test(P.plTableHtml()) && /Показано 250 из 250/.test(P.plTableHtml())));
+  check('chunk: the last chunk shows what is left, then no button', /Показано 200 из 250/.test(h1) && /Показать ещё 50</.test(h1) && (P.setRows(sb.PL_ROWS, 300), !/pl-next/.test(P.plTableHtml()) && /Показано 250 из 250/.test(P.plTableHtml())));
   P.setRows([], 0); h1 = P.plTableHtml();
   check('chunk: empty selection -> one "нет данных" cell spanning the columns, no counter', /colspan="12" class="empty">нет данных/.test(h1) && !/Показано/.test(h1));
   win.__SC_PL_CHUNK = 0; P.setRows(rows.concat(rows, rows, rows, rows).slice(0, 1200), 0); h1 = P.plTableHtml();
-  check('browser mode: old 1000-row cap, now with a visible note instead of a silent cut', (h1.match(/<tr class="clickable"/g) || []).length === 1000 && /Показаны первые 1000 из 1200/.test(h1) && !/pl-more/.test(h1));
+  check('browser mode: old 1000-row cap, now with a visible note instead of a silent cut', (h1.match(/<tr class="clickable"/g) || []).length === 1000 && /Показаны первые 1000 из 1200/.test(h1) && !/pl-next/.test(h1));
   // the profile's shared-battles table
   check('shared table: 12 columns by default, the date cannot be hidden, titles as before',
     P.SH_COLS.map(c => c.title).join('|') === 'Дата|Карта|Итог|Команда|Мой танк|Его танк|Мой урон|Мои фраги|Мой WN8|Его урон|Его фраги|Общий WN8');
@@ -496,24 +496,28 @@ check('class icon size is ONE variable used in longhands', /\.cls-icon\{[^}]*wid
   const lists = ['SUM_BLOCKS', 'SUM_ACCT_TILES', 'SUM_BUCKET_COLS'];
   const src = big.slice(ca, cb) + lists.map(grabVar).join('') + grabFn('sumDefs') + grabFn('sumChanged') + grabFn('sumRows') + grabFn('sumHead') +
     lists.map((l, i) => 'ccRegister(' + JSON.stringify(['sum_blocks', 'sum_acct', 'sum_bucket'][i]) + ',sumDefs(' + l + '),sumChanged);').join('') +
-    '\nthis.__s={SUM_BLOCKS,SUM_ACCT_TILES,SUM_BUCKET_COLS,sumRows,sumHead,ccVisible,ccSetShown,ccMove,ccReset,ccIsDefault,ccGearHtml};';
+    '\nthis.__s={SUM_BLOCKS,SUM_ACCT_TILES,SUM_BUCKET_COLS,sumRows,sumHead,sumDefs,ccVisible,ccSetShown,ccMove,ccReset,ccIsDefault,ccGearHtml};';
   let Z = null; try { vm.runInContext(src, sb); Z = sb.__s; } catch (e) { check('summary gear source loads', false, String(e)); }
   if (Z) {
     const J = x => JSON.stringify(x);
     const half = {}; Z.SUM_BLOCKS.forEach(b => { if (b.half) half[b.id] = true; });
     const ids = a => a.map(d => d.id);
     check('summary gear: every list has unique ids', lists.every(l => { const a = ids(Z[l]); return new Set(a).size === a.length && a.length > 0; }));
-    check('summary gear: default order = account, filters, the chart, tables, server / weekday, killed, awards (no selection / marks / by-map blocks)',
-      J(Z.ccVisible('sum_blocks')) === J(ids(Z.SUM_BLOCKS)) && ids(Z.SUM_BLOCKS).join() === 'insights,account,filters,hours,sessions,groups,death,victory,byTier,byClass,byServer,byWeekday,byMode,byPatch,byTank,iKilled,killedMe,awards');
-    check('summary gear: default rows (pairs tier+class, server+weekday, the full-width mode and tank tables, killed+killedMe)',
-      J(Z.sumRows(Z.ccVisible('sum_blocks'), half)) === '[["insights"],["account"],["filters"],["hours"],["sessions"],["groups"],["death"],["victory"],["byTier","byClass"],["byServer","byWeekday"],["byMode"],["byPatch"],["byTank"],["iKilled","killedMe"],["awards"]]',
+    check('summary gear: the whole list of blocks, in its order (no selection / marks / by-map blocks)',
+      ids(Z.SUM_BLOCKS).join() === 'insights,account,filters,hours,byWeekday,sessions,fatigue,byServer,groups,death,victory,byTier,byClass,byMode,byPatch,byTank,iKilled,killedMe,awards', ids(Z.SUM_BLOCKS).join());
+    check('summary gear: what repeats another place is off by default (the account, wins and losses, the price of death, the tanks), the rest is on',
+      ids(Z.SUM_BLOCKS).filter(id => !Z.ccVisible('sum_blocks').includes(id)).join() === 'account,groups,death,byTank', Z.ccVisible('sum_blocks').join());
+    check('summary gear: default rows (pairs fatigue+server, tier+class, killed+killedMe, the rest across the page)',
+      J(Z.sumRows(Z.ccVisible('sum_blocks'), half)) === '[["insights"],["filters"],["hours"],["byWeekday"],["sessions"],["fatigue","byServer"],["victory"],["byTier","byClass"],["byMode"],["byPatch"],["iKilled","killedMe"],["awards"]]',
       J(Z.sumRows(Z.ccVisible('sum_blocks'), half)));
+    check('summary gear: a tab the user made earlier does not get the new block by itself, «Обзор» does',
+      Z.sumDefs(Z.SUM_BLOCKS, true).filter(d => d.id === 'fatigue')[0].def === false && Z.sumDefs(Z.SUM_BLOCKS).filter(d => d.id === 'fatigue')[0].def === true);
     check('summary gear: a half block without a half neighbour gets a full-width row (no empty half)',
       J(Z.sumRows(['byTier', 'byTank', 'byServer'], half)) === '[["byTier"],["byTank"],["byServer"]]' && J(Z.sumRows(['byTier', 'byClass', 'byServer'], half)) === '[["byTier","byClass"],["byServer"]]' && J(Z.sumRows([], half)) === '[]');
     Z.ccSetShown('sum_blocks', 'byTier', false); Z.ccSetShown('sum_blocks', 'filters', false); Z.ccMove('sum_blocks', 'filters', 1); Z.ccMove('sum_blocks', 'awards', -1);
     const v = Z.ccVisible('sum_blocks');
-    check('summary gear: hide / move whole blocks; the filter bar cannot be hidden but can move', !v.includes('byTier') && v.includes('filters') && v.indexOf('filters') === 3 && v.indexOf('awards') === v.length - 2, v.join());
-    check('summary gear: after hiding a table the rest re-pairs without a hole', J(Z.sumRows(v, half)).indexOf('["byClass","byServer"]') > 0, J(Z.sumRows(v, half)));
+    check('summary gear: hide / move whole blocks; the filter bar cannot be hidden but can move', !v.includes('byTier') && v.includes('filters') && v.indexOf('filters') === 2 && v.indexOf('awards') === v.length - 2, v.join());
+    check('summary gear: after hiding a table the rest re-pairs without a hole', J(Z.sumRows(v, half)).indexOf('["fatigue","byServer"],["victory"],["byClass"],["byMode"]') > 0, J(Z.sumRows(v, half)));
     Z.ccSetShown('sum_acct', 'wrAll', false); Z.ccSetShown('sum_acct', 'wrAll', true); Z.ccMove('sum_acct', 'wn8All', -1); Z.ccSetShown('sum_bucket', 'wn8', false); Z.ccSetShown('sum_bucket', 'name', false);
     check('summary gear: tiles / columns follow their own lists; the first column of the tables cannot be hidden',
       Z.ccVisible('sum_acct').indexOf('wn8All') === 2 &&
@@ -530,8 +534,8 @@ check('class icon size is ONE variable used in longhands', /\.cls-icon\{[^}]*wid
     check('summary gear: renderSummary has a builder for every block id and tile id',
       rs.length > 0 && Z.SUM_BLOCKS.every(b => new RegExp('\\n    ' + b.id + ':function').test(rs)) &&
       Z.SUM_ACCT_TILES.every(t => new RegExp('\\n    ' + t.id + ':function').test(rs)));
-    check('hours block: five looks with a switcher (line + four variants), var() of the page resolved before the game sees it, the matrix gets a 7x24 grid',
-      /var HOUR_VIEWS=\[\["line"/.test(big) && ['A', 'B', 'C', 'D'].every(v => big.indexOf('function hoursVariant' + v + '(') > 0) && /function hvFix\(/.test(big) && /data-hour-view/.test(big) && /hoursVariantB\(mx,W\)/.test(big));
+    check('hours block: one chart (the ribbon) with its other four forms in a small list, var() of the page resolved before the game sees it, the matrix gets a 7x24 grid',
+      /var HOUR_VIEWS=\[\["ribbon"/.test(big) && /var HOUR_VIEW="ribbon";/.test(big) && !/data-hour-(view|battles)=/.test(big) && ['A', 'B', 'C', 'D'].every(v => big.indexOf('function hoursVariant' + v + '(') > 0) && /function hvFix\(/.test(big) && /ddHtml\("hour-view-dd"/.test(big) && /ddBind\("hour-view-dd"/.test(rs) && /hoursVariantB\(mx,W\)/.test(big));
     check('summary gear: renderSummary asks ccView for the blocks and builds per-group buckets only for shown ones',
       /ccView\(PLACE\)/.test(rs) && /if\(want\.byTier\)bucket\(byTier/.test(rs) && /if\(want\.byWeekday\)bucket\(byWeekday/.test(rs) && !/byMap/.test(rs));
   }

@@ -147,6 +147,26 @@
     pts.forEach(function(p){if(p.mad!=null)madLast=p.mad;});
     return {all:pts,changes:ch,last:last,first:pts.length?pts[0]:null,nSnap:pts.length-fromBattles,nBefore:fromBattles,mad:madLast};
   }
+  // the mark of every tank for the list: {tank: {pct, marks}} - the newest percent (a garage snapshot or the one before a random battle) and the marks on
+  // the gun of the newest battle that knows them. A tank with neither is not in it
+  function tankMarks(snaps,allIdx){
+    var pct={},mk={},out={};
+    function put(o,k,ts,v){if(!o[k]||ts>=o[k].ts)o[k]={ts:ts,v:v};}
+    (snaps||[]).forEach(function(s){if(s&&s.tank&&isNum(s.damageRating))put(pct,s.tank,s.ts||0,s.damageRating);});
+    (allIdx||[]).forEach(function(e){
+      if(!e||!e.tank)return;
+      if(e.battleType==="Случайный бой"&&e.markBefore&&isNum(e.markBefore.pct))put(pct,e.tank,e.ts||0,e.markBefore.pct);
+      if(isNum(e.marksOnGun))put(mk,e.tank,e.ts||0,e.marksOnGun);
+    });
+    Object.keys(pct).forEach(function(k){if(pct[k].v>0)out[k]={pct:pct[k].v,marks:marksFromPctLocal(pct[k].v)};});
+    Object.keys(mk).forEach(function(k){if(!out[k]&&mk[k].v>0)out[k]={pct:null,marks:mk[k].v};});
+    return out;
+  }
+  function marksWord(m){return m===1?"1 отметка":m+" отметки";}
+  function markTip(o){
+    var p=o.pct,next=p==null?null:p<65?65:p<85?85:p<95?95:null;
+    return (o.marks?marksWord(o.marks)+" на орудии":"Отметок на орудии нет")+(next?", до "+(o.marks+1)+"-й "+(next-p).toFixed(1)+"%":"");
+  }
   // battles with a damage value, oldest first (the curve; the visible window is cut by the stock window below)
   function curveOf(sorted){
     return sorted.filter(function(e){return isNum(e.dmg);});
@@ -471,34 +491,41 @@
     return {svg:s+'</svg>',geom:{W:W,H:H,pw:pw,padL:padL},pts:out,n:clipped.length};
   }
 
-  if(typeof window!=="undefined")window.__tab_tanks_calc={tankRows:tankRows,cardStats:cardStats,masteryCounts:masteryCounts,styleKeyFor:styleKeyFor,pctSeries:pctSeries,
+  if(typeof window!=="undefined")window.__tab_tanks_calc={tankRows:tankRows,cardStats:cardStats,masteryCounts:masteryCounts,styleKeyFor:styleKeyFor,pctSeries:pctSeries,tankMarks:tankMarks,markTip:markTip,
     curveOf:curveOf,clipSeries:clipSeries,stockWindow:stockWindow,dmgChart:dmgChart,pctChart:pctChart,niceAxis:niceAxis};
 
   // ---- html pieces ----
   function openAttr(id){return ' data-tk-open="'+fesc(String(id))+'"';}
 
-  function listHtml(rows,sel,q){
-    var qq=String(q||"").toLowerCase().replace(/^\s+|\s+$/g,"");
+  // the columns of the list: fixed widths, so that the head stands over the numbers; the mark is there only when some tank has one
+  var LCOLS=[["боев",54],["% побед",56],["урон",54],["WN8",50],["отметка",54]];
+  function lcell(i,html,style,tip){
+    return '<span style="display:block;flex:none;width:'+LCOLS[i][1]+'px;text-align:'+(i?'right':'left')+(style?';'+style:'')+'"'+(tip?' title="'+fesc(tip)+'"':'')+'>'+html+'</span>';
+  }
+  function listHead(withMarks){
+    return '<div class="muted" style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px;padding:0 10px">'+
+      LCOLS.slice(0,withMarks?5:4).map(function(c,i){return lcell(i,c[0]);}).join("")+'</div>';
+  }
+  function listHtml(rows,sel,q,marks){
+    var qq=String(q||"").toLowerCase().replace(/^\s+|\s+$/g,""),withMarks=!!marks&&Object.keys(marks).length>0;
     var shown=rows.filter(function(r){
       if(!qq)return true;
       return (r.name||"").toLowerCase().indexOf(qq)>=0||String(r.tank||"").toLowerCase().indexOf(qq)>=0;
     });
-    if(!shown.length)return '<div class="muted" style="padding:6px 2px">'+(rows.length?'Ничего не найдено':'В выборке нет боёв')+'</div>';
+    if(!shown.length)return '<div class="muted" style="padding:6px 2px">'+(rows.length?'Ничего не найдено':'В выборке нет боев')+'</div>';
     return shown.map(function(r){
-      var on=r.tank===sel;
+      var on=r.tank===sel,o=withMarks?marks[r.tank]:null;
       var bg=on?'background:var(--panel2);border-color:var(--accent);':'border-color:var(--line);';
       return '<div class="tk-row'+(on?' on':'')+'" data-tk-tank="'+fesc(r.tank)+'" style="cursor:pointer;border:1px solid;'+bg+'padding:6px 9px;margin-bottom:4px">'+
         '<div style="display:flex;justify-content:space-between;align-items:baseline">'+
           '<b>'+fesc(r.name)+'</b><span class="muted" style="font-size:12px">'+(r.tier?(typeof roman==="function"?roman(r.tier):r.tier):'')+'</span></div>'+
         '<div style="display:flex;justify-content:space-between;font-size:12px;margin-top:2px">'+
-          '<span>'+r.n+' <span class="muted">'+fword(r.n)+'</span></span>'+
-          '<span style="color:'+wcolor(r.wr)+'">'+fpct(r.wr)+'</span>'+
-          '<span>'+fnum(r.dmg)+'</span>'+
-          '<span style="color:'+tcolor(r.wn8)+'">'+(r.wn8==null?'-':fnum(r.wn8))+'</span>'+
+          lcell(0,fnum(r.n))+lcell(1,fpct(r.wr),'color:'+wcolor(r.wr))+lcell(2,fnum(r.dmg))+
+          lcell(3,r.wn8==null?'-':fnum(r.wn8),'color:'+tcolor(r.wn8))+
+          (withMarks?lcell(4,!o?'-':o.pct!=null?o.pct.toFixed(1)+'%':marksWord(o.marks).charAt(0)+' из 3',o&&o.marks?'font-weight:700':'',o?markTip(o):''):'')+
         '</div></div>';
     }).join("");
   }
-  var LIST_HEAD='<div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px" class="muted"><span>боёв</span><span>% побед</span><span>ср. урон</span><span>WN8</span></div>';
 
   // a tile of the card: flex tile with a real minimum width (the page's .kpis grid has 4 fixed columns and its tiles ran
   // into each other); the value and the subtitle wrap inside the tile
@@ -649,6 +676,7 @@
   }
 
   // ---- tab ----
+  if(typeof window!=="undefined"){window.__tab_tanks_calc.listHtml=listHtml;window.__tab_tanks_calc.listHead=listHead;}
   registerTab("tanks","Гараж и статистика",function(box,ctx){
     var list=(ctx&&ctx.list)||[],all=(ctx&&ctx.all)||[];
     if(typeof svgColours==="function"){try{svgColours();}catch(err){}}
@@ -658,15 +686,17 @@
     if(!has)selTank=rows[0].tank;
     var formCard="";
     try{   // one conclusion for the tab: on which tank the recent form differs from the earlier one (insights block of dashboard.html)
-      if(typeof insTankForm==="function")formCard='<div class="card"><h3>Форма на танках</h3><div>'+fesc(insTankFormText(insTankForm(list)))+'</div></div>';
+      var frm=typeof insTankForm==="function"?insTankForm(list):null;
+      if(frm&&(frm.up.length||frm.down.length))formCard='<div class="card"><h3>Форма на танках</h3><div>'+fesc(insTankFormText(frm))+'</div></div>';
     }catch(errF){}
+    var marks=tankMarks((typeof MOE!=="undefined"&&MOE&&MOE.length!=null)?MOE:[],all);
     box.innerHTML=formCard+
       '<div style="display:flex;flex-wrap:wrap;align-items:flex-start">'+
-        '<div style="width:300px;flex:none;margin-right:16px;margin-bottom:16px">'+
+        '<div style="width:340px;flex:none;margin-right:16px;margin-bottom:16px">'+
           '<div class="card" style="margin-bottom:0">'+
             '<h3>Танки ('+rows.length+')</h3>'+
             '<input class="chipsearch" type="text" id="tk-search" placeholder="Поиск танка…" value="'+fesc(searchQ)+'" autocomplete="off" style="max-width:none;margin-bottom:8px">'+
-            LIST_HEAD+
+            listHead(Object.keys(marks).length>0)+
             '<div id="tk-list" style="max-height:640px;overflow-y:auto"></div>'+
           '</div>'+
         '</div>'+
@@ -696,7 +726,7 @@
       catch(err){cardEl.innerHTML='<div class="card"><div class="muted">Карточка не построилась: '+fesc(String(err&&err.message||err))+'</div></div>';}
       bindOpen(cardEl);
     }
-    function drawList(){listEl.innerHTML=listHtml(rows,selTank,searchQ);}
+    function drawList(){listEl.innerHTML=listHtml(rows,selTank,searchQ,marks);}
     drawList();drawCard();
 
     // one delegated handler for the list: switching the tank repaints only the selection mark and the card

@@ -99,10 +99,10 @@
     var maps=res.maps.filter(function(m){return m.battles>=MIN_BATTLES;});
     var shown=ST.all?maps:maps.slice(0,SHOW_FIRST);
     var h='<div class="card"><h3>Где стоят лучшие союзники</h3>'+
-      '<div class="muted" style="margin-bottom:8px">Из каждого боя берутся '+goal.hint+' (кроме тебя), их пути складываются по картам. Яркие клетки - где эти игроки проводили больше всего времени.</div>'+
+      '<div class="muted" style="margin-bottom:8px">Из каждого боя берутся '+goal.hint+', их пути складываются по картам. Яркие клетки - где они проводили больше всего времени.</div>'+
       '<div class="chiprow" style="margin-bottom:10px">'+chips+'</div>';
     if(!maps.length){
-      h+='<div class="muted">Нет карт, где набралось хотя бы '+MIN_BATTLES+' '+battlesW(MIN_BATTLES)+' с записью путей союзников (учтено боёв: '+res.used+', без записи: '+res.skipped+'). Расширь выбор или включи запись маршрутов союзников в настройках сбора.</div>';
+      h+='<div class="muted">Нет карт, где набралось хотя бы '+MIN_BATTLES+' '+battlesW(MIN_BATTLES)+' с записью путей союзников (учтено боёв: '+res.used+', без записи: '+res.skipped+'). Помогут меньше условий в фильтрах. Пути союзников записываются, если это включено в настройках сбора.</div>';
     }else{
       h+='<div style="display:flex;flex-wrap:wrap">'+shown.map(tileHtml).join("")+'</div>';
       if(maps.length>shown.length)h+='<button type="button" class="chip" data-ta-all="1">Показать все карты (ещё '+(maps.length-shown.length)+')</button>';

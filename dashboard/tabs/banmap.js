@@ -69,7 +69,7 @@
     return Math.abs(d)<=BAND?C_Y:(d>0?C_G:C_R);
   }
   function diffText(row,goal){
-    if(goal.share){var pp=Math.round(row.diff*100);return (pp>0?"+":(pp<0?"−":""))+Math.abs(pp)+" п. п.";}
+    if(goal.share){var pp=Math.round(row.diff*100);return (pp>0?"+":(pp<0?"−":""))+Math.abs(pp)+" %";}
     var p=Math.round(row.diff*100);
     return (p>0?"+":(p<0?"−":""))+Math.abs(p)+" %";
   }
@@ -79,7 +79,7 @@
   function saveSt(){try{localStorage.setItem(LS_KEY,JSON.stringify(ST));}catch(e){}}
 
   function tableHtml(r,goal){
-    if(!r.rows.length)return '<div class="muted">'+(r.skippedSk&&!r.n?'Бои Вылазки в рейтинг не входят (7 на 7, свой набор карт). Другой тип боя выбирается в фильтрах, например «Случайный бой».':'Нет карт, на которых хватает боев (нужно хотя бы '+MIN_LIST+'). Расширь выбор: сними часть фильтров.')+'</div>';
+    if(!r.rows.length)return '<div class="muted">'+(r.skippedSk&&!r.n?'Бои Вылазки в рейтинг не входят (7 на 7, свой набор карт). Другой тип боя выбирается в фильтрах, например «Случайный бой».':'Нет карт, на которых хватает боев (нужно хотя бы '+MIN_LIST+'). Помогут меньше условий в фильтрах.')+'</div>';
     var top=r.rows.slice(0,TOP);
     var h='<div class="scroll"><table class="bm-tab no-sort"><thead><tr><th class="bt-l">Банить</th><th class="bt-l">Карта</th><th>Боёв</th><th>Среднее на карте</th><th>К среднему по выбору</th><th class="bt-l">Надёжность</th></tr></thead><tbody>';
     top.forEach(function(x,i){
@@ -109,13 +109,12 @@
       return '<button type="button" class="chip'+(g.id===goal.id?' on':'')+'" data-bm-goal="'+g.id+'" title="'+fesc(g.hint)+'">'+fesc(g.title)+'</button>';
     }).join(" ");
     var h='<div class="card"><h3>Какие карты банить</h3>'+
-      '<div class="muted" style="margin-bottom:8px">Выбери, чего хочешь от боя: рейтинг строится по твоим же боям из выбранного набора (фильтры слева и тип боёв сверху действуют). Карта с малым числом боёв подтягивается к твоему среднему, чтобы три неудачных боя не решали всё.</div>'+
+      '<div class="muted" style="margin-bottom:8px">Рейтинг строится по боям из выборки: чем ниже результат на карте, тем выше она в списке. Карта, где боев мало, подтягивается к общему среднему, чтобы три неудачных боя не решали все.</div>'+
       '<div class="chiprow" style="margin-bottom:10px">'+chips+'</div>'+
       '<div style="margin-bottom:6px"><b>'+fesc(goal.title)+'</b> <span class="muted">· '+fesc(goal.hint)+(isNum(r.overall)?'; среднее по выбору '+fesc(goal.fmt(r.overall))+' ('+r.n+' '+battlesW(r.n)+')':'')+'</span></div>'+
       tableHtml(r,goal)+
       '</div>'+
-      '<div class="card"><h3>Все цели сразу</h3><div class="muted" style="margin-bottom:6px">Три первые карты на бан по каждой цели; в скобках число боёв на карте.</div>'+summaryHtml(list)+
-      '<div class="muted" style="margin-top:8px">Ещё не считается: засвет без обнаружения ЛТ и расстояние нанесения урона (нужны полные записи боёв), придут следующей версией.</div></div>';
+      '<div class="card"><h3>Все цели сразу</h3><div class="muted" style="margin-bottom:6px">Три первые карты на бан по каждой цели; в скобках число боёв на карте.</div>'+summaryHtml(list)+'</div>';
     box.innerHTML=h;
     var btns=box.querySelectorAll("[data-bm-goal]"),i;
     for(i=0;i<btns.length;i++){

@@ -23,6 +23,7 @@ var f2 = T.btFinal([50, 60, 40], [{ w: 10 }, { w: 20 }, { w: 10 }], 100);
 check("no room: the widths stay and the table is as wide as their sum (the card scrolls)", f2.w.join() === "50,60,40" && f2.total === 150 && f2.fits === false, JSON.stringify(f2));
 check("room unknown (a hidden tab): the widths stay", T.btFinal([50, 60], [{ w: 1 }, { w: 1 }], 0).total === 110);
 
+check("a measured width is rounded up, never to the nearest pixel (a number must not end with dots)", /Math\.ceil\(sp\.getBoundingClientRect\(\)\.width\)/.test(src.slice(a, z)));
 var many = [], i;
 for (i = 0; i < 20; i++) { many.push("v" + new Array(i + 1).join("x")); }
 var smp = T.btSamples(many);

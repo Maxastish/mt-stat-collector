@@ -1,4 +1,4 @@
-// the insight block of the dashboard: fatigue / series (Бои), partners (Игроки), tank form (Танки)
+// the insight block of the dashboard: fatigue / series (Аналитика), partners (Игроки), tank form (Танки)
 const fs = require('fs'), vm = require('vm');
 const src = fs.readFileSync(__dirname + '/../../package/res/statcollector_data/dashboard.html', 'utf8').replace(/\r\n/g, '\n');
 const a = src.indexOf('// ---- insights:'), b = src.indexOf('// ---- end insights ----');
@@ -36,7 +36,7 @@ check('the card renders', /Усталость и серии/.test(I.insFatigueHt
 const seen = { 1: { name: 'Good', met: 40, ally: 40, wins: 32, losses: 8 }, 2: { name: 'Bad', met: 40, ally: 39, wins: 10, losses: 30 }, 3: { name: 'Few', met: 8, ally: 8, wins: 8, losses: 0 }, 4: { name: 'Enemy', met: 50, ally: 5, wins: 5, losses: 45 }, 5: { name: 'Same', met: 40, ally: 40, wins: 22, losses: 18 } };
 const pr = I.insPartners(seen, 0.55);
 check('partners: the good one and the bad one, not the few-battle one, not an enemy, not the average one', pr.good.length === 1 && pr.good[0].name === 'Good' && pr.bad.length === 1 && pr.bad[0].name === 'Bad');
-check('partners: text names them', /Лучше всего идёт с Good/.test(I.insPartnersText(pr)) && /Хуже обычного идёт с Bad/.test(I.insPartnersText(pr)));
+check('partners: text names them', /Больше побед, чем обычно, вместе с Good/.test(I.insPartnersText(pr)) && /Меньше побед, чем обычно, вместе с Bad/.test(I.insPartnersText(pr)));
 check('partners: nobody stands out -> plain sentence', /не отличается/.test(I.insPartnersText(I.insPartners({ 5: seen[5] }, 0.55))));
 // tank form
 const rows = [];

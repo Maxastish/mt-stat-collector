@@ -36,7 +36,7 @@ check("a battle without the value is skipped for that goal", B.rank([{ map: "x",
 check("an empty list gives nothing and does not throw", B.rank([], B.goalById("win")).rows.length === 0 && B.rank(null, B.goalById("win")).n === 0);
 const wRow = win.rows.filter(r => r.map === "a")[0];
 check("colours: far below the average is red, far above is green, close is yellow", B.colorOf({ mean: 0.3 }, 0.44, B.goalById("win")) === "#dd6e54" && B.colorOf({ mean: 0.7 }, 0.44, B.goalById("win")) === "#8fac66" && B.colorOf({ mean: 0.46 }, 0.44, B.goalById("win")) === "#c3b56a");
-check("difference text for a share is in points, otherwise in percent", /п\. п\./.test(B.diffText(wRow, B.goalById("win"))) && /%$/.test(B.diffText(dmg.rows[0], B.goalById("dmg"))));
+check("the difference is written in percent, without the jargon of points", /^[+−]?\d+ %$/.test(B.diffText(wRow, B.goalById("win"))) && /%$/.test(B.diffText(dmg.rows[0], B.goalById("dmg"))));
 // the page
 check("the tab is registered", captured && captured.id === "banmap" && captured.title === "Бан карт");
 const box = { innerHTML: "", querySelectorAll: () => [] };

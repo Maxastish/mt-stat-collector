@@ -39,7 +39,8 @@ const shifted = L.cumulative(xs.map((x, i) => ({ y: ys[i] ? 1 : (rnd() < 0.3 ? 1
 check("results better than the model give a big positive z", shifted.z > 3, shifted.z);
 check("the band grows with the number of battles and the points are in order", same.pts.length === 1500 && same.pts[1499].band > same.pts[10].band);
 check("verdict words", /В пределах случайного/.test(L.verdict({ n: 100, S: 1, z: 0.3 })) && /Лучше ожидаемого/.test(L.verdict({ n: 100, S: 8, z: 2.5 })) && /Хуже ожидаемого/.test(L.verdict({ n: 100, S: -8, z: -2.5 })) && /пока мало/.test(L.verdict({ n: 5, S: 1, z: 1 })));
-check("the verdict never calls it a rigging", !/подкрут|накрут/i.test(L.verdict({ n: 100, S: -8, z: -2.5 }).replace(/не доказывает подкрутку/, "")));
+check("the verdict speaks in battles, not in standard deviations", [L.verdict({ n: 100, S: 8, z: 2.5, sigma: 3.2 }), L.verdict({ n: 100, S: -1.26, z: -0.4, sigma: 3.2 })].every(t => /побед [+−]\d+(,\d)? к ожидаемому по составам при обычном разбросе ±6,4\./.test(t) && !/квадратич|отклонение \d/.test(t)), L.verdict({ n: 100, S: -1.26, z: -0.4, sigma: 3.2 }));
+check("the verdict never calls it a rigging", !/подкрут|накрут/i.test(L.verdict({ n: 100, S: -8, z: -2.5 }).replace(/подкрутку это не доказывает/, "")));
 
 // the page
 const list = [], recs = {};

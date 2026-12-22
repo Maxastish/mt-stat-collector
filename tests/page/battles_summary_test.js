@@ -1,0 +1,48 @@
+// the totals above the list of battles: one line, no tile for what is not known; the overview keeps a set of blocks without repeats
+const fs = require('fs'), path = require('path'), vm = require('vm');
+const src = fs.readFileSync(path.join(__dirname, '..', '..', 'package/res/statcollector_data/dashboard.html'), 'utf8').replace(/\r\n/g, '\n');
+let bad = 0;
+function check(name, ok, info) { if (!ok) { bad++; console.log('FAIL ' + name + (info !== undefined ? ' -> ' + info : '')); } else console.log('ok   ' + name); }
+const fn = n => { const i = src.indexOf('\nfunction ' + n + '('); if (i < 0) throw new Error('no function ' + n); return src.slice(i, src.indexOf('\n}', i) + 2); };
+const sb = { esc: s => String(s), num: (v, d) => (v == null ? '-' : String(+(+v).toFixed(d || 0))), pct: v => v.toFixed(1) + '%', wrColor: () => '#w', wn8Color: () => '#8', btDeltaColor: () => '#d', ptsFmt: v => '+' + v, ruBattlesWord: () => 'боев',
+  uniq: a => [...new Set(a.filter(Boolean))], ptsStats: l => { const p = l.filter(e => e.pts != null); return p.length ? { sum: p.reduce((a, e) => a + e.pts, 0), n: p.length, rating: null } : null; } };
+vm.createContext(sb); vm.runInContext(fn('statRange') + fn('battlesSummaryKpis'), sb);
+const S = l => sb.battlesSummaryKpis(l), labels = h => (h.match(/<span>[^<]+/g) || []).map(x => x.slice(6)).join();
+const L = [{ dmg: 1000, frags: 1, assist: 0, wn8: 1500, credits: 100, xp: 10, xpClean: 5, bonds: 0, result: 'win', battleType: 'A' }, { dmg: 2001, frags: 2, assist: 500, wn8: null, credits: -50, xp: 20, xpClean: 7, bonds: 3, result: 'lose', battleType: 'A' }];
+check('all the numbers in one line, combat first, then the result, then what was earned', labels(S(L)) === 'Ср. урон,Ср. фраги,Ср. ассист,% побед,Ср. WN8,Серебро,Опыт,Боны', labels(S(L)));
+check('the mean frags keep a decimal: 1.5, not 2', /<b>1\.5<\/b><span>Ср\. фраги/.test(S(L)));
+check('the smallest and the biggest value and the mean are in the tip', /title="от 1000 до 2001"/.test(S(L)) && /title="в среднем 25 за бой, от -50 до 100"/.test(S(L)) && /title="побед 1, поражений 1"/.test(S(L)), S(L));
+check('a number that no battle has is left out, not drawn as a dash', labels(S([{ dmg: 5, result: 'win' }])) === 'Ср. урон,% побед');
+check('the points of Натиск only where there are some', /Очки Натиска/.test(S([{ dmg: 1, result: 'win', pts: 30 }])) && !/Натиска/.test(S(L)));
+check('several types of battle in the selection: said in one line; one type: nothing to say', /смешаны разные типы боя/.test(S(L.concat({ result: 'win', battleType: 'B' }))) && !/смешаны/.test(S(L)));
+check('no battles: no line of zeros', S([]) === '');
+const rb = fn('renderBattles');
+check('nothing stands between the totals and the list: the card about fatigue is in the overview', !/battlesInsightHtml/.test(rb) && /fatigue:function\(\)\{return battlesInsightHtml\(list\);\}/.test(src));
+
+// ---- a saved set of blocks of an older version
+const a = src.indexOf('// blocks that became «off by default» after a profile'), b = src.indexOf('function ctApplyPreset(', a), ca = src.indexOf('function ccResolve(');
+check('the one-time change of saved sets is found', a > 0 && b > a && ca > 0);
+function migrate(store, saved) {
+  const m = { localStorage: { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = v; } }, ccIsArr: Array.isArray, ccStore: (p, s) => { store['sc_cols_' + p] = JSON.stringify(s); },
+    CC: { sum_blocks: { defs: ['insights', 'account', 'hours', 'groups', 'death', 'byTank'].map(id => ({ id })), saved } } };
+  vm.createContext(m); vm.runInContext(fn('ccResolve') + '\n' + src.slice(a, b), m); return m.CC.sum_blocks.saved;
+}
+const s1 = {}, r1 = migrate(s1, { order: ['hours', 'insights', 'account', 'groups', 'death', 'byTank'], hidden: ['insights'] });
+check('a saved set: the repeats are switched off once, the order and the own choice stay', r1.order[0] === 'hours' && r1.hidden.slice().sort().join() === 'account,byTank,death,groups,insights', JSON.stringify(r1));
+const s2 = { sc_acct_strip_v1: '1', sc_sum_dedupe_v1: '1' }, r2 = migrate(s2, { order: ['insights', 'account', 'hours', 'groups', 'death', 'byTank'], hidden: ['account'] });
+check('what the user switched back on after an earlier change is left alone, only the new one is applied', r2.hidden.slice().sort().join() === 'account,death', JSON.stringify(r2));
+check('the second start changes nothing', (() => { const back = { order: r2.order, hidden: [] }; return migrate(s2, back).hidden.length === 0; })());
+{
+  const old = 'insights,account,filters,hours,sessions,groups,death,victory,byTier,byClass,byServer,byWeekday,byMode,byPatch,byTank,iKilled,killedMe,awards'.split(',');
+  const now = (/var SUM_BLOCKS=\[[\s\S]*?\n\];/.exec(src)[0].match(/\{id:"[^"]+"/g) || []).map(x => x.slice(5, -1)), run = order => {
+    const st = { sc_acct_strip_v1: '1', sc_sum_dedupe_v1: '1' }, m = { localStorage: { getItem: k => (k in st ? st[k] : null), setItem: (k, v) => { st[k] = v; } }, ccIsArr: Array.isArray, ccStore: () => {}, CC: { sum_blocks: { defs: now.map(id => ({ id })), saved: { order, hidden: ['awards'] } } } };
+    vm.createContext(m); vm.runInContext(fn('ccResolve') + '\n' + src.slice(a, b), m); return m.CC.sum_blocks.saved;
+  };
+  const x = run(old.slice()), y = run(['awards'].concat(old.slice(0, -1)));
+  check('a saved order that was only the former default becomes the present one, what was hidden stays hidden', x.order.join() === now.join() && x.hidden.indexOf('awards') >= 0, x.order.join());
+  check('an order made by the user stays', y.order[0] === 'awards' && y.order.indexOf('byServer') > y.order.indexOf('byClass'));
+}
+const s3 = {}; migrate(s3, null);
+check('a profile without a saved set stays without one: it follows the defaults', !('sc_cols_sum_blocks' in s3) && s3.sc_sum_dedupe_v2 === '1');
+console.log(bad ? 'FAILED ' + bad : 'ALL OK');
+process.exit(bad ? 1 : 0);

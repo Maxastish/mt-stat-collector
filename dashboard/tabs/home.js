@@ -204,11 +204,6 @@
   function topTanks(groups,key,top,min){
     return groups.filter(function(g){return g.n>=min&&g[key]!=null;}).sort(function(a,b){return b[key]-a[key]||b.n-a.n;}).slice(0,top||3);
   }
-  // the empty tile says what is missing: the tank closest to the threshold
-  function emptyNote(groups,min){
-    var c=groups.slice().sort(function(a,b){return b.n-a.n;})[0];
-    return '<div class="muted">Пока нет танков с '+min+' и более боями в случайных боях.'+(c?' Ближе всех '+fesc(c.name)+': '+c.n+' '+bw(c.n)+'.':'')+'</div>';
-  }
   function bw(n){return typeof ruBattlesWord==="function"?ruBattlesWord(n):"боёв";}
   function tileBox(title,sub,body){
     return '<div style="flex:1 1 300px;min-width:260px;margin:0 10px 10px 0;box-sizing:border-box;padding:10px 12px;border:1px solid var(--line);border-radius:6px">'+
@@ -218,19 +213,20 @@
     return '<div style="display:flex;align-items:baseline;padding:4px 0;border-top:1px solid var(--line);flex-wrap:wrap"><b style="flex:1 1 120px;margin-right:8px">'+fesc(left)+'</b>'+
       '<span style="margin-right:8px">'+mid+'</span><span class="muted" style="font-size:12px">'+right+'</span></div>';
   }
+  // a goal with nothing to show is no tile at all: every function below gives "" then
   function winTile(groups){
     var t=topTanks(groups,"wr",3,WR_MIN);
-    var body=t.length?t.map(function(g){
+    if(!t.length)return "";
+    return tileBox("Поднять % побед","Танки с лучшим % побед, от "+WR_MIN+" боев",t.map(function(g){
       return rowLine(g.name,'<b style="color:'+(typeof wrColor==="function"?wrColor(g.wr*100):"inherit")+'">'+Math.round(g.wr*100)+'%</b>',g.n+' '+bw(g.n));
-    }).join(""):emptyNote(groups,WR_MIN);
-    return tileBox("Поднять % побед","Танки с лучшим % побед (от "+WR_MIN+" боёв): когда нужно набрать победы, играйте на них",body);
+    }).join(""));
   }
   function wnTile(groups){
     var t=topTanks(groups,"wn8",3,WN_MIN);
-    var body=t.length?t.map(function(g){
+    if(!t.length)return "";
+    return tileBox("Поднять WN8","Танки с лучшим WN8, от "+WN_MIN+" боев",t.map(function(g){
       return rowLine(g.name,'<b style="color:'+(typeof wn8Color==="function"?wn8Color(g.wn8):"inherit")+'">'+fnum(g.wn8)+'</b>',g.n+' '+bw(g.n)+(g.avg!=null?' · урон '+fnum(g.avg):''));
-    }).join(""):emptyNote(groups,WN_MIN);
-    return tileBox("Поднять WN8","Танки с лучшим WN8 (от "+WN_MIN+" боёв): на них вы играете эффективнее всего",body);
+    }).join(""));
   }
   function lbzTile(all){
     var calc=(typeof window!=="undefined")?window.__tab_lbz_calc:null,rec=null;
@@ -238,9 +234,9 @@
       var d=(typeof D!=="undefined"&&D&&D.missions)||{},acc=typeof ACC!=="undefined"?String(ACC):"";
       if(calc&&calc.recommend&&d[acc])rec=calc.recommend(d[acc],all);
     }catch(err){rec=null;}
+    if(!rec)return "";
     var body;
-    if(!rec)body='<div class="muted">Подходящих заданий пока нет: либо задания ещё не записаны, либо по записанным боям не посчитать.</div>';
-    else{
+    {
       body='<div><b>'+fesc(rec.camp)+'</b>'+(rec.q.nm?' <span class="muted">· '+fesc(rec.q.nm)+'</span>':'')+'</div>'+
         '<div class="muted" style="margin:2px 0 4px">'+rec.text.map(fesc).join("; ")+(rec.limit?' · '+fesc(rec.limit):'')+'</div>'+
         rowLine(rec.best.name,rec.best.p!=null?'<b style="margin-right:5px">'+Math.round(rec.best.p*100)+'%</b><span class="muted">боёв подходят</span>':'','на танке '+rec.best.n+' '+bw(rec.best.n)+(rec.exp?' · выполнение ожидаемо за '+fesc(rec.exp):''));
@@ -292,7 +288,8 @@
   function goalsHtml(all,snaps,allScope){
     var src=allScope||all,groups=groupByTank(src);
     var tiles=[winTile(groups),wnTile(groups),lbzTile(src)].concat(marksTiles(src,snaps));
-    if(!snaps.length)tiles.push(tileBox("Отметки","",'<div class="muted">Процент отметки появится, когда игра сообщит его для танков, на которых были бои (его читает мод из ангара).</div>'));
+    tiles=tiles.filter(function(t){return !!t;});
+    if(!tiles.length)return "";
     return '<div class="card"><h3>Цели</h3><div style="display:flex;flex-wrap:wrap;margin-right:-10px">'+tiles.join("")+'</div></div>';
   }
 
@@ -357,7 +354,7 @@
     var sess=sd.sessions[sd.sessions.length-1].battles||[];
     if(!sess.length)return "";
     var r=sessionAdvice(list,sess);
-    if(r.p0==null)return '<div class="card"><h3>Что стоит пересмотреть</h3><div class="muted">Чтобы сравнить последнюю сессию с обычным результатом, нужно хотя бы 40 прошлых боёв в случайных боях.</div></div>';
+    if(r.p0==null)return "";              // fewer than 40 battles before the session: nothing to compare with yet
     var worse=r.items.filter(function(x){return x.pp<0;}).slice(0,3),better=r.items.filter(function(x){return x.pp>0;}).slice(0,2);
     function row(x,c,verb){
       return '<div style="padding:5px 0;border-top:1px solid var(--line)"><div style="display:flex;align-items:baseline;flex-wrap:wrap"><b style="flex:1 1 200px;margin-right:10px">'+fesc(x.label)+(x.kind==="уровень"?'':' <span class="muted" style="font-weight:400">· '+fesc(x.kind)+'</span>')+'</b>'+
@@ -366,7 +363,7 @@
     }
     var body=worse.map(function(x){return row(x,"#e2604f","Тут побед обычно меньше, чем в среднем: стоит пересмотреть подход.");}).join("")+
       better.map(function(x){return row(x,"#4caf7d","Тут побед обычно больше, чем в среднем.");}).join("");
-    if(!body)body='<div class="muted">В последней сессии ничего заметного: места, где шла игра, не выходят за обычный результат.</div>';
+    if(!body)return "";                   // every place of the session is within the usual result
     return '<div class="card"><h3>Что стоит пересмотреть</h3><div class="muted" style="margin-bottom:4px">По последней сессии: '+sess.length+' '+bw(sess.length)+', сравнение с историей в случайных боях ('+r.hist+' '+bw(r.hist)+').</div>'+body+
       '<div style="margin-top:8px"><button type="button" class="btn ghost" data-home-go="summary" style="width:auto">Весь список в Аналитике</button></div></div>';
   }
@@ -389,12 +386,18 @@
     else body=lines.slice(0,5).map(function(l){
       var c=l.sev<0?"#e2604f":l.sev>0?"#4caf7d":"var(--muted)";
       var mark=l.sev<0?"−":l.sev>0?"+":"•";
-      return '<div style="display:flex;padding:5px 0;border-top:1px solid var(--line)"><b style="color:'+c+';flex:0 0 16px;margin-right:10px;font-size:16px;line-height:1.1">'+mark+'</b>'+
-        '<div><b>'+fesc(l.head)+'</b><div class="muted">'+fesc(l.text)+'</div>'+(l.why?'<div class="muted" style="font-size:12px;margin-top:2px">Почему это важно: '+fesc(l.why)+'</div>':'')+'</div></div>';
+      return '<div style="display:flex;padding:5px 0;border-top:1px solid var(--line)"'+(l.why?' title="'+fesc(l.why)+'"':'')+'><b style="color:'+c+';flex:0 0 16px;margin-right:10px;font-size:16px;line-height:1.1">'+mark+'</b>'+
+        '<div><b>'+fesc(l.head)+'</b><div class="muted">'+fesc(l.text)+'</div></div></div>';
     }).join("")+'<div class="muted" style="font-size:12px;margin-top:8px"><b style="color:#e2604f">−</b> хуже обычного для вас · <b style="color:#4caf7d">+</b> лучше обычного · • просто сведения</div>';
     return '<div class="card"><h3>Разбор последнего боя</h3>'+head+body+'</div>';
   }
 
+  // the last battle on the left, the session and the advice on the right; without advice the goals take its place, so that the column has no hole
+  function pageHtml(battle,session,advice,goals){
+    var right=session+(advice||goals);
+    if(!battle)return right+(advice?goals:"");
+    return '<div class="grid2" style="align-items:start"><div>'+battle+'</div><div>'+right+'</div></div>'+(advice?goals:"");
+  }
   function renderHome(box,ctx){
     var all=ctx.all||[];
     var scope=all;     // the home page shows the whole account: the filter row is not drawn here (NO_FILTER_TABS), so no filter may act on it
@@ -403,9 +406,7 @@
     all.forEach(function(e){if(e.day&&(!last||(e.ts||0)>(last.ts||0)))last=e;});
     if(!all.length){box.innerHTML='<div class="card"><h3>Главная</h3><div class="muted">У аккаунта пока нет записанных боёв. Сыграйте бой: мод запишет его сам.</div></div>';return;}
     function paint(lines,state){
-      var left=(last?lastBattleHtml(last,lines,state):"");
-      var right=sessionHtml(scope)+insightsMini(scope);
-      box.innerHTML='<div class="grid2" style="align-items:start"><div>'+left+'</div><div>'+right+'</div></div>'+goalsHtml(scope,snaps,all);
+      box.innerHTML=pageHtml(last?lastBattleHtml(last,lines,state):"",sessionHtml(scope),insightsMini(scope),goalsHtml(scope,snaps,all));
       Array.prototype.forEach.call(box.querySelectorAll("[data-home-go]"),function(el){el.onclick=function(){go(el.getAttribute("data-home-go"));};});
       Array.prototype.forEach.call(box.querySelectorAll("[data-home-battle]"),function(el){el.onclick=function(){openBattle(el.getAttribute("data-home-battle"));};});
     }
@@ -422,6 +423,6 @@
     }catch(err){paint([],"done");}
   }
 
-  if(typeof window!=="undefined")window.__tab_home_calc={sessionAdvice:sessionAdvice,groupByTank:groupByTank,topTanks:topTanks,markCands:markCands,pickMarks:pickMarks,debrief:debrief,aloneStretch:aloneStretch,standStretch:standStretch,actionStart:actionStart,goalFor:goalFor,damageFor:damageFor,movingAfter:movingAfter};
+  if(typeof window!=="undefined")window.__tab_home_calc={pageHtml:pageHtml,goalsHtml:goalsHtml,insightsMini:insightsMini,lastBattleHtml:lastBattleHtml,sessionAdvice:sessionAdvice,groupByTank:groupByTank,topTanks:topTanks,markCands:markCands,pickMarks:pickMarks,debrief:debrief,aloneStretch:aloneStretch,standStretch:standStretch,actionStart:actionStart,goalFor:goalFor,damageFor:damageFor,movingAfter:movingAfter};
   registerTab("home","Главная",renderHome,{makeDefault:true,noFilters:true});
 })();
