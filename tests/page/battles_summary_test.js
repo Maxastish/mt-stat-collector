@@ -44,5 +44,12 @@ check('the second start changes nothing', (() => { const back = { order: r2.orde
 }
 const s3 = {}; migrate(s3, null);
 check('a profile without a saved set stays without one: it follows the defaults', !('sc_cols_sum_blocks' in s3) && s3.sc_sum_dedupe_v2 === '1');
+{
+  const m = { window: {} }; vm.createContext(m); vm.runInContext(fn('sumBareHtml'), m);
+  const web = m.sumBareHtml(); m.window.GF = {};
+  const game = m.sumBareHtml();
+  check('an own page without blocks says what to do; the game window sends to the browser and offers no buttons', /пока нет блоков/.test(web) && /«Настроить вид»/.test(web) && /F9/.test(game) && !/кнопками выше/.test(game) && !/<button/.test(web + game));
+  check('the tools of an own page are drawn in the edit mode, on an empty page and while a question of theirs is open', /TABID!=="summary"&&\(vb\.edit\|\|bare\|\|CT_RENAME\|\|CT_CONFIRM_DEL\)\?ctToolsHtml\(TABID\):""/.test(src) && /if\(bare&&!vb\.edit\)h\+=sumBareHtml\(\);/.test(src));
+}
 console.log(bad ? 'FAILED ' + bad : 'ALL OK');
 process.exit(bad ? 1 : 0);

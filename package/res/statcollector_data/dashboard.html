@@ -450,10 +450,11 @@
   .chip.on{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
   .chip.on:hover{color:var(--accent-ink)}
   /* the class fill (colour + the faint gradient) is set inline by chipClass() as longhands (no var(): see classFillStyle) */
-  .chip-class{color:var(--fg);display:inline-flex;align-items:center;gap:4px}
-  .chip-class:hover{color:var(--fg);border-color:var(--accent)}
-  .chip-class.on{border-color:var(--accent);color:var(--fg);box-shadow:0 0 0 1px var(--accent) inset}
-  .chip-class.on:hover{color:var(--fg)}
+  /* the fill of a class is dark in every theme, so its text is light in every theme too */
+  .chip-class{color:#eef0f4;display:inline-flex;align-items:center;gap:4px}
+  .chip-class:hover{color:#eef0f4;border-color:var(--accent)}
+  .chip-class.on{border-color:var(--accent);color:#eef0f4;box-shadow:0 0 0 1px var(--accent) inset}
+  .chip-class.on:hover{color:#eef0f4}
   .chip.dim{opacity:.4}
   .chip-ico{width:var(--cls-icon-size);height:var(--cls-icon-size);object-fit:contain}
   /* nation chips: the flag fills the chip's background, anchored left and faded
@@ -9385,6 +9386,11 @@ document.addEventListener("click",function(e){
     TAB="summary";ctNavRender();ctRerender();pushNavState();
   }
 });
+// a page with no block switched on says what to do; the game window cannot edit, so there it names the place where that is done
+function sumBareHtml(){
+  return '<div class="card"><div class="empty">На этой странице пока нет блоков.<br>'+
+    (window.GF?'Страница настраивается в браузере: клавиша F9, кнопка «Настроить вид».':'Готовый набор выбирается кнопками выше, отдельные блоки включаются кнопкой «Настроить вид».')+'</div></div>';
+}
 // pure: ordered visible block ids + the set of half-width ids -> rows [[id] | [id,id]]. Two neighbouring half blocks share a
 // row; a half block with no half neighbour gets a full-width row of its own (never half a row left empty).
 function sumRows(order,half){
@@ -9688,7 +9694,9 @@ var TAGG_NARROW=!!(TYPE_TAB&&TAGG!==AGG&&F.types.length!==typeVariantsOf(TYPE_TA
     // is carried over to its new place as the same node, only the rest of the page is rebuilt
     var keep=(VIEW.tab===TABID&&VIEW.acc===ACC&&VIEW.bar&&viewBarIn(VIEW.bar,root))?VIEW.bar:null;
     if(keep)keep.parentNode.removeChild(keep);
-    var tools=ccGearHtml(PLACE,"Блоки страницы")+(TABID!=="summary"?ctToolsHtml(TABID):"");
+    // the tools of an own page (name, ready sets, delete) are part of «Настроить вид»; an empty page shows them at once, there is nothing else to do on it
+    var bare=!order.some(function(id){return id!=="filters";});
+    var tools=ccGearHtml(PLACE,"Блоки страницы")+(TABID!=="summary"&&(vb.edit||bare||CT_RENAME||CT_CONFIRM_DEL)?ctToolsHtml(TABID):"");
     var h=tools?'<div class="sum-tools">'+tools+'</div>':"";        // no empty row above the first card
     if(SCB)h+='<div id="bb-selbar-part">'+selbar+'</div>';
     rows.forEach(function(row,i){
@@ -9696,6 +9704,7 @@ var TAGG_NARROW=!!(TYPE_TAB&&TAGG!==AGG&&F.types.length!==typeVariantsOf(TYPE_TA
         :(keep?'<div id="sum-bar-slot"></div>':blk.filters());
       else h+='<div'+(row.length>1?' class="grid2"':'')+' id="sum-row-'+i+'">'+rowHtml(row)+'</div>';
     });
+    if(bare&&!vb.edit)h+=sumBareHtml();
     root.innerHTML=h;
     if(keep){
       var slot=document.getElementById("sum-bar-slot");
