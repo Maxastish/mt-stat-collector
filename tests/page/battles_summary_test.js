@@ -65,5 +65,10 @@ check('a profile without a saved set stays without one: it follows the defaults'
   check('battle page: an empty tile is not drawn, in the edit mode it is there to be moved', !/bonds/.test(usual) && /dmg/.test(usual) && /bonds/.test(m.bvKpiHtml()));
   check('battle page: no tile for missing bonds and for a gun mark nobody knows', /bonds:function\(\)\{return !p\.bonds\?"":/.test(src) && /gunmark:function\(\)\{return isRandom&&\(marksShown!=null\|\|moeNow\)\?/.test(src));
 }
+{
+  const lum = h => { const c = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255).map(x => (x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4))); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+  const cols = /var RATING_COLORS=\[([^\]]+)\]/.exec(src)[1].match(/#[0-9a-f]{6}/g), low = cols.filter(c => (lum(c) + 0.05) / (lum('#1e1e1e') + 0.05) < 4.5);
+  check('the rating colours are readable as text on a dark card (contrast 4.5)', cols.length === 6 && low.length === 0, low.join());
+}
 console.log(bad ? 'FAILED ' + bad : 'ALL OK');
 process.exit(bad ? 1 : 0);

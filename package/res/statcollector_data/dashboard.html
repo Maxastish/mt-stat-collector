@@ -3646,7 +3646,8 @@ function combinedType(e){
 // win-rate. Thresholds are kttc.ru's current WN8/win-rate scale
 // (kttc.ru/wot/ru/info/colorscale, 2026) - the same numbers XVM/КТТС show,
 // not this project's own invented breakpoints.
-var RATING_COLORS=["#b9584a","#bd8355","#c3b56a","#8fac66","#5fa89c","#a97eb3"];
+// the first one (red) is as light as the text contrast 4.5 on a dark card asks for
+var RATING_COLORS=["#d8655a","#bd8355","#c3b56a","#8fac66","#5fa89c","#a97eb3"];
 function wn8Color(v){
   if(v==null||isNaN(v))return "var(--muted)";
   var stops=[0,487,1008,1601,2422,3285];
