@@ -7,8 +7,6 @@
 //
 // What this file does (harvested from the earlier audit branch b13412d and re-fitted to the current page; NOT verified in
 // the game yet - written against the browser emulation of the view):
-//   * `#mapbox` (the heat map + its legend side by side) has an INLINE `gap:20px` that is created before its children
-//     exist, so the generic inline-gap pass of gf_compat.js cannot reach them: margin on the children from here
 //   * `.mt-row{gap:4px}` of a map tile became `margin-right:4px` on the number: it sat 4px off the tile edge
 //   * the frame of the heat map is `border:1px solid var(--line)` in a script-built cssText (a var() shorthand: dropped)
 //   * the yellow spawn dot lost its dark ring (box-shadow is dropped): a real border instead
@@ -111,8 +109,6 @@
 
   GF.areas.maps = {
     css: [
-      // inline `gap:20px` of the heat-map card: spacing as a margin on the children (map | legend)
-      '#mapbox > *{margin-right:20px}',
       // `.mt-row{gap:4px}` -> margin-right:4px on the number: flush with the tile edge again
       '.mt-row > b{margin-right:0px;margin-bottom:0px}',
       // the spawn dot's dark ring (box-shadow is dropped): an opaque border; border-box, so 15px = 11px dot + 2 x 2px ring

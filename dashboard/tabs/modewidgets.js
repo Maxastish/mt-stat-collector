@@ -61,11 +61,11 @@
   function rowHtml(e,fields){
     var tint=TINT[e.result]||"rgba(150,150,150,.12)";
     var cls=typeof classBadge==="function"&&e["class"]?classBadge(e["class"]):'';
-    var extra=fields.map(function(f){return fieldCell(f,e);}).filter(function(x){return !!x;}).join(' <span class="muted">·</span> ');
+    var extra=fields.map(function(f){return fieldCell(f,e);}).filter(function(x){return !!x;}).join(' · ');
     return '<div class="mw-row" data-mw-open="'+fesc(e.id)+'" style="display:flex;align-items:center;padding:5px 8px;margin-bottom:3px;cursor:pointer;background-color:'+tint+'">'+
       '<span style="flex:0 0 26px">'+cls+'</span>'+
       '<span style="flex:0 0 120px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+fesc(e.tankName||e.tank||"?")+'</span>'+
-      '<span class="muted" style="flex:1 1 0;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+fesc(e.mapName||e.map||"")+'</span>'+
+      '<span style="opacity:.85;flex:1 1 0;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+fesc(e.mapName||e.map||"")+'</span>'+
       '<span style="flex:0 0 auto;text-align:right;white-space:nowrap;padding-left:8px">'+extra+'</span></div>';
   }
   function cardHtml(m,all){
@@ -87,7 +87,7 @@
     try{
       if(window.SC_SK){var sk=all.filter(function(e){return e&&e.mode==="assault2";});SC_SK.annotate(sk,typeof PLAYERS!=="undefined"?PLAYERS:null);}
     }catch(e){}
-    var h='<div class="card" style="margin-bottom:12px"><h3>Виджеты режимов</h3><div class="muted">Так выглядят виджеты в ангаре: по одному на режим, последние '+N+' боёв. Строка окрашена по итогу боя; щелчок по строке открывает бой. Чипы выбирают, что показывать в строке.</div></div>';
+    var h='<div class="card" style="margin-bottom:12px"><h3>Виджеты режимов</h3><div class="muted">Так выглядят виджеты в ангаре: последние '+N+' боев каждого режима. Щелчок по строке открывает бой, кнопки над строками выбирают показатели.</div></div>';
     h+=MODES.map(function(m){return cardHtml(m,all);}).join("");
     box.innerHTML=h;
     var i,els=box.querySelectorAll("[data-mw-open]");

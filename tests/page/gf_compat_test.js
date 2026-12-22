@@ -465,7 +465,7 @@ check('class icon size is ONE variable used in longhands', /\.cls-icon\{[^}]*wid
   check('chunk: first chunk, grows with the remembered count, never past the total, a small list is whole',
     JSON.stringify(sl(1510, 0, 100, 1000)) === '{"n":100,"more":1410}' && JSON.stringify(sl(1510, 300, 100, 1000)) === '{"n":300,"more":1210}' &&
     JSON.stringify(sl(1510, 1600, 100, 1000)) === '{"n":1510,"more":0}' && JSON.stringify(sl(40, 0, 100, 1000)) === '{"n":40,"more":0}' && JSON.stringify(sl(0, 0, 100, 1000)) === '{"n":0,"more":0}');
-  check('chunk: automatic only in the game (__SC_FETCH), forced by __SC_PL_CHUNK, off otherwise', P.plChunkSize() === 0 && (win.__SC_FETCH = function () {}, P.plChunkSize() === 100) && (win.__SC_PL_CHUNK = 25, P.plChunkSize() === 25) && (delete win.__SC_FETCH, win.__SC_PL_CHUNK = 0, P.plChunkSize() === 0));
+  check('chunk: 100 rows at a time in the browser and in the game alike (the footer stays within reach), another size by __SC_PL_CHUNK', P.plChunkSize() === 100 && (win.__SC_FETCH = function () {}, P.plChunkSize() === 100) && (win.__SC_PL_CHUNK = 25, P.plChunkSize() === 25) && (delete win.__SC_FETCH, win.__SC_PL_CHUNK = 0, P.plChunkSize() === 100));
   win.__SC_PL_CHUNK = 100; P.setRows(rows.slice(), 0); P.plSortRows();
   let h1 = P.plTableHtml();
   check('chunk: 100 rows drawn, "Показано 100 из 250" and a "Показать ещё 100" button; the whole list stays in PL_ROWS',
@@ -475,7 +475,7 @@ check('class icon size is ONE variable used in longhands', /\.cls-icon\{[^}]*wid
   P.setRows([], 0); h1 = P.plTableHtml();
   check('chunk: empty selection -> one "нет данных" cell spanning the columns, no counter', /colspan="12" class="empty">нет данных/.test(h1) && !/Показано/.test(h1));
   win.__SC_PL_CHUNK = 0; P.setRows(rows.concat(rows, rows, rows, rows).slice(0, 1200), 0); h1 = P.plTableHtml();
-  check('browser mode: old 1000-row cap, now with a visible note instead of a silent cut', (h1.match(/<tr class="clickable"/g) || []).length === 1000 && /Показаны первые 1000 из 1200/.test(h1) && !/pl-next/.test(h1));
+  check('a long list: 100 rows and the button; every row can be reached, nothing is cut silently', (h1.match(/<tr class="clickable"/g) || []).length === 100 && /Показано 100 из 1200/.test(h1) && /pl-next/.test(h1) && (P.setRows(sb.PL_ROWS, 1200), (P.plTableHtml().match(/<tr class="clickable"/g) || []).length === 1200));
   // the profile's shared-battles table
   check('shared table: 12 columns by default, the date cannot be hidden, titles as before',
     P.SH_COLS.map(c => c.title).join('|') === 'Дата|Карта|Итог|Команда|Мой танк|Его танк|Мой урон|Мои фраги|Мой WN8|Его урон|Его фраги|Общий WN8');
@@ -791,7 +791,7 @@ check('class icon size is ONE variable used in longhands', /\.cls-icon\{[^}]*wid
 }
 // the Карты tab: own tooltip, frame, dot ring (gf_maps.js)
 check('maps css: dot ring is a border (box-shadow is dropped), tooltip is a body-level fixed div without shadow',
-  /\.sp-dot\{[^}]*border-top-width:2px[^}]*border-top-color:#[0-9a-f]{6}/.test(css) && /#gf-tip\{position:fixed[^}]*display:none/.test(css) && /#mapbox > \*\{margin-right:20px\}/.test(css) && /\.mt-row > b\{margin-right:0px/.test(css));
+  /\.sp-dot\{[^}]*border-top-width:2px[^}]*border-top-color:#[0-9a-f]{6}/.test(css) && /#gf-tip\{position:fixed[^}]*display:none/.test(css) && /\.hm-two\{[^}]*flex-wrap:wrap/.test(css) && !/id="mapbox"[^>]*gap:/.test(html) && /\.mt-row > b\{margin-right:0px/.test(css));
 
 // battle page: the replay-speed dropdown (no native <select> in the game) and the team-base plates of the route map
 {

@@ -51,5 +51,11 @@ check('a profile without a saved set stays without one: it follows the defaults'
   check('an own page without blocks says what to do; the game window sends to the browser and offers no buttons', /пока нет блоков/.test(web) && /«Настроить вид»/.test(web) && /F9/.test(game) && !/кнопками выше/.test(game) && !/<button/.test(web + game));
   check('the tools of an own page are drawn in the edit mode, on an empty page and while a question of theirs is open', /TABID!=="summary"&&\(vb\.edit\|\|bare\|\|CT_RENAME\|\|CT_CONFIRM_DEL\)\?ctToolsHtml\(TABID\):""/.test(src) && /if\(bare&&!vb\.edit\)h\+=sumBareHtml\(\);/.test(src));
 }
+{
+  const m = {}; vm.createContext(m); vm.runInContext('var FEW_N=8;' + fn('fewRow') + fn('fewNote'), m);
+  check('small groups: the row is pale and says why, an empty group and a big one are left alone', /opacity:\.55/.test(m.fewRow(3)) && /мало боев/.test(m.fewRow(3)) && m.fewRow(8) === '' && m.fewRow(0) === '');
+  check('small groups: one line under the table, only when there is such a row', /мало боев \(меньше 8\)/.test(m.fewNote([20, 3, 2])) && m.fewNote([20, 0, 8]) === '' && m.fewNote([]) === '');
+  check('the tables of the overview use it: by level, by class, by mode and by weekday', /fewRow\(b\.n\)/.test(fn('bucketTable')) && /fewNote\(/.test(fn('bucketTable')) && /fewRow\(b\.n\)/.test(fn('weekdayDonutHtml')) && /fewNote\(/.test(fn('weekdayDonutHtml')));
+}
 console.log(bad ? 'FAILED ' + bad : 'ALL OK');
 process.exit(bad ? 1 : 0);

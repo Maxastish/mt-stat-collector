@@ -241,7 +241,7 @@
         '<div class="muted" style="margin:2px 0 4px">'+rec.text.map(fesc).join("; ")+(rec.limit?' · '+fesc(rec.limit):'')+'</div>'+
         rowLine(rec.best.name,rec.best.p!=null?'<b style="margin-right:5px">'+Math.round(rec.best.p*100)+'%</b><span class="muted">боёв подходят</span>':'','на танке '+rec.best.n+' '+bw(rec.best.n)+(rec.exp?' · выполнение ожидаемо за '+fesc(rec.exp):''));
     }
-    body+='<div style="margin-top:6px"><button type="button" class="btn ghost" data-home-go="lbz" style="width:auto;padding:3px 10px;font-size:12px">Все задания</button></div>';
+    body+='<div style="margin-top:6px"><button type="button" class="btn ghost" data-home-go="lbz" style="width:auto;min-height:24px;padding:4px 12px;font-size:12px">Все задания</button></div>';
     return tileBox("ЛБЗ: что делать","Задание, которое быстрее всего закрыть, и танк для него",body);
   }
   // marks: tanks the player has a percent for (the newest snapshot), played in the last 120 days
@@ -379,7 +379,7 @@
     if(e.ts){var d=new Date(e.ts*1000);when=(d.getDate()<10?"0":"")+d.getDate()+"."+((d.getMonth()+1)<10?"0":"")+(d.getMonth()+1)+" "+(d.getHours()<10?"0":"")+d.getHours()+":"+(d.getMinutes()<10?"0":"")+d.getMinutes();}
     var head='<div style="display:flex;align-items:baseline;flex-wrap:wrap;margin-bottom:6px"><b style="font-size:16px;margin-right:12px">'+fesc(title)+'</b><span style="margin-right:12px">'+res+'</span>'+
       '<span class="muted" style="margin-right:12px">'+fesc(when)+' · урон '+(e.dmg!=null?fnum(e.dmg):"—")+'</span>'+
-      '<button type="button" class="btn ghost" data-home-battle="'+fesc(e.id)+'" style="width:auto;padding:3px 10px;font-size:12px">Открыть бой</button></div>';
+      '<button type="button" class="btn ghost" data-home-battle="'+fesc(e.id)+'" style="width:auto;min-height:24px;padding:4px 12px;font-size:12px">Открыть бой</button></div>';
     var body;
     if(state==="loading")body='<div class="muted">Загрузка записи боя…</div>';
     else if(!lines.length)body='<div class="muted">Ничего заметного: этот бой в пределах обычного.</div>';

@@ -7,7 +7,7 @@ function check(name, ok, info) { if (!ok) { bad++; console.log('FAIL ' + name + 
 check('alignRows is found', a > 0 && b > a);
 const els = {}; ['upd-bar', 'ct-panel', 'subnav', 'page-foot', 'edit-ribbon'].forEach(id => { els[id] = { style: { marginLeft: '', marginRight: '' } }; });
 let mainMargin = '620px';
-const sb = { getComputedStyle: () => ({ marginLeft: mainMargin }), document: { getElementById: id => (id === 'main' ? {} : els[id] || null) } };
+const sb = { window: { GF: {} }, getComputedStyle: () => ({ marginLeft: mainMargin }), document: { getElementById: id => (id === 'main' ? {} : els[id] || null) } };
 vm.createContext(sb);
 vm.runInContext(src.slice(a, b) + '\nthis.__f=alignRows;', sb);
 sb.__f();
@@ -16,5 +16,7 @@ mainMargin = '0px'; sb.__f();
 check('a narrow window: the copy is given up (the rows are not left squeezed)', Object.values(els).every(e => e.style.marginLeft === '' && e.style.marginRight === ''));
 mainMargin = 'auto'; sb.__f();
 check('an unresolved auto margin copies nothing', Object.values(els).every(e => e.style.marginLeft === ''));
+sb.window.GF = null; mainMargin = '86px'; els.subnav.style.marginLeft = '82px'; sb.__f();
+check('a browser: nothing is copied and an old copy goes (the auto margins follow the scroll bar by themselves)', Object.values(els).every(e => e.style.marginLeft === '' && e.style.marginRight === ''));
 console.log(bad ? 'FAILED ' + bad : 'ALL OK');
 process.exit(bad ? 1 : 0);
