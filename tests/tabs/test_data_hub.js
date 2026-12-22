@@ -25,7 +25,7 @@ let bad = 0;
 function check(name, ok, info){ if(!ok){ bad++; console.log('FAIL ' + name + (info !== undefined ? ' -> ' + info : '')); } else console.log('ok   ' + name); }
 
 check('five tabs, none in the bar, none with the battle filters', ['d_pages', 'd_dash', 'd_data', 'd_fields', 'd_sql'].every(id => tabs[id] && tabs[id].o.noNav === true && tabs[id].o.noFilters === true));
-check('the names of the tabs', H.HUB_TABS.map(t => t.title).join() === 'Редактор страниц,Редактор дашбордов,Редактор данных,Кастомные поля,SQL');
+check('the names of the tabs', H.HUB_TABS.map(t => t.title).join() === 'Редактор страниц,Редактор дашбордов,Редактор данных,Кастомные поля,Для продвинутых (SQL)');
 // the model
 const rows = H.modelRows(), items = rows.filter(r => r[0] === 'item').map(r => r[1]), poss = rows.filter(r => r[0] === 'possible').map(r => r[1]);
 check('every switch of the catalog stands in the model exactly once', items.length === K.ITEMS.length && new Set(items).size === items.length && K.ITEMS.every(i => items.indexOf(i.id) >= 0), items.length);
