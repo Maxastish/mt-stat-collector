@@ -1,9 +1,10 @@
 // The area «Данные»: the header switch «Дашборды / Данные» and five tabs of the raw-data side:
 //   Редактор страниц  - which pages (tabs) the dashboard has: show / hide, own pages (create, rename, move, delete), parts of the battle page
-//   Редактор дашбордов - which blocks stand on which page (the blocks of the Сводка and of the own pages)
+//   Редактор дашбордов - which blocks stand on which page (the blocks of the Сводка and of the own pages), the block cards and their editor
 //   Редактор данных   - everything the mod records and could record, in sections and subsections; what is collected is switched here
-//   Кастомные поля    - new fields made of several others by an expression (they become columns of the SQL tab)
-//   SQL               - SELECT over the table of battles (battles), with the custom fields as columns
+//   Кастомные поля    - new fields made of blocks (block_editor.js)
+//   Для продвинутых (SQL) - SELECT over the table of battles (battles), with the custom fields as columns; fields by a formula
+// The block cards and their editor live in block_builder.js / block_editor.js; without them the tabs keep the formula fields.
 // The pieces are drawn here; the rules of collection live in collect.js (window.SC_COLLECT), the query language in sqlcore.js (window.SC_SQL).
 // ES5, one IIFE; the pure part is exposed as window.__tab_hub_calc for the node test.
 (function(){
@@ -13,7 +14,7 @@
     {id:"d_dash",title:"Редактор дашбордов"},
     {id:"d_data",title:"Редактор данных"},
     {id:"d_fields",title:"Кастомные поля"},
-    {id:"d_sql",title:"SQL"}
+    {id:"d_sql",title:"Для продвинутых (SQL)"}
   ];
 
   function arr(x){return Object.prototype.toString.call(x)==="[object Array]"?x:[];}
@@ -175,15 +176,22 @@
     if(!NAME_RE.test(name))return "Имя: буквы, цифры и _, не больше 30 знаков, не с цифры.";
     if(COL_BY[name])return "Такое поле уже есть в таблице боёв.";
     var others=loadFields().filter(function(f){return f.name!==editing;});
-    if(others.some(function(f){return f.name===name;}))return "Поле с таким именем уже есть.";
+    if(others.some(function(f){return f.name===name;})||(window.SC_BLOCKS&&window.SC_BLOCKS.loadBlockFields().some(function(f){return f.name.toLowerCase()===name.toLowerCase();})))return "Поле с таким именем уже есть.";
     if(!window.SC_SQL)return "Движок выражений не загружен.";
     try{window.SC_SQL.checkExpr(expr,schemaForSql(),others.concat([{name:name,expr:"0"}]));}catch(e){return e.sqlError?e.message:"Ошибка: "+e.message;}
     return "";
   }
   function battleRows(){return (typeof IDX!=="undefined"&&IDX)?IDX:[];}
+  // the own fields the engine sees: by a formula and made of blocks (block_builder.js), without the one being written
+  function engineCustom(skip){
+    var SB=window.SC_BLOCKS;
+    var list=SB?SB.allFields():loadFields();
+    if(skip)list=list.filter(function(f){return f.name!==skip;});
+    return SB?SB.engineFields(list):list;
+  }
   function previewField(expr,name){
     var rows=battleRows().filter(function(r){return r&&!r.partial;}),sample=rows.slice(0,200),vals=[],bad=0,S=window.SC_SQL;
-    var custom=loadFields().filter(function(f){return f.name!==name;});
+    var custom=engineCustom(name);
     var whole=battleRows();
     sample.forEach(function(r){try{var v=S.evalExpr(expr,r,schemaForSql(),custom,whole);if(typeof v==="number"&&isFinite(v))vals.push(v);}catch(e){bad++;}});
     var s={n:vals.length,sample:sample.length,bad:bad};
@@ -305,7 +313,7 @@
   function runSql(text){
     var S=window.SC_SQL;
     if(!S)throw new Error("Движок запросов не загружен");
-    var t0=Date.now(),res=S.runQuery(text,battleRows(),schemaForSql(),loadFields());
+    var t0=Date.now(),res=S.runQuery(text,battleRows(),schemaForSql(),engineCustom());
     res.ms=Date.now()-t0;
     return res;
   }
@@ -329,6 +337,7 @@
       tbl(['№','Пример','Запрос'],SQL_EXAMPLES.map(function(x,i){return tr('data-hub="sql-ex" data-i="'+i+'"',x[1],[String(i),E(x[0]),'<span style="font-family:monospace">'+E(x[1].replace(/\s+/g," ").slice(0,70))+'…</span>']);}))+
       (hist.length?'<div style="margin-top:10px"><b>Недавние</b></div>'+tbl(['№','Запрос'],hist.slice(0,6).map(function(q,i){return tr('data-hub="sql-hist" data-i="'+i+'"',q,[String(i),'<span style="font-family:monospace">'+E(q.replace(/\s+/g," ").slice(0,90))+(q.length>90?'…':'')+'</span>']);})):'')+
       '</div>'+sqlResultHtml()+
+      (window.SC_BLOCK_EDITOR?formulaHtml(false):'')+
       referenceHtml("sql");
   }
 
@@ -435,7 +444,7 @@
     });}
     h+='</div>';
     var tabs=(typeof CUSTOM_TABS!=="undefined"&&CUSTOM_TABS)?CUSTOM_TABS:[];
-    h+='<div class="card"><h3>Свои страницы</h3><div class="muted" style="margin-bottom:6px">Страница из блоков «Сводки»: набор блоков меняется в «Редакторе дашбордов».</div>';
+    h+='<div class="card"><h3>Свои страницы</h3><div class="muted" style="margin-bottom:6px">Страница из блоков «Сводки» и карточек из блоков: набор меняется в «Редакторе дашбордов».</div>';
     if(!tabs.length)h+='<div class="muted" style="margin-bottom:6px">Своих страниц пока нет.</div>';
     tabs.forEach(function(t,i){
       h+='<div style="display:flex;flex-wrap:wrap;align-items:center;margin:0 0 6px 0"><input type="text" id="hub-pn-'+E(t.id)+'" value="'+E(t.name)+'" maxlength="30" style="width:220px;margin-right:6px">'+
@@ -464,6 +473,7 @@
     if(act==="pg-del-yes"&&t){
       tabs.splice(tabs.indexOf(t),1);ctSave();
       try{ccStore(ctPlace(id),null);}catch(e){}
+      if(window.SC_BLOCKS)window.SC_BLOCKS.saveDash(id,{});
       STATE.confirmDel=null;ctNavRender();
       return true;
     }
@@ -478,27 +488,39 @@
   }
 
   // ---- the editor of dashboards ------------------------------------------------------------------------------------------------------------------
+  // the order, the hidden and the fixed blocks of a place: ccView() tells them only while that page is in the edit mode
+  function placeBlocks(place){
+    var out={order:(typeof SUM_BLOCKS!=="undefined"?SUM_BLOCKS:[]).map(function(b){return b.id;}),hidden:{},fixed:{}};
+    var c=(typeof CC!=="undefined"&&CC)?CC[place]:null;
+    if(!c||!c.defs)return out;
+    var r=ccResolve(c.defs,c.saved);
+    out.order=r.order;out.hidden=r.hidden;
+    c.defs.forEach(function(d){if(d.fixed)out.fixed[d.id]=true;});
+    return out;
+  }
   function dashHtml(){
+    var Ed=window.SC_BLOCK_EDITOR;
+    if(Ed&&Ed.isOpen())return Ed.editorHtml();
     var places=[{place:"sum_blocks",title:"Сводка"}];
     ((typeof CUSTOM_TABS!=="undefined"&&CUSTOM_TABS)||[]).forEach(function(t){places.push({place:ctPlace(t.id),title:t.name});});
     var cur=STATE.dashPlace&&places.some(function(p){return p.place===STATE.dashPlace;})?STATE.dashPlace:"sum_blocks";
-    var h='<div class="card"><h3>Дашборды</h3><div class="muted" style="margin-bottom:8px">Дашборд это набор блоков на странице. Здесь видно, какие блоки стоят на странице «Сводка» и на своих страницах, их можно включить и выключить; порядок меняется перетаскиванием в режиме «Настроить вид». Конструктор своих блоков из данных (условие, группировка, показатель, вывод) появится следующим шагом, пока запросы можно писать во вкладке «SQL».</div>'+
+    var h=(Ed?Ed.listHtml():'')+'<div class="card"><h3>Дашборды</h3><div class="muted" style="margin-bottom:8px">Дашборд это набор блоков на странице. Здесь видно, какие блоки стоят на странице «Сводка» и на своих страницах, их можно включить и выключить; порядок меняется перетаскиванием в режиме «Настроить вид».</div>'+
       '<div style="display:flex;flex-wrap:wrap">'+places.map(function(p){return '<button type="button" class="chip'+(p.place===cur?' on':'')+'" data-hub="dash-place" data-id="'+E(p.place)+'" style="margin:0 6px 6px 0">'+E(p.title)+'</button>';}).join("")+'</div></div>';
-    var K=C(),v=null;
-    try{v=ccView(cur);}catch(e){v=null;}
+    var K=C(),own=null,cardTitle={};
+    ((typeof CUSTOM_TABS!=="undefined"&&CUSTOM_TABS)||[]).forEach(function(t){if(ctPlace(t.id)===cur)own=t;});
+    if(own&&window.SC_BLOCKS)window.SC_BLOCKS.cardDefs(own.id).forEach(function(d){cardTitle[d.id]=d.title;});
     h+='<div class="card"><h3>Блоки страницы «'+E((places.filter(function(p){return p.place===cur;})[0]||{}).title||"")+'»</h3>';
-    if(v&&typeof SUM_BLOCKS!=="undefined"){
-      var shown={};arr(v.ids).forEach(function(id){shown[id]=true;});
-      var offMap=v.off||{};
-      var order=(CC[cur]&&CC[cur].defs?ccResolve(CC[cur].defs,CC[cur].saved).order:SUM_BLOCKS.map(function(b){return b.id;}));
-      order.forEach(function(id){
-        var b=null;SUM_BLOCKS.forEach(function(x){if(x.id===id)b=x;});if(!b)return;
-        var on=!offMap[id],fixed=!!(v.noHide&&v.noHide[id]);
-        h+='<div class="col-row" data-hub="dash-block" data-place="'+E(cur)+'" data-id="'+E(id)+'"'+(fixed?' style="opacity:.6"':'')+'><span class="col-box'+(on?' on':'')+'"></span><div class="col-txt"><div>'+E(b.title)+'</div>'+
+    if(typeof SUM_BLOCKS!=="undefined"){
+      var pb=placeBlocks(cur);
+      pb.order.forEach(function(id){
+        var b=null;SUM_BLOCKS.forEach(function(x){if(x.id===id)b=x;});if(!b&&cardTitle[id]===undefined)return;
+        var on=!pb.hidden[id],fixed=!!pb.fixed[id];
+        h+='<div class="col-row" data-hub="dash-block" data-place="'+E(cur)+'" data-id="'+E(id)+'"'+(fixed?' style="opacity:.6"':'')+'><span class="col-box'+(on?' on':'')+'"></span><div class="col-txt"><div>'+E(b?b.title:'Карточка: '+cardTitle[id])+'</div>'+
           (fixed?'<div class="muted col-small">всегда показан</div>':'')+'</div></div>';
       });
     }else h+='<div class="empty">Блоки не загружены.</div>';
     h+='</div>';
+    if(Ed&&own)h+=Ed.pageHtml(own.id);
     if(K){
       // what the page of one battle draws; a part that is switched off stops recording its data (the explanation is on hover)
       h+='<div class="card"><h3>Части страницы боя</h3>';
@@ -513,7 +535,10 @@
 
   // ---- custom fields ---------------------------------------------------------------------------------------------------------------------------------
   function fieldsHtml(){
-    var fs=loadFields(),h='<div class="card"><h3>Кастомные поля</h3><div class="muted" style="margin-bottom:8px">Новое поле собирается из других полей по формуле, например <b>урон за минуту = dmg / duration * 60</b> или <b>результативность = IF(frags &gt; 2, 1, 0)</b>. Поле появляется столбцом в таблице battles: его можно использовать в запросах во вкладке «SQL».</div>';
+    return window.SC_BLOCK_EDITOR?window.SC_BLOCK_EDITOR.fieldsHtml():formulaHtml(true);
+  }
+  function formulaHtml(withRef){
+    var fs=loadFields(),h='<div class="card"><h3>'+(withRef?'Кастомные поля':'Поля по формуле')+'</h3><div class="muted" style="margin-bottom:8px">Новое поле собирается из других полей по формуле, например <b>урон за минуту = dmg / duration * 60</b> или <b>результативность = IF(frags &gt; 2, 1, 0)</b>. Поле появляется столбцом в таблице battles: его можно использовать в запросах и в карточках из блоков.</div>';
     if(!fs.length)h+='<div class="muted" style="margin-bottom:8px">Своих полей пока нет.</div>';
     if(fs.length){
       h+=tbl(['№','Название','Формула','Значения по боям',''],fs.map(function(f,i){
@@ -530,7 +555,7 @@
       '<div style="display:flex;flex-wrap:wrap;margin-top:8px"><button type="button" class="btn" data-hub="fld-save" style="width:auto;margin-right:8px">Сохранить поле</button><button type="button" class="btn ghost" data-hub="fld-check" style="width:auto;margin-right:8px">Проверить</button>'+
       (STATE.editField?'<button type="button" class="btn ghost" data-hub="fld-cancel" style="width:auto">Отмена</button>':'')+'</div>'+
       '<div id="hub-fmsg" style="margin-top:6px;'+(STATE.fieldMsgBad?'color:var(--lose)':'')+'">'+E(STATE.fieldMsg||"")+'</div></div>';
-    h+=referenceHtml("field");
+    if(withRef)h+=referenceHtml("field");
     return h;
   }
   function fieldAction(act,node){
@@ -601,9 +626,9 @@
       if(act==="ref-sec"){var rk=node.getAttribute("data-k"),ro=refOpenState();if(ro[rk])delete ro[rk];else ro[rk]=true;lsSet("sc_ref_open",JSON.stringify(Object.keys(ro)));redraw();return;}
       if(act==="dash-place"){STATE.dashPlace=node.getAttribute("data-id");redraw();return;}
       if(act==="dash-block"){
-        var place=node.getAttribute("data-place"),bid=node.getAttribute("data-id"),v=ccView(place);
-        if(v.noHide&&v.noHide[bid])return;
-        ccSetShown(place,bid,!!(v.off&&v.off[bid]));
+        var place=node.getAttribute("data-place"),bid=node.getAttribute("data-id"),pbl=placeBlocks(place);
+        if(pbl.fixed[bid])return;
+        ccSetShown(place,bid,!!pbl.hidden[bid]);
         redraw();return;
       }
       if(act.indexOf("pg-")===0){if(pageAction(act,node.getAttribute("data-id")))redraw();return;}
@@ -627,6 +652,7 @@
       try{if(typeof hintify==="function")hintify(box);}catch(eH){}
       sync(id);
       if(!box.__hubBound){box.__hubBound=true;boxHandler(box,redraw);}
+      if(window.SC_BLOCK_EDITOR&&(id==="d_dash"||id==="d_fields"))window.SC_BLOCK_EDITOR.attach(box,redraw);
     },{noFilters:true,noNav:true});
   }
 

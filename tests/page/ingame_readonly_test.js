@@ -112,5 +112,39 @@ check("browser: ctNavRender shows custom tab AND + button",
 check("data_hub: outdated 'edit in-game (F10)' warning removed",
   !/меняй её в игре \(F10\)/.test(hubJs) && /__SC_KV_SYNC/.test(hubJs));
 
+// 4. block cards (block_builder.js): the game window draws them, it has no editor and no palette
+function blockSandbox(gf) {
+  const read = f => fs.readFileSync(path.join(root, "dashboard", "tabs", f), "utf8").replace(/\r\n/g, "\n");
+  const day = new Date(2026, 9, 1, 12, 0, 0).getTime() / 1000;
+  const rows = [];
+  for (let i = 0; i < 12; i++) rows.push({ id: "b" + i, ts: day + i * 3600, result: i % 3 ? "win" : "lose", mapName: i % 2 ? "Карелия" : "Редшир", tankName: "ИС-7", tier: 10, dmg: 1000 + i, battleType: "Случайный бой" });
+  const store = {};
+  const listeners = [];
+  const sb = {
+    window: null, IDX: rows, CUSTOM_TABS: [{ id: "c1", name: "Моя" }], TAB: "c1",
+    localStorage: { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: k => { delete store[k]; } },
+    esc: s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])),
+    ctPlace: id => "ct_" + id, registerTab: () => {}, navGo: () => {}, setTimeout: () => {},
+    document: { getElementById: () => null, querySelectorAll: () => [], addEventListener: type => listeners.push(type), body: { className: "" }, documentElement: {} },
+    console
+  };
+  sb.window = sb;
+  if (gf) sb.GF = {};
+  vm.createContext(sb);
+  ["block_builder.js", "block_editor.js", "collect.js", "data_hub.js", "sqlcore.js"].forEach(f => vm.runInContext(read(f), sb, { filename: f }));
+  const B = sb.SC_BLOCKS;
+  B.upsertCard({ id: "bc_one", title: "Урон по картам", source: "battles", groupBy: ["mapName"], metrics: [{ id: "m1", agg: "AVG", field: "dmg" }], viz: "bar" });
+  B.addCard("c1", "bc_one");
+  B.saveDash("c1", { cards: ["bc_one"], selectors: ["map"] });
+  return { sb, B, listeners, card: B.pageBlocks("c1", rows, 1000).bc_one.html() };
+}
+const bg = blockSandbox(true);
+check("in-game: a block card of an own page is drawn with its numbers", /Урон по картам/.test(bg.card) && /class="bb-bars"/.test(bg.card) && /Боев в выборке: 12/.test(bg.card), bg.card.slice(0, 200));
+check("in-game: the card has no edit button", !/data-bb-edit|data-bbe/.test(bg.card));
+check("in-game: there is no editor and no palette, nothing listens for edit clicks", bg.sb.SC_BLOCK_EDITOR === undefined && bg.listeners.indexOf("click") < 0 && !/bbe-|Новая карточка/.test(bg.sb.__tab_hub_calc.dashHtml() + bg.sb.__tab_hub_calc.fieldsHtml()));
+const bb = blockSandbox(false);
+check("browser: the same card with the edit button, the editor is there", /data-bb-edit="bc_one"/.test(bb.card) && !!bb.sb.SC_BLOCK_EDITOR && /Новая карточка из блоков/.test(bb.sb.__tab_hub_calc.dashHtml()));
+check("the card is the same in both windows except the button", bg.card === bb.card.replace(/<button type="button" class="btn ghost bb-edit"[^>]*>[^<]*<\/button>/, ""), bg.card.length + " vs " + bb.card.length);
+
 console.log(bad ? "FAILED " + bad : "ALL OK");
 process.exit(bad ? 1 : 0);

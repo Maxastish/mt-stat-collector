@@ -144,12 +144,12 @@
     FIELDS.forEach(function(f){map[f.name]=f;list.push(f);});
     arr(formulaFields).forEach(function(c){
       if(!c||!c.name||has(map,c.name))return;
-      var f=fd(String(c.name),String(c.name),"Мои поля","num",{custom:"formula",src:String(c.expr||"")});
+      var f=fd(String(c.name),String(c.name),"Мои поля","num",{custom:"formula",src:String(c.expr||""),dim:1});
       map[f.name]=f;list.push(f);
     });
     arr(blockFields).forEach(function(b){
       if(!b||!b.id||has(map,b.id))return;
-      var f=fd(b.id,b.name,"Мои поля","num",{custom:"block",ast:b.ast});
+      var f=fd(b.id,b.name,"Мои поля","num",{custom:"block",ast:b.ast,dim:1});
       map[f.name]=f;list.push(f);
     });
     var ctx={get:function(n){return typeof n==="string"&&has(map,n)?map[n]:null;},list:list};
@@ -390,7 +390,8 @@
     if(dims.length){
       if(card.having){
         var hi=metricIndex(card,card.having.metricId);
-        if(hi>=0)p.having=p.metricSql[hi]+" "+SQL_OP[card.having.op]+" "+sqlNum(card.having.value);
+        var hx=card.having.metricId==="n"?"COUNT(*)":hi>=0?p.metricSql[hi]:"";
+        if(hx)p.having=hx+" "+SQL_OP[card.having.op]+" "+sqlNum(card.having.value);
       }
       p.order=orderSql(card,dims,ctx);
       p.limit=card.limit;
@@ -494,9 +495,9 @@
   }
   function havingText(card,ctx){
     var h=card.having,i=h?metricIndex(card,h.metricId):-1;
-    if(i<0)return "";
+    if(!h||(h.metricId!=="n"&&i<0))return "";
     var words={eq:"ровно",ne:"не",lt:"меньше",lte:"не больше",gt:"больше",gte:"не меньше"};
-    return metricInfo(card.metrics[i],ctx).label+" "+words[h.op]+" "+fmtNum(h.value,h.value%1?2:0);
+    return (h.metricId==="n"?"Боев":metricInfo(card.metrics[i],ctx).label)+" "+words[h.op]+" "+fmtNum(h.value,h.value%1?2:0);
   }
 
   // ---- the numbers of a card ------------------------------------------------------------------------------------------------
@@ -536,9 +537,12 @@
   }
 
   // ---- drawing -----------------------------------------------------------------------------------------------------------------
+  // real values: the game's engine does not resolve var() inside svg attributes (black shapes); the last resort is the dark theme
+  var HEX={line:"#333333",muted:"#9e9e9e",accent:"#8b8eac",accent2:"#71987f",draw:"#b3924f",win:"#7c9a4e","lose-t":"#dd6e54"};
   function cssColor(name){
     try{var v=trim(getComputedStyle(document.documentElement).getPropertyValue("--"+name));if(v)return v;}catch(e){}
-    return "var(--"+name+")";
+    try{var t=window.GF&&window.GF.themeVars&&window.GF.themeVars.dark["--"+name];if(t)return t;}catch(e2){}
+    return HEX[name]||"#9e9e9e";
   }
   function colorsOf(opts){return (opts&&opts.color)||function(n){return "var(--"+n+")";};}
   // a percentage against the share of the selection: within 10 % of it yellow, above green, below red (docs/UI_REQUIREMENTS.md)
@@ -726,20 +730,31 @@
     if(f.name==="month")return s.slice(0,7);
     return undefined;
   }
-  // the distinct values of a field in the battles [{v, n}]: numbers and dates in their order, texts the most frequent first
-  function domainOf(f,rows,schema){
-    if(!f||f.custom)return [];
+  // the distinct values of a field in the battles [{v, n}]: numbers and dates in their order, texts the most frequent first;
+  // the values of an own field are asked from the engine (custom = engineFields)
+  function domainOf(f,rows,schema,custom){
+    if(!f)return [];
     var col=null,seen={},out=[];
-    arr(schema).forEach(function(c){if(c.name===f.name)col=c;});
-    arr(rows).forEach(function(r){
-      var v=derivedValue(f,r);
-      if(v===undefined)v=col&&col.get?col.get(r):r[f.name];
+    function add(v,n){
       if(v===null||v===undefined||v==="")return;
       var k=typeof v+":"+v;
       if(!has(seen,k)){seen[k]={v:v,n:0};out.push(seen[k]);}
-      seen[k].n++;
-    });
-    var byValue=f.type==="num"||!!f.time;
+      seen[k].n+=n;
+    }
+    if(f.custom){
+      var S=window.SC_SQL;
+      if(!S||!schema)return [];
+      try{var ref=sqlRef(f);S.runQuery("SELECT "+ref+" AS v, COUNT(*) AS n FROM battles GROUP BY "+ref,arr(rows),schema,custom||[]).rows.forEach(function(r){add(r[0],r[1]);});}
+      catch(e){return [];}
+    }else{
+      arr(schema).forEach(function(c){if(c.name===f.name)col=c;});
+      arr(rows).forEach(function(r){
+        var v=derivedValue(f,r);
+        if(v===undefined)v=col&&col.get?col.get(r):r[f.name];
+        add(v,1);
+      });
+    }
+    var byValue=f.type!=="text"||!!f.time;
     out.sort(function(a,b){return byValue?(a.v<b.v?-1:a.v>b.v?1:0):(b.n-a.n||String(a.v).localeCompare(String(b.v)));});
     return out;
   }
@@ -1019,9 +1034,10 @@
   }
   function exportData(tabId){
     var tab=(ownTabs()||[]).filter(function(t){return t.id===tabId;})[0];
-    var d=dashOf(tabId),cards=cardsOfDash(tabId),used=usedFields(cards),blocks=[];
-    try{if(typeof ccVisible==="function")blocks=ccVisible(ctPlace(tabId)).filter(function(id){return !ID_CARD.test(id);});}catch(e){}
-    return {kind:"statcollector-dashboard",v:1,name:tab?tab.name:"Дашборд",selectors:d.selectors,blocks:blocks,cards:cards,
+    var d=dashOf(tabId),cards=cardsOfDash(tabId),used=usedFields(cards),layout=[];
+    try{if(typeof ccVisible==="function")layout=ccVisible(ctPlace(tabId)).slice();}catch(e){}
+    var blocks=layout.filter(function(id){return !ID_CARD.test(id);});
+    return {kind:"statcollector-dashboard",v:1,name:tab?tab.name:"Дашборд",selectors:d.selectors,blocks:blocks,layout:layout,cards:cards,
       fields:loadBlockFields().filter(function(f){return used.block.indexOf(f.id)>=0;}),
       formulas:formulaFields().filter(function(f){return used.formulas.indexOf(f.name)>=0;})};
   }
@@ -1041,7 +1057,8 @@
   // The file may come from anybody: only known shapes are kept, texts are escaped where they are shown and quoted in the queries.
   function importData(obj){
     if(!obj||typeof obj!=="object"||obj.kind!=="statcollector-dashboard"||obj.v!==1)return {ok:false,msg:"Это не файл дашборда Stat Collector."};
-    var cardsIn=arr(obj.cards).slice(0,40),blocksIn=arr(obj.blocks).filter(function(x){return typeof x==="string"&&/^[A-Za-z0-9_]{1,30}$/.test(x);});
+    function blockId(x){return typeof x==="string"&&/^[A-Za-z0-9_]{1,30}$/.test(x);}
+    var cardsIn=arr(obj.cards).slice(0,40),blocksIn=arr(obj.blocks).filter(blockId);
     if(!cardsIn.length&&!blocksIn.length)return {ok:false,msg:"В файле нет ни карточек, ни блоков."};
     var map={},fields=loadBlockFields(),formulas=formulaFields(),taken={},added=[];
     FIELDS.forEach(function(f){taken[f.name.toLowerCase()]=1;});
@@ -1083,7 +1100,9 @@
     var why=store(FORMULA_KEY,formulas)||store(FIELDS_KEY,fields)||store(CARDS_KEY,cards);
     if(why)return {ok:false,msg:why};
     var sel=normDash({selectors:obj.selectors}).selectors;
-    return {ok:true,msg:"",name:trim(str(obj.name,30))||"Дашборд",cards:ids,selectors:sel,blocks:blocksIn};
+    var layout=arr(obj.layout).slice(0,100).filter(blockId).map(function(x){return has(byOld,x)?byOld[x]:x;})
+      .filter(function(x){return !ID_CARD.test(x)||ids.indexOf(x)>=0;});
+    return {ok:true,msg:"",name:trim(str(obj.name,30))||"Дашборд",cards:ids,selectors:sel,blocks:blocksIn,layout:layout};
   }
 
   window.SC_BLOCKS={

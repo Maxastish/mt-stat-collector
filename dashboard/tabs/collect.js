@@ -95,11 +95,17 @@
   function needed(tabsOff,cardsOff){
     var out={};
     shownCards(tabsOff,cardsOff).forEach(function(c){c.needs.forEach(function(n){out[n]=true;});});
+    // the fields of the block cards on the own pages (block_builder.js)
+    var SB=window.SC_BLOCKS;
+    if(SB)try{var more=SB.neededItems(),k;for(k in more)if(more[k])out[k]=true;}catch(e){}
     return out;
   }
   // which shown cards need an item (for the "нужно для" caption)
   function neededBy(item,tabsOff,cardsOff){
-    return shownCards(tabsOff,cardsOff).filter(function(c){return c.needs.indexOf(item)>=0;}).map(function(c){return c.title;});
+    var list=shownCards(tabsOff,cardsOff).filter(function(c){return c.needs.indexOf(item)>=0;}).map(function(c){return c.title;});
+    var SB=window.SC_BLOCKS;
+    if(SB)try{list=list.concat(SB.neededBy(item));}catch(e){}
+    return list;
   }
   function effective(state,tabsOff,cardsOff){
     var ids=itemIds();
