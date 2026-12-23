@@ -24,8 +24,8 @@ from statcollector import config
 from statcollector import logs
 from statcollector import paths
 
-RELEASES_API = "https://api.github.com/repos/Maxastish/StatCollector/releases/latest"
-RELEASES_PAGE = "https://github.com/Maxastish/StatCollector/releases/latest"
+RELEASES_API = "https://api.github.com/repos/Maxastish/mt-stat-collector/releases/latest"
+RELEASES_PAGE = "https://github.com/Maxastish/mt-stat-collector/releases/latest"
 CHECK_EVERY = 6 * 3600          # seconds between two requests (GitHub allows 60 per hour per address)
 
 _lock = threading.Lock()
